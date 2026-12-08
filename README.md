@@ -1,4 +1,4 @@
-![Muse-Red banner](assets/banner.svg)
+![Muse-Red banner](assets/banner.png)
 
 <div align="center">
 
