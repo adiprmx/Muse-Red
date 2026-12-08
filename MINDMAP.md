@@ -131,6 +131,10 @@ mindmap
     Malware Analysis (2)
       Malware Analysis
       Malware Detection Content
+    Security Operations (SOC) (3)
+      SOC Alert Triage & Escalation
+      SIEM & Log Analysis
+      Network Security Monitoring
     Digital Forensics & IR (3)
       Digital Forensics
       Memory Forensics

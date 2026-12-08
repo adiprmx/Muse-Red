@@ -768,6 +768,30 @@
     ]
   },
   {
+    "slug": "security-operations",
+    "title": "Security Operations (SOC)",
+    "skills": [
+      {
+        "slug": "soc-alert-triage",
+        "title": "SOC Alert Triage & Escalation",
+        "focus": "Alert fidelity, severity judgement, case handling, escalation, FP tuning",
+        "status": "done"
+      },
+      {
+        "slug": "siem-log-analysis",
+        "title": "SIEM & Log Analysis",
+        "focus": "SPL, KQL, and Elastic queries, log sources, triage patterns, hunting pivots",
+        "status": "done"
+      },
+      {
+        "slug": "network-security-monitoring",
+        "title": "Network Security Monitoring",
+        "focus": "Zeek logs, Suricata alerts, flow analysis, beaconing and C2 detection",
+        "status": "done"
+      }
+    ]
+  },
+  {
     "slug": "forensics",
     "title": "Digital Forensics & IR",
     "skills": [

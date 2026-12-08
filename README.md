@@ -4,13 +4,13 @@
 
 # MUSE-RED
 
-### 127 security skills. 35 categories. Zero filler.
+### 130 security skills. 36 categories. Zero filler.
 
 **The full-spectrum security arsenal for Muse: offensive, reverse-engineering, and defensive `SKILL.md` files that turn an AI agent into an operator who has done this before.**
 
-[![Skills](https://img.shields.io/badge/SKILLS-127-b91c1c?style=for-the-badge)](SKILL.md)
-[![Categories](https://img.shields.io/badge/CATEGORIES-35-d97706?style=for-the-badge)](SKILL.md)
-[![Lines](https://img.shields.io/badge/METHODOLOGY-104K%2B%20LINES-111827?style=for-the-badge)](TESTING.md)
+[![Skills](https://img.shields.io/badge/SKILLS-130-b91c1c?style=for-the-badge)](SKILL.md)
+[![Categories](https://img.shields.io/badge/CATEGORIES-36-d97706?style=for-the-badge)](SKILL.md)
+[![Lines](https://img.shields.io/badge/METHODOLOGY-107K%2B%20LINES-111827?style=for-the-badge)](TESTING.md)
 [![License](https://img.shields.io/badge/LICENSE-MUSE--RED%20(MRL)-2563eb?style=for-the-badge)](LICENSE)
 
 [![Quickstart](https://img.shields.io/badge/QUICKSTART-0f766e?style=flat-square)](#quickstart)
@@ -42,16 +42,16 @@ Measured head-to-head against the largest comparable library, **Claude-Red** (ce
 
 | Metric | **Muse-Red** | Claude-Red |
 |---|---:|---:|
-| Skills | **127** | 79 |
-| Categories | **35** | 23 |
-| Total methodology lines | **104,509** | 95,808 |
+| Skills | **130** | 79 |
+| Categories | **36** | 23 |
+| Total methodology lines | **107,401** | 95,808 |
 | Median skill depth | **803 lines** | 519 lines |
-| Files at 1,000+ lines | **29** | 11 |
+| Files at 1,000+ lines | **31** | 11 |
 | Files below the 350-line depth floor | **0** | 19 |
 
 ```diff
-+ 127 skills across 35 categories: web, API, AD, wireless, cloud, exploit dev,
-+   a 15-skill reverse-engineering block, malware, forensics, threat hunting,
++ 130 skills across 36 categories: web, API, AD, wireless, cloud, exploit dev,
++   a 15-skill reverse-engineering block, malware, security operations, forensics, threat hunting,
 +   purple team, blockchain, physical, automotive, telecom, game security
 + Every Claude-Red topic is covered, then the map keeps going where theirs stops
 - 0 filler skills
@@ -59,13 +59,13 @@ Measured head-to-head against the largest comparable library, **Claude-Red** (ce
 - 0 invented techniques: every claim is anchored to a public, checkable source
 ```
 
-The Muse-native pack that existed before this one ships 31 skills. **This ships 127.**
+The Muse-native pack that existed before this one ships 31 skills. **This ships 130.**
 
 ## Who gets to use it (in priority order)
 
 1. **Muse (Meta's personal AI agent): the primary audience.** Install paths, trigger descriptions, and tooling references are written for Muse first. The root `SKILL.md` is a Muse entrypoint and router.
 2. **Other AI agents.** Every skill is portable plain Markdown with standard `name`/`description` frontmatter (the open Agent Skills format) and zero Muse-proprietary syntax. Point any agent at the root `SKILL.md` index; it opens the one specialist file the task needs. Tooling sections name the capability first and example tools second, so any agent can map them to its own hands.
-3. **Real humans.** Copy it and learn from it; that is what it is for. [LEARNING-PATH.md](LEARNING-PATH.md) orders all 35 categories into start-here, next, advanced routes with an honest difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources list that doubles as further reading.
+3. **Real humans.** Copy it and learn from it; that is what it is for. [LEARNING-PATH.md](LEARNING-PATH.md) orders all 36 categories into start-here, next, advanced routes with an honest difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources list that doubles as further reading.
 
 ## Black hat surface. White hat hands. Gray hat honesty.
 
@@ -157,7 +157,7 @@ One standard, no exceptions (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 ✓ Sources & references anchoring every specific claim
 ✓ Closing self-check, including one line that matters: *every named technique in this file is real and sourceable; nothing is invented for length*
 
-Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run 1,000 to 2,000+ lines, sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **127/127 passing, zero below the floor**.
+Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run 1,000 to 2,000+ lines, sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **130/130 passing, zero below the floor**.
 
 ## Roadmap
 

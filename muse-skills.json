@@ -1,9 +1,9 @@
 {
   "name": "Muse-Red",
-  "total_skills": 127,
-  "categories": 35,
-  "written": 127,
-  "validated": 127,
+  "total_skills": 130,
+  "categories": 36,
+  "written": 130,
+  "validated": 130,
   "categories_detail": [
     {
       "category": "web",
@@ -873,6 +873,33 @@
           "title": "Malware Detection Content",
           "focus": "YARA/Sigma authoring, detection validation",
           "path": "Skills/malware/malware-detection-content/SKILL.md",
+          "status": "validated"
+        }
+      ]
+    },
+    {
+      "category": "security-operations",
+      "title": "Security Operations (SOC)",
+      "skills": [
+        {
+          "slug": "soc-alert-triage",
+          "title": "SOC Alert Triage & Escalation",
+          "focus": "Alert fidelity, severity judgement, case handling, escalation, FP tuning",
+          "path": "Skills/security-operations/soc-alert-triage/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "siem-log-analysis",
+          "title": "SIEM & Log Analysis",
+          "focus": "SPL, KQL, and Elastic queries, log sources, triage patterns, hunting pivots",
+          "path": "Skills/security-operations/siem-log-analysis/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "network-security-monitoring",
+          "title": "Network Security Monitoring",
+          "focus": "Zeek logs, Suricata alerts, flow analysis, beaconing and C2 detection",
+          "path": "Skills/security-operations/network-security-monitoring/SKILL.md",
           "status": "validated"
         }
       ]

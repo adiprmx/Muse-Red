@@ -7,6 +7,18 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.1] — 2026-12-08
+
+### Added — Security Operations (SOC)
+
+- New category, **Security Operations (SOC)** (`Skills/security-operations/`),
+  with three skills: `soc-alert-triage`, `siem-log-analysis`, and
+  `network-security-monitoring`. v1.0.0 shipped 87 offensive skills against
+  8 blue-team ones; this patch starts closing that gap on the operations
+  side — the queue where alerts are triaged, and the logs everything else
+  is built on.
+- Library totals now **130 skills across 36 categories**, validator 130/130.
+
 ## [1.0.0] — 2026-12-08
 
 First public release. Everything below landed on day one.

@@ -28,7 +28,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 3. If a task spans categories, start with `Skills/infrastructure/offensive-advanced-redteam` for multi-stage operations, or `Skills/reverse-engineering/reverse-engineering-general` for analysis-first work.
 4. Report conclusions as Evidence -> Finding -> Path.
 
-## Skill index — 127 skills, 35 categories
+## Skill index — 130 skills, 36 categories
 
 ### Web Application — `Skills/web/` (16)
 
@@ -253,6 +253,14 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 |---|---|
 | [malware-analysis](Skills/malware/malware-analysis/SKILL.md) | Six-stage analysis, sandbox orchestration, anti-analysis |
 | [malware-detection-content](Skills/malware/malware-detection-content/SKILL.md) | YARA/Sigma authoring, detection validation |
+
+### Security Operations (SOC) — `Skills/security-operations/` (3)
+
+| Skill | Focus |
+|---|---|
+| [soc-alert-triage](Skills/security-operations/soc-alert-triage/SKILL.md) | Alert fidelity, severity judgement, case handling, escalation, FP tuning |
+| [siem-log-analysis](Skills/security-operations/siem-log-analysis/SKILL.md) | SPL, KQL, and Elastic queries, log sources, triage patterns, hunting pivots |
+| [network-security-monitoring](Skills/security-operations/network-security-monitoring/SKILL.md) | Zeek logs, Suricata alerts, flow analysis, beaconing and C2 detection |
 
 ### Digital Forensics & IR — `Skills/forensics/` (3)
 

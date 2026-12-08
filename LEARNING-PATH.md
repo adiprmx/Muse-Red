@@ -74,9 +74,11 @@ Platforms: `apk-reverse` (Operator) -> `dotnet-reverse` (Operator) -> `js-revers
 
 Specialist: `anti-analysis-techniques` (Advanced) -> `dsl-vm-reverse` (Advanced) -> `protocol-reverse` (Advanced) -> `binary-diff` (Advanced) -> `patch-diff-exploit` (Advanced)
 
-## Block 10 — Blue team: malware, forensics, threat, audit
+## Block 10 — Blue team: operations, malware, forensics, threat, audit
 
 Malware: `malware-analysis` (Operator) -> `malware-detection-content` (Operator)
+
+Security operations: `soc-alert-triage` (Foundations) -> `siem-log-analysis` (Operator) -> `network-security-monitoring` (Operator)
 
 Forensics & response: `digital-forensics` (Operator) -> `memory-forensics` (Advanced) -> `incident-response` (Operator)
 
