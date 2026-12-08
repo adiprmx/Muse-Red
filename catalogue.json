@@ -451,13 +451,13 @@
         "slug": "offensive-bug-identification",
         "title": "Bug Identification",
         "focus": "Code review patterns, static analysis triggers",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-vuln-classes",
         "title": "Vulnerability Classes",
         "focus": "Taxonomy, real-world examples, classification",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -469,13 +469,13 @@
         "slug": "crypto-implementation-attacks",
         "title": "Cryptographic Implementation Attacks",
         "focus": "Padding oracles, nonce misuse, weak randomness",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "tls-ssl-attacks",
         "title": "TLS / SSL Attacks",
         "focus": "Protocol downgrade, certificate and configuration flaws",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -487,13 +487,13 @@
         "slug": "privesc-linux",
         "title": "Linux Privilege Escalation",
         "focus": "Kernel, SUID, capabilities, cron, service abuse",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "privesc-windows",
         "title": "Windows Privilege Escalation",
         "focus": "Tokens, services, UAC, credential stores",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -505,19 +505,19 @@
         "slug": "lateral-movement",
         "title": "Lateral Movement",
         "focus": "Pass-the-hash/ticket, remote services, pivoting",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "persistence-mechanisms",
         "title": "Persistence Mechanisms",
         "focus": "Userland and system persistence across platforms",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "data-exfiltration",
         "title": "Data Exfiltration",
         "focus": "Channels, staging, detection surfaces",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -529,7 +529,7 @@
         "slug": "database-security",
         "title": "Database Security Assessment",
         "focus": "MySQL/PG/MSSQL/Mongo/Redis exposure and configuration",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -541,19 +541,19 @@
         "slug": "phishing-campaigns",
         "title": "Phishing Campaigns",
         "focus": "Campaign design, infrastructure, measurement",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "email-security-analysis",
         "title": "Email Security & Phishing Analysis",
         "focus": "SPF/DKIM/DMARC, BEC, header and payload analysis",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "vishing-smishing",
         "title": "Vishing & Smishing",
         "focus": "Voice and SMS social engineering operations",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -565,19 +565,19 @@
         "slug": "supply-chain-attacks",
         "title": "Supply Chain Attacks",
         "focus": "Dependency confusion, build integrity, SBOM/SCA",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "dependency-confusion",
         "title": "Dependency Confusion",
         "focus": "Namespace hijacking across package ecosystems",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "cicd-pipeline-attacks",
         "title": "CI/CD Pipeline Attacks",
         "focus": "Pipeline exploitation, secrets extraction",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },

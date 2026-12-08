@@ -2,8 +2,8 @@
   "name": "Muse-Red",
   "total_skills": 122,
   "categories": 34,
-  "written": 62,
-  "validated": 62,
+  "written": 78,
+  "validated": 78,
   "categories_detail": [
     {
       "category": "web",
@@ -520,14 +520,14 @@
           "title": "Bug Identification",
           "focus": "Code review patterns, static analysis triggers",
           "path": "Skills/fuzzing/offensive-bug-identification/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-vuln-classes",
           "title": "Vulnerability Classes",
           "focus": "Taxonomy, real-world examples, classification",
           "path": "Skills/fuzzing/offensive-vuln-classes/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -540,14 +540,14 @@
           "title": "Cryptographic Implementation Attacks",
           "focus": "Padding oracles, nonce misuse, weak randomness",
           "path": "Skills/cryptography/crypto-implementation-attacks/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "tls-ssl-attacks",
           "title": "TLS / SSL Attacks",
           "focus": "Protocol downgrade, certificate and configuration flaws",
           "path": "Skills/cryptography/tls-ssl-attacks/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -560,14 +560,14 @@
           "title": "Linux Privilege Escalation",
           "focus": "Kernel, SUID, capabilities, cron, service abuse",
           "path": "Skills/privilege-escalation/privesc-linux/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "privesc-windows",
           "title": "Windows Privilege Escalation",
           "focus": "Tokens, services, UAC, credential stores",
           "path": "Skills/privilege-escalation/privesc-windows/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -580,21 +580,21 @@
           "title": "Lateral Movement",
           "focus": "Pass-the-hash/ticket, remote services, pivoting",
           "path": "Skills/post-exploitation/lateral-movement/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "persistence-mechanisms",
           "title": "Persistence Mechanisms",
           "focus": "Userland and system persistence across platforms",
           "path": "Skills/post-exploitation/persistence-mechanisms/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "data-exfiltration",
           "title": "Data Exfiltration",
           "focus": "Channels, staging, detection surfaces",
           "path": "Skills/post-exploitation/data-exfiltration/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -607,7 +607,7 @@
           "title": "Database Security Assessment",
           "focus": "MySQL/PG/MSSQL/Mongo/Redis exposure and configuration",
           "path": "Skills/database/database-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -620,21 +620,21 @@
           "title": "Phishing Campaigns",
           "focus": "Campaign design, infrastructure, measurement",
           "path": "Skills/social-engineering/phishing-campaigns/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "email-security-analysis",
           "title": "Email Security & Phishing Analysis",
           "focus": "SPF/DKIM/DMARC, BEC, header and payload analysis",
           "path": "Skills/social-engineering/email-security-analysis/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "vishing-smishing",
           "title": "Vishing & Smishing",
           "focus": "Voice and SMS social engineering operations",
           "path": "Skills/social-engineering/vishing-smishing/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -647,21 +647,21 @@
           "title": "Supply Chain Attacks",
           "focus": "Dependency confusion, build integrity, SBOM/SCA",
           "path": "Skills/supply-chain/supply-chain-attacks/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "dependency-confusion",
           "title": "Dependency Confusion",
           "focus": "Namespace hijacking across package ecosystems",
           "path": "Skills/supply-chain/dependency-confusion/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "cicd-pipeline-attacks",
           "title": "CI/CD Pipeline Attacks",
           "focus": "Pipeline exploitation, secrets extraction",
           "path": "Skills/supply-chain/cicd-pipeline-attacks/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },

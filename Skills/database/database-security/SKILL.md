@@ -1,0 +1,381 @@
+---
+name: database-security
+description: Authorized database security assessment covering exposure, authentication, privilege, and configuration review across MySQL, PostgreSQL, Microsoft SQL Server, MongoDB, and Redis.
+---
+
+# Database Security Assessment
+A complete methodology for assessing database exposure and configuration across MySQL, PostgreSQL, Microsoft SQL Server, MongoDB, and Redis on authorized engagements.
+
+## Overview
+Databases hold the data every other control exists to protect, yet they are routinely the least examined layer of an environment. Application testing stops at the login form, network scanning notes that a port is open, and the database itself — its accounts, its privileges, its network bindings, its audit settings, its dangerous features — goes unreviewed for years. This skill is the review that closes that gap.
+
+A database security assessment answers five questions, in order:
+
+1. **Exposure** — where can this database be reached from, by whom, over what network paths, encrypted or not?
+2. **Authentication** — who can log in, with what strength of credential, from which hosts, and are there default, shared, stale, or over-broad accounts?
+3. **Authorization** — what can each account actually do, and does any account hold power far beyond its application's real needs?
+4. **Configuration** — which dangerous features are enabled: remote administration, file read/write from SQL, command execution, external calls, unauthenticated modes, verbose error and log leakage?
+5. **Evidence and audit** — if something went wrong tomorrow, would the logs prove what happened, and are those logs protected from the database's own administrators?
+
+The assessment covers five engines, because real environments mix them:
+
+- **MySQL and MariaDB** — the default database of the web stack, frequently exposed, frequently running with a powerful `root` account and dangerous global privileges such as `FILE`, `SUPER`, and `GRANT OPTION`.
+- **PostgreSQL** — powerful and generally secure by default, but its `pg_hba.conf` host rules, `superuser` accounts, extension ecosystem, and `COPY ... TO PROGRAM`-class features decide its real posture.
+- **Microsoft SQL Server** — deeply integrated with Windows and Active Directory, with high-impact features such as `xp_cmdshell`, linked servers, CLR integration, and the `sysadmin` fixed server role.
+- **MongoDB** — historically deployed without authentication, still found bound to all interfaces with no access control, and governed by a role model that is often reduced to a single all-powerful user.
+- **Redis** — an in-memory store that was designed for trusted networks and is still placed on untrusted ones; unauthenticated access can mean full data access, file write through configuration commands, and in old versions, code execution paths.
+
+At a glance, the engines differ in where their risk concentrates:
+
+| Engine | Default port | Most common critical failure | Signature dangerous capability |
+|---|---|---|---|
+| MySQL / MariaDB | 3306 | Remote `root` or anonymous access; application accounts with global privileges | `FILE` privilege — reading and writing host files from SQL |
+| PostgreSQL | 5432 | `pg_hba.conf` trust rules or overly broad host ranges | Superuser server-side `COPY` and untrusted-language extensions reaching the host |
+| Microsoft SQL Server | 1433 | `sa` enabled with a weak password; sprawling `sysadmin` membership | `xp_cmdshell` and SQL Agent jobs executing operating system commands |
+| MongoDB | 27017 | Authentication disabled on a network-bound instance | Full unauthenticated read/write of every database on the server |
+| Redis | 6379 | No authentication, protected mode off, bound to all interfaces | `CONFIG` and persistence commands turning data access into file write |
+
+The method is read-only first and proof-based throughout. Findings are demonstrated with the smallest possible evidence: a version banner, an account list, a privilege listing, a harmless read of a test value planted for the assessment, or a configuration value read back. The assessment never needs to extract real business data, modify production records, or execute operating system commands on a production host to prove that a dangerous capability exists — the privilege or setting that grants the capability is itself the evidence, confirmed in a lab clone when a live demonstration is genuinely required.
+
+Results are reported as Evidence -> Finding -> Path: what was observed, what it means, and how an attacker would chain it — from an exposed port, through a weak account, to data access, file write, or host compromise. That chain, not a list of version numbers, is what lets an owner prioritise fixes.
+
+## When to use
+Use this skill when:
+
+- A penetration test or security review scope explicitly includes one or more database systems or the segments that host them.
+- A new database is being deployed and needs a pre-production hardening review against a known baseline.
+- An organisation suspects database exposure — for example after a cloud migration, a firewall change, or a network re-segmentation — and needs the actual reachable surface measured.
+- A compliance programme (payment card, health, financial, or internal policy) requires evidence about database authentication, encryption, privilege, and audit configuration.
+- An incident investigation needs to establish what access was possible: which accounts existed, what they could do, and what the logs can and cannot prove.
+- A vulnerability scan reports database findings and someone must validate which are real, reachable, and exploitable in context rather than theoretical.
+- An application review finds SQL injection or a leaked connection string, and the follow-on question is what that database access actually reaches.
+- A merger, acquisition, or inherited environment needs its database estate inventoried and risk-ranked quickly.
+
+Do not use this skill when:
+
+- There is no written authorization naming the database systems, hosts, or segments in scope.
+- The task is ordinary database administration, performance tuning, schema design, or query optimisation with no security question attached.
+- The database belongs to a third party — a SaaS provider, a hosting customer, another tenant — and is not named in the authorization. Shared hosting and managed services limit testing to the customer-controlled layer the provider permits.
+- The only way to test would be destructive: dropping objects, locking accounts with password guessing against production, or filling disks with log or backup tests. Find the read-only proof instead, or test in a clone.
+- The request is to extract, copy, or exfiltrate real data. That is never an assessment activity under this skill; planted test records prove access paths.
+
+## Authorization & scope
+Record target, scope, and permission BEFORE any active step. No port probe, login attempt, or configuration read begins until this section is completed in the engagement notes.
+
+Record all of the following:
+
+- Engagement identifier and the written permission source: contract, statement of work, ticket, or owner approval, with date and approver name or role.
+- Target inventory: for each database — engine and version (if known), host or endpoint, port, instance or service name, environment (production, staging, development, lab), and the business owner.
+- Network vantage points: from where testing will be performed — external, internal user segment, server segment, and the database segment itself. Exposure results differ per vantage point and must be labelled with one.
+- Accounts provided: any credentials issued for the assessment, who issued them, their intended privilege level, and whether credential testing (default and weak password checks) is permitted, against which accounts, and with what attempt limits and lockout precautions.
+- Allowed actions: read-only enumeration, configuration review, privilege listing, test-record creation in an agreed test schema or database, controlled demonstration in a lab clone.
+- Forbidden actions: modifying or deleting real data, changing production accounts or passwords, enabling dangerous features on production systems to "prove" them, denial of service, and extracting real records beyond the minimum agreed sample — which should normally be zero.
+- Data handling: assessment output will itself be sensitive (account lists, privilege maps, connection details). Record where it is stored, who may see it, and when it is destroyed.
+- Maintenance window and emergency contact: who can halt testing, and the database owner's escalation path if a fragile system reacts badly to even read-only load.
+- Managed-service boundary: for cloud-hosted databases, which layers the provider owns, which the customer owns, and which tests the provider's policy allows.
+
+Scope rules:
+
+- An open database port discovered on a host outside the inventory is reported, not probed further, until scope is amended in writing.
+- Credential testing stops at the agreed attempt ceiling and never targets accounts the owner has marked as lockout-sensitive, such as service accounts wired to production applications.
+- If enumeration reveals data suggesting a prior compromise — unknown accounts, unexpected jobs or triggers, unfamiliar linked servers — pause assessment work, preserve the evidence, and notify the engagement lead and owner. Incident response outranks assessment.
+
+## Workflow
+Work the phases in order for each engine in scope. Later phases assume the inventory and access established earlier; skipping ahead produces findings nobody can reproduce.
+
+### Phase 1 — Inventory and discovery
+1. Build the target list from the scope record, configuration management data, and owner interviews. Note every claimed instance.
+2. Sweep the in-scope segments for database listeners using the standard ports in the Tooling tables plus owner-documented custom ports.
+3. Record every responding service: host, port, engine fingerprint, and version where the service volunteers it.
+4. Reconcile discovered services against the claimed inventory. Unregistered, forgotten, and shadow instances are findings in themselves — they are unpatched, unmonitored, and unowned.
+5. Identify replicas, cluster members, listeners on secondary interfaces, and cloud endpoints that mirror the primary; each is a separate exposure surface.
+
+### Phase 2 — Exposure and network review
+1. For each instance, test reachability from every in-scope vantage point: external, user segment, server segment, database segment, and any guest or partner network.
+2. Record whether the listener binds to localhost, a specific interface, or all interfaces, and whether a host firewall restricts it independently of network firewalls.
+3. Determine whether connections are encrypted: is TLS offered, required, or unavailable; are certificates valid and issued by a trusted authority, or self-signed and unverified by clients?
+4. Check for companion exposure on the same host: administration interfaces, web consoles, monitoring endpoints, backup agents, and file shares that reveal database files or backups.
+5. Review cloud security groups, network ACLs, and firewall rules for the database ports, and flag any rule broader than the documented application sources.
+
+### Phase 3 — Authentication review
+1. Determine whether authentication is enabled at all. An unauthenticated MongoDB or Redis instance, or a MySQL/PostgreSQL service accepting trust-based local rules from remote hosts, is a critical finding proven by a single harmless read of a test key or version value.
+2. Test agreed default and vendor-known accounts only within the credential-testing limits recorded in scope.
+3. List all accounts: name, source-host restrictions, authentication plugin or method, password age or expiry policy where visible, and last-used evidence where the engine records it.
+4. Flag shared accounts used by multiple applications or people, accounts named after departed staff, test and temporary accounts that were never removed, and accounts with no password where the engine permits that state.
+5. Review how applications authenticate: connection strings in configuration files, secrets in environment variables or code, and whether application accounts are unique per application or one shared account serves everything.
+
+### Phase 4 — Authorization and privilege review
+1. For every account, list its effective privileges, roles, and memberships, including privileges inherited through roles and groups.
+2. Identify administrative accounts: MySQL `root` and holders of `SUPER` or `ALL PRIVILEGES`, PostgreSQL superusers, SQL Server `sysadmin` members, MongoDB `root` role holders, and Redis instances where the single password grants everything.
+3. Compare application accounts against least privilege: an account that only reads two tables should not hold write, DDL, grant, file, or server-level rights.
+4. Review dangerous privilege grants specifically: file read/write, user creation and grant options, replication and backup rights, extension or assembly loading, and any path from SQL rights to operating system capability.
+5. Check separation of duties: are the accounts that administer the server the same accounts applications connect with, and can a database administrator also erase the audit trail of their own actions?
+
+### Phase 5 — Configuration review
+1. Collect the engine's effective configuration: configuration files, dynamic settings read back from the running server, and cloud parameter groups where applicable.
+2. Work the engine checklist in the Techniques section line by line; record each item as compliant, non-compliant, or not applicable, with the observed value as evidence.
+3. Review enabled features that expand the attack surface: remote administration, external procedure execution, ad hoc distributed queries, CLR or extension loading, scripting languages, and HTTP or mail features inside the database.
+4. Review error handling and information leakage: verbose errors to clients, query and error logs readable by low-privilege users, and logs that record credentials or sensitive values.
+5. Review backup configuration: where backups land, who can read them, whether they are encrypted, and whether the backup path is itself an easier target than the database.
+
+### Phase 6 — Audit, logging, and monitoring review
+1. Determine what is logged: connections, failed logins, privilege changes, DDL, administrative actions, and — where policy requires — reads of sensitive tables.
+2. Determine where logs go, how long they are kept, who can read or alter them, and whether they leave the host to a central system the database administrator cannot reach.
+3. Test the pipeline with an agreed harmless event: one failed login from the test account, then confirm the event appears in the expected log and, where claimed, in central monitoring.
+4. Check alerting on the events that matter: repeated failed logins, new account creation, privilege grants, audit being disabled, and connections from unusual sources.
+
+### Phase 7 — Controlled validation
+1. Select the small number of high-impact findings that genuinely need demonstration beyond configuration evidence.
+2. Demonstrate in a lab clone wherever possible. On production, demonstrate only with planted test records, in the agreed test schema, inside the agreed window.
+3. Typical safe validations: reading the planted record with an over-privileged application account, connecting from a segment that should be blocked, or showing that a disabled audit setting records nothing for the test event.
+4. Never validate by extracting real data, executing host commands on production, or writing files outside the agreed test location.
+
+### Phase 8 — Reporting and retest
+1. Write findings as Evidence -> Finding -> Path (see Evidence & reporting).
+2. Prioritise by chain position: an exposed, unauthenticated instance outranks a hardening nit on an unreachable one.
+3. Agree remediation owners and dates with the database and platform teams.
+4. Retest fixed items with the same vantage points and accounts as the original test, and record the new observed values.
+5. Destroy assessment extracts, account listings, and any test records per the data-handling record, and confirm destruction in the close-out note.
+
+## Techniques
+The tables below are the working checklists. Every row is a check to perform and record; "evidence" is the value, listing, or response that proves the result.
+
+### Cross-engine exposure checks
+
+| Check | How to verify | Risk when it fails | Evidence to record |
+|---|---|---|---|
+| Listener reachable from untrusted segment | Connect from each vantage point in scope | The database becomes an internet- or user-facing service, attackable directly | Source segment, host, port, success/failure per segment |
+| Binding to all interfaces | Read the engine's bind/listen setting and confirm with connections to secondary addresses | Forgotten interfaces (backup, management, cloud metadata-adjacent) expose the service | Configuration value plus connection results per interface |
+| TLS not required | Connect without TLS and with an invalid certificate; read the engine's TLS settings | Credentials and data cross the network in clear text or are interceptable | Setting values, handshake results |
+| Version disclosure | Read the banner and version response an unauthenticated client receives | Attackers select exact exploits for the disclosed version | Banner text, version string |
+| Companion services exposed | Enumerate the host's other listeners and consoles | A weak monitoring or admin console bypasses strong database controls | Port list, console names, authentication state |
+| Unregistered instance | Compare discovery results with the inventory | No patching, no monitoring, no owner | Host, port, engine, "not in inventory" note |
+
+### MySQL / MariaDB checks
+
+| Check | What to look for | Why it matters |
+|---|---|---|
+| `root` remote login | Accounts list shows `root` with a non-localhost host entry, or root connects remotely | Full server control from the network with one credential |
+| Anonymous users | Empty-user entries in the account list | Unauthenticated access paths left from installation |
+| `FILE` privilege | Holders beyond administrators | Reading and writing operating system files from SQL: configuration files, web roots, credential files |
+| `SUPER` / `ALL PRIVILEGES` on application accounts | Global privilege grants to accounts that serve applications | SQL injection in the application becomes server administration |
+| `GRANT OPTION` spread | Non-administrative accounts able to grant privileges | Privilege escalation inside the database, hard to audit after the fact |
+| `local_infile` enabled | Setting read back as on | Client-side file reading abused by rogue servers and some application flaws |
+| `secure_file_priv` unset | Setting empty or pointing at a broad directory | File write primitives land wherever the server process can write |
+| General query log to table/file readable broadly | Log destination and permissions | Logs accumulate credentials, tokens, and sensitive query values |
+| Test database present | The default `test` database exists with broad access | A forgotten, weakly controlled writable space on a production server |
+| TLS and `REQUIRE_SSL` | Accounts not flagged to require SSL; server TLS settings off | Clear-text credentials and data on the wire |
+| UDF / plugin directory writable | Plugin path permissions and installed plugins list | User-defined function loading is a known path from SQL to code execution |
+
+### PostgreSQL checks
+
+| Check | What to look for | Why it matters |
+|---|---|---|
+| `pg_hba.conf` trust rules | Any `trust` method, especially for non-local or broad CIDR entries | No password at all for matching connections |
+| `pg_hba.conf` broad CIDR with password auth | `0.0.0.0/0` or wide ranges with `md5`/`scram-sha-256` | The whole network may attempt logins; strength rests entirely on passwords |
+| `listen_addresses = '*'` | Setting read back from the running server | Combined with permissive host rules, the database is network-facing everywhere |
+| Superuser count | Accounts with the superuser attribute beyond the bootstrap account | Superusers bypass all internal permission checks and can reach the host through server features |
+| `postgres` account password state | Default administrative account with a weak, known, or shared password | The most guessed account on the engine |
+| Dangerous extensions installed | `plpythonu`, `plperlu`, file and HTTP extensions, `pg_cron` in unexpected databases | Untrusted-language and external-access extensions turn SQL access into host-level capability |
+| `COPY` to file/program rights | Who can use server-side `COPY` — effectively superusers, but verify no role grants widen it | File read/write and, in modern versions, program execution from SQL |
+| Row security and default privileges | Schemas relying on defaults that grant broad access to `PUBLIC` | New objects silently become readable by every account |
+| Logging configuration | `log_connections`, `log_disconnections`, statement logging settings | Without connection logging, brute force and misuse leave no trail |
+| `password_encryption` | Set to the current strong hashing method, not a legacy one | Stored verifier strength decides offline cracking cost after any leak |
+
+### Microsoft SQL Server checks
+
+| Check | What to look for | Why it matters |
+|---|---|---|
+| `sysadmin` membership | Logins in the fixed server role beyond named administrators | `sysadmin` is total: data, configuration, and paths to host commands |
+| `sa` account state | Enabled, weak or shared password, or used by applications | The most attacked login on the engine; should be disabled or uniquely held where possible |
+| Mixed mode authentication | Server authentication enabled where Windows-only was intended | SQL logins bypass domain password policy and lockout unless separately configured |
+| `xp_cmdshell` | Feature enabled, and who may execute it | Direct operating system command execution as the service account |
+| CLR integration and unsafe assemblies | `clr enabled` on, assemblies marked unsafe/external access | Code execution inside the server process |
+| Linked servers | Configured links, their security context, and stored credentials | A low-value server becomes a bridge into high-value ones, often with stored privileged credentials |
+| Ad hoc distributed queries | Feature enabled | `OPENROWSET`-style access to external data sources from any query context |
+| SQL Server Agent jobs | Job owners, steps running operating system commands or scripts, and who can create jobs | Scheduled, persistent code execution owned by powerful accounts |
+| Service account privilege | The Windows account running the engine is a local or domain administrator | Database compromise becomes host or domain compromise without further escalation |
+| Audit specification | Server and database audit specifications present, enabled, and writing somewhere protected | Without them, administrative misuse is invisible |
+| Default trace and error log access | Who can read logs that capture queries and login events | Logs leak both data and the evidence trail itself |
+
+### MongoDB checks
+
+| Check | What to look for | Why it matters |
+|---|---|---|
+| Authentication disabled | Connecting without credentials succeeds; authorization setting off | The classic internet-exposed MongoDB failure: full read/write for anyone who connects |
+| Binding | `bindIp` includes all interfaces or the instance sits behind a permissive security group | Network reachability turns any authentication weakness into remote compromise |
+| Single all-powerful user pattern | Every application connects as a `root`-role user | Application compromise equals full cluster control, including user creation |
+| Built-in role over-assignment | Applications holding `readWriteAnyDatabase` or `dbAdminAnyDatabase` instead of database-scoped roles | Lateral movement between databases on the same cluster |
+| JavaScript / scripting features | Server-side scripting settings in older deployments | Historical path from data access to code execution |
+| HTTP / REST interfaces | Legacy web interfaces enabled on old versions | A second, weaker access path beside the wire protocol |
+| Audit logging | Available and enabled (edition-dependent), with a protected destination | Community deployments often have no usable audit trail at all |
+| TLS | `net.tls` mode — disabled, allowed, or required | "Allowed" still permits clear-text connections from misconfigured clients |
+| Backup exposure | Snapshot and dump directories shared, published, or in world-readable storage | The backup is the database, without the database's controls |
+
+### Redis checks
+
+| Check | What to look for | Why it matters |
+|---|---|---|
+| No password / no ACL | Connecting without `AUTH` succeeds and commands run | Unauthenticated full data access — and historically much worse (below) |
+| Protected mode off with broad binding | `protected-mode no` plus binding to external interfaces | The exact combination behind mass internet exploitation of Redis |
+| Dangerous commands available | `CONFIG`, `DEBUG`, `FLUSHALL`, `EVAL`, `MODULE`, replication commands usable by the application identity | `CONFIG SET` plus save commands historically gave file write; module loading gives code execution on versions that support it |
+| ACL granularity (modern versions) | Users defined with least-privilege command and key patterns, or one default user with everything | ACLs exist precisely to stop the application identity from administering the server |
+| Persistence to writable paths | RDB/AOF directory settings and the service account's write permissions | File-write impact is decided by where the process can write |
+| TLS and client authentication | TLS port configured, required, and certificate verification enforced | A cache full of session tokens in clear text is a credential store |
+| Data sensitivity reality check | What applications actually store: sessions, tokens, reset links, cached personal data | "It is only a cache" routinely understates the real data at risk |
+| Replication exposure | Replica endpoints and replication credentials as exposed as the primary | Secondaries are configured last and forgotten first |
+
+### Privilege-chain patterns to test explicitly
+
+| Starting point | Chain to verify | End state |
+|---|---|---|
+| Network reachability only | Exposed listener -> default or weak account -> data read | Confidentiality failure without any application flaw |
+| Application SQL injection | Application account -> excessive privileges -> file read or second database | One web flaw becomes estate-wide data access |
+| Any low-privilege login | Grant options or role membership -> self-granted administration | Insider or compromised-account escalation |
+| Database administration | File write, command features, or agent jobs -> host execution | Data-tier compromise becomes host compromise |
+| One server | Linked servers, replication, or backup access -> second server | Lateral movement entirely inside the data tier |
+| Backup access only | Readable unencrypted backup -> offline credential and data extraction | The softest copy of the data decides the real security |
+
+### Cloud-managed and containerised databases
+
+| Check | What to look for | Why it matters |
+|---|---|---|
+| Public endpoint enabled | The managed instance has a public address or an allow-list containing broad ranges | The provider's convenience toggle quietly recreates internet exposure |
+| Parameter group drift | Cloud parameter groups differ from the on-premises baseline (TLS, logging, feature switches) | Managed does not mean hardened; defaults differ per provider and drift per deployment |
+| Provider-level administrators | Cloud accounts and roles that can reset the master password, restore snapshots, or disable logging | Control of the database may sit with cloud identities the database team never reviews |
+| Snapshot and backup sharing | Snapshots shared with other accounts or made public; cross-region copies unaccounted for | A shared snapshot is a full data copy outside every database control |
+| Container image databases | Databases running in containers with published ports, default environment-variable passwords, and data on shared volumes | Development convenience images reach production networks with development credentials |
+| Infrastructure-as-code secrets | Connection strings and master passwords in repositories, state files, or CI variables | The deployment pipeline becomes the easiest place to steal the keys |
+
+### Version, patch, and support status
+
+For every instance, record the exact version and assess it explicitly:
+
+| Question | How to answer it |
+|---|---|
+| Is the version within vendor support? | Compare the observed version against the vendor's published lifecycle for that engine |
+| Are there known, remotely exploitable vulnerabilities for this exact version? | Check the vendor's security advisories and the CVE record for the observed version, and note exploit availability in general terms |
+| Is the patch gap explained by a compensating control? | An old version reachable only from a hardened segment with strong authentication is a different finding from the same version exposed — state which |
+| Do replicas and secondaries match the primary's version? | Version skew between cluster members is common and hides the weakest member from version-only reviews |
+| Is there a working upgrade path? | Note end-of-life engines with no in-place upgrade route; the remediation is a migration project and should be reported as one, with interim controls |
+
+## Tooling
+Use the engine's own client and a small set of general tools. Native clients produce evidence in the format administrators recognise, which makes findings easier to confirm and retest.
+
+### General and network tools
+
+| Tool / facility | Use in this skill | Notes |
+|---|---|---|
+| Terminal (shell) | All client sessions, output capture, and hashing of exported evidence | Keep a transcript per target; timestamps and the exact commands run are part of the evidence |
+| `nmap` (concept level) | Host discovery and port/service detection across in-scope segments for the standard database ports and documented custom ports | Service detection output fingerprints engines and versions; always scope scans to the authorized segments and rates agreed with operations |
+| TCP connection test (`nc`, shell redirection, or platform equivalent) | Quick reachability checks per vantage point before full client connections | A refused, timed-out, and accepted connection are three different findings; record which |
+| `openssl s_client` | Inspect TLS offered by database listeners that support it, and certificate validity | Record protocol versions, cipher, issuer, and expiry |
+| Packet capture on the test host (where permitted) | Prove clear-text credentials or data on a test connection | Use only the assessment's own test account and planted values as the captured content |
+
+### Standard database ports (discovery reference)
+
+| Engine | Default port | Notes |
+|---|---|---|
+| MySQL / MariaDB | 3306 | Frequently also found on non-standard ports for "obscurity"; sweep documented custom ports too |
+| PostgreSQL | 5432 | Multiple clusters on one host often use consecutive ports |
+| Microsoft SQL Server | 1433 (TCP), 1434 (UDP browser service) | Named instances may use dynamic ports; the browser service itself is an information source |
+| MongoDB | 27017 | Replica set members commonly on consecutive ports; sharded clusters add router ports |
+| Redis | 6379 | Cluster mode adds a bus port 10000 higher; Sentinel uses its own port — all are exposure surface |
+
+### Native database clients
+
+| Client | Engine | Typical assessment use |
+|---|---|---|
+| `mysql` | MySQL / MariaDB | Account and grant listing (`SHOW GRANTS`), settings read-back (`SHOW VARIABLES`), TLS status |
+| `psql` | PostgreSQL | Role and privilege listing (`\du`, catalog queries), host-rule review via server files and `pg_hba_file_rules`, settings via `SHOW` |
+| `sqlcmd` | Microsoft SQL Server | Login and role queries against system catalog views, feature settings via `sp_configure`, linked server enumeration |
+| `mongosh` | MongoDB | Authentication state, user and role listing (`getUsers`, role privilege inspection), server parameters |
+| `redis-cli` | Redis | `AUTH`/`ACL` inspection, `INFO`, `CONFIG GET` for binding, protected mode, and persistence settings |
+
+### Representative evidence queries (concepts)
+Run the engine's documented catalog views rather than guessing: account lists, grant and role membership views, configuration/settings views, audit and log destination settings, and feature switches. Record the exact query or command with its output. Where a setting lives in a file (`pg_hba.conf`, `my.cnf`, Redis configuration), record the file path, the relevant lines, and the file's permissions — a world-writable configuration file is a finding regardless of its current contents.
+
+### Tooling safety rules
+- Prefer read-only commands. Any command that changes state — creating a test record, a test account, a test ACL — needs the scope record to allow it and the change to be logged and reverted.
+- Password testing uses only the agreed account list and attempt ceiling, with delays that respect lockout policies. Stop at the first success per account and record it; do not continue guessing.
+- Never point bulk extraction, benchmarking, or load tools at a production database as part of a security configuration review. They answer performance questions, not security ones, and they create the outage the assessment exists to prevent.
+- Treat all client output as sensitive: transcripts contain account names, network layout, and sometimes connection strings. Store them under the data-handling rules recorded in scope.
+
+## Evidence & reporting
+Report every result as **Evidence -> Finding -> Path**. Version numbers and scanner output alone are not findings.
+
+### Evidence to capture per instance
+- Host, port, engine, and version, with the discovery output or banner that establishes them.
+- Reachability matrix: which vantage points could connect, with the test used and its result.
+- TLS posture: offered, required, certificate details, and the result of a clear-text connection attempt.
+- Complete account list with hosts, methods, and privilege or role assignments, as exported from the engine's own catalogs.
+- Configuration values for every checklist item assessed, quoted as read back from the running server — not only as written in files, since the two can differ.
+- The failed-login test event and where it did or did not appear in logs and monitoring.
+- Screenshots or transcripts for any unauthenticated access, showing only version data or the planted test value — never real records.
+
+### Finding structure
+Each finding states:
+
+1. **Evidence** — the observed value, listing, or connection result, with the command or query that produced it and the vantage point it was produced from.
+2. **Finding** — the security meaning in plain terms: what control is absent or misconfigured, and which data or capability it exposes.
+3. **Path** — how an attacker chains it: for example, "Reachable from the user segment (Evidence A), the instance accepts the vendor default administrative login (Evidence B); that account holds file-write privileges (Evidence C), giving an attacker on any workstation a path to read application configuration files from the host and recover the application's own credentials."
+
+### Severity guidance
+- **Critical** — unauthenticated access, or default/weak administrative credentials, on an instance reachable from an untrusted network; or a demonstrated chain from database access to host command execution.
+- **High** — administrative or file-level privileges held by application accounts on reachable instances; linked-server or backup paths that hand a low-value compromise a high-value one; authentication enabled but audit absent on a sensitive production instance.
+- **Medium** — TLS not required, verbose version disclosure combined with unpatched versions, excessive accounts and stale access, logs kept only on the host under the administrator's control.
+- **Low** — hardening deviations on instances reachable only from tightly controlled segments, with authentication, least privilege, and audit otherwise in place.
+
+Rate the chain, not the checkbox: the same weak password is a different severity on an internet-facing instance, a user-segment instance, and a localhost-only instance. State the reachability in every rating.
+
+### Report contents
+- Estate summary: instances found versus instances expected, per engine, with the exposure matrix.
+- Per-engine findings in Evidence -> Finding -> Path form, each with the exact remediation: the setting to change, the privilege to revoke, the account to remove.
+- A privilege map: accounts against capabilities, so owners can see concentration of power at a glance.
+- Audit readiness statement: for each production instance, what a future investigation could and could not prove from its logs.
+- Quick wins separated from structural work: disabling an exposed listener is an afternoon; redesigning application accounts is a project. Do not blend them.
+- Retest results with the new observed values beside the old, and a list of items accepted as risk by a named owner, where that is the outcome.
+
+## Defence notes
+Include the relevant notes with each finding so the report fixes as well as finds.
+
+- **Bind narrowly, then firewall again.** Databases should listen only on the interfaces their applications use, and network controls should independently restrict sources to named application hosts. Either layer failing should still leave the database unexposed.
+- **Never expose a database directly to the internet.** Administration and application access belong behind VPN, bastion, or private connectivity. If a cloud database has a public endpoint, that decision needs a named owner and a compensating control, not a default.
+- **Require TLS with verification.** Offer it, require it, and make clients verify certificates. "TLS available" with clients configured to not verify is decoration.
+- **Delete defaults on day one.** Remove anonymous and test accounts, set or disable vendor administrative accounts deliberately, and scan for them continuously — they reappear through restores and rebuilds.
+- **One account per application, least privilege each.** Applications get the tables and operations they need and nothing else: no DDL in production runtime accounts, no file privileges, no grant options, no server administration.
+- **Separate administration from use.** Named individual administrator accounts, multifactor access to the hosts and consoles around the database, and no shared `root`/`sa`/`postgres` usage in daily work.
+- **Turn dangerous features off, not down.** Command execution, ad hoc external queries, untrusted-language extensions, and module loading should be disabled unless a named workload requires them — and then granted to the smallest identity that can carry the risk.
+- **Backups are databases too.** Encrypt them, restrict them more tightly than the live system, test restores, and audit who reads them. Attackers prefer the copy with no audit logging.
+- **Log off the box.** Connection, authentication, privilege-change, and administrative-action logs should stream to a system the database administrator cannot alter, with alerting on account creation, grants, and audit shutdown.
+- **Patch and inventory continuously.** Most database breaches use known vulnerabilities or forgotten instances. An accurate, living inventory plus routine patching removes the easiest half of this entire checklist.
+- **For Redis and MongoDB specifically:** treat them as databases, not plumbing. Authentication on, ACLs scoped per application, protected binding, TLS required, and dangerous commands renamed or disabled for application identities.
+
+## Common mistakes
+- **Scanning ports and calling it a database assessment.** An open port is the start of the questions, not the answer to any of them.
+- **Reporting versions without reachability.** An old version on a localhost-only development instance and the same version internet-facing are different risks by orders of magnitude; reports that merge them mislead everyone.
+- **Extracting real data to "prove" access.** A planted record, a catalog listing, or a version read proves the path. Pulling real records creates the very breach the assessment exists to prevent.
+- **Password spraying production accounts without a ceiling.** Locking out the application's service account is an outage caused by the tester. Agree accounts, attempts, and timing in writing first.
+- **Checking configuration files instead of the running server.** Files are edited and not reloaded; servers are reconfigured dynamically and drift from files. Read settings back from the live instance and record both when they differ.
+- **Missing the second copy.** Replicas, restored clones, developer exports, backups, and analytics extracts routinely carry the same data with a fraction of the controls. The assessment covers copies or says explicitly that it does not.
+- **Treating Redis and MongoDB as harmless caches.** Session stores hold live credentials; document stores hold the business. Their findings deserve the same severity logic as any relational system.
+- **Ignoring the service account.** The operating system identity the engine runs as decides whether database compromise stays in the database. It is part of the assessment, not an infrastructure detail.
+- **Listing privileges without judging them.** A grant list is evidence, not analysis. Every administrative and dangerous grant needs a named business reason or a removal recommendation.
+- **Forgetting to check that logging works.** A configured audit destination that silently stopped writing is worse than none, because everyone believes they are covered. Always fire the test event.
+- **Leaving test artifacts behind.** Test accounts, test databases, planted records, and opened firewall rules created for the assessment must be removed and the removal verified; otherwise the assessment itself becomes a finding in the next one.
+
+## Self-check
+Before closing an assessment that used this skill, confirm every item:
+
+- [ ] Authorization and scope — targets, vantage points, accounts, credential-testing limits, and forbidden actions — were recorded before any probing or login attempt.
+- [ ] Every discovered instance was reconciled against the inventory, and unregistered instances were reported as findings.
+- [ ] Exposure results are labelled by vantage point; no reachability claim is made without the segment it was tested from.
+- [ ] Authentication state was verified per instance, including whether authentication exists at all for MongoDB and Redis targets.
+- [ ] Every account's effective privileges were reviewed, and every administrative or dangerous grant has a named reason or a removal recommendation.
+- [ ] Configuration findings quote values read back from the running server, with file-based values recorded separately where they differ.
+- [ ] TLS posture was tested, not assumed: clear-text attempt, required-TLS settings, and certificate validity are all recorded.
+- [ ] Audit and logging were validated with a live test event per production instance, and the result is stated honestly where logging failed.
+- [ ] No real business data was extracted; all demonstrations used catalog evidence or planted test records.
+- [ ] Every finding is written as Evidence -> Finding -> Path, with severity reflecting the full chain including reachability.
+- [ ] Test accounts, records, and access changes created during the assessment were removed and the removal verified.
+- [ ] Assessment output (account lists, transcripts, privilege maps) is stored and destroyed per the data-handling record in scope.
