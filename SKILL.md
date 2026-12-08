@@ -28,7 +28,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 3. If a task spans categories, start with `Skills/infrastructure/offensive-advanced-redteam` for multi-stage operations, or `Skills/reverse-engineering/reverse-engineering-general` for analysis-first work.
 4. Report conclusions as Evidence -> Finding -> Path.
 
-## Skill index — 130 skills, 36 categories
+## Skill index — 134 skills, 36 categories
 
 ### Web Application — `Skills/web/` (16)
 
@@ -254,13 +254,15 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [malware-analysis](Skills/malware/malware-analysis/SKILL.md) | Six-stage analysis, sandbox orchestration, anti-analysis |
 | [malware-detection-content](Skills/malware/malware-detection-content/SKILL.md) | YARA/Sigma authoring, detection validation |
 
-### Security Operations (SOC) — `Skills/security-operations/` (3)
+### Security Operations (SOC) — `Skills/security-operations/` (5)
 
 | Skill | Focus |
 |---|---|
 | [soc-alert-triage](Skills/security-operations/soc-alert-triage/SKILL.md) | Alert fidelity, severity judgement, case handling, escalation, FP tuning |
 | [siem-log-analysis](Skills/security-operations/siem-log-analysis/SKILL.md) | SPL, KQL, and Elastic queries, log sources, triage patterns, hunting pivots |
 | [network-security-monitoring](Skills/security-operations/network-security-monitoring/SKILL.md) | Zeek logs, Suricata alerts, flow analysis, beaconing and C2 detection |
+| [edr-xdr-operations](Skills/security-operations/edr-xdr-operations/SKILL.md) | Endpoint telemetry, Sysmon analysis, alert investigation, host containment, exclusion tuning |
+| [soar-automation](Skills/security-operations/soar-automation/SKILL.md) | Playbook design, enrichment and triage automation, human-in-the-loop gates, guardrails |
 
 ### Digital Forensics & IR — `Skills/forensics/` (3)
 
@@ -333,9 +335,11 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 |---|---|
 | [game-security-anticheat](Skills/game/game-security-anticheat/SKILL.md) | Client trust flaws, memory manipulation, anti-cheat design |
 
-### Purple Team — `Skills/purple-team/` (2)
+### Purple Team — `Skills/purple-team/` (4)
 
 | Skill | Focus |
 |---|---|
 | [purple-team-operations](Skills/purple-team/purple-team-operations/SKILL.md) | ATT&CK-mapped adversary emulation with defenders, detection feedback loops, exercise design, detection/response measurement, continuous validation |
 | [adversary-emulation-testing](Skills/purple-team/adversary-emulation-testing/SKILL.md) | Atomic Red Team, MITRE CALDERA, emulation plans, atomic test coverage mapped to detections |
+| [threat-informed-defense](Skills/purple-team/threat-informed-defense/SKILL.md) | ATT&CK-mapped defenses, coverage-gap analysis, control prioritisation by adversary behaviour |
+| [breach-attack-simulation](Skills/purple-team/breach-attack-simulation/SKILL.md) | BAS platforms, continuous control validation, simulation vs manual emulation, acting on results |

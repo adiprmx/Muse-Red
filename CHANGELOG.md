@@ -7,6 +7,23 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.2] — 2026-12-08
+
+### Added — Purple team depth, endpoint & automation operations
+
+- **Purple Team grows from two skills to four.** `threat-informed-defense`
+  (prioritising controls and detections by real adversary behaviour,
+  ATT&CK-mapped coverage and gap analysis) and `breach-attack-simulation`
+  (BAS platforms, continuous control validation, and acting on results)
+  join `purple-team-operations` and `adversary-emulation-testing`.
+- **Security Operations (SOC) gains an endpoint arm and an automation
+  arm.** `edr-xdr-operations` (endpoint telemetry, Sysmon analysis,
+  containment decisions, exclusion tuning) and `soar-automation`
+  (playbook design, enrichment, human-in-the-loop gates, guardrails)
+  join the triage, SIEM, and network monitoring skills from v1.0.1.
+- Library totals now **134 skills across 36 categories** (111,252 lines),
+  validator 134/134.
+
 ## [1.0.1] — 2026-12-08
 
 ### Added — Security Operations (SOC)

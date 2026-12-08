@@ -4,11 +4,11 @@
 
 # MUSE-RED
 
-### 130 security skills. 36 categories. Zero filler.
+### 134 security skills. 36 categories. Zero filler.
 
 **The full-spectrum security arsenal for Muse: offensive, reverse-engineering, and defensive `SKILL.md` files that turn an AI agent into an operator who has done this before.**
 
-[![Skills](https://img.shields.io/badge/SKILLS-130-b91c1c?style=for-the-badge)](SKILL.md)
+[![Skills](https://img.shields.io/badge/SKILLS-134-b91c1c?style=for-the-badge)](SKILL.md)
 [![Categories](https://img.shields.io/badge/CATEGORIES-36-d97706?style=for-the-badge)](SKILL.md)
 [![Lines](https://img.shields.io/badge/METHODOLOGY-107K%2B%20LINES-111827?style=for-the-badge)](TESTING.md)
 [![License](https://img.shields.io/badge/LICENSE-MUSE--RED%20(MRL)-2563eb?style=for-the-badge)](LICENSE)
@@ -42,15 +42,15 @@ Measured head-to-head against the largest comparable library, **Claude-Red** (ce
 
 | Metric | **Muse-Red** | Claude-Red |
 |---|---:|---:|
-| Skills | **130** | 79 |
+| Skills | **134** | 79 |
 | Categories | **36** | 23 |
-| Total methodology lines | **107,401** | 95,808 |
+| Total methodology lines | **111,252** | 95,808 |
 | Median skill depth | **803 lines** | 519 lines |
-| Files at 1,000+ lines | **31** | 11 |
+| Files at 1,000+ lines | **34** | 11 |
 | Files below the 350-line depth floor | **0** | 19 |
 
 ```diff
-+ 130 skills across 36 categories: web, API, AD, wireless, cloud, exploit dev,
++ 134 skills across 36 categories: web, API, AD, wireless, cloud, exploit dev,
 +   a 15-skill reverse-engineering block, malware, security operations, forensics, threat hunting,
 +   purple team, blockchain, physical, automotive, telecom, game security
 + Every Claude-Red topic is covered, then the map keeps going where theirs stops
@@ -59,7 +59,7 @@ Measured head-to-head against the largest comparable library, **Claude-Red** (ce
 - 0 invented techniques: every claim is anchored to a public, checkable source
 ```
 
-The Muse-native pack that existed before this one ships 31 skills. **This ships 130.**
+The Muse-native pack that existed before this one ships 31 skills. **This ships 134.**
 
 ## Who gets to use it (in priority order)
 
@@ -132,6 +132,7 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 | Thick Client & Browser | 3 | Thick Client Security, Browser Extension Security, Desktop App Security |
 | Reverse Engineering | 15 | General Reverse Engineering, APK Reverse Engineering, .NET / C# Reverse Engineering, JavaScript Reverse Engineering, IDA Pro Reverse Engineering, Ghidra Reverse Engineering, Binary Ninja Reverse Engineering, radare2 Analysis, Go / Rust Reverse Engineering, macOS / Mach-O Reverse Engineering, DSL VM Reverse Engineering, Binary Diffing, Patch Diff to Exploit, Protocol Reverse Engineering, Anti-Analysis Techniques |
 | Malware Analysis | 2 | Malware Analysis, Malware Detection Content |
+| Security Operations (SOC) | 5 | SOC Alert Triage & Escalation, SIEM & Log Analysis, Network Security Monitoring, EDR/XDR Operations, SOAR & SOC Automation |
 | Digital Forensics & IR | 3 | Digital Forensics, Memory Forensics, Incident Response |
 | Threat Hunting & Intelligence | 3 | Threat Hunting, Threat Intelligence & OSINT, Detection Engineering |
 | Code Audit | 2 | Source Code Security Audit, Secure Code Review |
@@ -142,7 +143,7 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 | Telecom & 5G | 1 | Telecom & 5G Security |
 | GRC, Compliance & Privacy | 2 | GRC & Risk Assessment, Privacy Engineering |
 | Game Security | 1 | Game Security & Anti-Cheat |
-| Purple Team | 2 | Purple Team Operations, Adversary Emulation & Detection Testing |
+| Purple Team | 4 | Purple Team Operations, Adversary Emulation & Detection Testing, Threat-Informed Defense, Breach & Attack Simulation |
 
 Full map: [MINDMAP.md](MINDMAP.md). Every link in the master index is machine-verified; see [TESTING.md](TESTING.md) for the evidence and the exact commands to re-run every check yourself.
 
@@ -157,7 +158,7 @@ One standard, no exceptions (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 ✓ Sources & references anchoring every specific claim
 ✓ Closing self-check, including one line that matters: *every named technique in this file is real and sourceable; nothing is invented for length*
 
-Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run 1,000 to 2,000+ lines, sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **130/130 passing, zero below the floor**.
+Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run 1,000 to 2,000+ lines, sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **134/134 passing, zero below the floor**.
 
 ## Roadmap
 

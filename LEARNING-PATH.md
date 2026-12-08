@@ -78,7 +78,7 @@ Specialist: `anti-analysis-techniques` (Advanced) -> `dsl-vm-reverse` (Advanced)
 
 Malware: `malware-analysis` (Operator) -> `malware-detection-content` (Operator)
 
-Security operations: `soc-alert-triage` (Foundations) -> `siem-log-analysis` (Operator) -> `network-security-monitoring` (Operator)
+Security operations: `soc-alert-triage` (Foundations) -> `siem-log-analysis` (Operator) -> `network-security-monitoring` (Operator) -> `edr-xdr-operations` (Operator) -> `soar-automation` (Operator)
 
 Forensics & response: `digital-forensics` (Operator) -> `memory-forensics` (Advanced) -> `incident-response` (Operator)
 
@@ -90,7 +90,7 @@ Reporting craft: `security-reporting` (Foundations) -> `case-evidence-review` (O
 
 ## Block 11 — Purple team
 
-Start after Blocks 5 and 10: `adversary-emulation-testing` (Operator) -> `purple-team-operations` (Advanced)
+Start after Blocks 5 and 10: `threat-informed-defense` (Operator) -> `adversary-emulation-testing` (Operator) -> `breach-attack-simulation` (Operator) -> `purple-team-operations` (Advanced)
 
 ## Block 12 — Specialist domains
 

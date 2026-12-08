@@ -131,10 +131,12 @@ mindmap
     Malware Analysis (2)
       Malware Analysis
       Malware Detection Content
-    Security Operations (SOC) (3)
+    Security Operations (SOC) (5)
       SOC Alert Triage & Escalation
       SIEM & Log Analysis
       Network Security Monitoring
+      EDR/XDR Operations
+      SOAR & SOC Automation
     Digital Forensics & IR (3)
       Digital Forensics
       Memory Forensics
@@ -166,7 +168,9 @@ mindmap
       Privacy Engineering
     Game Security (1)
       Game Security & Anti-Cheat
-    Purple Team (2)
+    Purple Team (4)
       Purple Team Operations
       Adversary Emulation & Detection Testing
+      Threat-Informed Defense
+      Breach & Attack Simulation
 ```

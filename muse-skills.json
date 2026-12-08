@@ -1,9 +1,9 @@
 {
   "name": "Muse-Red",
-  "total_skills": 130,
+  "total_skills": 134,
   "categories": 36,
-  "written": 130,
-  "validated": 130,
+  "written": 134,
+  "validated": 134,
   "categories_detail": [
     {
       "category": "web",
@@ -901,6 +901,20 @@
           "focus": "Zeek logs, Suricata alerts, flow analysis, beaconing and C2 detection",
           "path": "Skills/security-operations/network-security-monitoring/SKILL.md",
           "status": "validated"
+        },
+        {
+          "slug": "edr-xdr-operations",
+          "title": "EDR/XDR Operations",
+          "focus": "Endpoint telemetry, Sysmon analysis, alert investigation, host containment, exclusion tuning",
+          "path": "Skills/security-operations/edr-xdr-operations/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "soar-automation",
+          "title": "SOAR & SOC Automation",
+          "focus": "Playbook design, enrichment and triage automation, human-in-the-loop gates, guardrails",
+          "path": "Skills/security-operations/soar-automation/SKILL.md",
+          "status": "validated"
         }
       ]
     },
@@ -1127,6 +1141,20 @@
           "title": "Adversary Emulation & Detection Testing",
           "focus": "Atomic Red Team, MITRE CALDERA, emulation plans, atomic test coverage mapped to detections",
           "path": "Skills/purple-team/adversary-emulation-testing/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "threat-informed-defense",
+          "title": "Threat-Informed Defense",
+          "focus": "ATT&CK-mapped defenses, coverage-gap analysis, control prioritisation by adversary behaviour",
+          "path": "Skills/purple-team/threat-informed-defense/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "breach-attack-simulation",
+          "title": "Breach & Attack Simulation",
+          "focus": "BAS platforms, continuous control validation, simulation vs manual emulation, acting on results",
+          "path": "Skills/purple-team/breach-attack-simulation/SKILL.md",
           "status": "validated"
         }
       ]
