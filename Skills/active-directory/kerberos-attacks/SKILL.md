@@ -30,6 +30,43 @@ Terminology used consistently in this skill:
 - Long-term key: the RC4 hash (NT hash) or AES128 / AES256 key derived from an account password.
 - Encryption types: RC4 (etype 23) is weakest and fastest to attack offline; AES types (17 and 18) raise offline cost considerably.
 
+Level: Advanced
+
+Prerequisites and core concepts the tester must hold before any request is sent:
+
+- Protocol fluency: the tester can draw the AS exchange, the TGS exchange, and the AP exchange from memory, name every message (AS-REQ, AS-REP, TGS-REQ, TGS-REP, AP-REQ, AP-REP), and state which key encrypts each part. If that drawing is not possible, stop and study RFC 4120 first; every attack in this file is a consequence of those encryptions, not a tool feature.
+- Key derivation fluency: the tester can explain how a password becomes a long-term key for each encryption type. For RC4 (etype 23) the key is the NT hash directly, with no salt and no iteration. For AES128 (etype 17) and AES256 (etype 18) under RFC 3962 the key is derived with PBKDF2 using 4,096 iterations and a salt formed from the realm and the principal name. That single difference explains almost all of the cracking economics in this file.
+- PAC fluency: the tester knows the Privilege Attribute Certificate carries the user SID, group SIDs, and logon information inside the ticket authorization data, that it is signed with the service key and the krbtgt key, and that modern domain controllers validate those signatures. Forgery techniques differ mainly in how they obtain or preserve a valid PAC.
+- Directory fluency: the tester can read, without tool translation, the attributes that decide every family below: `userAccountControl` flags (notably DONT_REQ_PREAUTH and TRUSTED_FOR_DELEGATION), `servicePrincipalName`, `msDS-AllowedToDelegateTo`, `msDS-AllowedToActOnBehalfOfOtherIdentity`, `msDS-SupportedEncryptionTypes`, `pwdLastSet`, and group membership. Tool labels are hypotheses; attribute values are evidence.
+- Time and realm fluency: Kerberos tolerates only a small clock skew (five minutes by default). The tester records the time source of the tester host and of the KDC before blaming a technique for a failure with error KRB_AP_ERR_SKEW.
+- Prior skills assumed: authenticated directory enumeration, credential handling discipline, and offline password-attack operation on an agreed host. This skill does not teach how the starting credential or hash was obtained; it proves what that material unlocks through Kerberos.
+
+Core concept - the four exchanges an assessor must be able to read in a capture:
+
+| Exchange | Request carries | Reply carries | Key that protects the prize |
+|---|---|---|---|
+| AS exchange | Principal name, pre-authentication data (usually PA-ENC-TIMESTAMP) | TGT plus a session key encrypted for the client | Client long-term key protects the session-key part; krbtgt key protects the TGT itself |
+| TGS exchange | TGT, authenticator, target SPN | Service ticket plus a service session key | Client session key protects the session-key part; service account key protects the ticket itself |
+| AP exchange | Service ticket, authenticator | Optional mutual-authentication reply | Service session key proves freshness; the service decrypts the ticket with its own key |
+| S4U extensions | S4U2Self or S4U2Proxy request under MS-SFU | Service ticket for another user | Delegating service key authenticates the request; target service key protects the result |
+
+Core concept - encryption types decide cost, not possibility:
+
+| Etype | Name | Value in events | Key derivation | Offline-attack character |
+|---|---|---|---|---|
+| 23 | RC4-HMAC | 0x17 | NT hash used directly | Fastest known Kerberos offline target; GPU throughput in the hundreds of millions to billions of guesses per second depending on hardware and mode |
+| 17 | AES128-CTS-HMAC-SHA1-96 | 0x11 | PBKDF2, 4,096 iterations, salted | Orders of magnitude slower than RC4 on identical hardware |
+| 18 | AES256-CTS-HMAC-SHA1-96 | 0x12 | PBKDF2, 4,096 iterations, salted | Slowest of the three common types; still falls to genuinely weak passwords |
+| 1, 3 | DES variants | 0x1, 0x3 | Legacy | Disabled by default since Windows 7 and Windows Server 2008 R2; any appearance is a finding |
+
+Contradiction resolved during research for this file: published cracking-speed ratios for RC4 versus AES vary widely between sources (roughly 20x to 800x) because they mix different GPUs, different hashcat versions, and TGS-REP versus AS-REP modes. This file therefore states the direction and the mechanism (unsalted direct hash use versus salted iterated derivation) and requires the tester to record the measured rate on the actual attack host, rather than quoting any single published ratio as fact.
+
+Outdated-technique flags applied throughout this file:
+
+- DES-based Kerberos attacks are historical only. DES is disabled by default on supported Windows versions and is named here only so its appearance in logs is recognised as an anomaly.
+- Unconstrained delegation as a default configuration is historical. It remains in estates as legacy configuration, which is why it is still tested, but no current Microsoft guidance recommends it for new designs.
+- RC4-by-default assumptions are becoming outdated. Microsoft has publicly committed to moving domain controllers to AES-only defaults for accounts without an explicit encryption-type setting, with the transition described in its RC4 deprecation guidance tied to CVE-2026-20833 handling. Testers must record the actual etypes observed in this estate instead of assuming RC4 will be issued.
+
 ## When to use
 
 Use this skill when any of the following is true:
@@ -92,6 +129,16 @@ Phase 2 - Prioritize targets
 12. Select the smallest target set that proves the finding. Roasting every account in the domain is rarely necessary and increases detection noise and lockout-adjacent risk.
 13. Re-confirm every selected account is on the permitted list.
 
+
+Pre-proof sanity checklist (run immediately before Phase 3):
+
+- Tester host time synchronised and skew recorded.
+- Target list re-read from the scope record, not from memory or from a previous run's output.
+- Attack host confirmed as the agreed host, with the agreed wordlist present and hashed or otherwise identified.
+- Evidence store confirmed writable and access-controlled; no ticket material staged in shared folders.
+- Detection-team notification sent where the engagement includes detection validation, with the agreed request volume stated.
+- Stop conditions re-read aloud by the tester: lockout signs, out-of-scope identity acceptance, KDC instability.
+
 Phase 3 - Roasting proofs (offline material)
 
 14. Request AS-REPs only for selected accounts without pre-authentication, and service tickets only for selected SPNs.
@@ -128,6 +175,41 @@ Phase 7 - Cleanup
 Phase 8 - Report
 
 32. Write each result as Evidence, Finding, Path. Separate proved outcomes from enumerated-but-unproved exposure.
+
+### Worked walkthrough - from one low-privilege account to one proved service credential
+
+This walkthrough is the canonical shape of a roasting engagement. Names are illustrative lab names; the sequence, checks, and stop points are the deliverable.
+
+Starting position: one named standard domain account, in scope, with no administrative rights. Agreed proof: recover the credential of one named privileged service account, verify it once, and stop. Offline attack budget, wordlist identity, and attack host agreed in Phase 0.
+
+| Step | Action | Evidence captured | Decision point |
+|---|---|---|---|
+| 1 | Resolve the domain controllers and confirm KDC reachability on port 88; record tester clock skew against a DC | DC list, skew measurement | Skew above two minutes: fix time first; do not interpret later failures until skew is small |
+| 2 | Enumerate accounts with SPNs; exclude machine accounts; record groups and `pwdLastSet` for each user SPN account | SPN table with privilege and password age | If no user account carries an SPN, the Kerberoasting family is reported as reviewed with no target set; do not invent targets |
+| 3 | Rank the set: privileged group membership first, oldest password second, weakest likely etype third; select the single agreed target | Ranking note naming the one selected account | If the top-ranked account is not on the permitted list, move to the next permitted account or stop; never substitute silently |
+| 4 | Request one service ticket for the selected SPN; record the KDC, timestamp, and the etype returned | TGS-REQ record; etype value (for example 0x17 for RC4 or 0x12 for AES256) | An AES256 result changes the budget conversation before cracking starts; record it, do not request repeatedly hoping for RC4 |
+| 5 | Transfer the captured material to the agreed offline host only; confirm no copy remains in shared locations | Transfer record with material referenced by target and etype, never by value | Any copy found outside the evidence store is a handling incident; record and remediate it before continuing |
+| 6 | Run the offline attack with the agreed wordlist, rules, and duration; record tool, version, mode matched to the etype, and measured guesses per second | Attack record: mode, list, rules, runtime, measured rate, outcome | Budget exhausted with no recovery: the finding is exposure, not compromise; write it that way and stop this path |
+| 7 | On recovery, verify the credential exactly once by requesting a TGT as that account; inspect principal and PAC groups in the returned ticket | Ticket inspection: principal, groups, etype, lifetime | Verification fails: the recovered candidate is wrong or the account state changed; record the failure, do not spray variants |
+| 8 | Stop. Write Evidence, Finding, Path for the single proved credential; list the account on the rotation list | Finding record plus rotation entry | Any use beyond the single verification needs separate authorization; the walkthrough ends here by design |
+
+What this walkthrough proves and does not prove:
+
+- It proves one credential was recoverable within a stated budget from material any authenticated user could request. That is the finding.
+- It does not prove the service itself is vulnerable, that other SPN accounts share the password, or that the recovered credential was ever used by an adversary. None of those claims may appear in the report.
+- The same skeleton, with steps 2 to 4 replaced by the AS-REP request, is the AS-REP roasting walkthrough. The evidence discipline is identical; only the request type and the hashcat mode family differ.
+
+A note on scope discipline for this walkthrough: the ranking step is where engagements most often drift, because the full SPN list is visible and testing all of it feels thorough. It is not thorough; it is noisy. The proved result from one well-chosen account, with its budget and etype recorded, is worth more to the client than fifty unproved captures, and it leaves the detection team a clean, attributable signal to validate against.
+
+### Worked walkthrough - delegation proof with test users only
+
+| Step | Action | Evidence captured | Decision point |
+|---|---|---|---|
+| 1 | Read the delegation configuration from directory attributes, not from a scanner label: delegating account, allowed SPN list, protocol-transition setting | Attribute export for the delegating account | Label and attributes disagree: attributes win; record the disagreement |
+| 2 | Confirm both the impersonated user and the target service are the agreed test identities | Scope cross-check note | Any real administrator as the impersonated user: stop unless that exact identity was separately authorized |
+| 3 | Perform the S4U2Self step to obtain a ticket to the delegating service as the test user, then the S4U2Proxy step toward the one allowed target SPN | Both ticket inspections, including Transited Services content | The KDC refuses: record the refusal code and the control that produced it; a refusal is a defence result, not a failed test |
+| 4 | Present the resulting ticket once to the target service and capture the identity the service records | Service-side identity record with timestamp | Service records any other identity: stop and report the mismatch; do not retry with altered group sets |
+| 5 | Destroy the proof tickets from caches and confirm removal | Cache listing after cleanup | Any ticket that cannot be removed is listed in the handover with its expiry |
 
 ## Techniques
 
@@ -265,6 +347,215 @@ Detail:
 - Trust paths are configuration-dependent to a degree that forbids generic claims. Every cross-domain proof must name the trust type, direction, SID filtering state, and selective authentication state observed in this environment.
 - Stop at the scope boundary of the trust. Acceptance in an out-of-scope domain is recorded as a risk statement, not pursued as a proof, unless that domain is added to scope in writing.
 
+### Family H - Protocol grounding: why each family works
+
+Each family is restated here at protocol level so a finding can be explained to a directory engineer without naming any tool.
+
+| Family | Protocol fact that creates the surface | What the KDC cannot know at decision time |
+|---|---|---|
+| AS-REP roasting (T1558.004) | When pre-authentication is not required, the KDC encrypts part of the AS-REP with the account key for any requester who names the account | Whether the requester knows the password; that is the point of the disabled check |
+| Kerberoasting (T1558.003) | Any authenticated principal may request a service ticket for any SPN; the ticket is encrypted with the service account key by design | Whether the requester intends to use the service or to attack the ticket offline |
+| Pass-the-ticket (T1550.003) | Services validate the ticket and authenticator, not the process or history that carried the ticket to them | Whether the presenter is the principal the ticket was issued to |
+| Golden ticket (T1558.001) | A TGT is trusted because it is encrypted and signed with the krbtgt key | Whether the KDC ever issued that TGT; a correctly keyed forgery is indistinguishable at decryption time |
+| Silver ticket (T1558.002) | A service ticket is trusted because it is encrypted with the service key; no KDC contact is needed to use it | Whether the TGS ever issued that ticket |
+| Delegation abuse (T1550.002 family behaviour in ATT&CK cloud and enterprise mappings for S4U) | The KDC issues tickets for one principal to be used by another when directory attributes say that is allowed | Whether the business still needs that delegation; the attribute is the whole decision |
+| Kerberos relay | An AP-REQ is accepted by a service that holds the SPN key when signing or channel binding is not enforced | Which network path delivered the AP-REQ; relay separates the connection target from the ticket target |
+
+ATT&CK anchoring used in this file: T1558 is Steal or Forge Kerberos Tickets, with sub-techniques T1558.001 Golden Ticket, T1558.002 Silver Ticket, T1558.003 Kerberoasting, T1558.004 AS-REP Roasting, and T1558.005 Kerberos Cache Files in current ATT&CK versions. Pass-the-ticket is T1550.003 under Use Alternate Authentication Material. Testers must cite the sub-technique that matches the proved step, not the parent alone.
+
+### Family I - Cracking economics and encryption-type realities
+
+The offline phase is an economics question: keyspace size divided by measured guesses per second, bounded by the agreed budget. The table below states relationships, not universal speeds; the tester measures the real rate on the agreed host and records it.
+
+| Material | Hashcat mode family (verify against the installed version) | Derivation cost per guess | Practical consequence |
+|---|---|---|---|
+| TGS-REP, RC4 (etype 23) | 13100 | One unsalted NT-hash computation path | Dictionary and rule attacks cover very large candidate sets inside a normal engagement budget |
+| TGS-REP, AES128 (etype 17) | 19600 | PBKDF2 with 4,096 iterations, salted by realm and principal | The same candidate set costs orders of magnitude more time than RC4 |
+| TGS-REP, AES256 (etype 18) | 19700 | PBKDF2 with 4,096 iterations, salted by realm and principal | Weakest passwords still fall; long random passwords are out of reach for any realistic budget |
+| AS-REP, RC4 (etype 23) | 18200 | Unsalted path as above | Same economics as RC4 TGS material |
+| AS-REP, AES types | 18200 family handling by prefix in current hashcat releases; verify locally | Salted iterated path | Record the exact build behaviour in evidence; do not assume mode numbers from memory |
+
+Downgrade realities, stated precisely:
+
+- A requester can ask the KDC to prefer RC4. The KDC can only honour that request if an RC4 key exists for the target account and policy allows RC4 issuance. Asking does not create a key.
+- An account that has never had its password changed since AES keys were provisioned may hold both AES keys and an RC4 key. Rotating the password under an AES-only configuration is what removes the RC4 key from play; merely enabling AES does not.
+- The `msDS-SupportedEncryptionTypes` value on the account, the domain policy for allowed encryption types, and the client offer all participate in the result. Evidence must record which of the three decided the observed etype when that can be determined.
+- Tool options that harvest an RC4-formatted ticket through delegation tricks still depend on the KDC issuing RC4 for that account. Where the estate has moved to AES-only issuance, those tricks return AES material or fail; report the observed behaviour, not the tool documentation.
+- Microsoft's published direction is to retire RC4 defaults: domain controllers will assume AES-SHA1 support for accounts without explicit settings, and RC4 should be disabled entirely where the estate allows. A retest in a migrated estate should expect roasting economics to worsen sharply for the attacker; that change is the remediation working, not a test failure.
+
+Budget honesty rules:
+
+| Situation | Correct report wording |
+|---|---|
+| Material cracked inside budget | Credential recovered, with budget, wordlist identity, and measured rate stated |
+| Material not cracked inside budget | Material exposed and attacked for the stated budget without recovery; password strength beyond that budget is unproved |
+| AES material not attempted because budget was sized for RC4 | Scope limitation stated plainly; no strength claim in either direction |
+| Multiple accounts share one recovered password | Each account is listed; reuse is its own finding with its own evidence |
+
+### Family J - S4U mechanics in depth
+
+S4U (Service for User, MS-SFU) is the extension set behind constrained delegation and the sapphire ticket PAC source. Testers must distinguish the two steps because their preconditions differ.
+
+| Step | Requester | What is requested | Result | Precondition that matters most |
+|---|---|---|---|---|
+| S4U2Self | A service, for itself | A service ticket to its own service, naming another user as the client | A ticket (typically not forwardable on its own) carrying that user's authorization data as the KDC computes it | The service account must be trusted for delegation in the relevant form, or the special user-to-user combination used by sapphire research applies |
+| S4U2Proxy | A service holding a ticket for a user | A service ticket to a second service, presenting the first ticket as evidence | A ticket to the second service as that user | The second service must appear in the delegating account's allowed list, or the resource-side RBCD attribute must name the requester |
+| S4U2Self with protocol transition | A service allowed to use any authentication protocol | Same as S4U2Self, but the user never presented a Kerberos ticket at all | The service can then chain into S4U2Proxy for any user | The protocol-transition flag is the difference between impersonating connecting users and impersonating anyone |
+| S4U2Proxy without protocol transition | A service holding a forwardable user ticket | Same proxy step | Ticket to the allowed service as the connecting user only | A forwardable ticket must have been obtained legitimately first |
+
+Edge cases that change conclusions:
+
+- Bronze Bit (CVE-2020-17049): a KDC validation flaw in Kerberos Constrained Delegation allowed a compromised service to tamper with a ticket's forwardable flag handling so the KDC accepted a ticket that was not valid for delegation. Microsoft addressed it with the PerformTicketSignature enforcement progression in KB4598347 and related updates. On a fully patched estate with signature enforcement at its strictest setting, the historical variant must be reported as not applicable; on an estate with enforcement relaxed for compatibility, the precondition still exists and must be named. This is the model for handling all CVE-anchored variants: name the CVE, name the enforcement state observed, and conclude from the state, not from the CVE's existence.
+- The forwardable flag: S4U2Proxy output handling has historically produced forwardable tickets in paths where the input was not forwardable, which is one reason RBCD chains remain powerful after NTLM is removed. Record the flags on every proof ticket; flags are evidence.
+- User-to-user (U2U) authentication combined with S4U2Self is the documented route by which sapphire research obtains a genuine PAC for a target user. The PAC is genuine because the KDC built it; only its placement into a different ticket is forged. Detection that inspects PAC contents alone therefore cannot see a sapphire ticket; detection must correlate ticket issuance.
+- Accounts marked sensitive (NOT_DELEGATED) and members of Protected Users are refused in delegation paths. A refusal for those accounts is the control working. The same refusal does not extend automatically to machine accounts, which is why coerced machine-account authentication remains the classic unconstrained-delegation escalation.
+
+### Family K - Kerberos relay: research status, stated honestly
+
+Kerberos relay is real but narrower than NTLM relay, and this file separates the proven shapes from the folklore.
+
+| Shape | Status | Mechanism in one line | Hard limit |
+|---|---|---|---|
+| Local relay for privilege escalation (KrbRelay and KrbRelayUp class) | Proven in the wild and in labs; widely documented since 2022 | A local coercion path makes a privileged local service authenticate with the machine account to an attacker listener, which relays the AP-REQ to a target such as LDAP on a domain controller where signing is not enforced | Requires a domain-joined host, a suitable local coercion primitive, and a target that does not enforce signing or channel binding |
+| Network relay with DNS steering (krbrelayx with mitm6 class positioning) | Proven in labs and documented by multiple independent researchers | The attacker influences name resolution so a victim requests a ticket for a chosen SPN but delivers the AP-REQ to the attacker, who relays it to the real service | The target is fixed by the SPN inside the ticket before relay begins; the attacker cannot retarget after capture the way NTLM relay allows |
+| Cross-service relay under one account | Proven where services share one account key | A ticket for one service class (for example HTTP) is accepted by another service class (for example CIFS) because both SPNs belong to the same account and the receiving service does not strictly verify the service class | Fails where the services run under different accounts or where SPN verification is enforced |
+| Relay to AD CS web enrollment | Proven in labs; a standard relay target in current research | A relayed machine-account AP-REQ obtains a certificate the attacker then uses for authentication as that machine | Extended Protection for Authentication on the enrollment endpoint, or requiring HTTPS with channel binding, breaks this target |
+| General internet-style Kerberos relay to arbitrary hosts | Not established | No credible public research shows arbitrary cross-host retargeting equivalent to classic NTLM relay | The ticket's encryption under the target account key is the structural barrier; do not claim this capability in a report |
+
+Rules for relay proofs in an assessment:
+
+- Name the coercion or steering primitive separately from the relay. Each needs its own authorization; coercing a domain controller is never implied by relay scope.
+- Name the target's signing and channel-binding state before the proof. A relay that succeeds only because LDAP signing is not enforced is a finding about that enforcement state, chained with the relay.
+- A relay proof ends at the single agreed action on the target (for example, reading back one test delegation value the tester just set). Harvesting credentials or writing persistence through a relayed session needs separate scope.
+
+### Family L - FAST, armoring, authentication policies, and silos: effects on every family
+
+Kerberos FAST (Flexible Authentication Secure Tunneling, RFC 6113), exposed in Windows as Kerberos armoring, wraps the AS and TGS exchanges in a tunnel keyed by the machine's TGT. Its effects are specific, and overstating them is a reporting error.
+
+| Control | What it actually does | Families affected | What it does not do |
+|---|---|---|---|
+| Kerberos armoring (FAST), KDC and client policies set to supported | Protects pre-authentication data inside the armored tunnel and enables claims and compound authentication | Raises the cost of offline attacks against captured pre-authentication exchanges; enables device restrictions in authentication policies | Does not fix AS-REP roasting (accounts without pre-authentication remain a configuration error), does not strengthen a weak service password against Kerberoasting, and does not invalidate forged tickets |
+| Armoring required (fail unarmored requests) | KDC refuses unarmored AS requests from in-scope clients | Blocks legacy clients and some tooling paths that cannot armor | Breaks clients that cannot support FAST; rollout must be staged through the supported mode first |
+| Kerberos authentication policies | Per-account TGT lifetime, and conditions on where and how an account may authenticate | Shrinks reuse windows for stolen tickets; restricts tier-zero accounts to privileged access workstations when combined with armoring | Policies without armoring cannot enforce device conditions with the same strength |
+| Authentication policy silos | Groups of users, computers, and managed service accounts sharing one policy set | Contains tier-zero identities as a set rather than account by account | Audit mode (events in the Authentication log family for audit versus enforcement) proves nothing until enforcement is on; record which mode was observed |
+| Protected Users group | Members cannot use NTLM, DES, or RC4, cannot be delegated, and receive short (four-hour) TGTs | Blocks delegation impersonation of members and weakens pass-the-ticket value for their tickets | Must never contain service or computer accounts; their authentication breaks by design, so membership lists need review before citing this control as missing |
+| Credential Guard | Isolates derived credentials and tickets from the normal operating system on supported hosts | Reduces ticket and key theft from LSASS on member hosts | Does not run on domain controllers and does not help a host class it is not deployed to |
+
+Detection-relevant FAST facts: an armored AS exchange shows pre-authentication type 138 in event 4768 in current Microsoft documentation and practitioner references. Absence of armoring in an estate that claims to require it is itself a configuration finding.
+
+### Family M - Detection engineering reference
+
+All events below are written on domain controllers. A detection claim requires the audit subcategories to be enabled: Audit Kerberos Authentication Service and Audit Kerberos Service Ticket Operations, each for success and failure.
+
+| Event | Meaning | Fields that carry the signal | Attack signal to hunt |
+|---|---|---|---|
+| 4768 | TGT requested (AS exchange result) | Pre-Authentication Type, Ticket Encryption Type, Client Address, Result Code, target account | Pre-Authentication Type 0 against a user account (AS-REP roasting exposure); bursts of failures for enumeration; armoring type 138 presence or absence |
+| 4769 | Service ticket requested (TGS exchange result) | Service Name, Ticket Encryption Type, Client Address, Transited Services | Ticket Encryption Type 0x17 (RC4) for an account that holds AES keys (downgrade or roasting); one requester asking for many distinct SPNs in a short window; Transited Services entries showing S4U delegation hops |
+| 4771 | Pre-authentication failed | Failure Code (0x18 is a wrong-password class result), Client Address, target account | Password spraying and guessing patterns spread across accounts from one source |
+| 4770 | Service ticket renewed | Ticket Encryption Type, Client Address | Renewal patterns inconsistent with the claimed client; long-lived reuse |
+| 4624 and 4672 (member and DC) | Logon and special-privilege assignment | Logon type, account, privileges assigned | Service logon with no preceding matching 4769 on any DC (silver ticket indicator); privilege sets that match no real group membership (forgery indicator) |
+| 5136 | Directory object modified | Attribute name, old and new value where logged | Writes to delegation attributes, SPN additions to user objects (targeted Kerberoasting setup), and encryption-type changes |
+| 4662 | Directory operation with replication rights | Access mask, subject | DCSync-class operations that supply krbtgt material; the upstream event for forgery findings |
+
+Newer Windows Server builds add fields to 4768 and 4769 that record the account's supported encryption types and available keys, which makes RC4 anomaly detection substantially more precise. Testers validating detections must record the DC operating system level, because the available fields differ.
+
+Forged-ticket detection, stated without folklore:
+
+| Ticket class | Most reliable observable | Why weaker signals fail |
+|---|---|---|
+| Golden | Service tickets in use whose preceding TGT issuance cannot be found, or TGT lifetimes and flag sets outside domain policy | PAC content alone looks plausible because the forger chooses it |
+| Silver | A service logon with no corresponding 4769 anywhere in the estate for that service and time window | The ticket never touches a KDC in use, so KDC-only monitoring is blind by construction |
+| Diamond | Correlation failure between the genuine 4768 (which exists) and the authorization data later presented; requires PAC-aware inspection or anomaly rules on group changes between issuance and use | A genuine issuance event exists, so presence-of-4768 checks pass |
+| Sapphire | Same correlation problem as diamond, harder: the PAC itself is genuine for the impersonated user | PAC inspection passes completely; only ticket-to-PAC pairing and issuance correlation can help, which is why vendor research frames sapphire as the stealthiest class |
+
+### Family N - PKINIT and certificate crossover
+
+Where an engagement also covers certificate services, Kerberos and certificates meet at PKINIT (RFC 4556), the Kerberos pre-authentication mechanism that uses an X.509 certificate instead of a password.
+
+| Path | Condition | Kerberos result | Evidence note |
+|---|---|---|---|
+| Certificate logon via PKINIT | Tester holds a certificate that maps to an account under the domain's mapping rules | TGT issued for the certificate's account without any password | Record the mapping rule that matched (issuer and subject or SAN forms), not only the tool output |
+| Key recovery after certificate authentication (the NTAuth and shadow-credential class of techniques in current research) | The certificate path yields the account's NT hash or permits setting key credentials on the account | The recovered key feeds Family D proofs (overpass-the-hash, pass-the-key) | Report the certificate step and the Kerberos step as two findings chained in one path; neither alone is the full path |
+| Strong versus weak mapping | Mapping enforcement level on domain controllers after the 2022 certificate-mapping updates (KB5014754 line) | Weak mapping may accept certificates that strong mapping refuses | Record the enforcement mode observed on the DCs; conclusions do not transfer between modes |
+| Machine certificate paths | Computer account certificates used for device authentication | TGT for the computer account, which then feeds delegation and relay preconditions | Computer-account results must not be reported as user compromise |
+
+Rules: certificate material is handled under the same secret rules as keys. A certificate obtained for a test account proves the mapping; presenting it for a real privileged account needs that account named in scope.
+
+### Family O - Ticket lifetime, renewal, and revocation realities
+
+| Property | Default behaviour (verify in this estate) | Attack relevance | Test action |
+|---|---|---|---|
+| Maximum TGT lifetime | Commonly 10 hours under default domain policy | Bounds pass-the-ticket and forgery usefulness per ticket, not per key | Read the domain Kerberos policy values and record them; never assume defaults |
+| Maximum service ticket lifetime | Commonly aligned with TGT lifetime | Long windows reward ticket theft from busy hosts | Compare policy against the client's stated intent |
+| Renewal window | TGTs are commonly renewable for up to 7 days by default | A stolen renewable TGT outlives its initial lifetime substantially | Inspect the renewable flag and end-time fields on proof tickets |
+| Revocation | Kerberos has no per-ticket revocation list in classic AD deployments | Disabling an account does not instantly kill already-issued tickets for every service | State the residual window honestly in findings; do not promise instant containment |
+| krbtgt rotation effect | New TGTs use the new key; the previous key remains accepted for validation until the second rotation | One rotation leaves forged-TGT validation possible with the previous key | The rotation list in the report must say two rotations, with the lifetime interval between them |
+
+### Family P - Enumeration depth: what to collect before any proof
+
+| Attribute or signal | Where it is read | Why it decides a family |
+|---|---|---|
+| `userAccountControl` DONT_REQ_PREAUTH bit | Target user object | AS-REP roasting exists only where this bit is set on an enabled account |
+| `userAccountControl` TRUSTED_FOR_DELEGATION bit | Delegating computer or service object | Unconstrained delegation population |
+| `userAccountControl` NOT_DELEGATED bit | Privileged user objects | Delegation refusal control; its absence on admins is a finding |
+| `servicePrincipalName` set | Any account | Kerberoasting target set and relay SPN steering surface |
+| `msDS-AllowedToDelegateTo` | Delegating service object | Constrained delegation target list |
+| `msDS-AllowedToActOnBehalfOfOtherIdentity` | Resource object (security descriptor form) | RBCD population; must be decoded, not string-matched |
+| `msDS-SupportedEncryptionTypes` | User, computer, and krbtgt objects | Which etypes the KDC may issue for that account |
+| `pwdLastSet` and password policy for the account's scope | User object and policy | Roasting priority and strength inference (age only, never proof) |
+| MachineAccountQuota (`ms-DS-MachineAccountQuota`) | Domain object | Whether standard users can create the machine accounts RBCD chains commonly need; the documented default is 10 |
+| Trust attributes and SID filtering state | Trust objects and forest configuration | Whether cross-domain ticket paths are plausible at all |
+
+### Family Q - KDC error codes the tester must read correctly
+
+A failed request is data. The result code in the KRB-ERROR and in event 4768 decides whether a technique failed, a precondition was absent, or the test itself was malformed.
+
+| Result code | Name | Meaning for the tester |
+|---|---|---|
+| 0x6 | KDC_ERR_C_PRINCIPAL_UNKNOWN | The named principal does not exist; enumeration signal, not a password result |
+| 0x12 | KDC_ERR_CLIENT_REVOKED | Account disabled, locked, or otherwise revoked in KDC terms; stop targeting it |
+| 0x18 | KDC_ERR_PREAUTH_FAILED | Pre-authentication data was wrong; the normal wrong-password result in AS exchanges and the spraying signal in 4771 |
+| 0x25 | KDC_ERR_PREAUTH_REQUIRED | The KDC requires additional pre-authentication; expected when probing accounts that do require it |
+| 0x2C | KDC_ERR_ETYPE_NOSUPP (unsupported encryption type class) | The offered etype set and the account or KDC supported set do not intersect; an encryption-policy result, not a credential result |
+| 0x21 (33 decimal in some listings) | KRB_AP_ERR_SKEW class clock errors appear as skew-specific codes in AP exchanges | Fix time synchronisation and retest once before drawing any conclusion |
+| 0x3C | KDC_ERR_GENERIC class | Catch-all; record the full error and the DC build before interpreting |
+| 0x44 | KDC_ERR_WRONG_REALM class results in cross-realm attempts | Realm or trust routing problem; check the trust configuration before claiming a trust path fails |
+
+Rules for error evidence:
+
+- Record the code, the DC that returned it, and the exact request type. The same code in an AS exchange and a TGS exchange does not carry the same conclusion.
+- A single skew failure invalidates the timing of the whole test batch around it. Fix the clock, note the correction, and repeat only the agreed proofs.
+- Enumeration conclusions drawn from differing error codes (valid versus invalid principal) are an information finding. They must be reported at that weight and never upgraded into an authentication result.
+- Where the estate runs mixed DC operating system levels, repeat the decisive request against a second DC only when scope allows; differing answers between DCs are a configuration finding in their own right.
+
+### Retest discipline for Kerberos findings
+
+| Retest situation | Correct approach |
+|---|---|
+| Password rotated on a previously roasted account | Re-request the ticket, confirm the etype, and attack for the original budget; recovery inside budget means the new password is also weak, which is a new finding, not a failed fix |
+| gMSA adopted for the service | Confirm the account type changed and that the old user account is disabled; the technique no longer applies to the new identity |
+| Delegation removed | Re-read the attributes; a scanner cache hit is not evidence the setting survives |
+| krbtgt double rotation claimed | Check rotation dates against the forgery proof date and the maximum ticket lifetime; both rotations must post-date the exposure and be separated by more than that lifetime |
+| AES enforcement claimed | Request tickets for the previously RC4-issued accounts; any RC4 issuance is listed with the account whose configuration still permits it |
+
+### Adversary grounding
+
+This subsection records how the technique classes in this file have been used by real actors, limited to public reporting. It exists so severity language in reports matches observed adversary behaviour rather than tool popularity.
+
+| Actor or reporting source | Technique class | Public anchor |
+|---|---|---|
+| Wizard Spider (associated in public reporting with Ryuk and later Conti operations) | Kerberoasting (T1558.003) as a service-credential step inside ransomware intrusions | Named as a confirmed Kerberoasting operator in multiple detection-engineering references summarising vendor reporting; MITRE ATT&CK software and group pages for the Ryuk ecosystem list Kerberos ticket theft among observed behaviours |
+| FIN7 | Kerberoasting and broader Kerberos ticket abuse during intrusion and privilege-escalation phases | Listed among confirmed operators of T1558.003 in practitioner detection references drawing on vendor threat-intelligence reporting |
+| Indrik Spider (associated with Dridex-lineage operations) | Kerberoasting for service account credential recovery | Named alongside the operators above in public detection references for T1558.003 |
+| APT29 (G0016; also Midnight Blizzard and Cozy Bear in vendor naming) | Forged SAML and Kerberos-adjacent ticket abuse in hybrid identity intrusions, including the SolarWinds supply-chain campaign's use of forged tokens to move between on-premises and cloud identity | CISA and partner advisories on SVR and APT29 activity, and MITRE ATT&CK group page G0016, document token forgery and valid-account abuse as core behaviours; the on-premises Kerberos lesson is that ticket-signing keys are treated by this actor class as strategic material |
+| Ransomware affiliates generally (multiple groups, per CISA and vendor reporting on ransomware intrusions) | AS-REP roasting and Kerberoasting as early domain-escalation steps after a first foothold | Recurring placement of both techniques in published intrusion timelines for ransomware pre-encryption phases; ATT&CK technique pages for T1558.003 and T1558.004 carry the procedure examples |
+
+Grounding rules for the tester:
+
+- Cite the ATT&CK technique ID and, where a group claim is made in a client report, the public source class (CISA advisory, vendor threat-intelligence report, or ATT&CK group page). Never attribute a specific client's incident to a named group from technique overlap alone.
+- Distinguish proven-in-the-wild from lab-only in every severity discussion. Roasting, pass-the-ticket, golden tickets, and delegation abuse are proven in the wild. Diamond and sapphire tickets are, in public reporting to date, primarily researcher-demonstrated evolutions (Unit 42 published the defining analysis in December 2022, building on work by Charlie Clark and others) with detection guidance published before broad confirmed in-the-wild use; report them as high-consequence, lower-observed-frequency classes.
+- Kerberos relay tooling (KrbRelayUp class) is publicly documented as used for local privilege escalation in domain environments; treat relay findings as realistic, while respecting the hard limits recorded in Family K.
+
 ### Enumeration signals reference
 
 | Observation | Likely meaning | Next check |
@@ -322,6 +613,36 @@ Rules for all tooling:
 - Redact hashes, keys, and ticket files in shared output. The full material lives only in the protected evidence store.
 - One tool's label for a ticket or account is a hypothesis. Confirm principal, groups, and etype by inspecting the ticket itself.
 
+### Tooling depth - reading results like an engineer
+
+| Observation from tooling | Engineering check before it becomes evidence |
+|---|---|
+| Roasting tool reports an account as roastable | Confirm the flag or SPN on the directory object directly; tools cache and mislabel |
+| Ticket file parses in one tool and fails in another | Check format (kirbi versus ccache) and etype handling before concluding the ticket is invalid |
+| S4U helper reports success | Inspect both tickets (S4U2Self result and S4U2Proxy result) and the target service's own identity record; helper success alone is not acceptance |
+| Forgery tool produces a ticket file without error | The proof is presentation to the agreed service and its recorded identity decision, never the file's existence |
+| Cracking tool reports a candidate | Verify once through a TGT request; candidates from corrupted material do occur |
+| Delegation finder shows a path of several hops | Prove only the hops in scope; report longer chains as mapped, with each unproved hop labelled |
+
+Clock discipline for tooling: record the tester host time source and the measured skew in every evidence bundle. A proof that fails with a skew error and is never retried after a time fix must be reported as untested, not as resistant.
+
+### Hardening verification matrix
+
+Use this matrix on retest. Each row is a control, the verification the tester performs, and the result that counts as fixed.
+
+| Control | Verification | Fixed looks like |
+|---|---|---|
+| Pre-authentication required everywhere | Re-enumerate the flag across the domain | Zero enabled accounts carry the do-not-require flag, or each exception is named and owned |
+| Service account strength | Re-request tickets for the previously proved SPNs and attack for the original budget | No recovery inside the original budget; gMSA adoption recorded where present |
+| AES enforcement | Request tickets and inspect etypes; review `msDS-SupportedEncryptionTypes` on service accounts | Only etypes 17 and 18 issued for in-scope accounts; RC4 issuance refused or absent |
+| SPN hygiene | Re-enumerate user SPNs | SPNs removed from user accounts that do not run services; remaining set owned and reviewed |
+| Unconstrained delegation removed | Re-enumerate the delegation flag outside domain controllers | No member host or service account carries it |
+| Constrained delegation minimal | Read every allowed list | Each list names only the services the function needs; no LDAP or CIFS on tier-zero hosts from lower tiers |
+| RBCD governed | List resources with the act-on-behalf attribute and the writers of that attribute | Entries match an owned register; write access limited to tier-appropriate administrators |
+| krbtgt hygiene | Client attestation of double rotation with dates after any forgery proof | Two rotations separated by more than the maximum ticket lifetime, evidenced by the client |
+| Ticket lifetimes | Read domain Kerberos policy | Maximum lifetimes reduced from defaults where the client adopted the recommendation, with usability exceptions named |
+| Detection | Replay the agreed low-volume test requests with the detection team | The expected events (4768, 4769 with the recorded fields) generate the agreed alerts |
+
 ## Evidence & reporting
 
 Structure every Kerberos result as Evidence, Finding, Path.
@@ -352,6 +673,17 @@ Report hygiene:
 - State which families were reviewed and found safe, with evidence, for example domains where no account lacks pre-authentication.
 - Never include hashes, AES keys, ticket files, or recovered passwords as report attachments.
 
+### Additional evidence fields for delegation and forgery proofs
+
+| Field | Why it is required |
+|---|---|
+| Full allowed-SPN list as read from the directory at proof time | Lists change; the proof is valid only against the list that existed then |
+| Protocol-transition setting of the delegating account | It decides whether impersonation of arbitrary users was ever possible |
+| Ticket flags on every proof ticket (forwardable, renewable, pre-authentication flags) | Flags carry the Bronze Bit and S4U conclusions |
+| Transited Services content of the final ticket | It is the KDC's own record of the delegation hop |
+| DC name and operating system level for every KDC interaction | Field availability in 4768 and 4769 and enforcement behaviour differ by build |
+| Enforcement modes for relevant patches and mapping rules | Conclusions are conditional on these modes; the report must carry the condition |
+
 ## Defence notes
 
 For the client's remediation and for retest criteria:
@@ -368,6 +700,20 @@ For the client's remediation and for retest criteria:
 - Monitor for: bursts of TGS requests for SPN accounts, AS-REQs without pre-authentication, RC4 ticket requests in an AES estate, tickets with unusual lifetimes or group sets, S4U2Self requests by services for privileged users, and service logons with no matching TGS issuance.
 - Keep domain controllers patched so PAC validation, SID filtering, and strong mapping behaviours are current, and verify SID filtering and selective authentication on trusts.
 - Hunt proactively: periodically request tickets for your own SPN accounts and test them against current cracking budgets, and alert on any new account gaining an SPN or a delegation setting.
+
+### Additional defence notes - sequencing remediation
+
+Remediation order matters because some fixes break applications if applied blindly:
+
+1. Inventory first: enumerate RC4 issuance from 4768 and 4769 fields, SPN accounts, and delegation settings before changing any of them. Microsoft's RC4 transition guidance follows the same order for the same reason.
+2. Rotate the weakest service credentials and move eligible services to gMSA before enforcing AES-only issuance, so enforcement does not become an outage.
+3. Stage armoring in supported mode, measure which clients armor (pre-authentication type 138 appearing in 4768), and only then consider requiring it.
+4. Remove unconstrained delegation before tightening constrained lists; the unconstrained population is the larger blast radius.
+5. Rotate krbtgt twice after any suspected key exposure, with the interval rule observed, and treat backup media containing directory data as key material for handling purposes.
+
+Sequencing note for delegation remediation: removing an entry from an allowed list takes effect for new S4U requests immediately, but tickets already issued under the old configuration remain usable until they expire. A retest performed inside the old tickets' lifetime must account for that window, and the report must state the expiry of the last proof ticket so the client can judge when the fix is fully effective. The same expiry logic applies to constrained delegation tightened during the engagement itself: configuration change time plus maximum ticket lifetime is the earliest moment the old path can be declared closed.
+
+Retest entry point: begin from the hardening verification matrix and the retest discipline table rather than repeating the full proof set.
 
 ## Common mistakes
 
@@ -386,6 +732,17 @@ For the client's remediation and for retest criteria:
 - Harvesting tickets from a real user's workstation that was not in scope for a pass-the-ticket proof.
 - Letting clock skew fail a proof, then reporting the technique as not working instead of fixing time and retesting once.
 - Stopping at enumeration and never performing the single agreed proof, leaving every Kerberos finding as speculation.
+
+### Additional common mistakes
+
+- Treating a TGT's presence in a cache listing as proof of compromise value without reading its lifetime, flags, and remaining validity.
+- Reporting a diamond or sapphire proof with the same detection language as a golden ticket proof, when the detection observables differ fundamentally (see Family M).
+- Claiming FAST or armoring would have prevented a Kerberoasting finding. Armoring protects exchanges; it does not change service-ticket encryption economics.
+- Testing delegation only from the delegating side and never decoding the resource-side security descriptor, which is where RBCD actually lives.
+- Assuming a patched CVE variant is impossible without checking the enforcement mode the patch introduced; several Kerberos fixes ship with compatibility modes that preserve the precondition.
+- Forgetting that a silver ticket proof bypasses the KDC entirely, then searching only DC logs for its evidence and reporting a logging gap that is actually expected protocol behaviour.
+- Quoting a published cracking speed as the engagement result instead of the measured rate on the agreed host with the agreed wordlist.
+- Naming a real threat group in a client report based only on technique overlap with this file's grounding table.
 
 ## Self-check
 
@@ -408,3 +765,36 @@ Before closing a Kerberos assessment, confirm each item:
 - [ ] A rotation list is included, with double krbtgt rotation stated where forgery was proved.
 - [ ] Hashes, keys, tickets, and recovered passwords never appear in the report body and were destroyed or handed over.
 - [ ] Safe families are reported as reviewed and safe, with evidence.
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+
+Sources are listed by class so a reader can verify any claim class in this file. Specific claims are anchored inline with ATT&CK IDs, CVE IDs, RFC numbers, and event IDs.
+
+Official documentation and standards:
+
+- RFC 4120, The Kerberos Network Authentication Service (V5): the protocol definition for the AS, TGS, and AP exchanges.
+- RFC 3962, Advanced Encryption Standard (AES) Encryption for Kerberos 5: AES etype key derivation, including the iterated salted string-to-key function.
+- RFC 6113, A Generalized Framework for Kerberos Pre-Authentication (FAST): the armoring framework.
+- MS-SFU, Service for User extension documentation (Microsoft Open Specifications): S4U2Self and S4U2Proxy behaviour.
+- MS-PAC, Privilege Attribute Certificate data structure documentation (Microsoft Open Specifications): PAC contents and signature buffers.
+- Microsoft Learn: Kerberos authentication overview; KDC configuration and Kerberos armoring policies; authentication policies and authentication policy silos; Protected Users security group behaviour; reset the krbtgt password guidance (double rotation).
+- Microsoft Learn and Microsoft Security Response Center: event references for 4768, 4769, 4770, and 4771, including Ticket Encryption Type and Pre-Authentication Type field values.
+- Microsoft Windows Server Blog and MSRC guidance on RC4 deprecation and the move to AES-only defaults, including the handling described for CVE-2026-20833.
+
+Threat intelligence and detection references:
+
+- MITRE ATT&CK Enterprise: T1558 and sub-techniques T1558.001 to T1558.005, T1550.003, and the group page for APT29 (G0016).
+- CISA and international partner advisories on SVR and APT29 cloud and identity activity, including token forgery behaviour.
+- Unit 42 (Palo Alto Networks), December 2022, research on diamond and sapphire tickets: the defining public analysis of both classes, building on earlier work published by Charlie Clark and co-researchers.
+- Microsoft and NVD records for CVE-2020-17049 (Bronze Bit, Kerberos Constrained Delegation validation) and the KB4598347 PerformTicketSignature enforcement progression.
+
+Practitioner and tooling behaviour references (learning indexes only; no text copied, no runtime dependency):
+
+- SpecterOps research on S4U abuse and Kerberos delegation, including the S4U2Pwnage line of work.
+- Research publications on Kerberos relay by James Forshaw, Dirk-jan Mollema (krbrelayx), Synacktiv, and the KrbRelay and KrbRelayUp authors, used to bound the relay status claims in Family K.
+- Hashcat documentation and example-hash references for Kerberos modes 13100, 18200, 19600, and 19700, used only to anchor mode numbers; speeds in this file are stated as relationships and must be measured locally.
+- Impacket, Rubeus, and Certipy public documentation, used as behaviour references for what each tool class reports, never as evidence substitutes.
+
+Contradictions resolved in this file: published RC4-to-AES cracking ratios conflict across sources because of differing hardware and modes, so only the mechanism and direction are asserted; diamond and sapphire ticket descriptions conflict in secondary summaries, so the Unit 42 primary analysis governs (diamond edits a genuine ticket's PAC, sapphire transplants a genuine PAC obtained through S4U2Self with user-to-user authentication).
+

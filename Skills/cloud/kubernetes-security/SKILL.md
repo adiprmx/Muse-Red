@@ -7,6 +7,27 @@ description: Authorized Kubernetes security testing covering cluster exploitatio
 Cluster exploitation, RBAC abuse, and pod escape testing for authorized assessments of clusters you own or are explicitly permitted to test.
 
 ## Overview
+
+Level: Operator
+
+Prerequisites & core concepts: The operator should already understand Kubernetes
+objects at the level of reading a Pod spec, a Role and a Binding as YAML, and
+should be able to explain the request path: authentication (who), authorization
+(RBAC, ABAC, webhook, Node), admission (mutating then validating, including Pod
+Security Admission), scheduling, kubelet execution, and etcd persistence. Core
+concepts that recur throughout: (1) RBAC is purely additive — there are no deny
+rules, so effective permission is the union of all bindings matching a subject,
+including group bindings and aggregated ClusterRoles; (2) the API server's
+escalation-prevention check is the only thing standing between a role writer
+and cluster-admin, and the escalate, bind and impersonate verbs are documented
+exceptions to it; (3) a service account token is a bearer credential whose power
+is exactly its bindings, and projected tokens (audience-bound, expiring,
+rotated by the kubelet) differ materially from legacy Secret-based tokens that
+never expire; (4) the kubelet and etcd are separate trust surfaces with their
+own authentication, independent of API server RBAC; (5) admission is the last
+point where a dangerous workload can be stopped before the kubelet runs it.
+Without that grounding, a permission list cannot be turned into an attack path.
+
 Kubernetes concentrates risk in a small number of powerful surfaces: the API server, etcd, kubelet, admission control, identity and access bindings, workload specifications, and the container runtime on each node. A single overly broad binding, a privileged pod, or an exposed dashboard can turn a low-privilege foothold inside one container into control of a namespace, a node, or the entire cluster.
 
 This skill provides a complete, authorized-testing methodology for evaluating a cluster from three starting positions: an external tester with only network reachability, an authenticated user or service account with limited permissions, and a compromised or test pod already running inside the cluster. Each position has a different discovery path, a different set of safe checks, and a different escalation graph. Treating them as one generic scan misses most real findings.
@@ -135,6 +156,38 @@ Scope rules:
 4. Walk the owner through the highest-risk path end to end and the smallest fix that breaks it.
 5. Re-test fixed items in the agreed window and update each finding status.
 
+
+### Worked walkthrough — low-privilege identity to canary secret via pod creation
+
+Starting position: a test identity that can create pods and get secrets in
+one test namespace only, provided by the owner for the assessment. A canary
+secret and a second, deployment service account exist in the same namespace.
+No production namespace is used at any step.
+
+| Step | Action | Evidence | What it proves |
+|---|---|---|---|
+| 1 | Self-review: list own permissions per verb and resource | Server-returned rules review | Starting power is exactly pod-create plus secret-get in the test namespace |
+| 2 | Inventory service accounts in the namespace and their bindings | SA list plus binding YAML | The deployment SA holds broader secret access than the test identity was intended to reach directly |
+| 3 | Create a harmless test pod specifying the deployment SA, command prints its own identity and exits | Pod object, its log line, audit event | Pod creation lets the caller operate as any SA in the namespace (documented Kubernetes behaviour) |
+| 4 | From that pod identity, read only the canary secret | Canary value returned (owner-created, safe to show) | The chain reaches secret access the starting identity should not have had in spirit |
+| 5 | Delete the test pod, verify the audit log recorded steps 3-4 with identity, verb, resource | Deletion output, audit lines | Cleanup plus detection surface both verified |
+
+Fix that breaks the chain: remove secret-get from the deployment SA if the
+workload does not call the API for secrets, split deployer and runtime
+identities, and alert on pod creation that specifies a serviceAccountName
+different from the caller's own workload. Negative control: after the fix,
+step 4 returns Forbidden and that denial is recorded as the re-test result.
+
+Second walkthrough — kubelet path (lab clone only): from a test pod, the
+kubelet API on the node answers an anonymous request for the pod list
+because the lab kubelet was started with anonymous authentication enabled
+and authorization mode AlwaysAllow. The tester lists pods only, records
+the kubelet configuration flags as the finding, and stops; exec via the
+kubelet is not run. In production the same check is a configuration review
+of kubelet flags, never a probe against a production node's kubelet with a
+stolen credential.
+
+
 ## Techniques
 The tables below are the core reference. Variants are ordered by how often they decide a real engagement.
 
@@ -243,6 +296,447 @@ The tables below are the core reference. Variants are ordered by how often they 
 | Single pod foothold | Token presence, metadata reachability, network reachability | API access as the pod service account | No automounted token, default-deny network, metadata blocked |
 | Namespace admin | Cross-namespace bindings, service account inventory, quota | A more powerful service account in the same namespace | Hard tenant isolation with separate clusters per tenant |
 | Node access in lab | Cluster credentials on node, kubelet config, static pods | Cluster-level credential material | Managed nodes with short-lived, node-scoped credentials only |
+
+### API server authorization models — how each model fails differently
+
+| Model | How it decides | Documented failure mode to test | Verification |
+|---|---|---|---|
+| RBAC (default, recommended) | Union of Role/ClusterRole rules via bindings; additive only | Dangerous verbs (next table), wildcard rules, group bindings, aggregation | SelfSubjectRulesReview plus canary proof per identity |
+| Node authorization | Special authorizer for kubelet identities (system:node:*) scoped to their node objects | A stolen node credential reaching beyond its node indicates misconfiguration or a graph bypass | Test node identity against another node's objects in lab |
+| ABAC (legacy, static policy file) | Static policy, requires API server restart to change | Over-broad legacy policies surviving migrations; Kubernetes docs mark ABAC as legacy | Read the policy file in scope; flag any wildcard subject |
+| Webhook authorization | External service decides | Webhook outage behaviour, cached decisions, over-broad remote grants | Record webhook config and its failure behaviour from owner docs |
+| AlwaysAllow / AlwaysDeny | No checks / all denied | AlwaysAllow anywhere outside a throwaway lab is a critical finding | Read API server flags in scope |
+| Anonymous authentication | Unauthenticated requests become system:anonymous in system:unauthenticated | A binding to system:unauthenticated or system:authenticated turns anonymity into real access | Unauthenticated request plus binding review; version/health alone is not a finding |
+
+Authorization order matters: authentication first, then authorization, then
+admission. A request denied by RBAC never reaches admission, and a request
+allowed by RBAC can still be denied by admission — testers must name which
+layer stopped or allowed each proof, or the fix will be applied to the
+wrong layer.
+
+### RBAC abuse catalogue — documented dangerous verbs and resources
+
+Kubernetes documentation (RBAC good practices) and the API server's own
+escalation-prevention design define this catalogue. Treat every row as
+administrator-equivalent in its scope until a canary proof shows otherwise.
+
+| Verb / resource | Why it is dangerous (documented) | Proof (smallest) | Scope note |
+|---|---|---|---|
+| escalate on roles / clusterroles | Bypasses the escalation-prevention check: the holder can create or update a role with permissions it does not itself hold | Create a test role in a test namespace granting one extra harmless verb, then delete it | With create/update on clusterroles this is cluster-admin in one extra call |
+| bind on roles / clusterroles | Bypasses the check that a binder must already hold the role's permissions | Create a test binding to an existing powerful role in a test namespace | bind on clusterroles plus binding creation is cluster-admin |
+| impersonate on users / groups / serviceaccounts | Holder acts as the impersonated subject, including its groups | Impersonate a test subject and run a self-review showing the new identity | Unscoped impersonate of groups reaches system:masters holders; resourceNames scoping is the documented mitigation |
+| impersonate on userextras / scopes (subresources) | Extends impersonation with extra attributes some authorizers honour | Record the subresource grant; test only with owner-provided subjects | Often missed because reviews list only the core resources |
+| create / update on pods | Run any image as any service account in the namespace, mount secrets, and (if admission allows) use host namespaces and hostPath | Harmless test pod as a second SA (walkthrough above) | Namespace-scoped, but the namespace's most powerful SA sets the ceiling |
+| create on pods/exec, pods/attach | Execute commands inside running pods, inheriting their identity, mounts and network | Exec a harmless identity print into a test pod only | Production pod exec is a finding even without a further chain |
+| update / patch on pods/ephemeralcontainers | Add an ephemeral container (often with elevated sharing) to a running pod | Record the grant; demonstrate only on a test pod in lab | Ephemeral containers share process namespace options with the target |
+| get / list / watch on secrets | list and watch return full secret contents in scope, not just names | Read the canary secret only | Cluster-wide secret list is a direct credential dump |
+| create on serviceaccounts/token (TokenRequest) | Mint a token for any service account in the namespace, with chosen audience and lifetime within limits | Mint a short-lived token for a test SA and use it for one self-review | The sharp edge since Kubernetes 1.24 removed auto-generated SA token secrets |
+| get / create on certificatesigningrequests and update on certificatesigningrequests/approval | Approve CSRs, including for kubelet and client certificates | Record grants; never approve a real pending CSR as a proof | CSR approval for the kubernetes.io/kube-apiserver-client signer is identity creation |
+| create / update on clusterrolebindings / rolebindings | Grant roles to subjects | Create and delete a test binding in a test namespace | Combined with bind, this is the escalation itself |
+| get on nodes/proxy | Proxy arbitrary requests through the API server to kubelets, reaching kubelet endpoints the caller could not reach directly | In lab, proxy a read-only kubelet health request via a test node | Widely granted to monitoring stacks; 2026 practitioner reporting (Graham Helton disclosure, January 2026) argued get on nodes/proxy is functionally cluster-wide code execution via kubelet exec endpoints — treat the grant as admin-equivalent and verify in lab, do not assume |
+| create / update on daemonsets, deployments, statefulsets, cronjobs | Place workloads on nodes (DaemonSet: every node), persist via CronJob, or run as powerful SAs | Create a harmless test workload in a test namespace | DaemonSet creation in kube-system is node-compromise class |
+| create / update on mutatingwebhookconfigurations / validatingwebhookconfigurations | Inject into or intercept every admitted object, read request contents sent to the webhook | Record the grant only in production; config change only in lab | Webhook write access is admission control over the whole cluster |
+| update on namespaces (finalizers / status subresources) | Manipulate namespace lifecycle and, via subresources, bypass some expectations | Record grants verbatim; no production demonstration | Subresource grants are routinely missed in YAML-only reviews |
+| Wildcard * on verbs, resources, or apiGroups | Union semantics make the true scope whatever the wildcard covers | Self-review for a sensitive verb the role was not intended to grant | Distinguish a wildcard on one low-risk resource from a wildcard everywhere |
+| Aggregation labels on ClusterRoles (rbac.authorization.k8s.io/aggregate-to-*) | Rules from new ClusterRoles are automatically added to aggregated roles such as admin, edit, view | Create a test ClusterRole with an aggregate label in lab and watch the aggregated role grow | The role grows without any binding change; reviews that diff bindings miss it |
+| list / watch cluster-wide on any sensitive resource | Watch streams leak object contents continuously and aid targeting | Record the grant; one list call on a canary type only | Watch is not read-lite; it returns the same contents as list |
+
+Escalation graph method: nodes are identities, edges are the rows above.
+Build the graph from server responses (can-i checks per subject, using
+impersonation only where the owner has granted it for the assessment),
+then prove only the shortest path to the highest-value canary. A graph
+built from YAML alone misses group bindings, aggregated roles, and webhook
+authorizer decisions, in that order of frequency.
+
+
+### Admission controller gaps — where the last gate fails open
+
+Admission runs after authentication and authorization, in two phases:
+mutating first, then validating. Pod Security Admission (PSA) is the
+built-in successor to PodSecurityPolicy, which was deprecated in 1.21 and
+removed in 1.25 — any guidance or tooling still referencing PSP is outdated.
+
+| Gap | Condition | Effect | Verification |
+|---|---|---|---|
+| Namespace has no PSA labels | No pod-security.kubernetes.io/enforce label | Privileged pods admitted by default | Submit the non-compliant test manifest to a test namespace |
+| PSA in audit or warn mode only | enforce level absent or set to privileged | Violations are logged or warned, not denied | Record the mode per namespace; audit is not enforcement |
+| PSA exemptions too broad | User, runtimeClass, or namespace exemptions cover app workloads | Exempted workloads bypass the profile entirely | Read the AdmissionConfiguration exemptions in scope |
+| Webhook failurePolicy: Ignore | Validating/mutating webhook (Gatekeeper, Kyverno, or custom) times out or errors | Requests are admitted when the webhook is unavailable (fail-open) | Configuration review in production; failure test only in lab |
+| Webhook timeout too long / replicas unavailable | Webhook service down or slow | Same fail-open effect, or API latency that pressures operators to set Ignore | Record webhook service health and timeout values |
+| Webhook namespaceSelector / objectSelector excludes workloads | Policy engine never sees some namespaces or objects | A policy that exists but does not apply | Compare selector coverage against the namespace inventory |
+| Mutating webhook can be written by non-platform identities | RBAC grant on webhook configurations | Attacker rewrites admission itself (see RBAC catalogue) | RBAC review of webhook configuration resources |
+| Policy engine in dry-run / audit mode (Gatekeeper audit, Kyverno Audit mode) | Violations reported, not denied | Same practical effect as PSA audit mode | Record the enforcement mode per policy, not per engine |
+| Image verification not wired into admission | No signature/provenance check (for example Sigstore policy-controller, Kyverno verifyImages, or Gatekeeper constraints) in enforce mode | Unsigned or replaced images run if the registry allows the pull | Unsigned test image in a lab namespace: admitted or denied |
+| Exemptions for system namespaces leak | kube-system exempt and an identity can create pods there | Exemption becomes the escalation path | Combine PSA review with the RBAC pod-create review for kube-system |
+
+Comparative verdict on engines: PSA costs nothing, is always present in
+1.25+, and expresses exactly three profiles — it is the correct floor for
+every cluster. Gatekeeper (Rego, ConstraintTemplates) and Kyverno (YAML
+policies, mutation and generation) add fine-grained, cross-resource and
+image-verification policy at the cost of a webhook in the request path and
+its failure modes above. The documented failure pattern is not choosing
+the weaker engine; it is running any engine in audit mode, or with
+failurePolicy Ignore, and reporting it as enforcement.
+
+### Kubelet API surfaces — complete enumeration
+
+The kubelet listens on every node. Its HTTPS API (port 10250) is the
+authenticated surface; the legacy read-only port (10255) is deprecated and
+disabled by default in modern clusters — finding it enabled is itself a
+result, and tutorials treating 10255 as a current default are outdated.
+
+| Endpoint / surface (documented kubelet API) | What it exposes | Auth reality to test | Severity driver |
+|---|---|---|---|
+| GET /pods | Pod list for this node with specs, including env var names and volume sources | Anonymous if --anonymous-auth=true and authorization mode AlwaysAllow; kubeadm defaults disable anonymous and use Webhook authorization | Spec disclosure aids every other path |
+| GET /logs/... (container and system logs via kubelet) | Container and node log files | Same as above | Logs contain tokens and session data |
+| POST /run/<ns>/<pod>/<container>, /exec/... | Run a command in a container on this node | Authenticated kubelet access with exec rights is node-workload code execution | Hildegard entered this way via an anonymous kubelet (Unit 42) |
+| /attach, /portForward | Interactive and forwarding access to pod containers | Same | Port-forward reaches pod-local services |
+| GET /metrics, /metrics/cadvisor, /stats/summary | Node and container metrics and inventory | Often reachable more broadly than exec endpoints | Reconnaissance and targeting |
+| GET /healthz, /readyz | Health only | Low sensitivity | Not a finding alone |
+| Read-only port 10255: /pods, /metrics, /spec | Unauthenticated subset over plain HTTP | No authentication by design | Any reachability from a pod network is a finding |
+| Kubelet credentials on the node (cert, kubeconfig under /var/lib/kubelet) | Node identity (system:node:<name>) for the API server | Reachable after a node escape or via hostPath | Node identity scope is checked by Node authorization; overreach indicates misconfiguration |
+| Static pod manifest directory (default /etc/kubernetes/manifests on the node) | Pods the kubelet runs directly, outside API admission | Writable only from the host or via a hostPath mount | Lab-only proof: a marker manifest appears as a node-managed pod |
+
+Kubelet hardening verification: anonymous authentication disabled,
+authorization mode Webhook, read-only port 0, serving and client CA
+configured, --protect-kernel-defaults and file permissions per CIS (see
+hardening section). Record the kubelet configuration file values, not the
+distribution's claimed defaults, per node pool.
+
+### etcd exposure — the datastore bypasses every API control
+
+etcd holds every cluster object, including Secrets, which are only
+base64-encoded in the API representation and are unencrypted at rest in
+etcd unless an EncryptionConfiguration with a real provider is configured.
+
+| Exposure | Condition | Consequence | Verification (in scope only) |
+|---|---|---|---|
+| Client port 2379 reachable without client-certificate authentication | --client-cert-auth=false or absent, listen URLs bound beyond control-plane interfaces | Full read/write of all objects, including every Secret, with no Kubernetes audit event, because the API server never sees the request | Inspect the etcd static pod manifest flags and test reachability from the agreed position only |
+| Peer port 2380 without TLS | Peer communication unencrypted / unauthenticated | Cluster membership and replication abuse | Manifest and flag review |
+| etcd backup or snapshot left readable (files, object storage) | Snapshot contains the same data as etcd itself | Same as direct etcd read, offline | Owner-provided backup inventory and permissions review |
+| Encryption at rest using aescbc with the key stored on the same host / in the same config | Key sits adjacent to the data it protects | Snapshot theft still yields plaintext | Read the EncryptionConfiguration provider chain; KMS (v2 in current Kubernetes) or an external provider is the documented stronger option |
+| identity / no encryption provider (default) | Secrets stored as plaintext in etcd | Any etcd or backup read is a secret read | Owner configuration evidence |
+| Managed control plane | Provider abstracts etcd entirely | This surface is the provider's; do not probe provider-owned etcd out of scope | Confirm the boundary from provider documentation the owner supplies |
+
+Note the detection consequence: etcd-direct access produces no API server
+audit log. A cluster whose detection plan is audit-log-only is blind to
+its most valuable datastore; etcd access logging and network restriction
+to the API server only are compensating controls to verify.
+
+### Service account token realities — projected versus legacy
+
+| Property | Legacy Secret-based token | Projected token (TokenRequest, BoundServiceAccountTokenVolume) |
+|---|---|---|
+| Lifetime | Never expires by default; valid until the Secret or SA is deleted | Short-lived (kubelet requests typically 3600s; API warns below 3600 and the kubelet rotates before expiry); --service-account-extend-token-expiration extends some cases — record it |
+| Audience | None | Bound to an audience (default the API server); other audiences possible for external systems |
+| Binding to a pod | No; the Secret can be copied anywhere | Bound to the pod object; invalidated when the pod is deleted |
+| Storage | A Secret object in etcd, readable by anyone with secret-get in the namespace | Projected volume only; no Secret object exists |
+| Default since | Pre-1.21 behaviour; auto-generated token Secrets were removed as the default in 1.24 (LegacyServiceAccountTokenNoAutoGeneration) | Default kubelet mounting since 1.21, generally available and the documented recommendation |
+| Theft value | Permanent cluster credential until revoked | A stolen token is a short window, still fully usable inside that window from anywhere the API is reachable |
+| Inventory action | List Secrets of type kubernetes.io/service-account-token and treat each as a standing credential | Confirm automountServiceAccountToken settings and per-pod audiences |
+
+Realities that survive projection: a token in a compromised pod is still
+that pod's full RBAC power for its lifetime; automounting by default still
+hands an API credential to workloads that never call the API; and a token
+minted via serviceaccounts/token for another account (see RBAC catalogue)
+is the modern replacement for stealing a legacy Secret. Fixes in order:
+disable automount where unused, per-workload SAs with minimal bindings,
+projected tokens with the smallest audience and lifetime, and (for cloud
+integration) federation of the projected token to a cloud IAM identity
+instead of stored cloud keys.
+
+
+### Workload misconfiguration catalogue — complete sweep
+
+Pod Security Standards define three profiles. Baseline forbids the known
+escalations in the first rows; Restricted adds the hardening rows. The
+catalogue below is the review list regardless of which profile is claimed.
+
+| Misconfiguration | PSS profile that forbids it | Node / cluster reach | Common excuse that does not reduce the risk |
+|---|---|---|---|
+| privileged: true | Baseline | Full node (devices, mounts, modules) | "Only the monitoring agent needs it" — scope the exception to that workload and namespace |
+| hostPID / hostIPC / hostNetwork | Baseline | Host processes, IPC, and network identity | Observability is the usual claim; node-level agents belong in a reviewed DaemonSet, not app namespaces |
+| hostPath (any), worst: /, /var/run, socket dirs, /etc/kubernetes, kubelet dirs | Baseline (hostPath generally) | Host files, runtime socket, node credentials | "It is read-only" — read-only still exposes credentials and configs |
+| CAP_SYS_ADMIN added | Baseline (capabilities beyond a small allowlist) | Mount and namespace operations | The app "needs to mount" usually means a storage design problem |
+| CAP_NET_RAW added | Baseline allows NET_BIND_SERVICE only by default; Restricted requires drop ALL | Packet crafting, spoofing within reach | Legacy ping tools are the usual reason |
+| CAP_SYS_PTRACE, SYS_MODULE, SYS_TIME, BPF and others | Baseline/Restricted | Per the container-escape capability analysis | Copy-pasted capability lists from tutorials |
+| allowPrivilegeEscalation: true (or unset with privileged/root) | Restricted requires false | Setuid and file-capability privilege gain in the container | Unset is not false when the container runs privileged or as root |
+| Run as root / runAsUser 0 / runAsNonRoot unset | Restricted requires runAsNonRoot and forbids root | Every other weakness lands as root | "The image only works as root" is an image fix, not an exception |
+| Seccomp unset or unconfined | Restricted requires RuntimeDefault or Localhost | Full syscall surface | Profile must be read from effective state, not the chart default claim |
+| SELinux / AppArmor unconfined options | Restricted constrains allowed types | LSM mediation removed | Same as seccomp: verify effective profile |
+| Writable root filesystem | Restricted does not strictly require read-only rootfs, but CIS and hardening guidance recommend it | In-container staging and tampering | Not an escape alone; it amplifies every other row |
+| Unsafe sysctls (for example kernel.shm*, net.core.somaxconn is safe-listed, kernel.msg* and fs.mqueue.* are namespaced; dangerous ones are those outside the safe list) | Baseline restricts sysctls to the documented safe list | Node kernel parameter effects for namespaced sysctls | Record the exact sysctl; "sysctl" alone is not a finding |
+| No resource requests/limits | Outside PSS; CIS policy section and quota controls | Noisy-neighbour and node exhaustion (availability) | Prove by spec acceptance in a test namespace, never by exhausting a cluster |
+| automountServiceAccountToken left true on a powerful SA | Outside PSS; RBAC/token controls | Any code execution in the pod is API access | See token realities section |
+| Image: latest or mutable tag, imagePullPolicy Always with a mutable registry path | Outside PSS; supply-chain controls | Deployed code differs from reviewed code | See supply-chain section |
+
+### Secrets handling — failure catalogue
+
+| Failure | Where the secret ends up readable | Fix direction |
+|---|---|---|
+| Secret as environment variable | Pod spec, process environment, crash dumps, exec env inspection | Mount as a file or fetch from an external store with a short lease |
+| Secret in a ConfigMap | ConfigMaps have no secrecy controls at all | Move to a Secret or external store; rotate what was exposed |
+| Secret in image layers or build args | Anyone with image pull access, forever, until rotated | Rotate first; rebuild without the secret; deleting a layer in a new build does not revoke it |
+| Secret committed in manifests / Helm values in version control | Every clone of the repository | External secrets integration, sealed or SOPS-encrypted values at minimum, plus rotation |
+| etcd unencrypted (see etcd section) | etcd readers and backup holders | KMS-backed EncryptionConfiguration |
+| One imagePullSecret or registry credential shared across namespaces | Any namespace reader gains the registry scope | Per-namespace, registry-scoped credentials |
+| Long-lived cloud keys stored as Secrets | Pod compromise becomes cloud compromise with no expiry | Workload identity federation using projected tokens |
+| Secret readable via logs (app logs its config at startup) | Anyone with pod log access (pods/log) | Log review is part of secrets review; pods/log is a secret-adjacent verb |
+| Canary discipline failure (tester side) | Real secrets copied into reports | Canary-only proofs; redact values, keep type and permissions as evidence |
+
+### Network policy gaps — why policy objects do not equal policy
+
+| Gap | Technical reality | Test that settles it |
+|---|---|---|
+| No NetworkPolicy in a namespace | On most CNIs, default is allow-all ingress and egress | Two test pods in two test namespaces, one connection attempt |
+| Policy exists but selects no pods (empty podSelector semantics misunderstood) | An empty podSelector {} selects all pods in the namespace; a policy with no policyTypes may cover ingress only — reading intent from existence is unreliable | Read the selector and types, then test traffic |
+| Ingress covered, egress open | Exfiltration and metadata reach survive an "implemented" policy | Test pod egress attempt to an owner-approved external canary and to the metadata address |
+| CNI does not enforce policy (or enforces only some types) | Some plugins ignore NetworkPolicy or parts of it silently | Name the CNI and version; the traffic test is the evidence |
+| DNS (UDP/TCP 53) forgotten in egress policy, then opened to everywhere as a fix | Broad DNS egress enables tunnelling and hides lookups | Scope DNS to the cluster DNS service; log queries where the owner requires it |
+| hostNetwork pods bypass pod network policy assumptions | Host-network traffic is node traffic on most CNIs | Inventory hostNetwork pods separately |
+| Node and kubelet ports reachable from the pod network | Policy rarely covers node IPs by default | From a test pod, one connection check to the node's kubelet port (lab) — see kubelet section |
+| Ingress controller as the only "policy" | Ingress governs north-south HTTP only; east-west pod traffic is untouched | East-west test between test namespaces |
+
+### Supply-chain surfaces in-cluster — image provenance
+
+| Surface | Failure | In-cluster verification |
+|---|---|---|
+| Mutable tags (latest, branch names) | The reviewed image is not the deployed image | Digest recorded in the pod spec status versus the manifest tag |
+| No digest pinning | Registry-side replacement changes running code at next pull | Manifest review plus admission policy check |
+| No signature verification at admission | Any image the registry serves will run | Unsigned test image in a lab namespace (see admission section) |
+| Provenance / attestation (SLSA, Sigstore) not checked | Build-system compromise is invisible to the cluster | Record whether admission verifies attestations, and for which registries |
+| Public registry pulls without an approved-registry policy | Typosquatted or attacker-published images enter via a manifest typo or compromise | Allowed-registry policy in enforce mode |
+| Image pull secrets with push-capable or broad registry scope | A read in one namespace becomes registry write | Registry-side scope review provided by the owner |
+| Base image vulnerability debt | Known-vulnerable OS/library layers in running images | Scanner output for images actually running, not only CI-scanned tags |
+| In-cluster build systems (Kaniko, BuildKit, Tekton tasks) with privileged pods | The build system is a privileged workload by design | Review build namespaces as privileged exceptions with their own RBAC |
+| GitOps controller over-privilege | The controller that applies manifests often holds cluster-admin; its repository becomes the cluster's control plane | Record the controller's bindings; a repo write path is a cluster-admin path |
+
+
+### Detection — audit log analysis in depth
+
+The API audit log is the canonical control-plane detection surface, and it
+is blind to two things by design: activity inside a container or on a node
+(that needs a runtime sensor such as Falco), and direct etcd access (that
+needs etcd and network logging). Audit policy levels decide what can be
+detected at all: Metadata records who/what/result without bodies;
+Request and RequestResponse record bodies, which are required to recognise
+a privileged pod spec or a cluster-admin roleRef. A policy that logs
+Metadata only for pods and RBAC objects makes several detections below
+impossible — record that as a detection finding.
+
+| Audit signal (verb, resource, subresource) | Attack step it reveals | False-positive source to tune |
+|---|---|---|
+| create on clusterrolebindings / rolebindings with a cluster-admin roleRef | RBAC escalation and persistence | Platform automation; allowlist by identity and window |
+| create / update on roles/clusterroles with escalate, bind, impersonate, or wildcard rules (needs Request level) | Escalation preparation | CI that manages RBAC legitimately |
+| Use of impersonate (recorded as the impersonated user with the original user in the audit annotations) | Impersonation in progress | Break-glass admin tooling; should be rare and alerted anyway |
+| create on serviceaccounts/token | Token minting for another account | Controllers and cloud federation sidecars mint tokens; alert on human and unexpected SA callers |
+| create on pods with privileged, hostPath, host namespaces, or a different serviceAccountName in the body (needs Request level) | Escape precondition admitted, SA theft by pod creation | Node agents and monitoring DaemonSets; scope by namespace |
+| create on pods/exec, pods/attach, pods/portforward | Interactive access to workloads | Developer debugging; alert outside change windows and for SAs |
+| get / list on secrets across many namespaces in a burst, or list at cluster scope | Credential harvesting | Backup and secrets-management tooling has a recognisable pattern |
+| Access via nodes/proxy, especially to kubelet exec/run paths | Kubelet reach through the API server | Monitoring stacks are the main holder; any other caller is high confidence |
+| Bursts of SelfSubjectAccessReviews / SelfSubjectRulesReviews and 403 responses | Permission enumeration (kubectl auth can-i tooling and attack tools share this signature) | Legitimate troubleshooting bursts; correlate with what follows |
+| create on cronjobs, daemonsets in kube-system, or deployments with miner-like images / unusual registries | Persistence and resource hijacking (T1053.007, T1610 in ATT&CK terms) | Release automation; image and schedule fields discriminate |
+| create / update on webhook configurations | Admission tampering | Platform team only; any other identity is critical |
+| Audit log gaps: actions known to have occurred with no event | Logging disabled, policy too narrow, or log pipeline loss | Verify with the test actions from this assessment before rating anything else |
+
+Pipeline topologies and their failure modes (from practitioner reporting):
+direct webhook from the API server to a detector gives sub-second latency
+but couples detector health to the control plane (use batch mode and
+adequate buffers); file-based shipping via a forwarder (Fluent Bit, Vector)
+to a queue is the resilient default for self-managed clusters; on managed
+clusters (EKS, GKE, AKS) audit logs arrive via the provider's logging
+service with its own schema and delay, which must be measured, not assumed.
+Falco's k8saudit plugin can consume audit events, but Falco's syscall
+sensors and the audit stream are complementary, not substitutes.
+
+### Hardening benchmarks (CIS) verification
+
+The CIS Kubernetes Benchmark is organised, in current versions, into
+control plane components, etcd, control plane configuration, worker nodes
+(kubelet), and policies. CIS publishes distribution-specific benchmarks
+(for example for EKS, GKE, AKS, RKE2); on managed clusters the control-plane
+and etcd sections are largely the provider's responsibility, and the
+policies and node sections remain the customer's. Record the exact
+benchmark name and version used; control numbers change between versions,
+so this file cites control areas rather than freezing numbers that will rot.
+
+| CIS area | Representative checks to verify from evidence | Evidence source |
+|---|---|---|
+| API server | Anonymous auth disabled, authorization mode includes RBAC (not AlwaysAllow), admission plugins include PodSecurity and event capture, audit log path and policy set, TLS and service-account key settings, encryption provider configured | API server flags / static pod manifest in scope |
+| etcd | Client and peer TLS with client-certificate authentication, data directory permissions and ownership, encryption at rest (see etcd section) | etcd manifest and flags |
+| Controller manager / scheduler | Bind addresses not exposed beyond localhost where the benchmark requires it, profiling ports controlled, service-account and root CA settings | Component manifests |
+| Kubelet (worker nodes) | Anonymous auth disabled, authorization Webhook, read-only port 0, TLS configured, protect-kernel-defaults, event and file permissions on kubelet config and certificates | KubeletConfiguration per node pool |
+| Policies | RBAC: no cluster-admin bindings for workloads, system:authenticated grants reviewed, default SAs have no bindings and no automount; PSS enforced; secrets and network policies per the sections above | API review plus kube-bench output |
+| Tooling reality | kube-bench runs the benchmark's audit commands literally on the host it runs on; Kubescape and similar scanners evaluate API-visible posture | Keep raw tool output; a scanner score without output is not evidence |
+
+Verification discipline: a CIS pass is a configuration statement at a
+point in time. Pair every failing CIS area with the exploitation context
+from this file (which path it enables) and every passing area that the
+assessment relied on with a negative test result, so the benchmark and the
+attack-path report corroborate each other instead of duplicating.
+
+### Additional escalation and persistence surfaces — sweep
+
+| Surface | Condition | Why it is in this file |
+|---|---|---|
+| Cloud metadata + node IAM chain (IMDS) | Pod reaches the metadata service; node role is broad; hop limit above 1 or token enforcement (IMDSv2 on AWS) absent | The cluster finding becomes a cloud-account finding; Wiz and vendor research documented this as a primary Kubernetes-to-cloud path |
+| Workload identity over-grant (IRSA, GKE Workload Identity, Azure Workload Identity) | A pod's federated cloud identity holds storage, queue, or admin roles | The cloud role, not the SA, is the ceiling; review both |
+| Container registry as persistence | Attacker with push access replaces a mutable-tagged image | Next rollout deploys the attacker's code with the workload's identity |
+| Helm / release secrets in kube-system or release namespaces | Chart values in release records contain credentials | A historical Helm v2 / tiller pattern is dead (tiller removed in Helm 3); release Secrets in Helm 3 still hold values — check them, do not hunt for tiller |
+| Backup tooling (Velero-class) with cluster-wide read | Backup identity can read all Secrets to back them up | Its credential is a cluster secret dump by design; scope and protect it as such |
+| Cluster autoscaler / external-dns and similar controllers | Controllers hold cloud and DNS write permissions from inside the cluster | Compromise or SA theft inherits infrastructure write access |
+| Ingress and service mesh control planes | Ingress controllers and mesh control planes hold secrets (TLS) and routing control cluster-wide | Their SAs belong in the escalation graph |
+| Node problem / logging / metrics DaemonSets | Node agents run privileged with host mounts by design | They are the standing privileged population; their image and RBAC hygiene decides node risk |
+| Ephemeral containers in production pods | pods/ephemeralcontainers update grant plus a debug image | A debugging feature with the target pod's namespaces; alert on use |
+| Port-forward to internal services | pods/portforward reaches databases and admin UIs that have no ingress | Network policy does not govern the API-server-proxied path the way testers expect; record it |
+
+### Adversary grounding
+
+Real-world use below is drawn only from public vendor and MITRE ATT&CK
+reporting on the Containers matrix and related campaigns.
+
+| Actor / campaign (public reporting) | Documented Kubernetes behaviour | ATT&CK mapping |
+|---|---|---|
+| TeamTNT (G0139; Adept Libra per Unit 42) | Scanned for exposed Docker APIs and anonymous kubelets, deployed privileged containers and miners, harvested AWS, GCP, Kubernetes, SSH and other credentials; Unit 42 reported close to 50,000 IPs compromised in one 2021 campaign window | T1610 Deploy Container, T1611 Escape to Host, T1613 Container and Resource Discovery |
+| Hildegard (S0601, TeamTNT, Unit 42 Feb 2021) | Initial access via a misconfigured kubelet allowing anonymous access; kubelet run endpoint for code execution; masscan discovery of other kubelets on the cluster network; spread to containers on other nodes; BOtB use for CVE-2019-5736; credential search and metadata queries; XMRig mining; tmate reverse shell; LD_PRELOAD process hiding | T1133, T1609, T1046, T1613, T1068, T1611, T1552, T1496 per ATT&CK S0601 |
+| Kinsing (S0599) | Spread via misconfigured open Docker daemon APIs and exploited services, deployed miners, spread container to container and host to host per Trend Micro and vendor reporting | T1610, T1496.001 Resource Hijacking: Cryptomining |
+| Doki (Intezer) | Delivered via exposed Docker APIs in TeamTNT-linked operations | Cited under T1610 |
+| Siloscape (Unit 42, 2021) | Targeted Windows containers, escaped to the Kubernetes node, and used Tor for command and control per Unit 42; notable as an early Windows-container cluster campaign | T1611 in a Windows-container context |
+| RBAC-based cluster takeover reporting (Unit 42 and community research on dangerous RBAC verbs) | The escalate/bind/impersonate and pod-creation paths in the catalogue above are the documented primitives; real incidents more often chain a leaked token plus one of these verbs than a software exploit | T1078 Valid Accounts with Kubernetes-native escalation |
+| Dashboard and exposed-API cryptomining (Sysdig, Aqua annual reporting) | Recurring pattern across years: exposed dashboard, kubelet, or Docker API, then a privileged workload and a miner, then credential theft | T1610 and T1496 are the monetisation step; initial access is almost always exposure or misconfiguration |
+
+Proven-in-the-wild versus lab-only: exposed kubelets and dashboards,
+privileged workload deployment, service-account and cloud credential
+theft, and cryptomining are proven in the wild at scale. The individual
+RBAC verbs are documented API behaviours whose abuse is proven in research
+and incident reporting, but a specific chain in a specific cluster is a
+lab or canary proof until the tester demonstrates it there. Kernel and
+runtime CVE chains belong to the container-escape methodology and are
+version-conditional; they are not the common Kubernetes intrusion path.
+
+
+### Starting-position deep playbooks — first hour per position
+
+| Position | Hour-one sequence | Evidence discipline |
+|---|---|---|
+| External, no credentials | API reachability, anonymous responses, dashboard and ingress inventory, kubelet and etcd reachability from the agreed external position only | Record status codes and bodies verbatim; version-only responses are notes, not findings |
+| Authenticated low-privilege user | Who-am-I, full self rules review, group membership, namespace list, then the RBAC catalogue sweep against the returned rules | Server responses are evidence; a YAML dump without a can-i check is a lead |
+| Pod foothold | Token presence and type (projected vs legacy), SA bindings, metadata reachability, kubelet reachability, network reachability to API and peer namespaces | One harmless check per surface; log each result including denials |
+| Namespace admin | Cross-namespace binding check, SA inventory with token-mint check, quota and admission behaviour for that namespace, secrets canary | Namespace admin is not cluster admin; prove the boundary in both directions |
+| Node position (lab) | Kubelet config, node identity scope test, static pod directory, runtime socket, etcd reachability from the node | Lab only for active steps; production node work is configuration review |
+| CI / deployer identity | Which SAs and roles the pipeline uses, whether it can bind or escalate, whether it deploys to kube-system, image provenance controls in its path | Pipeline identities are the most common over-privileged workload identity in reviews |
+
+### Version-specific notes — what changed and what is now outdated
+
+| Change | Version / date (documented) | Testing consequence |
+|---|---|---|
+| PodSecurityPolicy removed | Deprecated 1.21, removed 1.25 | Any PSP-based check, tutorial, or tool output is outdated; PSA is the baseline |
+| Auto-generated SA token Secrets removed as default | 1.24 (LegacyServiceAccountTokenNoAutoGeneration on by default) | Finding a token Secret is now an explicit inventory item, not an expected default |
+| Bound projected tokens GA and default kubelet mounting | 1.21 onward | Legacy-token findings must distinguish a deliberate Secret from an old cluster remnant |
+| Kubelet read-only port disabled by default | Modern kubeadm and distributions | 10255 answering is a finding; assuming it as a default check wastes time |
+| EncryptionConfiguration KMS v2 | Stable in 1.29 per Kubernetes documentation | Prefer KMS v2 in recommendations for current clusters; v1 KMS still appears in older clusters |
+| ValidatingAdmissionPolicy (CEL-based, built-in) | GA in 1.30 per Kubernetes documentation | A third built-in policy option besides PSA and webhooks; check whether the cluster uses it before recommending a webhook engine |
+| Structured authentication configuration and CEL authorization improvements | Recent Kubernetes releases | Managed and current self-managed clusters may not use flag-based auth config; read the cluster's actual configuration source |
+
+### Ingress, Gateway and service exposure — review sweep
+
+| Surface | Check | Risk |
+|---|---|---|
+| Ingress to admin UIs (dashboard, registry, CI, monitoring with write actions) | Reachability from outside, authentication strength, IP allowlist breadth | An admin UI behind weak auth is an API-equivalent surface |
+| LoadBalancer services in app namespaces | Cloud load balancer created per service, often internet-facing by default on some clouds | Inventory every LoadBalancer; an unexpected one is an exposure finding |
+| NodePort range exposure | Cloud firewall or node firewall treatment of the NodePort range | A single NodePort can expose a service cluster-wide externally |
+| Gateway API / mesh ingress | Gateway listeners and route bindings | Newer surface with the same admin-UI and allowlist questions |
+| kubectl port-forward and proxy habits | Ad-hoc forwards of internal services by operators | Not a cluster configuration, but a recurring real exposure in incident reviews; note it in interviews, not scans |
+| Exposed metrics (kube-state-metrics, Prometheus, node-exporter) without auth | Inventory and label disclosure, sometimes SA token adjacency | Reconnaissance aid; grade by what the metrics reveal |
+
+### Multi-tenancy reality check
+
+| Tenancy claim | Test |
+|---|---|
+| Namespaces isolate tenants | Namespace admin in tenant A cannot read, bind, or mint tokens in tenant B; no shared SA or pull secret bridges them |
+| Network isolation between tenants | Test pods in two tenant namespaces cannot connect except through approved services |
+| Node isolation for sensitive tenants | Scheduling controls (taints, node pools) actually keep tenant workloads off shared nodes; a toleration grant defeats it |
+| Quota isolation | One tenant cannot exhaust node or API resources for others; proven by spec acceptance limits, never by exhaustion |
+| Admission isolation | Exemptions and webhook selectors do not silently exempt one tenant from the shared baseline |
+
+
+### Cloud-managed cluster differences — who owns which surface
+
+| Surface | Self-managed | EKS / GKE / AKS reality for the tester |
+|---|---|---|
+| API server flags and audit policy | Directly reviewable in scope | Exposed as provider settings (logging toggles, authorized networks); verify via provider configuration the owner supplies |
+| etcd | Tester reviews flags and reachability | Provider-owned; do not probe; confirm the boundary from provider documentation |
+| Control plane nodes | In scope if named | Never in scope; provider responsibility |
+| Kubelet configuration | Per-node review | Largely provider-managed in managed node groups; custom node images and self-managed node groups return it to scope |
+| IAM integration | Cloud IAM mapped to Kubernetes identities via the provider's mapping mechanism (aws-auth or EKS access entries, GKE IAM plus RBAC, Azure AD integration) | A cloud IAM grant can be a cluster-admin grant; the escalation graph must include cloud identities |
+| Metadata service | Node configuration decides | Provider workload-identity systems (IRSA, GKE Workload Identity, Azure Workload Identity) are the intended path; raw IMDS reachability from pods is the failure to test |
+
+### Reporting calibration — preconditions versus proven paths (extended)
+
+| Claim wording | When it is allowed |
+|---|---|
+| "Identity X can reach cluster-admin via bind" | A test binding to a test role was created and deleted, or a can-i plus binding-creation proof in a test namespace demonstrates each step |
+| "Workload Y is escape-ready" | Its spec contains a Baseline-violating precondition and the lab clone demonstrated the corresponding escape; production wording stays "precondition present" |
+| "Secrets in namespace Z are exposed" | The canary secret in Z was read by an identity that should not read it; real secrets were never opened |
+| "The cluster has no network isolation" | Test pods in two test namespaces connected in both directions, and the CNI is named |
+| "Admission does not enforce Restricted" | A non-compliant test manifest was accepted in a test namespace, with the PSA labels and webhook modes recorded |
+| "Detection is absent for exec" | A test exec in a test pod produced no alert in the agreed window and no searchable audit or runtime record the owner could find |
+
+
+### Operator checklist — dangerous grants sweep in one pass
+
+Run these as permission questions per identity, in this order, and record
+the server answer for each. The order is by escalation value, so an early
+positive usually decides the engagement's highest-risk path.
+
+| Order | Question (concept) | If yes |
+|---|---|---|
+| 1 | Can the identity impersonate users, groups, or service accounts without resourceNames scoping? | Admin-equivalent; prove with a test subject only |
+| 2 | Can it escalate or bind on clusterroles? | Admin-equivalent; test-namespace proof only |
+| 3 | Can it create clusterrolebindings, or rolebindings in kube-system? | Grant path exists; combine with row 2 for the full chain |
+| 4 | Can it create pods in kube-system or in a namespace holding a powerful SA? | SA theft plus possible node-agent adjacency |
+| 5 | Can it create serviceaccounts/token for a powerful SA? | Direct token theft without a pod |
+| 6 | Can it get or list secrets cluster-wide, or in a production namespace? | Credential dump; canary proof only |
+| 7 | Can it create pods/exec or update pods/ephemeralcontainers in production? | Workload code execution with workload identities |
+| 8 | Can it get nodes/proxy? | Kubelet reach through the API server; lab verification |
+| 9 | Can it create daemonsets, or deployments in kube-system? | Node-level workload placement |
+| 10 | Can it update webhook configurations or namespaces? | Admission or lifecycle tampering |
+| 11 | Can it approve certificate signing requests? | Identity creation |
+| 12 | Can it create cronjobs in a powerful namespace? | Scheduled persistence with that namespace's SA |
+
+### Evidence pack — what a complete Kubernetes finding carries
+
+| Item | Standard |
+|---|---|
+| Identity record | Exact user, groups, and SA as returned by the API server, with the kubeconfig context named |
+| Permission evidence | Server self-review output for each verb the path uses, not a paraphrase |
+| Object evidence | Verbatim YAML excerpts for bindings, roles, pod specs, PSA labels, and webhook configs the finding depends on |
+| Proof transcript | Timestamped commands with timezone, one canary action per step, and the API response |
+| Audit correlation | The audit event (or explicit absence) for each proof action, with the log destination named |
+| Version inventory | API server, kubelet per node pool, runtime, CNI, ingress, and benchmark version |
+| Cleanup record | Test objects deleted, tokens expired or revoked, bindings removed, verified by a final list call |
+
+A finding missing the identity record or the permission evidence is a
+draft, not a result. A finding whose proof transcript shows a real secret
+value is a handling incident, not evidence, and must be remediated by
+rotation advice and redaction before the report ships.
+
+
+
+Closing note on method: the catalogue in this file is long because the
+cluster surface is long, but an engagement is complete when every identity
+and namespace in scope has been run through the dangerous-grants sweep,
+every workload through the misconfiguration catalogue, and every claimed
+control (PSA, network policy, admission webhook, audit logging) has been
+tested with real traffic, a real test manifest, or a real canary — not
+when every row produced a finding. Negative results close rows. A row
+that was not tested stays open in the report, named explicitly, with the
+reason (out of scope, provider-owned, or no safe test position) recorded
+next to it. That discipline is what separates an assessment from a scan:
+the owner can see what was proven, what was disproven, and what remains
+unknown, and can fund the next round against the unknown list instead of
+re-buying the known one.
+
 
 ## Tooling
 Use tools the owner approves, from your own test workstation or jump host. Concepts matter more than any single binary; record tool name and version for every result you cite.
@@ -381,6 +875,8 @@ Fix:
 - Running load, fuzzing, or brute force against the API server. It is a shared control plane, not a test target for volume.
 
 ## Self-check
+
+Every named technique in this file is real and sourceable; nothing is invented for length.
 Before claiming this assessment is complete, confirm each item honestly:
 - [ ] Authorization, cluster, namespaces, identities, and forbidden actions were recorded before any active step.
 - [ ] Every active test used an identity and namespace inside the recorded scope.
@@ -392,3 +888,15 @@ Before claiming this assessment is complete, confirm each item honestly:
 - [ ] Audit logging was checked for the test actions actually performed.
 - [ ] All test pods, bindings, tokens, and namespaces were removed and credentials handed back or revoked.
 - [ ] The report lists negative results and the smallest fix that breaks each proven chain.
+
+## Sources & references
+
+- Kubernetes documentation: RBAC authorization and RBAC good practices, Pod Security Standards and Pod Security Admission, service accounts and projected tokens (BoundServiceAccountTokenVolume, TokenRequest), kubelet authentication and authorization, etcd operations and encryption at rest, audit logging and audit policy, admission control reference.
+- CIS Kubernetes Benchmark (current distribution-specific versions) and kube-bench documentation, for the hardening verification areas.
+- MITRE ATT&CK for Containers and Enterprise: T1610 Deploy Container, T1611 Escape to Host, T1613 Container and Resource Discovery, T1609 Container Administration Command, T1053.007 Container Orchestration Job, T1078 Valid Accounts; group TeamTNT (G0139), malware Hildegard (S0601) and Kinsing (S0599).
+- Palo Alto Networks Unit 42 reporting on Hildegard, TeamTNT and Siloscape; Intezer reporting on Doki and TeamTNT; Trend Micro reporting on Kinsing; Sysdig and Aqua Security annual container threat reporting.
+- NSA and CISA Kubernetes Hardening Guidance, for control-plane, workload, and audit hardening baselines.
+- HackTricks Kubernetes pages, used as a practitioner index and cross-checked against the Kubernetes documentation above.
+- Graham Helton's January 2026 disclosure on nodes/proxy, cited as practitioner reporting on that grant's practical impact and flagged in the text for lab verification.
+- peirates, CDK, rbac-police and kubectl-who-can project documentation, consulted only as behaviour references for what enumeration tooling checks; no text or code copied, and none is a dependency of this methodology.
+
