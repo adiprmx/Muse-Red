@@ -1,0 +1,28 @@
+# Muse-Red — Build State
+
+Live state file. Updated at the end of every batch, so any interruption resumes from here, never from memory.
+
+## Locked brief (owner decisions, 2026-12-08)
+
+- Name: **Muse-Red**
+- Visibility: **PRIVATE until perfect** — public release only after the anti-lose audit passes on every side. No half-finished public release.
+- Language: **English default, global market.** Bilingual Level 1: `README.id.md` only, everything else English.
+- Scope: **full-spectrum security, surpassing every comparable repo** — offensive + reverse engineering + defensive.
+- Target: **122 skills / 34 categories** (floor, not ceiling — a gap found in audit gets added, never ignored).
+- Structure: **one master `SKILL.md` at root** (map + router covering everything) + `Skills/<category>/<skill>/SKILL.md`, one self-contained file per skill, neat uniform tree for human readers.
+- Depth standard: **350–800 substantive lines per skill** (measured benchmark: Claude-Red samples are 346–788 lines per single-topic file). A skill that fails the depth/self-contained standard does not count and does not ship.
+- Anti-sacrifice: count never bought by thinning depth; coverage never bought by dropping categories; quality never bought by rushing.
+- Anti-lose gate: before public release, head-to-head audit vs the latest Claude-Red (and RedMuse for Muse-native install experience) per category and per side — count, depth, completeness, structure, install, presentation, documentation, tooling, testability, uniqueness, language, maintenance. Any side losing = stays private, fix, re-audit.
+
+## Progress
+
+- [x] Catalogue locked: 122 skills / 34 categories (`catalogue.json`)
+- [x] Scaffold: master SKILL.md, README EN/ID, LICENSE, SECURITY, CONTRIBUTING, CHANGELOG, MINDMAP, tools
+- [ ] Private GitHub repo created + scaffold pushed (git CLI only, explicit paths)
+- [ ] Deep skills written: **0 / 122**
+- [ ] Validation passing on all written skills
+- [ ] Anti-lose audit (pre-public)
+
+## Batch log
+
+- 2026-12-08 — Scaffold built by main agent after owner's "gas". Deep-skill production delegated to a coordinator in batches by category; each batch updates this file, `catalogue.json` statuses, and commits with explicit paths.

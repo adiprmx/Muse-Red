@@ -1,0 +1,1067 @@
+{
+  "name": "Muse-Red",
+  "total_skills": 122,
+  "categories": 34,
+  "written": 0,
+  "validated": 0,
+  "categories_detail": [
+    {
+      "category": "web",
+      "title": "Web Application",
+      "skills": [
+        {
+          "slug": "offensive-sqli",
+          "title": "SQL Injection",
+          "focus": "Error-based, blind, OOB, DB-specific payloads, ORM cases",
+          "path": "Skills/web/offensive-sqli/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-xss",
+          "title": "Cross-Site Scripting",
+          "focus": "Stored, reflected, DOM-based, mutation XSS",
+          "path": "Skills/web/offensive-xss/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-ssrf",
+          "title": "Server-Side Request Forgery",
+          "focus": "Cloud metadata pivots, filter bypass",
+          "path": "Skills/web/offensive-ssrf/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-ssti",
+          "title": "Server-Side Template Injection",
+          "focus": "Engine fingerprinting, RCE chains",
+          "path": "Skills/web/offensive-ssti/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-xxe",
+          "title": "XML External Entity",
+          "focus": "OOB exfiltration, blind XXE techniques",
+          "path": "Skills/web/offensive-xxe/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-idor",
+          "title": "Insecure Direct Object References",
+          "focus": "Enumeration, authorization bypass",
+          "path": "Skills/web/offensive-idor/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-file-upload",
+          "title": "File Upload Attacks",
+          "focus": "Extension bypass, polyglot files, webshell deployment",
+          "path": "Skills/web/offensive-file-upload/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-rce",
+          "title": "Remote Code Execution",
+          "focus": "Command injection, deserialization chains",
+          "path": "Skills/web/offensive-rce/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-deserialization",
+          "title": "Insecure Deserialization",
+          "focus": "Java, PHP, .NET gadget chains",
+          "path": "Skills/web/offensive-deserialization/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-race-condition",
+          "title": "Race Conditions",
+          "focus": "TOCTOU, single-packet attacks, limit bypass",
+          "path": "Skills/web/offensive-race-condition/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-request-smuggling",
+          "title": "HTTP Request Smuggling",
+          "focus": "CL.TE, TE.CL, HTTP/2 desync",
+          "path": "Skills/web/offensive-request-smuggling/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-open-redirect",
+          "title": "Open Redirect",
+          "focus": "OAuth token theft, phishing, SSRF pivots",
+          "path": "Skills/web/offensive-open-redirect/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-parameter-pollution",
+          "title": "HTTP Parameter Pollution",
+          "focus": "WAF bypass, logic confusion",
+          "path": "Skills/web/offensive-parameter-pollution/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-graphql",
+          "title": "GraphQL Attacks",
+          "focus": "Introspection abuse, batching, alias-based IDOR",
+          "path": "Skills/web/offensive-graphql/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-waf-bypass",
+          "title": "WAF Bypass",
+          "focus": "Encoding, chunked transfer, case mutation",
+          "path": "Skills/web/offensive-waf-bypass/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-business-logic",
+          "title": "Business Logic Abuse",
+          "focus": "Workflow bypass, pricing abuse, multi-step chains",
+          "path": "Skills/web/offensive-business-logic/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "api",
+      "title": "API Security",
+      "skills": [
+        {
+          "slug": "api-discovery-recon",
+          "title": "API Discovery & Recon",
+          "focus": "Endpoint discovery, OpenAPI/GraphQL SDL recovery",
+          "path": "Skills/api/api-discovery-recon/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "api-authn-authz",
+          "title": "API Authentication & Authorization",
+          "focus": "BOLA/BFLA, token handling, role matrices",
+          "path": "Skills/api/api-authn-authz/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "api-abuse-rate-limit",
+          "title": "API Abuse & Rate Limiting",
+          "focus": "Rate-limit bypass, batching abuse, DoS surfaces",
+          "path": "Skills/api/api-abuse-rate-limit/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "auth",
+      "title": "Auth & Identity",
+      "skills": [
+        {
+          "slug": "offensive-jwt",
+          "title": "JWT Attacks",
+          "focus": "alg:none, key confusion, secret cracking, claim tampering",
+          "path": "Skills/auth/offensive-jwt/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-oauth",
+          "title": "OAuth / OIDC Abuse",
+          "focus": "Redirect URI abuse, token leakage, PKCE bypass",
+          "path": "Skills/auth/offensive-oauth/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "identity-federation",
+          "title": "SAML / SSO Federation",
+          "focus": "SAML/OIDC federation flows and misconfigurations",
+          "path": "Skills/auth/identity-federation/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "session-cookie-security",
+          "title": "Session & Cookie Security",
+          "focus": "Session fixation, cookie flags, token storage",
+          "path": "Skills/auth/session-cookie-security/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "active-directory",
+      "title": "Active Directory & Windows",
+      "skills": [
+        {
+          "slug": "offensive-active-directory",
+          "title": "Active Directory Methodology",
+          "focus": "Kerberoast, ACL abuse, delegation, hybrid Entra ID",
+          "path": "Skills/active-directory/offensive-active-directory/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "adcs-abuse",
+          "title": "AD CS Abuse",
+          "focus": "ESC1-ESC15 certificate template attacks",
+          "path": "Skills/active-directory/adcs-abuse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "kerberos-attacks",
+          "title": "Kerberos Attacks",
+          "focus": "AS-REP roasting, ticket forgery, delegation abuse",
+          "path": "Skills/active-directory/kerberos-attacks/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "recon",
+      "title": "Reconnaissance",
+      "skills": [
+        {
+          "slug": "offensive-osint",
+          "title": "OSINT Tooling",
+          "focus": "recon-ng, theHarvester, Maltego, SpiderFoot",
+          "path": "Skills/recon/offensive-osint/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-osint-methodology",
+          "title": "OSINT Methodology",
+          "focus": "Structured intelligence collection and analysis",
+          "path": "Skills/recon/offensive-osint-methodology/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "network",
+      "title": "Network Attacks",
+      "skills": [
+        {
+          "slug": "offensive-network-attacks",
+          "title": "Layer 2/3 Network Attacks",
+          "focus": "ARP, VLAN, routing and protocol poisoning",
+          "path": "Skills/network/offensive-network-attacks/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "network-mitm",
+          "title": "Man-in-the-Middle",
+          "focus": "Interception, credential relay, downgrade attacks",
+          "path": "Skills/network/network-mitm/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "wireless",
+      "title": "Wireless & RF",
+      "skills": [
+        {
+          "slug": "offensive-wifi",
+          "title": "Wi-Fi Security Overview",
+          "focus": "802.11 assessment entrypoint",
+          "path": "Skills/wireless/offensive-wifi/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-wifi-recon",
+          "title": "Wi-Fi Reconnaissance",
+          "focus": "Adapter setup, monitor mode, airspace mapping",
+          "path": "Skills/wireless/offensive-wifi-recon/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-wpa2-psk",
+          "title": "WPA2-PSK Attacks",
+          "focus": "Handshake capture, PMKID extraction, cracking",
+          "path": "Skills/wireless/offensive-wpa2-psk/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-wpa3-sae",
+          "title": "WPA3-SAE Attacks",
+          "focus": "Transition downgrade, Dragonblood, side channels",
+          "path": "Skills/wireless/offensive-wpa3-sae/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-wpa-enterprise",
+          "title": "WPA Enterprise / 802.1X",
+          "focus": "Credential relay, evil-twin RADIUS, certificate abuse",
+          "path": "Skills/wireless/offensive-wpa-enterprise/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-wps",
+          "title": "WPS Attacks",
+          "focus": "Pixie Dust, online PIN brute force, vendor PINs",
+          "path": "Skills/wireless/offensive-wps/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-evil-twin",
+          "title": "Evil Twin Attacks",
+          "focus": "KARMA, Mana, captive portal credential capture",
+          "path": "Skills/wireless/offensive-evil-twin/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-bluetooth",
+          "title": "Bluetooth & BLE Attacks",
+          "focus": "GATT enumeration, pairing downgrade, sniffing, MITM",
+          "path": "Skills/wireless/offensive-bluetooth/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-zigbee-zwave",
+          "title": "Zigbee / Z-Wave / Mesh",
+          "focus": "802.15.4 mesh, Touchlink abuse, S0/S2 attacks",
+          "path": "Skills/wireless/offensive-zigbee-zwave/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-lorawan-sdr",
+          "title": "LoRaWAN, Sub-GHz & SDR",
+          "focus": "ABP/OTAA attacks, KeeLoq, replay, TPMS, SDR research",
+          "path": "Skills/wireless/offensive-lorawan-sdr/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "cloud",
+      "title": "Cloud & Kubernetes",
+      "skills": [
+        {
+          "slug": "offensive-cloud",
+          "title": "Multi-Cloud Attacks",
+          "focus": "Privilege escalation, IMDS abuse, cross-account pivots",
+          "path": "Skills/cloud/offensive-cloud/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "container-escape",
+          "title": "Container Escape",
+          "focus": "Container breakouts, runtime misconfiguration",
+          "path": "Skills/cloud/container-escape/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "kubernetes-security",
+          "title": "Kubernetes Security",
+          "focus": "Cluster exploitation, RBAC abuse, pod escapes",
+          "path": "Skills/cloud/kubernetes-security/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "mobile",
+      "title": "Mobile",
+      "skills": [
+        {
+          "slug": "offensive-mobile",
+          "title": "Mobile App Pentesting",
+          "focus": "Android and iOS application testing, OWASP MASTG",
+          "path": "Skills/mobile/offensive-mobile/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "mobile-runtime-instrumentation",
+          "title": "Mobile Runtime Instrumentation",
+          "focus": "Frida/Objection, pinning and root-detection bypass",
+          "path": "Skills/mobile/mobile-runtime-instrumentation/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "iot",
+      "title": "IoT, Firmware & Hardware",
+      "skills": [
+        {
+          "slug": "offensive-iot",
+          "title": "IoT & Embedded Attacks",
+          "focus": "Hardware, firmware, RTOS, MQTT/CoAP",
+          "path": "Skills/iot/offensive-iot/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "firmware-pentest",
+          "title": "Firmware Pentesting",
+          "focus": "OWASP FSTM: extraction, emulation, fuzzing, exploitation",
+          "path": "Skills/iot/firmware-pentest/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "hardware-interfaces",
+          "title": "Hardware Debug Interfaces",
+          "focus": "UART/JTAG/SWD, read-only extraction, handoff",
+          "path": "Skills/iot/hardware-interfaces/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "embedded-protocols",
+          "title": "Embedded Protocol Attacks",
+          "focus": "ICS/embedded protocols, bus analysis",
+          "path": "Skills/iot/embedded-protocols/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "infrastructure",
+      "title": "Infrastructure & Red Team Ops",
+      "skills": [
+        {
+          "slug": "offensive-initial-access",
+          "title": "Initial Access",
+          "focus": "Phishing payloads, drive-by delivery, supply vectors",
+          "path": "Skills/infrastructure/offensive-initial-access/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-advanced-redteam",
+          "title": "Advanced Red Team Operations",
+          "focus": "Full kill chain, C2 infrastructure, OPSEC, persistence",
+          "path": "Skills/infrastructure/offensive-advanced-redteam/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-edr-evasion",
+          "title": "EDR Evasion",
+          "focus": "Userland unhooking, indirect syscalls, PPID spoofing",
+          "path": "Skills/infrastructure/offensive-edr-evasion/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-shellcode",
+          "title": "Shellcode Development",
+          "focus": "Writing, encoding, injection, position-independent code",
+          "path": "Skills/infrastructure/offensive-shellcode/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "c2-infrastructure",
+          "title": "C2 Infrastructure",
+          "focus": "Redirectors, domain fronting concepts, OPSEC, detection",
+          "path": "Skills/infrastructure/c2-infrastructure/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "redteam-opsec",
+          "title": "Red Team OPSEC",
+          "focus": "Tradecraft, attribution management, engagement hygiene",
+          "path": "Skills/infrastructure/redteam-opsec/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "exploit-dev",
+      "title": "Exploit Development & Pwn",
+      "skills": [
+        {
+          "slug": "offensive-exploit-development",
+          "title": "Exploit Development",
+          "focus": "Stack/heap corruption, ROP, mitigation bypass",
+          "path": "Skills/exploit-dev/offensive-exploit-development/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-basic-exploitation",
+          "title": "Basic Binary Exploitation",
+          "focus": "Linux exploitation, beginner to intermediate",
+          "path": "Skills/exploit-dev/offensive-basic-exploitation/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-crash-analysis",
+          "title": "Crash Analysis",
+          "focus": "Exploitability assessment, root-cause analysis",
+          "path": "Skills/exploit-dev/offensive-crash-analysis/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-mitigations",
+          "title": "Exploit Mitigations",
+          "focus": "ASLR, CFG, CET, PAC analysis and bypass",
+          "path": "Skills/exploit-dev/offensive-mitigations/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "pwn-chain",
+          "title": "RE to Exploit Chain (Pwn)",
+          "focus": "From reverse engineering to a stable working exploit",
+          "path": "Skills/exploit-dev/pwn-chain/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "fuzzing",
+      "title": "Fuzzing & Vulnerability Research",
+      "skills": [
+        {
+          "slug": "offensive-fuzzing",
+          "title": "Fuzzing",
+          "focus": "libFuzzer, AFL++, coverage-guided strategies",
+          "path": "Skills/fuzzing/offensive-fuzzing/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "fuzzing-harness-engineering",
+          "title": "Fuzzing Harness Engineering",
+          "focus": "Harness design, corpus management, triage pipelines",
+          "path": "Skills/fuzzing/fuzzing-harness-engineering/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-bug-identification",
+          "title": "Bug Identification",
+          "focus": "Code review patterns, static analysis triggers",
+          "path": "Skills/fuzzing/offensive-bug-identification/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "offensive-vuln-classes",
+          "title": "Vulnerability Classes",
+          "focus": "Taxonomy, real-world examples, classification",
+          "path": "Skills/fuzzing/offensive-vuln-classes/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "cryptography",
+      "title": "Cryptography",
+      "skills": [
+        {
+          "slug": "crypto-implementation-attacks",
+          "title": "Cryptographic Implementation Attacks",
+          "focus": "Padding oracles, nonce misuse, weak randomness",
+          "path": "Skills/cryptography/crypto-implementation-attacks/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "tls-ssl-attacks",
+          "title": "TLS / SSL Attacks",
+          "focus": "Protocol downgrade, certificate and configuration flaws",
+          "path": "Skills/cryptography/tls-ssl-attacks/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "privilege-escalation",
+      "title": "Privilege Escalation",
+      "skills": [
+        {
+          "slug": "privesc-linux",
+          "title": "Linux Privilege Escalation",
+          "focus": "Kernel, SUID, capabilities, cron, service abuse",
+          "path": "Skills/privilege-escalation/privesc-linux/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "privesc-windows",
+          "title": "Windows Privilege Escalation",
+          "focus": "Tokens, services, UAC, credential stores",
+          "path": "Skills/privilege-escalation/privesc-windows/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "post-exploitation",
+      "title": "Post-Exploitation & C2",
+      "skills": [
+        {
+          "slug": "lateral-movement",
+          "title": "Lateral Movement",
+          "focus": "Pass-the-hash/ticket, remote services, pivoting",
+          "path": "Skills/post-exploitation/lateral-movement/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "persistence-mechanisms",
+          "title": "Persistence Mechanisms",
+          "focus": "Userland and system persistence across platforms",
+          "path": "Skills/post-exploitation/persistence-mechanisms/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "data-exfiltration",
+          "title": "Data Exfiltration",
+          "focus": "Channels, staging, detection surfaces",
+          "path": "Skills/post-exploitation/data-exfiltration/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "database",
+      "title": "Database Security",
+      "skills": [
+        {
+          "slug": "database-security",
+          "title": "Database Security Assessment",
+          "focus": "MySQL/PG/MSSQL/Mongo/Redis exposure and configuration",
+          "path": "Skills/database/database-security/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "social-engineering",
+      "title": "Email & Social Engineering",
+      "skills": [
+        {
+          "slug": "phishing-campaigns",
+          "title": "Phishing Campaigns",
+          "focus": "Campaign design, infrastructure, measurement",
+          "path": "Skills/social-engineering/phishing-campaigns/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "email-security-analysis",
+          "title": "Email Security & Phishing Analysis",
+          "focus": "SPF/DKIM/DMARC, BEC, header and payload analysis",
+          "path": "Skills/social-engineering/email-security-analysis/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "vishing-smishing",
+          "title": "Vishing & Smishing",
+          "focus": "Voice and SMS social engineering operations",
+          "path": "Skills/social-engineering/vishing-smishing/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "supply-chain",
+      "title": "Supply Chain & CI/CD",
+      "skills": [
+        {
+          "slug": "supply-chain-attacks",
+          "title": "Supply Chain Attacks",
+          "focus": "Dependency confusion, build integrity, SBOM/SCA",
+          "path": "Skills/supply-chain/supply-chain-attacks/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "dependency-confusion",
+          "title": "Dependency Confusion",
+          "focus": "Namespace hijacking across package ecosystems",
+          "path": "Skills/supply-chain/dependency-confusion/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "cicd-pipeline-attacks",
+          "title": "CI/CD Pipeline Attacks",
+          "focus": "Pipeline exploitation, secrets extraction",
+          "path": "Skills/supply-chain/cicd-pipeline-attacks/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "ai-security",
+      "title": "AI / LLM Security",
+      "skills": [
+        {
+          "slug": "llm-security-testing",
+          "title": "LLM Security Testing",
+          "focus": "OWASP LLM Top 10, prompt injection, RAG poisoning",
+          "path": "Skills/ai-security/llm-security-testing/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "ai-agent-abuse",
+          "title": "AI Agent Abuse",
+          "focus": "Tool abuse, memory poisoning, agent hijacking",
+          "path": "Skills/ai-security/ai-agent-abuse/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "ot-ics",
+      "title": "OT / ICS",
+      "skills": [
+        {
+          "slug": "ot-ics-security",
+          "title": "OT / ICS Security",
+          "focus": "Purdue model, PLC/SCADA, passive-first assessment",
+          "path": "Skills/ot-ics/ot-ics-security/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "thick-client",
+      "title": "Thick Client & Browser",
+      "skills": [
+        {
+          "slug": "thick-client-security",
+          "title": "Thick Client Security",
+          "focus": "Desktop C/S, local storage, IPC, update channels",
+          "path": "Skills/thick-client/thick-client-security/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "browser-extension-security",
+          "title": "Browser Extension Security",
+          "focus": "Chrome/Firefox extensions, MV3 workers, permission surface",
+          "path": "Skills/thick-client/browser-extension-security/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "desktop-app-security",
+          "title": "Desktop App Security",
+          "focus": "Electron and native desktop attack surfaces",
+          "path": "Skills/thick-client/desktop-app-security/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "reverse-engineering",
+      "title": "Reverse Engineering",
+      "skills": [
+        {
+          "slug": "reverse-engineering-general",
+          "title": "General Reverse Engineering",
+          "focus": "GDB/Frida/angr, anti-analysis, cross-platform RE, CTF patterns",
+          "path": "Skills/reverse-engineering/reverse-engineering-general/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "apk-reverse",
+          "title": "APK Reverse Engineering",
+          "focus": "APK unpacking, jadx, smali patching, Frida hooks, repackaging",
+          "path": "Skills/reverse-engineering/apk-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "dotnet-reverse",
+          "title": ".NET / C# Reverse Engineering",
+          "focus": "dnSpyEx, deobfuscation, IL patching, Sharp* tool analysis",
+          "path": "Skills/reverse-engineering/dotnet-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "js-reverse",
+          "title": "JavaScript Reverse Engineering",
+          "focus": "Browser signing, crypto parameter analysis, runtime sampling",
+          "path": "Skills/reverse-engineering/js-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "ida-reverse",
+          "title": "IDA Pro Reverse Engineering",
+          "focus": "Decompilation, disassembly, data-flow, cross-references",
+          "path": "Skills/reverse-engineering/ida-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "ghidra-reverse",
+          "title": "Ghidra Reverse Engineering",
+          "focus": "Open-source decompilation, headless analysis",
+          "path": "Skills/reverse-engineering/ghidra-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "binary-ninja-reverse",
+          "title": "Binary Ninja Reverse Engineering",
+          "focus": "HLIL/MLIL/LLIL, Python API",
+          "path": "Skills/reverse-engineering/binary-ninja-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "radare2-analysis",
+          "title": "radare2 Analysis",
+          "focus": "CLI binary recon, disassembly, patching",
+          "path": "Skills/reverse-engineering/radare2-analysis/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "go-rust-reverse",
+          "title": "Go / Rust Reverse Engineering",
+          "focus": "Stripped binaries, pclntab, panic strings",
+          "path": "Skills/reverse-engineering/go-rust-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "macos-reverse",
+          "title": "macOS / Mach-O Reverse Engineering",
+          "focus": "Code signing, ObjC/Swift, LaunchAgents, samples",
+          "path": "Skills/reverse-engineering/macos-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "dsl-vm-reverse",
+          "title": "DSL VM Reverse Engineering",
+          "focus": "Custom JS VMs, opcode analysis, risk-control engines",
+          "path": "Skills/reverse-engineering/dsl-vm-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "binary-diff",
+          "title": "Binary Diffing",
+          "focus": "Cross-version symbol migration, missing PDB inference",
+          "path": "Skills/reverse-engineering/binary-diff/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "patch-diff-exploit",
+          "title": "Patch Diff to Exploit",
+          "focus": "Vendor patch analysis, vulnerability location, PoC development",
+          "path": "Skills/reverse-engineering/patch-diff-exploit/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "protocol-reverse",
+          "title": "Protocol Reverse Engineering",
+          "focus": "Custom binary protocols, Protobuf/gRPC, PCAP layouts",
+          "path": "Skills/reverse-engineering/protocol-reverse/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "anti-analysis-techniques",
+          "title": "Anti-Analysis Techniques",
+          "focus": "Debugger/VM detection, packing, obfuscation countermeasures",
+          "path": "Skills/reverse-engineering/anti-analysis-techniques/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "malware",
+      "title": "Malware Analysis",
+      "skills": [
+        {
+          "slug": "malware-analysis",
+          "title": "Malware Analysis",
+          "focus": "Six-stage analysis, sandbox orchestration, anti-analysis",
+          "path": "Skills/malware/malware-analysis/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "malware-detection-content",
+          "title": "Malware Detection Content",
+          "focus": "YARA/Sigma authoring, detection validation",
+          "path": "Skills/malware/malware-detection-content/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "forensics",
+      "title": "Digital Forensics & IR",
+      "skills": [
+        {
+          "slug": "digital-forensics",
+          "title": "Digital Forensics",
+          "focus": "Disk/memory timelines, PCAP analysis, IR preservation",
+          "path": "Skills/forensics/digital-forensics/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "memory-forensics",
+          "title": "Memory Forensics",
+          "focus": "RAM acquisition and analysis, artefact recovery",
+          "path": "Skills/forensics/memory-forensics/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "incident-response",
+          "title": "Incident Response",
+          "focus": "Triage, containment, eradication, lessons learned",
+          "path": "Skills/forensics/incident-response/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "threat",
+      "title": "Threat Hunting & Intelligence",
+      "skills": [
+        {
+          "slug": "threat-hunting",
+          "title": "Threat Hunting",
+          "focus": "Hypothesis-driven hunting, detection engineering validation",
+          "path": "Skills/threat/threat-hunting/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "threat-intelligence",
+          "title": "Threat Intelligence & OSINT",
+          "focus": "IOC enrichment, campaign correlation, independent verification",
+          "path": "Skills/threat/threat-intelligence/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "detection-engineering",
+          "title": "Detection Engineering",
+          "focus": "Sigma rules, detection-as-code, coverage mapping",
+          "path": "Skills/threat/detection-engineering/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "code-audit",
+      "title": "Code Audit",
+      "skills": [
+        {
+          "slug": "code-audit-sast",
+          "title": "Source Code Security Audit",
+          "focus": "Semgrep/CodeQL, dangerous APIs, auth review",
+          "path": "Skills/code-audit/code-audit-sast/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "secure-code-review",
+          "title": "Secure Code Review",
+          "focus": "Manual review methodology, ASVS mapping",
+          "path": "Skills/code-audit/secure-code-review/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "utility",
+      "title": "Utility & Reporting",
+      "skills": [
+        {
+          "slug": "security-reporting",
+          "title": "Security Reporting",
+          "focus": "Professional engagement reports, Evidence-Finding-Path",
+          "path": "Skills/utility/security-reporting/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "case-evidence-review",
+          "title": "Case & Evidence Review",
+          "focus": "Scope validation, evidence traceability, artefact hashing",
+          "path": "Skills/utility/case-evidence-review/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "blockchain",
+      "title": "Blockchain & Smart Contracts",
+      "skills": [
+        {
+          "slug": "smart-contract-audit",
+          "title": "Smart Contract Audit",
+          "focus": "EVM contract flaws, reentrancy, access control",
+          "path": "Skills/blockchain/smart-contract-audit/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "defi-protocol-attacks",
+          "title": "DeFi Protocol Attacks",
+          "focus": "Oracle manipulation, flash loans, MEV surfaces",
+          "path": "Skills/blockchain/defi-protocol-attacks/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "wallet-signing-security",
+          "title": "Wallet & Signing Security",
+          "focus": "Key management, signing UX attacks, approval abuse",
+          "path": "Skills/blockchain/wallet-signing-security/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "physical",
+      "title": "Physical Security",
+      "skills": [
+        {
+          "slug": "badge-rfid-access",
+          "title": "Badge, RFID & Access Control",
+          "focus": "Card cloning, reader attacks, access control flaws",
+          "path": "Skills/physical/badge-rfid-access/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "physical-entry",
+          "title": "Physical Entry & On-Site Social Engineering",
+          "focus": "Tailgating, pretexting, on-site assessment",
+          "path": "Skills/physical/physical-entry/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "automotive",
+      "title": "Automotive Security",
+      "skills": [
+        {
+          "slug": "vehicle-can-ecu",
+          "title": "Vehicle CAN Bus & ECU",
+          "focus": "CAN analysis, ECU interfaces, diagnostic abuse",
+          "path": "Skills/automotive/vehicle-can-ecu/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "keyfob-telematics",
+          "title": "Key Fob & Telematics",
+          "focus": "Relay attacks, telematics platforms, mobile pairing",
+          "path": "Skills/automotive/keyfob-telematics/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "telecom",
+      "title": "Telecom & 5G",
+      "skills": [
+        {
+          "slug": "telecom-5g-security",
+          "title": "Telecom & 5G Security",
+          "focus": "SS7/Diameter concepts, 5G core surfaces, SIM/eSIM",
+          "path": "Skills/telecom/telecom-5g-security/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "grc-privacy",
+      "title": "GRC, Compliance & Privacy",
+      "skills": [
+        {
+          "slug": "grc-risk-assessment",
+          "title": "GRC & Risk Assessment",
+          "focus": "Risk registers, control mapping, assessment methodology",
+          "path": "Skills/grc-privacy/grc-risk-assessment/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "privacy-engineering",
+          "title": "Privacy Engineering",
+          "focus": "Data flows, tracking surfaces, privacy-by-design review",
+          "path": "Skills/grc-privacy/privacy-engineering/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "game",
+      "title": "Game Security",
+      "skills": [
+        {
+          "slug": "game-security-anticheat",
+          "title": "Game Security & Anti-Cheat",
+          "focus": "Client trust flaws, memory manipulation, anti-cheat design",
+          "path": "Skills/game/game-security-anticheat/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    }
+  ]
+}
