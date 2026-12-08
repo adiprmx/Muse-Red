@@ -12,4 +12,9 @@ Each `SKILL.md` in this library starts by requiring the operator to record targe
 
 ## Reporting a problem with this library
 
-If a skill contains an error that could cause harm when followed as written (wrong target defaults, unsafe commands presented without scope warnings), open a private report to the repository owner via GitHub's private vulnerability reporting, or contact the owner through the profile on this account.
+If a skill contains an error that could cause harm when followed as written (wrong target defaults, unsafe commands presented without scope warnings, a credential or real target leaked into an example), report it privately rather than opening a public issue:
+
+- Use GitHub's private vulnerability reporting on this repository, or contact the owner through the profile on this account.
+- Include the affected file(s) and commit hash, a description of the issue and its impact, and reproduction steps if applicable.
+
+The owner aims to acknowledge reports within 72 hours and to resolve confirmed issues within 14 days. Please allow that window before any public disclosure of a library defect.

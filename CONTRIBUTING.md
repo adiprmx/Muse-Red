@@ -8,7 +8,7 @@ Every skill in this library follows one standard. A contribution that does not m
 2. **Frontmatter.** `name` (kebab-case, matches the folder) and `description` (what it does + when to use it — this is the trigger, write it precisely).
 3. **Authorization gate first.** Target, scope, and authorization are recorded before any active step.
 4. **Structure (uniform, in this order):** Overview → When to use → Authorization & scope → Workflow (numbered phases) → Techniques (tables over prose walls) → Tooling → Evidence & reporting (Evidence -> Finding -> Path) → Self-check checklist.
-5. **Depth.** 350–800 substantive lines for a single topic. Techniques must be specific (named variants, conditions, edge cases), never generic filler. If a draft is thin, expand the technique coverage — do not pad.
+5. **Depth.** Minimum 350 substantive lines for a single topic, with **no ceiling** — depth follows the topic's real technique surface, and flagship topics in this library exceed 1,000–2,000 lines. Techniques must be specific (named variants, conditions, edge cases), never generic filler. If a draft is thin, expand the technique coverage — do not pad. Every named technique must be real and sourceable; invented techniques, payloads, or statistics are rejected on sight.
 6. **English.** All skills are written in English. Security terminology stays in its standard English form.
 7. **Original writing.** Taxonomy may be inspired by other libraries; prose, examples, and structure of expression must be original to this project.
 
@@ -18,4 +18,4 @@ Every skill in this library follows one standard. A contribution that does not m
 2. Create `Skills/<category>/<skill>/SKILL.md` following the standard.
 3. Run `python3 tools/validate-skills.py` — it must pass clean.
 4. Run `python3 tools/regen-index.py` to refresh `muse-skills.json` and the master index tables.
-5. Update `STATE.md` batch log and `CHANGELOG.md`.
+5. Update `CHANGELOG.md` under `[Unreleased]`.
