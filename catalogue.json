@@ -337,19 +337,19 @@
         "slug": "firmware-pentest",
         "title": "Firmware Pentesting",
         "focus": "OWASP FSTM: extraction, emulation, fuzzing, exploitation",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "hardware-interfaces",
         "title": "Hardware Debug Interfaces",
         "focus": "UART/JTAG/SWD, read-only extraction, handoff",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "embedded-protocols",
         "title": "Embedded Protocol Attacks",
         "focus": "ICS/embedded protocols, bus analysis",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -361,37 +361,37 @@
         "slug": "offensive-initial-access",
         "title": "Initial Access",
         "focus": "Phishing payloads, drive-by delivery, supply vectors",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-advanced-redteam",
         "title": "Advanced Red Team Operations",
         "focus": "Full kill chain, C2 infrastructure, OPSEC, persistence",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-edr-evasion",
         "title": "EDR Evasion",
         "focus": "Userland unhooking, indirect syscalls, PPID spoofing",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-shellcode",
         "title": "Shellcode Development",
         "focus": "Writing, encoding, injection, position-independent code",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "c2-infrastructure",
         "title": "C2 Infrastructure",
         "focus": "Redirectors, domain fronting concepts, OPSEC, detection",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "redteam-opsec",
         "title": "Red Team OPSEC",
         "focus": "Tradecraft, attribution management, engagement hygiene",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -403,31 +403,31 @@
         "slug": "offensive-exploit-development",
         "title": "Exploit Development",
         "focus": "Stack/heap corruption, ROP, mitigation bypass",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-basic-exploitation",
         "title": "Basic Binary Exploitation",
         "focus": "Linux exploitation, beginner to intermediate",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-crash-analysis",
         "title": "Crash Analysis",
         "focus": "Exploitability assessment, root-cause analysis",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-mitigations",
         "title": "Exploit Mitigations",
         "focus": "ASLR, CFG, CET, PAC analysis and bypass",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "pwn-chain",
         "title": "RE to Exploit Chain (Pwn)",
         "focus": "From reverse engineering to a stable working exploit",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -439,13 +439,13 @@
         "slug": "offensive-fuzzing",
         "title": "Fuzzing",
         "focus": "libFuzzer, AFL++, coverage-guided strategies",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "fuzzing-harness-engineering",
         "title": "Fuzzing Harness Engineering",
         "focus": "Harness design, corpus management, triage pipelines",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-bug-identification",

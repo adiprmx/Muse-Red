@@ -2,8 +2,8 @@
   "name": "Muse-Red",
   "total_skills": 122,
   "categories": 34,
-  "written": 46,
-  "validated": 46,
+  "written": 62,
+  "validated": 62,
   "categories_detail": [
     {
       "category": "web",
@@ -390,21 +390,21 @@
           "title": "Firmware Pentesting",
           "focus": "OWASP FSTM: extraction, emulation, fuzzing, exploitation",
           "path": "Skills/iot/firmware-pentest/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "hardware-interfaces",
           "title": "Hardware Debug Interfaces",
           "focus": "UART/JTAG/SWD, read-only extraction, handoff",
           "path": "Skills/iot/hardware-interfaces/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "embedded-protocols",
           "title": "Embedded Protocol Attacks",
           "focus": "ICS/embedded protocols, bus analysis",
           "path": "Skills/iot/embedded-protocols/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -417,42 +417,42 @@
           "title": "Initial Access",
           "focus": "Phishing payloads, drive-by delivery, supply vectors",
           "path": "Skills/infrastructure/offensive-initial-access/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-advanced-redteam",
           "title": "Advanced Red Team Operations",
           "focus": "Full kill chain, C2 infrastructure, OPSEC, persistence",
           "path": "Skills/infrastructure/offensive-advanced-redteam/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-edr-evasion",
           "title": "EDR Evasion",
           "focus": "Userland unhooking, indirect syscalls, PPID spoofing",
           "path": "Skills/infrastructure/offensive-edr-evasion/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-shellcode",
           "title": "Shellcode Development",
           "focus": "Writing, encoding, injection, position-independent code",
           "path": "Skills/infrastructure/offensive-shellcode/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "c2-infrastructure",
           "title": "C2 Infrastructure",
           "focus": "Redirectors, domain fronting concepts, OPSEC, detection",
           "path": "Skills/infrastructure/c2-infrastructure/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "redteam-opsec",
           "title": "Red Team OPSEC",
           "focus": "Tradecraft, attribution management, engagement hygiene",
           "path": "Skills/infrastructure/redteam-opsec/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -465,35 +465,35 @@
           "title": "Exploit Development",
           "focus": "Stack/heap corruption, ROP, mitigation bypass",
           "path": "Skills/exploit-dev/offensive-exploit-development/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-basic-exploitation",
           "title": "Basic Binary Exploitation",
           "focus": "Linux exploitation, beginner to intermediate",
           "path": "Skills/exploit-dev/offensive-basic-exploitation/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-crash-analysis",
           "title": "Crash Analysis",
           "focus": "Exploitability assessment, root-cause analysis",
           "path": "Skills/exploit-dev/offensive-crash-analysis/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-mitigations",
           "title": "Exploit Mitigations",
           "focus": "ASLR, CFG, CET, PAC analysis and bypass",
           "path": "Skills/exploit-dev/offensive-mitigations/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "pwn-chain",
           "title": "RE to Exploit Chain (Pwn)",
           "focus": "From reverse engineering to a stable working exploit",
           "path": "Skills/exploit-dev/pwn-chain/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -506,14 +506,14 @@
           "title": "Fuzzing",
           "focus": "libFuzzer, AFL++, coverage-guided strategies",
           "path": "Skills/fuzzing/offensive-fuzzing/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "fuzzing-harness-engineering",
           "title": "Fuzzing Harness Engineering",
           "focus": "Harness design, corpus management, triage pipelines",
           "path": "Skills/fuzzing/fuzzing-harness-engineering/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-bug-identification",
