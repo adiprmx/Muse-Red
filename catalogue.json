@@ -934,5 +934,23 @@
         "status": "planned"
       }
     ]
+  },
+  {
+    "slug": "purple-team",
+    "title": "Purple Team",
+    "skills": [
+      {
+        "slug": "purple-team-operations",
+        "title": "Purple Team Operations",
+        "focus": "ATT&CK-mapped adversary emulation with defenders, detection feedback loops, exercise design, detection/response measurement, continuous validation",
+        "status": "planned"
+      },
+      {
+        "slug": "adversary-emulation-testing",
+        "title": "Adversary Emulation & Detection Testing",
+        "focus": "Atomic Red Team, MITRE CALDERA, emulation plans, atomic test coverage mapped to detections",
+        "status": "planned"
+      }
+    ]
   }
 ]

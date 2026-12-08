@@ -5,8 +5,8 @@
 [🇮🇩 Bahasa Indonesia](README.id.md)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Skills](https://img.shields.io/badge/skills-122-red.svg)
-![Categories](https://img.shields.io/badge/categories-34-orange.svg)
+![Skills](https://img.shields.io/badge/skills-124-red.svg)
+![Categories](https://img.shields.io/badge/categories-35-orange.svg)
 
 > **Status: private, under construction.** This library is built batch by batch and stays private until every skill passes the depth standard and a head-to-head audit against comparable libraries passes on every side. Counts below describe the locked target catalogue.
 
@@ -84,6 +84,7 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 | Telecom & 5G | 1 | Telecom & 5G Security |
 | GRC, Compliance & Privacy | 2 | GRC & Risk Assessment, Privacy Engineering |
 | Game Security | 1 | Game Security & Anti-Cheat |
+| Purple Team | 2 | Purple Team Operations, Adversary Emulation & Detection Testing |
 
 ## How a skill is built
 

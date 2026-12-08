@@ -159,4 +159,7 @@ mindmap
       Privacy Engineering
     Game Security (1)
       Game Security & Anti-Cheat
+    Purple Team (2)
+      Purple Team Operations
+      Adversary Emulation & Detection Testing
 ```

@@ -18,7 +18,7 @@ Before any active testing: record the target, the scope, and the authorization (
 3. If a task spans categories, start with `Skills/infrastructure/offensive-advanced-redteam` for multi-stage operations, or `Skills/reverse-engineering/reverse-engineering-general` for analysis-first work.
 4. Report conclusions as Evidence -> Finding -> Path.
 
-## Skill index — 122 skills, 34 categories
+## Skill index — 124 skills, 35 categories
 
 ### Web Application — `Skills/web/` (16)
 
@@ -311,3 +311,10 @@ Before any active testing: record the target, the scope, and the authorization (
 | Skill | Focus |
 |---|---|
 | [game-security-anticheat](Skills/game/game-security-anticheat/SKILL.md) | Client trust flaws, memory manipulation, anti-cheat design |
+
+### Purple Team — `Skills/purple-team/` (2)
+
+| Skill | Focus |
+|---|---|
+| [purple-team-operations](Skills/purple-team/purple-team-operations/SKILL.md) | ATT&CK-mapped adversary emulation with defenders, detection feedback loops, exercise design, detection/response measurement, continuous validation |
+| [adversary-emulation-testing](Skills/purple-team/adversary-emulation-testing/SKILL.md) | Atomic Red Team, MITRE CALDERA, emulation plans, atomic test coverage mapped to detections |
