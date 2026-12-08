@@ -1,10 +1,96 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="Muse-Red banner">
-  <rect width="1280" height="320" fill="#0d1117"/>
-  <rect x="0" y="0" width="1280" height="6" fill="#c0392b"/>
-  <rect x="0" y="314" width="1280" height="6" fill="#c0392b" opacity="0.35"/>
-  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
-    <text x="640" y="138" text-anchor="middle" font-size="84" font-weight="700" fill="#f0f6fc">Muse<tspan fill="#e5534b">-Red</tspan></text>
-    <text x="640" y="196" text-anchor="middle" font-size="30" fill="#c9d1d9">Offensive &#183; Defensive &#183; Reverse-Engineering Skills for Muse</text>
-    <text x="640" y="248" text-anchor="middle" font-size="21" fill="#8b949e">One master router. Self-contained specialist skills. Evidence &#8594; Finding &#8594; Path.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="Muse-Red banner: full-spectrum security skills for Muse AI. 127 skills, 35 categories, 104K+ lines, zero filler. By adip (adiprmx).">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e5484d" stop-opacity="0.32"/>
+      <stop offset="55%" stop-color="#e5484d" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#e5484d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleRed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff6b5e"/>
+      <stop offset="100%" stop-color="#c62f3b"/>
+    </linearGradient>
+    <linearGradient id="spoke" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e5484d" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#e5484d" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="640" fill="#0a0c10"/>
+
+  <!-- faint route-map traces across the lower field -->
+  <g stroke="#e5484d" stroke-opacity="0.10" fill="none">
+    <polyline points="-20,560 220,520 430,548 700,505 980,540 1300,495"/>
+    <polyline points="-20,600 260,572 520,596 830,560 1100,588 1300,552"/>
   </g>
+  <g fill="#e5484d" fill-opacity="0.22">
+    <circle cx="220" cy="520" r="3"/><circle cx="430" cy="548" r="3"/><circle cx="700" cy="505" r="3"/>
+    <circle cx="980" cy="540" r="3"/><circle cx="520" cy="596" r="3"/><circle cx="1100" cy="588" r="3"/>
+  </g>
+
+  <!-- router constellation (right) -->
+  <circle cx="1005" cy="290" r="300" fill="url(#glow)"/>
+  <g fill="none" stroke="#e5484d">
+    <circle cx="1005" cy="290" r="96" stroke-opacity="0.35" stroke-dasharray="3 7"/>
+    <circle cx="1005" cy="290" r="158" stroke-opacity="0.18"/>
+    <circle cx="1005" cy="290" r="222" stroke-opacity="0.10" stroke-dasharray="2 9"/>
+  </g>
+  <g stroke="url(#spoke)" stroke-width="2">
+    <line x1="1005" y1="290" x2="1005" y2="132"/>
+    <line x1="1005" y1="290" x2="1117" y2="176"/>
+    <line x1="1005" y1="290" x2="1163" y2="290"/>
+    <line x1="1005" y1="290" x2="1117" y2="404"/>
+    <line x1="1005" y1="290" x2="1005" y2="448"/>
+    <line x1="1005" y1="290" x2="893" y2="404"/>
+    <line x1="1005" y1="290" x2="847" y2="290"/>
+    <line x1="1005" y1="290" x2="893" y2="176"/>
+    <line x1="1005" y1="290" x2="1093" y2="352"/>
+    <line x1="1005" y1="290" x2="917" y2="228"/>
+  </g>
+  <g>
+    <circle cx="1005" cy="132" r="7" fill="#ff6b5e"/>
+    <circle cx="1117" cy="176" r="6" fill="#e5484d"/>
+    <circle cx="1163" cy="290" r="7" fill="#f5f5f4"/>
+    <circle cx="1117" cy="404" r="6" fill="#e5484d"/>
+    <circle cx="1005" cy="448" r="7" fill="#ff6b5e"/>
+    <circle cx="893" cy="404" r="6" fill="#f5f5f4"/>
+    <circle cx="847" cy="290" r="7" fill="#e5484d"/>
+    <circle cx="893" cy="176" r="6" fill="#ff6b5e"/>
+    <circle cx="1093" cy="352" r="4" fill="#e5484d"/>
+    <circle cx="917" cy="228" r="4" fill="#f5f5f4"/>
+    <circle cx="1005" cy="290" r="26" fill="#e5484d" fill-opacity="0.22"/>
+    <circle cx="1005" cy="290" r="15" fill="url(#titleRed)"/>
+    <circle cx="1005" cy="290" r="5" fill="#0a0c10"/>
+  </g>
+
+  <!-- wordmark block (left) -->
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="82" y="168" font-size="21" letter-spacing="5" fill="#e5484d">SECURITY SKILL LIBRARY — FOR MUSE AI</text>
+    <text x="78" y="292" font-size="118" font-weight="800" fill="#f5f5f4">MUSE<tspan fill="url(#titleRed)">-RED</tspan></text>
+    <rect x="84" y="322" width="176" height="7" fill="url(#titleRed)"/>
+    <text x="82" y="382" font-size="29" fill="#c9c9c7">Full-spectrum security skills:</text>
+    <text x="82" y="420" font-size="29" fill="#c9c9c7">offensive · reverse engineering · defensive</text>
+    <text x="82" y="472" font-size="20" fill="#8a8f98">by <tspan fill="#f5f5f4" font-weight="700">adip</tspan> · github.com/adiprmx</text>
+  </g>
+
+  <!-- stat pills (bottom) -->
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+    <g>
+      <rect x="80" y="516" width="216" height="58" rx="29" fill="#12151b" stroke="#e5484d" stroke-opacity="0.55"/>
+      <text x="188" y="554" font-size="24" font-weight="700" fill="#f5f5f4" text-anchor="middle">127 <tspan fill="#e5484d">SKILLS</tspan></text>
+    </g>
+    <g>
+      <rect x="316" y="516" width="252" height="58" rx="29" fill="#12151b" stroke="#e5484d" stroke-opacity="0.55"/>
+      <text x="442" y="554" font-size="24" font-weight="700" fill="#f5f5f4" text-anchor="middle">35 <tspan fill="#e5484d">CATEGORIES</tspan></text>
+    </g>
+    <g>
+      <rect x="588" y="516" width="216" height="58" rx="29" fill="#12151b" stroke="#e5484d" stroke-opacity="0.55"/>
+      <text x="696" y="554" font-size="24" font-weight="700" fill="#f5f5f4" text-anchor="middle">104K+ <tspan fill="#e5484d">LINES</tspan></text>
+    </g>
+    <g>
+      <rect x="824" y="516" width="216" height="58" rx="29" fill="#12151b" stroke="#e5484d" stroke-opacity="0.55"/>
+      <text x="932" y="554" font-size="24" font-weight="700" fill="#f5f5f4" text-anchor="middle">ZERO <tspan fill="#e5484d">FILLER</tspan></text>
+    </g>
+  </g>
+
+  <rect x="0" y="634" width="1280" height="6" fill="url(#titleRed)"/>
 </svg>
