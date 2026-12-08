@@ -17,6 +17,10 @@ This library teaches the **black-hat technique surface** — how real adversarie
 
 **Gray-hat territory is treated explicitly, not ignored.** Independent research, responsible disclosure, and scope edge cases are covered as methodology with clear legal and ethical boundaries: coordinated disclosure timelines, safe-harbor and scope interpretation, what to do when research unintentionally lands outside scope, and the documentation discipline that keeps research defensible. The binding rule never changes: [SECURITY.md](SECURITY.md)'s authorized-use stance governs every skill — technique knowledge is neutral, authorization is not.
 
+## Audiences
+
+This library is written **for Muse first** (install paths, triggers, and tooling references assume Muse), is **portable to other AI agents** (plain Markdown, standard Agent Skills frontmatter, no Muse-proprietary syntax — tooling sections name the capability first, example tools second), and is **readable by humans as a study text** (see `LEARNING-PATH.md` for ordered learning routes and per-skill difficulty levels).
+
 ## How routing works
 
 1. Match the task to one category in the index below (target type + intent + tooling).

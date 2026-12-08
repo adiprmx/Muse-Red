@@ -16,6 +16,20 @@
 
 Skills load on demand based on conversational triggers. One master `SKILL.md` at the repository root maps and routes the whole library, so an agent always knows where everything lives, while each specialist file stands completely on its own.
 
+## Who this library is for (in priority order)
+
+1. **Muse (Meta's personal AI agent) — the primary audience.** Install paths, trigger descriptions, and tooling references are written for Muse first; the root `SKILL.md` is a Muse entrypoint and router.
+2. **Other AI agents.** Every skill is portable plain Markdown with standard `name`/`description` frontmatter (the open Agent Skills format) and no Muse-proprietary syntax, so Claude and other agents can load the same files.
+3. **Real humans learning.** The library doubles as a study text: see [LEARNING-PATH.md](LEARNING-PATH.md) for ordered routes through the material.
+
+## Using with other AI agents
+
+Point the agent at the root `SKILL.md` index first, then let it open the one specialist skill that matches the task. Skills are self-contained on purpose — no skill requires reading another file first. Tooling sections name the capability first and example tools second, so any agent can map them to its own tools.
+
+## For human readers
+
+Copy it and learn from it — that is what it is for. The library is MIT-licensed (see [LICENSE](LICENSE)), so reuse, adaptation, and redistribution are explicitly permitted. [LEARNING-PATH.md](LEARNING-PATH.md) orders every category into start-here -> next -> advanced routes with a difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a flat file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources & references list that doubles as further reading.
+
 ## The hat spectrum
 
 Muse-Red teaches the **black-hat technique surface** — how real adversaries actually operate, grounded in MITRE ATT&CK Groups/Software and public vendor threat-intelligence reporting — strictly for **white-hat purposes**: authorized testing, adversary emulation, and defence. The library also treats **gray-hat territory** explicitly rather than pretending it does not exist: independent research, responsible disclosure, and scope edge cases get concrete methodology and clear legal/ethical boundary guidance (see the responsible-disclosure material in the Utility & Reporting category). [SECURITY.md](SECURITY.md)'s authorized-use stance is the binding rule for everything in this repository.
