@@ -1,21 +1,58 @@
-MIT License
+Muse-Red License (MRL) v1.0
 
-Copyright (c) 2026 adip (adiprmx)
+Copyright (c) 2026 adip (adiprmx). All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This license governs the skills, documentation, and other material in this
+repository (together, "the Library"). By using, copying, modifying, or
+redistributing the Library, you accept the terms below.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. GRANT
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+Anyone may use, copy, modify, learn from, and redistribute the Library,
+including as part of paid services and professional security engagements,
+subject to the conditions in this license.
+
+2. ATTRIBUTION (REQUIRED)
+
+Redistributions and derivative works must keep the copyright notice and this
+license notice intact, and must credit "Muse-Red" with a link to the original
+repository. Attribution must be visible in the redistributed material itself
+(for example in its README or license file), not only in private records.
+
+3. NAME PROTECTION
+
+The name "Muse-Red", and any confusingly similar name, is NOT licensed. A fork
+or derivative pack must be published under a different name. Nobody may
+present a modified version of the Library as Muse-Red itself, or imply that a
+modified version is the original.
+
+4. SHARE-ALIKE FOR PACKS
+
+A redistributed collection, or a derivative skill pack based substantially on
+this Library, must be released under this same license (Muse-Red License
+v1.0), so the grant, attribution, name-protection, and authorized-use
+conditions travel with the material.
+
+5. AUTHORIZED USE
+
+The methodology in this Library may only be applied to systems the operator
+owns or is explicitly authorized to test. Applying the methodology to any
+other system is outside the grant of this license and is not permitted use of
+the Library. See SECURITY.md for the project's authorized-use policy.
+
+6. NO WARRANTY
+
+THE LIBRARY IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF,
+OR IN CONNECTION WITH THE LIBRARY OR THE USE OR OTHER DEALINGS IN THE
+LIBRARY.
+
+7. TERMINATION
+
+Breach of the attribution clause (Section 2) or the name-protection clause
+(Section 3) terminates the grant of this license for the breaching party
+automatically. On termination, that party must stop redistributing the
+Library and any derivative packs based on it.

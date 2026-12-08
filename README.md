@@ -4,7 +4,7 @@
 
 [🇮🇩 Bahasa Indonesia](README.id.md)
 
-![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+![License: Muse-Red License (MRL)](https://img.shields.io/badge/license-Muse--Red%20License%20(MRL)-blue.svg)
 ![Skills](https://img.shields.io/badge/skills-124-red.svg)
 ![Categories](https://img.shields.io/badge/categories-35-orange.svg)
 
@@ -28,7 +28,7 @@ Point the agent at the root `SKILL.md` index first, then let it open the one spe
 
 ## For human readers
 
-Copy it and learn from it — that is what it is for. The library is MIT-licensed (see [LICENSE](LICENSE)), so reuse, adaptation, and redistribution are explicitly permitted. [LEARNING-PATH.md](LEARNING-PATH.md) orders every category into start-here -> next -> advanced routes with a difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a flat file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources & references list that doubles as further reading.
+Copy it and learn from it — that is what it is for. The library is released under its own Muse-Red License (MRL) (see [LICENSE](LICENSE)), which permits use, copying, modification, learning, and redistribution — including in paid work — with attribution, and protects the Muse-Red name for the original. [LEARNING-PATH.md](LEARNING-PATH.md) orders every category into start-here -> next -> advanced routes with a difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a flat file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources & references list that doubles as further reading.
 
 ## The hat spectrum
 
@@ -118,7 +118,7 @@ Every skill follows one uniform standard (see [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Muse-Red License (MRL) v1.0 — this project's own license. Use, copy, modify, learn from, and redistribute the library (including in paid services and engagements) with attribution; derivative packs stay under the same license; the Muse-Red name itself is not licensed. See [LICENSE](LICENSE).
 
 ## Disclaimer
 

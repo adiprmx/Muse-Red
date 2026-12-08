@@ -18,7 +18,7 @@ Total target katalog yang terkunci: **124 skill dalam 35 kategori.** Satu `SKILL
 
 1. **Muse (agen AI personal dari Meta) — audiens utama.** Jalur pasang, deskripsi trigger, dan referensi tooling ditulis untuk Muse lebih dulu; `SKILL.md` di root adalah entrypoint dan router Muse.
 2. **AI lain.** Setiap skill adalah Markdown polos yang portabel dengan frontmatter `name`/`description` standar (format Agent Skills terbuka), tanpa sintaks proprietary Muse, sehingga Claude dan agen lain bisa memuat file yang sama. Arahkan agen ke indeks `SKILL.md` root, lalu biarkan ia membuka satu skill spesialis yang cocok dengan tugasnya.
-3. **Manusia nyata yang mau nyontek & belajar.** Silakan salin dan pelajari — memang untuk itu library ini dibuat, dan lisensi MIT-nya secara eksplisit mengizinkan. [LEARNING-PATH.md](LEARNING-PATH.md) menyusun setiap kategori menjadi rute belajar berurutan (mulai dari sini -> lanjut -> tingkat lanjut) lengkap dengan level kesulitan per skill (Foundations / Operator / Advanced), jadi repo ini bisa dipelajari seperti buku teks.
+3. **Manusia nyata yang mau nyontek & belajar.** Silakan salin dan pelajari — memang untuk itu library ini dibuat, dan lisensinya sendiri, Muse-Red License (MRL), secara eksplisit mengizinkan dengan syarat atribusi. [LEARNING-PATH.md](LEARNING-PATH.md) menyusun setiap kategori menjadi rute belajar berurutan (mulai dari sini -> lanjut -> tingkat lanjut) lengkap dengan level kesulitan per skill (Foundations / Operator / Advanced), jadi repo ini bisa dipelajari seperti buku teks.
 
 ## Cara pasang
 
@@ -32,7 +32,7 @@ Detail kategori, standar penulisan skill, dan roadmap lengkap ada di [README.md]
 
 ## Lisensi
 
-MIT. Lihat [LICENSE](LICENSE).
+Muse-Red License (MRL) v1.0 — lisensi buatan proyek ini sendiri: boleh dipakai, disalin, diubah, dipelajari, dan disebarluaskan (termasuk untuk layanan berbayar) dengan atribusi; pack turunan tetap memakai lisensi yang sama; nama Muse-Red sendiri tidak dilisensikan. Lihat [LICENSE](LICENSE).
 
 ## Penafian
 
