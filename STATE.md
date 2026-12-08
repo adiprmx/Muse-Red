@@ -32,7 +32,7 @@ Live state file. Updated at the end of every batch, so any interruption resumes 
 - [x] Validation passing on all written skills (124/124, 2026-12-08)
 - [x] Deepening pass complete (D1–D4): final distribution min 455 / mean 674 / median 617 / max 1,213 lines; 10 files over 1,000 lines; no file below 450
 - [x] Level lines on all 124 skills; authorship footer on all 124 skills
-- [ ] Anti-lose audit (pre-public) — separate owner order, NOT part of build completion
+- [x] Anti-lose audit — 2026-12-08 — PASS with documented ties — full report: adiprmx/muse-red-vault/AUDIT-ANTI-KALAH.md
 
 ## Batch log
 
