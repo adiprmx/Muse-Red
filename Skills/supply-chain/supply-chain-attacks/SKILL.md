@@ -493,6 +493,391 @@ Supplier defences:
 | Forgetting cleanup of canaries and tokens | Test artefacts become real attack surface | Cleanup is a workflow phase with verification |
 | Accepting supplier SBOMs unverified | A wrong or stale file becomes the record of truth | Regenerate or sample-verify on receipt |
 
+## Attack surface taxonomy across the build lifecycle
+Every supply chain attack lands at a specific lifecycle stage,
+and the stage determines both the blast radius and the control
+that would have stopped it. Assessors should map every finding
+to one stage and resist describing the whole pipeline as
+generically "insecure": a source-stage weakness and a
+distribution-stage weakness need different owners, different
+evidence, and different fixes.
+
+| Stage | Trusted assets at this stage | Representative attack classes |
+|---|---|---|
+| Source | Maintainer identities, repository settings, review process, commit history | Account takeover, malicious commit, review bypass, tag or branch redefinition |
+| Dependencies | Manifests, lockfiles, resolver configuration, registry accounts | Confusion, typosquatting, hijacked release, malicious transitive component |
+| Build | Build definitions, CI actions, runners, caches, build-time secrets | Compromised build step, cache poisoning, runner contamination, secret exfiltration |
+| Publish | Signing keys, provenance generation, registry publish rights, release process | Artifact substitution before signing, stolen publish token, forged provenance |
+| Distribute | Mirrors, CDNs, update channels, package indexes, installers | Mirror substitution, update downgrade, unsigned installer replacement |
+
+Two properties make stage mapping useful in a report:
+- Trust inheritance: each stage trusts the output of the stage
+  before it. A build system faithfully builds a poisoned source
+  tree, and a signer faithfully signs a substituted artifact.
+  Integrity controls therefore belong at stage boundaries,
+  where output is verified before the next stage consumes it.
+- Detection asymmetry: the earlier the stage, the fewer
+  independent records exist. A distribution substitution can be
+  caught by any consumer comparing hashes; a source-stage
+  compromise inside a trusted repository may leave no record
+  outside that repository at all.
+
+### Source stage notes
+- Protect the default branch and release tags with required
+  review and status checks, and treat changes to those rules
+  as security events in themselves.
+- Watch for force pushes, tag moves, and sudden changes to
+  build or workflow files inside otherwise ordinary commits.
+- A commit signature proves which key signed, not that the
+  change was reviewed or benign; review evidence and signature
+  evidence answer different questions.
+
+### Dependency stage notes
+- The dependency stage is the only stage where an attacker can
+  gain entry without touching any system the victim owns: they
+  publish to a public registry and wait for resolution to come
+  to them. That is why intake controls outrank most others.
+- Resolution is a security decision made by a tool, often
+  thousands of times per build. The assessor's job is to show
+  which rules that tool followed and whether anyone chose them.
+
+### Build stage notes
+- The build concentrates trust and secrets in one place: it
+  reads source, fetches dependencies, holds signing or publish
+  credentials, and produces the artifact everyone else trusts.
+  A build-stage compromise therefore defeats controls at every
+  later stage that merely check the artifact's signature.
+- Ephemeral, single-use builders shrink this stage's exposure:
+  there is no persistent environment to contaminate and no
+  leftover state for the next build to inherit.
+
+### Publish stage notes
+- Signing is a claim, not a guarantee. The publish stage must
+  answer: what exactly was signed, by which identity, under
+  what policy, and was the artifact compared against anything
+  before the signature was applied?
+- Publish rights are release rights. Any identity that can
+  publish can ship code to every consumer, so publish tokens
+  deserve the same custody as signing keys.
+
+### Distribute stage notes
+- Consumers rarely fetch from the origin; they fetch from
+  mirrors, caches, CDNs, and regional indexes. End-to-end
+  verification by the consumer is the only control that covers
+  every intermediary at once.
+- Update channels are distribution with automatic execution.
+  A compromised or downgraded update reaches consumers who
+  never made a decision, which raises the required strength of
+  channel authentication and downgrade protection.
+
+## Maintainer account compromise classes
+Most real-world package compromises did not break cryptography
+or exploit the registry. They took over, borrowed, or became
+the maintainer. Classify the route precisely, because each
+class has a different defence.
+
+| Class | How it happens | Observable signals | Primary defences |
+|---|---|---|---|
+| Credential phishing | Maintainer is lured to a fake registry or SSO login and enters password and second factor | Login from unusual location or device, followed quickly by a release | Phishing-resistant MFA such as hardware keys, registry login alerts |
+| Password reuse without MFA | Credential from an unrelated breach works on the registry account | Release from an account dormant or used from a new network | Mandatory MFA for publish rights, breached-password screening |
+| Long-lived token theft | Publish or automation token is stolen from CI, a laptop, or a leaked file | Publish outside the normal pipeline or release pattern | Short-lived, scoped tokens; trusted publishing via OIDC instead of stored tokens |
+| Session or machine compromise | Maintainer workstation malware steals sessions, keys, or tokens | Actions consistent with the real maintainer but at odd times or with new tooling | Endpoint protection, hardware-backed keys, step-up confirmation for releases |
+| Email domain lapse | An expired maintainer email domain is re-registered, then used for password reset | Maintainer email changes, password reset shortly before a release | Registry recovery controls, alerts on account recovery events, non-email recovery factors |
+| Social engineering of the project | An attacker builds trust over time, gains commit or release rights, then ships a backdoor | New maintainer accelerates toward release access; unusual interest in build or release machinery | Slow privilege escalation, continued review of release changes, no single-maintainer release path |
+| Ownership transfer abuse | A package is transferred, abandoned, or re-registered and the new owner ships malicious versions | Ownership or maintainer list changes shortly before anomalous releases | Ownership-change alerts to consumers, cooling-off monitoring after transfers |
+
+Realities an assessor must keep in view:
+- Account takeover is usually invisible in the artifact itself.
+  The malicious release is published through the legitimate
+  account, from the legitimate pipeline, with a valid version
+  number. Only behavioural signals — timing, provenance gaps,
+  graph diffs, code diffs — separate it from a normal release.
+- The 2018 event-stream incident in the npm ecosystem followed
+  the transfer pattern: a widely used package was handed to a
+  new maintainer, who added a malicious dependency aimed at a
+  specific downstream application. The lesson is structural,
+  not personal: transfer of a popular package is a security
+  event for every consumer of that package.
+- The 2024 xz Utils backdoor followed the social engineering
+  pattern: sustained contribution and pressure on an overstretched
+  maintainer preceded release rights, and the backdoor was
+  inserted through build machinery in release tarballs rather
+  than in the visible repository source. Comparing the shipped
+  artifact against the repository — not just reviewing the
+  repository — is the control that addresses this class.
+- Registries have responded with structural controls worth
+  checking for in an assessment: mandatory two-factor
+  authentication for maintainers of popular packages on npm
+  and PyPI, and trusted publishing, where a specific CI
+  workflow exchanges a short-lived OIDC identity for publish
+  rights so no long-lived token exists to steal.
+
+## Typosquatting and combosquatting realities
+Name-based attacks exploit the moment a human or a tool types
+or selects a package name. They are cheap to mount and remain
+effective because the selection moment is rarely verified.
+
+| Variant | Pattern | Example shape |
+|---|---|---|
+| Typosquatting | One or two characters changed, swapped, or dropped | A transposed-letter variant of a popular library name |
+| Combosquatting | Legitimate name combined with a plausible word | The real name plus a suffix such as a feature or platform word |
+| Scope or namespace imitation | A public package copies a private or scoped name without the scope | An unscoped public package matching an internal scoped component |
+| Hyphen and separator confusion | Ecosystems treat separators differently across normalization rules | Hyphen, underscore, and dot variants of the same name |
+| Brand-plus-version lure | Name suggests an official plugin, client, or extension | The vendor or product name plus "official" or "sdk" wording |
+
+Field realities to report accurately:
+- Squatting packages usually carry install-time payloads,
+  credential stealers aimed at developer environments, or
+  simple droppers, because the install step is the one moment
+  arbitrary code execution is expected and unremarkable.
+- Many squats are discovered by registries and researchers and
+  removed quickly; the risk window is the gap between publish
+  and removal, and automated builds resolve inside that gap
+  without any human seeing the name at all.
+- Popularity signals are not proof of legitimacy: download
+  counts can be inflated, and a squat that copies the real
+  package's description and readme presents as the real thing
+  in search results.
+- The durable defence is not vigilance at typing time. It is
+  removing the typing moment from the trusted path: committed
+  lockfiles with hashes, dependency additions reviewed as code,
+  allow-listed registries, and private scopes mapped so that
+  internal names can never resolve publicly.
+- During an assessment, never register a squat of a third
+  party's name to prove the point. Demonstrate the weakness
+  with the sponsor's own names, resolver configuration
+  evidence, and registry search results showing how close a
+  collision could be.
+
+## Build-system compromise case patterns
+Famous incidents are useful only when described accurately.
+The patterns below are drawn from the public post-mortems of
+three well-documented cases. Each is stated without invented
+figures; the value is the recurring pattern, not the headline.
+
+### SolarWinds Orion (disclosed December 2020)
+- What happened: attackers compromised the build environment
+  for the Orion IT management platform and inserted a backdoor
+  into a legitimate Orion library. The trojanized component
+  was compiled, signed with SolarWinds' own certificate, and
+  distributed through the normal software update channel to
+  Orion customers, who installed it as a trusted update.
+- Why it matters here: every downstream control that checked
+  "is this update genuinely from the vendor" passed, because
+  it was. The failure was build integrity: the shipped artifact
+  did not correspond to reviewed source, and no independent
+  verification compared the two before release.
+- Pattern for assessors: a build-stage compromise converts the
+  victim's own signing and distribution trust into the delivery
+  mechanism. Ask every target the SolarWinds question: if your
+  build environment were compromised tonight, what control —
+  not what hope — would stop the artifact from shipping?
+
+### Codecov Bash Uploader (disclosed April 2021)
+- What happened: an attacker exploited an error in Codecov's
+  Docker image creation process to obtain credentials, then
+  modified the Bash Uploader script that customers ran inside
+  their own CI pipelines. For a period of roughly two months
+  before disclosure, the altered script exfiltrated environment
+  variables — which in CI commonly include credentials and
+  tokens — from customer build environments to an external
+  server.
+- Why it matters here: the compromised component was a script
+  fetched and executed inside the build, trusted implicitly by
+  a large number of pipelines. Customers had outsourced part
+  of their build stage to a remote script, and the compromise
+  of that script became a compromise of their secrets.
+- Pattern for assessors: any build step that downloads and
+  executes remote code at build time — uploaders, installers,
+  curl-to-shell steps — is a build dependency with publish
+  rights over your secrets. Inventory them, pin or vendor them,
+  and treat their integrity as part of the pipeline's own.
+
+### tj-actions/changed-files (March 2025)
+- What happened: the widely used GitHub Action
+  tj-actions/changed-files was compromised and its existing
+  version tags were repointed to a malicious commit. Pipelines
+  that referenced the action by tag — the normal, documented
+  way to consume it — executed the altered code, which was
+  designed to expose CI runner memory and write secrets into
+  workflow logs. The compromise was assigned CVE-2025-30066,
+  and public investigations traced the entry to compromised
+  credentials in the project's action dependency chain.
+- Why it matters here: no consumer changed anything. Their
+  pipeline definitions were identical the day before and the
+  day of the attack; the meaning of a floating tag changed
+  underneath them. Pinning to a full commit SHA would have
+  made the repointing ineffective for those consumers.
+- Pattern for assessors: tag pinning is a promise made by
+  someone else's account security. Assess the blast radius by
+  counting tag-pinned actions that run in jobs holding secrets,
+  and assume the tj-actions question — "which of our actions
+  could be repointed today, and what would they reach?" — has
+  a concrete answer in every pipeline.
+
+### Cross-case patterns
+| Pattern | SolarWinds | Codecov | tj-actions |
+|---|---|---|---|
+| Entry was a trusted build-stage component | Yes | Yes | Yes |
+| Artifact or step carried legitimate trust signals | Signed update | Vendor's own script | Existing version tags |
+| Consumers changed nothing to become exposed | Yes | Yes | Yes |
+| Detection came from outside the normal control set | Yes | Yes | Yes |
+| SHA or digest pinning would have reduced exposure | Partly | Partly | Yes |
+
+The shared lesson: in all three cases the victims' pipelines
+worked as designed. The design itself trusted a component
+whose compromise no control was watching for.
+
+## Provenance and attestation verification
+Provenance work fails in one common way: attestations are
+generated, stored, and never verified. This section gives the
+assessor the vocabulary and the verification workflow to test
+provenance as a control rather than as a document.
+
+### SLSA levels in practice
+SLSA (Supply-chain Levels for Software Artifacts, slsa.dev)
+is a framework maintained by the Open Source Security
+Foundation. Its current specification organizes requirements
+into tracks; the Build track is the one most assessments use,
+with three levels:
+
+| Level | What it requires | What it actually proves |
+|---|---|---|
+| Build L1: Provenance exists | The build produces provenance describing the builder, build process, and inputs; consumers can obtain it | The artifact has a stated origin that can be inspected and logged; the provenance itself may be unsigned or forgeable, so this is a starting point, not a guarantee |
+| Build L2: Hosted, signed provenance | The build runs on a hosted build platform that generates and signs the provenance | Provenance could not be produced by an arbitrary local build; it is bound to the platform's identity, which narrows who could have forged it |
+| Build L3: Hardened build platform | The platform provides strong isolation: ephemeral build environments, isolation between builds, and provenance that the build's own steps cannot forge | Even a malicious step inside one build could not alter the provenance or contaminate another build; this is the level that answers build-environment compromise |
+
+Assessment notes on SLSA:
+- A level claim attaches to a specific artifact built by a
+  specific builder, not to an organization. "We are SLSA L3"
+  without an artifact and a builder identity is marketing,
+  not evidence.
+- Provenance in SLSA follows the in-toto attestation format:
+  a signed statement whose predicate describes the build,
+  including the resolved input materials. Verification checks
+  the signature, the builder identity, and that the materials
+  match what the artifact claims to be built from.
+- Ask which level is claimed, then verify down from the claim:
+  fetch the provenance for a shipped artifact, verify it, and
+  check whether any deployment step actually required it.
+- SLSA says nothing by itself about whether the source was
+  good — only about whether the build faithfully recorded and
+  protected how the artifact was produced. Provenance is an
+  attribution control, not a code review substitute.
+
+### Sigstore verification workflow
+Sigstore is the OpenSSF-backed signing infrastructure used
+widely in open source. Its components work together:
+- Fulcio: a certificate authority that issues short-lived
+  signing certificates bound to an OIDC identity, such as a
+  person's identity or a CI workflow identity. This enables
+  keyless signing: no long-lived private key is stored.
+- Rekor: an append-only transparency log that records signing
+  events, giving public, auditable evidence that a signature
+  was created at a claimed time by a claimed identity.
+- Cosign: the tool that signs artifacts and verifies
+  signatures and attestations against certificates and the log.
+
+A verification workflow an assessor can execute and evidence:
+1. Obtain the artifact exactly as a consumer would, from the
+   distribution point, and record its digest.
+2. Fetch the signature and any attestations published with it,
+   and record where they were published from.
+3. Verify the signature with cosign, requiring a specific
+   expected identity — for example the exact CI workflow and
+   repository that are authorized to release — rather than
+   accepting any valid Sigstore signature.
+4. Confirm the signing event appears in the Rekor transparency
+   log and that the certificate was valid at signing time.
+5. Verify the provenance attestation separately from the
+   artifact signature: check the builder identity, the source
+   repository and commit, and the materials against the release.
+6. Record the negative test: present a wrong digest or an
+   artifact signed by an unauthorized identity and confirm
+   that the promotion or deploy step rejects it. A verifier
+   that has never been seen to fail is not yet a control.
+7. Check enforcement placement: verification must sit at a
+   boundary the artifact cannot cross unsigned — admission to
+   a registry, promotion to a release channel, or deployment —
+   and must fail closed.
+
+Common Sigstore findings:
+| Finding | Why it matters |
+|---|---|
+| Signature valid but identity never checked | Any Sigstore user could sign a replacement artifact and pass |
+| Attestation present, provenance predicate never inspected | The artifact is signed, but nothing confirms it was built from the claimed source |
+| Verification runs in CI but not at deploy | The verified artifact and the deployed artifact can diverge after the check |
+| Keyless signing used, but releases also accept an old long-lived key | The weaker path remains open and will be the one an attacker uses |
+| Transparency log never monitored | Unauthorized signing by a legitimate identity goes unnoticed |
+
+### Provenance questions that separate control from ceremony
+- Which artifacts in this release carry provenance, and which
+  do not? Partial coverage usually means the uncovered path is
+  the manual or emergency path — the one an attacker prefers.
+- Who or what is allowed to be a builder, and where is that
+  allow-list enforced?
+- If provenance verification failed at 2 a.m., what exactly
+  would stop, page, or proceed? The answer reveals whether
+  verification is wired to a decision.
+- Can the team produce, for one shipped artifact chosen by the
+  assessor, the full chain: source commit, builder identity,
+  materials, provenance, signature, and log entry? Inability
+  to produce the chain on demand is the finding.
+
+## Per-stage defence tables
+Use these tables to close an assessment: for each stage, the
+defences that belong there, and the evidence that a defence is
+operating rather than merely documented.
+
+### Source stage defences
+| Defence | Evidence it is operating |
+|---|---|
+| Phishing-resistant MFA on maintainer and owner accounts | Account security report showing hardware-key or passkey factors for publish-capable accounts |
+| Branch and tag protection with required review | Repository settings export plus a blocked test change |
+| Ownership and maintainer change alerts | Alert history or a tested notification on a test repository |
+| CODEOWNERS review for build and workflow files | Pull request history showing enforced review on pipeline files |
+
+### Dependency stage defences
+| Defence | Evidence it is operating |
+|---|---|
+| Private scopes mapped to private registry only | Resolver configuration plus a failed public resolution test |
+| Lockfiles with hashes, enforced in CI | CI failure log when lockfile and manifest disagree |
+| Dependency changes reviewed with graph diffs | Pull request history showing graph diff discussion |
+| Trusted publishing instead of stored registry tokens | Registry configuration showing OIDC-bound publish with no long-lived token |
+| Continuous monitoring of shipped SBOMs | Re-match alert for an advisory published after release |
+
+### Build stage defences
+| Defence | Evidence it is operating |
+|---|---|
+| Actions and steps pinned to full SHA or digest | Pinning audit with zero tag-only references in secret-bearing jobs |
+| Ephemeral, isolated runners | Runner configuration and a test showing no state survives a job |
+| Secrets scoped per job and absent from untrusted triggers | Pipeline review plus log evidence that fork builds receive no secrets |
+| No download-and-execute build steps without pinning | Inventory of remote scripts, each pinned, vendored, or removed |
+| Cache partitioned by trust level | Cache configuration and a failed cross-trust restore test |
+
+### Publish stage defences
+| Defence | Evidence it is operating |
+|---|---|
+| Signing in an isolated step with managed or hardware keys | Signing step definition showing no other step can reach the key |
+| Provenance generated by the builder, not by release scripts | Provenance whose builder identity is the platform, verified independently |
+| Publish rights limited to the release workflow identity | Registry audit log showing publishes only from that identity |
+| Release requires verified provenance from the build stage | A blocked publish attempt using an artifact without provenance |
+
+### Distribute stage defences
+| Defence | Evidence it is operating |
+|---|---|
+| Consumers verify signature and digest before install or deploy | Deploy log showing verification, plus a rejected tampered artifact |
+| Downgrade protection on update channels | Client test refusing an older signed version |
+| Hashes published through a channel separate from the artifact | Release page or API serving hashes independently of the download mirror |
+| Transparency log monitored for unauthorized signing | Monitoring alert history or a tested alert on a test signing event |
+| Tested yank and rollback procedure | Incident exercise record or a past yank with timings |
+
+Reading the tables as an assessor: a defence with no evidence
+column entry is a claim. The assessment's value is converting
+claims into evidence, stage by stage, until every stage of the
+lifecycle has at least one control that has been seen to work —
+and at least one that has been seen to fail closed.
+
 ## Self-check
 Before marking an assessment complete, confirm each item:
 - [ ] Sponsor, targets, ecosystems, and namespaces are recorded.

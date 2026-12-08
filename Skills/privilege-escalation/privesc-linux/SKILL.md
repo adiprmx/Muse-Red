@@ -490,6 +490,405 @@ Linux escalation assessments:
     the single clear path that was proven.
 15. Skipping retest guidance, so the fix cannot be verified.
 
+## Race conditions, symlink following, and TOCTOU
+This class is distinct from the permission mistakes above. The
+file, its permissions, and the privileged program can each look
+correct in isolation, yet the path is still exploitable because
+a privileged process checks a pathname and then acts on that
+pathname later, and an unprivileged user can change what the
+pathname points to in between. The relevant weakness classes
+are CWE-362 (race condition on a shared resource), CWE-367
+(time-of-check time-of-use, TOCTOU), CWE-59 (improper link
+resolution, symlink following), and CWE-377 / CWE-378 /
+CWE-379 (insecure temporary files). Race paths matter in an
+assessment because static permission listings alone will not
+surface them: the finding lives in the gap between two
+operations, so it is found by reading code and job scripts,
+not only by listing file modes.
+
+### How the window opens
+A TOCTOU window exists whenever a privileged process does two
+separate pathname-based operations on a file an attacker can
+influence, and trusts the second operation to refer to the
+same object the first one examined. Classic shapes:
+
+| Shape | Check step | Use step | What the attacker changes |
+|---|---|---|---|
+| Check-then-open | `access()`, `stat()`, or existence test on a path | `open()` or `fopen()` on the same path | Swap the file for a symlink to the real target |
+| Create-if-absent | Test that a temp or lock file does not exist | Create it with `O_CREAT` but without `O_EXCL` | Pre-create the name as a symlink |
+| Predictable temp name | Program picks a name from PID, time, or a fixed string | Opens, writes, or truncates that name | Pre-plant a symlink or hardlink at the guessed name |
+| Truncate-or-append | Program opens a log, PID, or output file by name | Writes privileged output or status into it | Point the name at a file the victim user owns |
+| Delete-by-name | Cleanup job lists or stats a path | Later unlinks or recursively removes by path | Replace the entry with a symlink between listing and removal |
+| Extract-then-use | Archive tool writes entries to a directory | A later privileged step executes or sources a file there | Plant symlink entries inside the archive itself |
+| Two-pass script | Shell script tests a file in one command | A later command in the script reads, copies, or runs it | Win the race between the two commands in the script |
+
+Notes on the shapes:
+
+- The attacker does not need to win often. A privileged job
+  that runs every minute, at boot, or on every login offers
+  unlimited retries, and a loop that repeatedly swaps a
+  symlink in and out makes even a narrow window reliable.
+- Shell scripts are especially exposed: every command in the
+  script is a separate process, so the window between a test
+  and the action that depends on it is wide and easy to hit.
+- A race is only a finding if the use step runs with higher
+  privilege than the attacker and acts on an object the
+  attacker could not touch directly. Record both halves.
+
+### Symlink following by privileged processes
+A privileged process that follows a symlink planted in a
+directory the attacker controls writes, reads, truncates, or
+deletes with the victim's privilege, wherever the link points.
+
+| Vector | Precondition | How to check | Safe proof |
+|---|---|---|---|
+| Log or output redirection | Root job redirects output into a shared or user directory | Read the job for `>` or appends into writable dirs | Symlink to a planted test file; job overwrites the test file only |
+| PID and lock files | Daemon writes a predictable PID or lock path in a shared dir | Inspect init scripts and daemon configs for pidfile paths | Report path and directory writability; no live daemon interference |
+| Insecure temp file in `/tmp` | Privileged program uses a predictable name in the sticky shared dir | Search scripts and strings for temp name patterns | Pre-plant a symlink to a test file in a lab account's directory |
+| Hardlink to sensitive file | `fs.protected_hardlinks` is off and temp name is predictable | Read the sysctl value; check the program's create flags | Lab only: link to a planted test file, never to a real system file |
+| Archive extraction | Privileged extraction of an attacker-supplied tar or zip | Check the tool and flags used, and the destination directory | Archive whose symlink entry points at a test file in the lab |
+| Cleanup and rotation jobs | Job deletes or moves files by name in a shared dir | Read cleanup, tmpwatch-style, and rotation configs | Test entry in a scratch directory shows the follow behaviour |
+| `chown` / `chmod` by name | Privileged job fixes ownership or modes on user files by path | Read the job for recursive `chown` or `chmod` over shared paths | Symlink inside a test tree; observe mode change on the test target |
+| Editor and backup temp copies | Privileged tool writes temp or backup copies next to the target | Tool configuration and observed temp naming | Report only on live hosts; validate naming in the lab |
+
+Detection notes for symlink following:
+
+- Follow every privileged write to its destination directory.
+  If any component of that path is writable by a lower user,
+  and the final name is predictable, treat it as a candidate
+  until the program's open flags are known.
+- In source or scripts, look for pathname writes with no
+  symlink defence: bare `open()` / `fopen()` on a computed
+  name, shell redirection into shared directories, `cp`,
+  `mv`, and `install` onto names in user-controlled dirs.
+- At runtime in a lab, a file-access trace that shows a
+  privileged process opening a path under a shared directory
+  is a strong lead, especially when the open lacks
+  `O_NOFOLLOW` or follows an `lstat` on the same name.
+- Check the four kernel sysctls below before rating severity.
+  With the protections on, the classic `/tmp` symlink and
+  hardlink attacks from other users' files are largely
+  blocked; with them off, the same program bug is directly
+  exploitable. Record the values as evidence either way.
+
+### Insecure temporary-file handling
+Temporary files are the most common race surface because the
+shared sticky directory is world-writable by design.
+
+| Pattern | Why it is unsafe | Safer replacement |
+|---|---|---|
+| `mktemp(3)`, `tmpnam(3)`, `tempnam(3)` | Name is generated and returned before any file exists; the caller then creates it in a second step | `mkstemp(3)` / `mkdtemp(3)`, which create the file atomically with mode `0600` |
+| Fixed name in `/tmp` | Fully predictable; anyone can pre-plant the name | Per-run random name created with `O_CREAT \| O_EXCL`, or a private temp directory |
+| `O_CREAT` without `O_EXCL` | Silently opens an existing file or follows an existing symlink | Add `O_EXCL` so creation fails if the name already exists |
+| Name built from PID or timestamp | Guessable within a small search space | Random suffix from the OS random source, created atomically |
+| Temp file created with a permissive umask | Other users can read secrets written to the temp file even without a race | Create with mode `0600`; widen only after ownership is fixed via the open descriptor |
+| Honouring `TMPDIR` blindly in a privileged program | The caller of the privileged program chooses the directory | Use a fixed, root-owned directory, or a per-service private temp namespace |
+| Temp path passed to another program by name | The second program re-opens by path, reopening the race | Pass the open file descriptor instead, for example under `/proc/self/fd` |
+
+Detection notes for temporary files:
+
+- In scripts, search for writes under `/tmp`, `/var/tmp`, and
+  `/dev/shm` by privileged jobs, and for name patterns built
+  from `$$`, `RANDOM` used as the only entropy, dates, or
+  fixed strings. In shell, `mktemp` the command is safe (it
+  creates the file); a hand-built name followed by `>` is not.
+- In compiled code under review, flag `mktemp`, `tmpnam`,
+  `tempnam`, and any `access()` / `stat()` guard immediately
+  followed by an open of the same pathname.
+- Note the service's temp namespace: a systemd unit with
+  `PrivateTmp=yes` gets a private `/tmp` and `/var/tmp`,
+  which removes the shared-directory attacker entirely.
+  Absence of `PrivateTmp` on a root daemon that writes temp
+  files is a reportable hardening gap next to the code flaw.
+
+### TOCTOU windows in privileged file operations
+Not every race involves `/tmp`. Any privileged operation that
+decides based on a pathname and later acts on the pathname
+has the same structure:
+
+| Operation pair | Typical setting | Consequence if the swap wins |
+|---|---|---|
+| Permission check, then execution | Wrapper stats a script, then executes it | Attacker's replacement script runs privileged |
+| Ownership check, then `chown` back | Repair or quota tools acting on home directories | Ownership of an unrelated target file is changed |
+| Read config, then act on values | Installer reads a path from a user-writable config, then opens it | Privileged open of an attacker-chosen file |
+| Mount or bind source check, then mount | Helper validates a source path, then mounts it | Attacker-controlled tree mounted at a privileged location |
+| Quota, backup, or sync by path | Job walks a tree, then copies each entry by name | Symlink entries redirect reads or writes outside the tree |
+| Setuid helper with a file argument | Helper validates the argument file, then processes it again | Second open reaches a different, protected file |
+
+Detection via code and configuration review:
+
+1. List every privileged program, script, and job from
+   Phases 4 and 5 of the workflow, then read each one
+   specifically for the two-step pattern: a test, check, or
+   listing of a pathname followed by a second use of the
+   same pathname. One pass with only this question in mind
+   finds races that a general read misses.
+2. Mark every object that lives in a directory writable by a
+   lower-privilege user. A two-step pattern on a root-owned
+   path in a root-owned directory is not exploitable; the
+   same pattern under a shared or user directory is.
+3. For compiled helpers, review which flags the open uses.
+   The presence of `O_NOFOLLOW`, `O_EXCL`, or an `openat2`
+   resolve mask is evidence the author handled the race;
+   their absence on a shared-directory path is the finding.
+4. Check whether the program operates on the open file
+   descriptor after opening (descriptor-based calls such as
+   `fstat`, `fchmod`, `fchown`) or keeps returning to the
+   pathname. Descriptor-based handling after a single safe
+   open closes the window; repeated pathname use keeps it
+   open.
+5. Validate only in the lab or against planted test files:
+   pre-plant the symlink, let the job run on its normal
+   schedule, and show the effect on the test file. Never
+   point a test symlink at a real system file.
+
+### Standard defences against race and link attacks
+Recommend these in order: fix the program first, then the
+kernel settings, then the service isolation around it.
+
+| Defence | Level | What it actually guarantees |
+|---|---|---|
+| `O_NOFOLLOW` on open | Program | The open fails with `ELOOP` if the final path component is a symlink; the process never silently follows a planted link |
+| `O_CREAT \| O_EXCL` | Program | Creation is atomic: the call fails rather than opening anything that already exists at the name |
+| `mkstemp` / `mkdtemp`, `O_TMPFILE` | Program | The temp object is created by the kernel in one step, with restrictive permissions and, for `O_TMPFILE`, no directory entry to race at all |
+| `openat` with a directory descriptor | Program | Operations are anchored to an already-opened directory, so renaming or swapping path components above it cannot redirect them |
+| `openat2` with a resolve mask | Program | Kernel-enforced resolution policy in one call: `RESOLVE_NO_SYMLINKS` refuses symlinks, `RESOLVE_NO_MAGICLINKS` refuses `/proc` magic links, `RESOLVE_BENEATH` keeps resolution under the starting directory, `RESOLVE_NO_XDEV` refuses crossing mounts |
+| Verify after open | Program | `fstat` the opened descriptor and compare device, inode, owner, and type against expectations before trusting the contents |
+| `fs.protected_symlinks = 1` | Kernel sysctl | In sticky world-writable directories such as `/tmp`, a symlink may only be followed when its owner matches the follower or the directory owner (available since Linux 3.6) |
+| `fs.protected_hardlinks = 1` | Kernel sysctl | A user cannot create a hardlink to a file they do not own and cannot read and write, which blocks the temp-name-to-sensitive-file link (since Linux 3.6) |
+| `fs.protected_regular = 1` or `2` | Kernel sysctl | Restricts `O_CREAT` opens of regular files owned by others in sticky world-writable directories; `2` also covers world-writable directories without the sticky bit (since Linux 4.19) |
+| `fs.protected_fifos = 1` or `2` | Kernel sysctl | Same protection as `protected_regular`, applied to FIFOs in shared directories (since Linux 4.19) |
+| `PrivateTmp=yes` | systemd unit | The service sees its own `/tmp` and `/var/tmp`; other users cannot plant names there at all |
+| Root-owned, non-shared work directories | Configuration | A privileged program that never writes into a directory a lower user can write has no link to follow |
+
+Defence notes:
+
+- `O_NOFOLLOW` only covers the final component. A symlink in
+  an intermediate directory still redirects the open, which
+  is why `openat2` with `RESOLVE_NO_SYMLINKS` or a
+  descriptor-anchored walk is the complete fix.
+- The `protected_*` sysctls are safety nets, not program
+  fixes. They cover the shared sticky directories; a race
+  inside a user-owned home or application directory is
+  outside their scope, so report the program flaw even when
+  the sysctls are on, and note the reduced exposure.
+- Most current distributions ship all four `protected_*`
+  settings at `1` by default. A value of `0` on an assessed
+  host is itself a finding worth recording, with the exact
+  sysctl, its current value, and where it is set.
+
+## Capability-based escalation in depth
+The capability table in the Techniques section lists the
+headline cases. This section gives the per-capability view an
+assessor needs to rate a real `getcap` result, because the
+risk of a capability depends entirely on which binary holds
+it: the same capability is minor on a narrow single-purpose
+helper and root-equivalent on an interpreter, a file manager,
+or any binary that can be made to run attacker code or act
+on attacker-chosen files.
+
+Rating key used below: **Root-equivalent** means a holder
+that can be driven by the attacker reaches root or arbitrary
+file control directly. **Strong assist** means the capability
+does not yield root alone but removes a protection another
+path depends on. **Contextual** means the risk turns on what
+else the host exposes.
+
+| Capability | What the kernel lets the holder do | Why it escalates when an attacker can drive the holder | Rating |
+|---|---|---|---|
+| `CAP_SETUID` | Change real, effective, and saved UIDs to any value, including 0 | A drivable holder simply becomes root | Root-equivalent |
+| `CAP_SETGID` | Change GIDs to any value, including privileged groups | Become group root, disk, or shadow, then use that group's access | Root-equivalent in effect |
+| `CAP_SETFCAP` | Set file capabilities on any file | Stamp `CAP_SETUID` (or any set) onto an attacker-owned binary, then run it | Root-equivalent |
+| `CAP_SETPCAP` | Move capabilities between the holder's sets and adjust another thread's capability state within the permitted rules | Can widen the holder's own capability set beyond what was granted | Root-equivalent in effect |
+| `CAP_DAC_OVERRIDE` | Bypass file read, write, and execute permission checks | Read or overwrite any file the holder can be pointed at, including protected configs and keys | Root-equivalent in effect |
+| `CAP_DAC_READ_SEARCH` | Bypass file read and directory search checks; also used by handle-based opens | Read any file the holder can be pointed at; reading a planted test file proves it | Strong assist to root-equivalent |
+| `CAP_CHOWN` | Change file ownership to any user and group | Take ownership of a privileged file, then edit it as its owner | Root-equivalent in effect |
+| `CAP_FOWNER` | Bypass permission checks on operations that normally require owning the file, such as changing its mode | Strip or set modes on files the attacker does not own, opening the next step of a chain | Strong assist |
+| `CAP_SYS_ADMIN` | A very wide set: mount and unmount, many namespace and BPF-adjacent operations on older kernels, and other administration actions | Mounting an attacker-controlled filesystem or entering privileged namespaces usually reaches root; treat any drivable holder as root | Root-equivalent in practice |
+| `CAP_SYS_PTRACE` | Trace and control processes beyond the caller's own, subject to the ptrace scope rules | Attach to a root process and inject or read memory; validate by report only, never by injecting into a real process | Root-equivalent in effect |
+| `CAP_SYS_MODULE` | Load and unload kernel modules | A loaded module runs in ring 0; report only, module loading is never a proof step | Root-equivalent |
+| `CAP_MKNOD` | Create device nodes with arbitrary major and minor numbers | Create a node for a host disk or memory device, then read it if device cgroup rules allow | Strong assist to root-equivalent |
+| `CAP_NET_ADMIN` | Configure interfaces, addresses, routes, firewall rules, and traffic control | Redirect or expose network flows, weaken firewall policy the assessment relies on | Strong assist |
+| `CAP_NET_RAW` | Create raw and packet sockets | Spoof and sniff traffic at the holder's privilege level; an enabler, not root by itself | Contextual |
+| `CAP_SYS_CHROOT` | Change root directory | Alone it does not grant root, but combined with a setuid binary planted inside the new root it is a known chain step | Contextual |
+| `CAP_SYS_RESOURCE` | Raise hard resource limits and override some quota and limit checks | Removes limits other controls depend on; rarely a path by itself | Contextual |
+| `CAP_LINUX_IMMUTABLE` | Set and clear immutable and append-only file flags | Clear the immutable flag protecting a file, or lock files against their owner | Strong assist |
+| `CAP_AUDIT_CONTROL` | Configure the audit subsystem and its rules | Disable or alter the logging that would record the rest of the chain | Strong assist |
+| `CAP_MAC_OVERRIDE` / `CAP_MAC_ADMIN` | Bypass or administer mandatory access control policy (SELinux, Smack) | Defeats the MAC layer that was containing the compromised account | Strong assist |
+| `CAP_BPF` | Load and manage BPF programs and maps (split from `CAP_SYS_ADMIN` in Linux 5.8) | Kernel-level observation or interference, depending on program type and helper access | Strong assist |
+| `CAP_PERFMON` | Use performance monitoring beyond the restricted unprivileged scope (split from `CAP_SYS_ADMIN` in Linux 5.8) | Kernel and cross-process performance data; mainly an information and enabler risk | Contextual |
+| `CAP_KILL` | Send signals to any process | Kill security agents or privileged helpers to open a window; disruptive, not root by itself | Contextual |
+| `CAP_NET_BIND_SERVICE` | Bind to privileged ports below 1024 | Impersonate a trusted low-port service; low risk alone, relevant in service-spoofing chains | Contextual |
+
+Detection notes for capabilities:
+
+- Inventory with a recursive capability listing over the
+  mounted filesystems and diff against the distribution
+  baseline, exactly as for SUID files. Expected holders are
+  few and well known, for example a ping helper holding only
+  `CAP_NET_RAW`; anything outside the baseline is a lead.
+- Rate the holder, not just the capability: check whether the
+  binary is an interpreter or runtime, accepts file arguments
+  the attacker chooses, loads plugins or modules, or reads
+  configuration from user-writable paths. Any of those turns
+  a Strong assist row into a practical root path.
+- Decode effective capability sets of running processes as
+  well as file capabilities. A service started with a broad
+  ambient or inherited set can hold privilege that no file
+  listing shows.
+- Remember that file capabilities live in the
+  `security.capability` extended attribute. Copies or backups
+  that drop extended attributes silently drop the capability,
+  and restores that preserve them silently restore it; check
+  the live file, not the package manifest.
+- A capability set that includes `CAP_SETUID`, `CAP_SETFCAP`,
+  `CAP_SYS_ADMIN`, or `CAP_DAC_OVERRIDE` on any binary a
+  lower user can execute should be reported at the same
+  severity as a SUID root binary until proven undrivable.
+
+## sudo wildcard and loader-variable classes in depth
+Two sudo classes are routinely under-rated because the rule
+looks narrow in the summary listing. Both are decided by the
+raw sudoers text, which is why this skill insists on reading
+it. Treat every rule below as unproven until the exact rule,
+its tags, and the applicable `Defaults` lines are quoted in
+the evidence.
+
+### Wildcard classes
+sudo matches the command and its arguments against the rule
+pattern. A `*` in that pattern is a general match, not a
+single safe token: depending on where it sits it can absorb
+extra arguments, option flags, path separators, and in the
+command position whole other programs. The sudoers manual
+itself warns that wildcards in command line arguments must
+be used with care.
+
+| Class | Rule shape | How it widens | Detection notes |
+|---|---|---|---|
+| Wildcard argument tail | A fixed command followed by `*` as the argument pattern | Any arguments at all are accepted, including option flags the author never considered; for many tools one flag runs a command, opens an editor, or reads an arbitrary file | Read the rule, then check the allowed program's option set for command-execution, pager, editor, and file-read options |
+| Wildcard inside a path argument | Command allowed on a path containing `*`, such as a log or home directory pattern | The match is not confined to one directory level the way administrators expect; `..` components and deeper paths can fall inside the pattern | Test in the lab with a planted file outside the intended directory; on a live host, reason from the pattern and report it as unvalidated |
+| Wildcard command name | The command position itself contains `*`, or a whole directory of commands is granted | Every program the pattern reaches is allowed, including any the user can add if the directory is writable | List every file the pattern currently matches and check the writability of the directory it ranges over |
+| Wildcard plus `NOPASSWD` | Any wildcard rule also tagged `NOPASSWD` | The widened path needs no password, so any process running as the user can use it without interaction | Flag the combination explicitly; it converts a local bug in any of the user's processes into silent privilege |
+| Wildcard with user-chosen input file | Command pattern allows the user to name the file the privileged command reads, edits, or copies | The privileged program can be pointed at protected files; editors and copy tools then expose or overwrite them | Check whether the program follows symlinks on its input and whether its output path is also user-chosen |
+| Empty-argument trap in reverse | Rule written to allow a command with no arguments, but no explicit empty string in the rule | sudo rules that do not pin arguments can accept arguments the author assumed were excluded | Confirm whether the rule pins arguments at all; if it names only the command, assume arbitrary arguments are allowed |
+
+Safe proof for wildcard findings stays minimal: use the
+widened match to run `id` as the target user, or to read the
+planted protected test file, and nothing more. Quote the raw
+rule in the report next to the exact command line used, so a
+reader can see the match without trusting the summary.
+
+Remediation pattern: replace the wildcard with the exact
+command and exact argument list, or move the privileged
+action into a small root-owned helper that takes no
+user-controlled arguments at all. Where a directory of files
+must be served, validate the resolved path inside the helper
+rather than with a sudoers pattern.
+
+### LD_PRELOAD and LD_LIBRARY_PATH classes
+The dynamic loader reads `LD_PRELOAD` (objects loaded before
+all others) and `LD_LIBRARY_PATH` (extra library search
+directories) from the environment. If either variable reaches
+a process that runs with higher privilege, code from an
+attacker-chosen library runs at that privilege. The loader
+ignores these variables for setuid binaries themselves
+(secure-execution mode), so the real exposure is the paths
+that carry the variables into a privileged process that is
+not itself protected, or that re-launches other programs.
+
+| Class | Precondition | How to check | Safe proof |
+|---|---|---|---|
+| `env_keep` preserves loader variables | `Defaults env_keep` lists `LD_PRELOAD` or `LD_LIBRARY_PATH` | Read the raw `Defaults` lines, not the summary | Lab only: test library whose constructor prints a marker, loaded via the allowed sudo command |
+| `SETENV` tag on a rule | Rule carries `SETENV`, letting the caller supply environment variables on the command line | Inspect the tags on each rule in the raw policy | Show the variable reaching a harmless test command in the lab |
+| `env_check` mistaken for a filter | Policy relies on `env_check` to vet loader variables | Note that `env_check` only rejects values containing `/` or `%` formatting risks in specific ways and is not a substitute for deleting the variables | Report the configuration weakness; no live load needed |
+| Privileged non-sudo launcher | A root daemon, cron job, or service starts a helper and passes the caller's environment through | Read the unit, job, and launcher code for environment handling | Marker library in the lab environment of the calling account |
+| Writable loader configuration | `/etc/ld.so.preload` or a file under the loader config directories is writable by a lower user | Permissions on the preload file and the config directory chain | Report only; editing loader configuration on a live host is out of scope |
+| Writable library search path entry | A directory named by a privileged binary's `DT_RPATH` / `DT_RUNPATH`, or by a root-owned loader config, is user-writable | Inspect the binary's dynamic section and the loader configuration; check each directory's ownership | Lab copy of the binary loads a marker library; report on live hosts |
+| Interpreter startup variables | `env_keep` or a service environment preserves variables such as `PYTHONPATH`, `PERL5LIB`, or `RUBYLIB` for a privileged interpreter | `Defaults` and unit environment review, matched against the interpreters in the sudo rules | Test module that writes a marker file only |
+
+Detection notes for loader-variable findings:
+
+- Grep the raw sudo policy for `env_keep`, `SETENV`, and any
+  `LD_` string, then check the compiled-in and configured
+  `env_delete` behaviour: a correct policy deletes loader
+  variables, and any exception needs a written justification.
+- Check the service side too: a systemd unit's
+  `Environment=` or `EnvironmentFile=` that sets a loader or
+  interpreter path variable to a user-writable directory is
+  the same finding without sudo being involved.
+- Distinguish theoretical from reachable. The finding needs
+  a named privileged process the variables actually reach;
+  record that process and the rule or unit that carries the
+  variable, not just the variable's presence.
+- Remediation is deletion, not filtering: remove loader
+  variables from `env_keep`, drop the `SETENV` tag, pin
+  `secure_path`, and keep loader configuration files and
+  every directory in a privileged binary's search path
+  root-owned and root-writable only.
+
+## Cron and systemd path hijack classes in depth
+Scheduled and service execution repeats the same core flaw in
+several distinct shapes: a privileged context resolves a name
+through a search path, or expands a pattern, in a place a
+lower user controls. Enumerate each shape separately, because
+the fix and the evidence differ.
+
+### Cron classes
+
+| Class | Precondition | How to check | Safe proof |
+|---|---|---|---|
+| Cron `PATH` hijack | The crontab sets a `PATH` (or inherits cron's default) containing a directory writable by a lower user, and a job calls a command by bare name | Read the `PATH=` line in the crontab and the job's command names; check writability of each `PATH` entry in order | Place a test helper with the called name in the writable entry; it writes a marker on the next scheduled run |
+| Cron `SHELL` or home influence | The job's shell or working directory resolves through user-influenced settings | Read the crontab header lines (`SHELL`, `HOME`, `MAILTO`) and the job itself | Report the setting and the resolution chain; validate on a clone |
+| Relative command in a root script | A root-run script itself calls helpers by bare name, inheriting whatever `PATH` the scheduler supplied | Read the whole script, listing every bare command name it uses | Same marker-helper proof as the `PATH` class, against the script's own calls |
+| Wildcard expansion into options | A root cron command expands `*` in a user-writable directory and passes the names to a tool such as GNU tar, `rsync`, or `cp` | Read the cron command for a glob inside a writable directory and identify the receiving tool's option parsing | In the lab, a file whose name is a tool option (the classic case is a tar checkpoint action) triggers a marker only |
+| Writable file in a cron directory | A file inside a periodic directory (`cron.daily` style) or a `cron.d` fragment is writable, or its directory is | Permissions on every file and the containing directory in each cron location | Report; add a marker job only in the lab |
+| Run-parts name trap | A periodic directory is writable, so a new file with a run-parts-valid name can be added | Directory writability plus the run-parts naming rules for that directory | Lab only marker job with a compliant name |
+
+Detection notes for cron:
+
+- Reconstruct the environment cron actually supplies: the
+  `PATH`, `SHELL`, and `HOME` come from the crontab header
+  and cron's own defaults, not from an interactive login.
+  Record them verbatim; most `PATH` findings are invisible
+  if the assessor assumes the login `PATH`.
+- For every job, resolve each bare command name against that
+  `PATH` in order and record the first writable directory
+  that would win. That resolution table is the evidence.
+- Wildcard findings need the receiving tool named. A glob is
+  only dangerous when the tool treats a leading-dash filename
+  as an option; name the tool and the option class in the
+  report instead of claiming the glob alone is exploitable.
+
+### systemd classes
+
+| Class | Precondition | How to check | Safe proof |
+|---|---|---|---|
+| Unit `PATH` hijack | The unit's `Environment=PATH=` (or the manager's default environment) includes a writable directory, and an `Exec` line names a command without an absolute path, so systemd searches that `PATH` | Show the unit with `systemctl cat` and `systemctl show` for its environment and `ExecStart`; resolve the search order | Marker helper in the writable entry, triggered by an approved service start in the lab |
+| Writable unit search path entry | A directory with precedence in the unit search path, such as the system unit directory under `/etc`, is writable by a lower user, allowing a new unit or an override | List the unit search path for the manager and check ownership of each directory in precedence order | Report; creating units on a live host is out of scope |
+| Writable drop-in directory | A `<unit>.d` drop-in directory for a privileged service is writable, so an override can change its `ExecStart` or environment | Check drop-in paths reported for the unit and their directory permissions | Report only on live hosts |
+| `EnvironmentFile` hijack | The unit loads an environment file that is writable by a lower user, and the file can set `PATH` or loader and interpreter variables used by the service | Read the unit's `EnvironmentFile` lines and the file's permissions | Marker value proven in the lab; report on live hosts |
+| `WorkingDirectory` plus relative references | The service runs in a user-writable working directory and its command or configuration refers to files by relative name | Read `WorkingDirectory=` and scan the command line and configs for relative paths | Report the chain; validate relative resolution on a clone |
+| Timer driving a weak target | A timer activates a service whose unit, script, or environment has any flaw above | List timers and resolve each one to its target unit, then apply the checks above to that unit | Same proof as the underlying unit flaw, on the timer's normal schedule |
+| Generator or hook directory writable | A generator directory in the search path is writable, so a lower user can plant a program the manager runs as root at reload or boot | Check ownership of the generator directories for both managers | Report only |
+
+Detection notes for systemd:
+
+- Always pull the effective unit, not just the fragment on
+  disk: drop-ins change `ExecStart` and environment, and the
+  finding often lives in a drop-in the first read missed.
+- Record `FragmentPath` and the drop-in list for every
+  privileged unit in evidence, and check permissions on
+  every path in that list, including the directories.
+- Check both managers. A user manager unit cannot grant root
+  by itself, but a system unit that can be influenced through
+  a user-writable `EnvironmentFile`, working directory, or
+  data directory is a system finding.
+- Remediation follows one rule for both schedulers: absolute
+  paths for every command, a `PATH` containing only
+  root-owned directories, unit and drop-in files root-owned,
+  and environment files treated with the same ownership
+  discipline as the unit itself.
+
 ## Self-check
 Confirm every item before closing the assessment. If any item
 fails, the work is not finished.

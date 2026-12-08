@@ -450,6 +450,600 @@ Recommend fixes that close the window, not fixes that narrow it.
 - Confusing application slowness with a race window; slow is not the same
   as non-atomic, and the fix differs.
 
+## TOCTOU theory in depth
+
+The theory underneath everything above is worth holding precisely, because
+it tells you where to look next when the obvious burst fails. Two weakness
+classes in the CWE catalogue frame the whole topic:
+
+| Identifier | Name | Core idea |
+|---|---|---|
+| CWE-362 | Concurrent Execution Using Shared Resource with Improper Synchronization | Two or more execution contexts use a shared resource without proper synchronization, so the outcome depends on scheduling |
+| CWE-367 | Time-of-check Time-of-use (TOCTOU) | A condition is checked at one moment and acted on later; the condition can change in the interval, invalidating the check |
+| CWE-366 | Race Condition within a Thread | Even a single logical thread can race itself through callbacks, signals, re-entrancy or interleaved async steps |
+| CWE-368 | Context Switching Race Condition | State saved and restored across a context switch lets an interleaved operation observe or alter intermediate state |
+
+CWE-367 is the special case that dominates web work: the "resource" is a
+database row, a counter, a token or a file, and the "context switch" is
+simply another HTTP request handled concurrently.
+
+### Why check-then-act fails: the interleaving argument
+
+A check-then-act sequence is only correct if it is *atomic* - if no other
+operation on the same state can interleave between the check and the act.
+Without atomicity, two executions of the same correct-looking code produce
+an outcome no sequential execution could produce. Consider two requests,
+A and B, redeeming the same coupon, where `S` is the coupon state:
+
+| Step | Request A | Request B | Coupon state |
+|---|---|---|---|
+| 1 | Read state | - | unused |
+| 2 | - | Read state | unused |
+| 3 | Check passes (unused) | - | unused |
+| 4 | - | Check passes (unused) | unused |
+| 5 | Write: redeemed, credit A | - | redeemed |
+| 6 | - | Write: redeemed, credit B | redeemed (twice) |
+
+Every individual step is "correct". The bug is purely in the interleaving:
+both checks were evaluated against a state that the other request was
+already committed to changing. This is why code review alone so often
+misses races - each request handler reads as sound in isolation. The flaw
+lives in the schedule, not in any single line.
+
+Three theoretical properties follow, and each has a testing consequence:
+
+| Property | Meaning | Testing consequence |
+|---|---|---|
+| Non-determinism | The same inputs produce different outcomes on different runs | A single failed burst proves nothing; repeat and count successes statistically |
+| Schedule dependence | Exploitation requires the attacker's operations to land inside a specific window | Synchronization technique, not request volume, is the primary lever |
+| Invariant framing | The bug is defined by the invariant it breaks, not by any error message | Always state the finding as "invariant X, expected at most N, achieved N+k" |
+
+### Window anatomy
+
+Not all windows have the same shape. Locating which kind you face decides
+the technique:
+
+| Window type | Where the gap lives | Typical size | Primary technique |
+|---|---|---|---|
+| Intra-request | Between two statements/queries inside one handler | Microseconds to milliseconds | Single-packet burst of the same endpoint |
+| Inter-request | Between two requests of a multi-step flow | Seconds to days | Hold sessions at the commit step, fire together |
+| Inter-process | Between a web request and a background worker that completes it | Milliseconds to minutes | Race the trigger and the worker's read; burst the trigger |
+| Inter-service | Between two services that each hold part of the state | Milliseconds to seconds | Burst both services' endpoints in an interleaved pattern |
+| Human-in-the-loop | Between an automated check and a manual approval or batch job | Minutes to days | Submit conflicting operations before the batch runs |
+
+### Substates: the hidden half of the state machine
+
+PortSwigger's race-condition research (James Kettle, "Smashing the state
+machine", 2023) added a second, subtler idea to the classical model: while
+a request is being processed, the objects it touches often pass through
+*transient substates* that the developer never intended to be reachable -
+a record that exists but is not yet fully initialized, a flag that is set
+before its companion flag, a session that is valid before its permissions
+are attached. A second request that arrives during that processing can
+interact with the half-built object and observe or use state that does not
+exist at any point in the sequential design.
+
+| Substate shape | How it arises | What a racing request may gain |
+|---|---|---|
+| Created-but-uninitialized | Row inserted first, fields populated by later statements | Object readable/usable with default or null security fields |
+| Flag-before-data | A "verified/approved" flag is written before the data it certifies | Action taken on unverified data |
+| Session-before-permissions | Session token issued, role assignment happens in a follow-up step | Brief window of default (sometimes elevated) privilege |
+| Deleted-but-referenced | Object deleted in one step, dependent records cleaned later | Use of an object that should no longer exist |
+| Multi-store skew | Cache updated, database write still in flight (or vice versa) | Two read paths disagree; the permissive one wins |
+
+Substate hunting changes the target selection: instead of duplicating one
+request, you pair two *different* requests - one that drives an object
+through its transient state, and one that consumes the object - and you
+fire the consumer repeatedly while the producer runs. Expect a low hit
+rate; substate windows are usually the narrowest of all, which is exactly
+why the single-packet technique matters for them.
+
+## The modern web race taxonomy
+
+Contemporary practice, following the taxonomy established in PortSwigger
+Web Security Academy material and the research behind it, groups web race
+conditions into three families. Classify the target before testing: the
+family decides the burst shape.
+
+| Family | Shape | Canonical examples | Burst design |
+|---|---|---|---|
+| Limit-overrun | One endpoint, one check, duplicated in parallel | Coupon redemption, balance spend, attempt counters, quota checks | N identical requests, maximally synchronized |
+| Multi-endpoint | Invariant spans two or more endpoints, or a multi-step state machine | Reserve-then-pay flows, email-change plus password-reset, opposing operations | Prepare all branches to the commit step, then interleave or fire the commits together |
+| Synchronization-critical (single-packet) | Window so narrow that ordinary network jitter exceeds it | Substate exploitation, intra-request windows on fast backends | Single-packet attack over HTTP/2; arrival spread compressed to near zero |
+
+Cross-cutting dimensions that refine any of the three families:
+
+| Dimension | Variants | Why it matters |
+|---|---|---|
+| Same session vs many sessions | One account duplicated, or many accounts against shared state | Some checks are per-session, others per-account or global; test the scope the check actually uses |
+| Same object vs sibling objects | One coupon, or two coupons drawing on one shared pool | Pool-level invariants break even when per-object checks are sound |
+| Read path | Primary DB, replica, cache, search index | A check served from a lagging replica races the primary's writes without any concurrency bug in the handler |
+| Commit path | Synchronous write, queued job, webhook-driven | Asynchronous commits stretch the window and add a second race surface at the worker |
+
+## Single-packet attack mechanics
+
+The single-packet attack is the technique that made narrow windows
+practically reachable. Understanding its mechanics tells you when it will
+work, when it cannot, and how to adapt when a first attempt fails.
+
+### The problem it solves
+
+Requests sent "simultaneously" from a client do not arrive simultaneously.
+Connection setup, TLS negotiation, client scheduling and network jitter
+spread an ordinary parallel burst across tens of milliseconds. A window
+inside a fast handler may be open for well under a millisecond. The burst
+must therefore be assembled *before* it is sent, so that transit is the
+only remaining variable - and ideally so that the whole burst crosses the
+network as one unit.
+
+### How it works over HTTP/2
+
+HTTP/2 multiplexes many requests (streams) over one TCP connection as
+interleaved binary frames. That structure gives the attacker precise
+control over the moment each request becomes *complete* from the server's
+point of view:
+
+1. Open one HTTP/2 connection and complete the connection preface and
+   settings exchange.
+2. For each request in the burst, send its HEADERS frame and all but the
+   final fragment of its DATA frame. Each request is now fully received
+   except for the one piece that marks it complete (the frame carrying the
+   END_STREAM flag).
+3. Pause briefly (tens of milliseconds is typical in tooling) so every
+   prepared fragment is already buffered at or near the server.
+4. Release all of the withheld final fragments together, sized so they fit
+   in a single TCP packet. The server completes every stream at almost the
+   same instant and dispatches them to its worker pool concurrently.
+
+| Element | Role in the attack |
+|---|---|
+| Stream multiplexing | Many requests share one connection, so there is one transit path and one arrival moment |
+| Withheld END_STREAM fragment | A request is not dispatched for processing until it is complete; withholding completion is withholding dispatch |
+| Single TCP packet release | Removes per-request network jitter; arrival spread collapses to the server's own frame-parsing time |
+| Small request bodies | The release packet has a hard size ceiling (one packet, roughly one MTU of payload); padding, large cookies and verbose headers can push the release across packets and blunt the attack |
+
+### HTTP/2 server behaviour that helps or hurts
+
+| Server behaviour | Effect on the attack |
+|---|---|
+| Thread-pool dispatch per stream | Ideal for the attacker: completed streams are processed truly in parallel |
+| Per-connection serialization | Some stacks process one connection's streams in order; counter it by racing across several connections, or accept the target may only be vulnerable cross-connection |
+| Stream concurrency limits (SETTINGS_MAX_CONCURRENT_STREAMS) | Caps burst size per connection; open more connections when a bigger burst is needed |
+| Header compression (HPACK) state | Repeated similar requests compress well, which helps keep the release inside one packet |
+| Prioritization and flow-control windows | Can reorder or stall streams; keep burst bodies tiny so flow control never engages |
+| Load balancer terminating HTTP/2, HTTP/1.1 to backends | The burst may be re-serialized at the balancer; results vary by deployment - record the behaviour you observe rather than assuming |
+
+The HTTP/1.1 ancestor of the technique is last-byte synchronization: send
+every request except its final byte over separate warmed connections, then
+send all final bytes at once. Servers cannot dispatch an incomplete
+request, so completion - and therefore dispatch - is again simultaneous.
+It is weaker than the single-packet form (multiple connections, multiple
+packets) but works where HTTP/2 is unavailable.
+
+### Failure diagnosis for synchronized bursts
+
+| Symptom | Likely cause | Adjustment |
+|---|---|---|
+| Burst arrives spread out (server timestamps differ widely) | Release exceeded one packet, or connections were not warmed | Shrink headers/bodies, pre-warm, reduce per-connection burst size |
+| All requests processed, none overlap | Backend serializes per connection or per session | Race across sessions/accounts; target a different serialization scope |
+| Only some requests in the burst execute | Stream limit reached, or tokens expired mid-burst | Split across connections; refresh session material immediately before release |
+| Success rate falls as burst size grows | Server saturates and queues, stretching effective timing | Smaller, better-synced bursts; the window is about overlap, not volume |
+| Works against staging, never production | Different topology: balancer, replicas, caching tier | Re-map the production state stores before concluding |
+
+## Timing-window measurement methodology
+
+Guessing at windows wastes load budget. Measure, in this order:
+
+### Step 1 - Baseline latency profile
+
+Send 20-30 sequential requests to the target endpoint under normal
+conditions and record the response-time distribution.
+
+| Statistic | What it tells you |
+|---|---|
+| Median | The handler's ordinary cost; a rough ceiling for any intra-request window inside it |
+| p95 / max | Jitter and slow paths (external calls, cold caches) that widen windows intermittently |
+| Bimodality | Two distinct latency clusters usually mean two code paths - for example a fast reject path and a slow commit path; the boundary between them is informative |
+| Response time vs. payload/state size | Growth with state size suggests scans or loops inside the handler, which stretch the window as data grows |
+
+### Step 2 - Offset sweeping
+
+Instead of firing the pair at exactly the same instant, fire the second
+request at controlled offsets relative to the first (for example -20 ms,
+-10 ms, -5 ms, 0, +5 ms, +10 ms, +20 ms, where negative means the second
+request is sent first). Repeat each offset several times and record the
+success rate of the invariant break.
+
+| Offset pattern in results | Interpretation |
+|---|---|
+| Success only near offset 0 | Narrow, symmetric window; invest in single-packet synchronization |
+| Success across a broad positive range | The first request opens a long-lived state (substate or async commit); the second request merely has to arrive while it lasts |
+| Success only when a specific request leads | Ordering matters: one operation creates the condition the other exploits (classic multi-endpoint shape) |
+| Success rate climbs with server load | Queueing stretches processing overlap; note the load dependence honestly in the report |
+
+### Step 3 - Contention signatures
+
+Send bursts of increasing size (2, 5, 10, 20) and plot two series: burst
+response times and verified end state.
+
+| Observed signature | Meaning |
+|---|---|
+| Response times grow roughly linearly with burst size, end state always correct | Requests are being serialized on a lock; the per-request increment approximates the serialized section's cost - the window is closed by locking, and you have measured the lock |
+| Response times stay flat, end state breaks | No serialization on the raced path; the window is open and roughly the size of the handler's check-to-act span |
+| Response times flat, end state correct | Requests may be deduplicated, cached, or rejected on a pre-check outside the raced path; investigate before concluding |
+| Deadlocks or lock-timeout errors appear | Real row-level contention exists; the application locks, but possibly on the wrong granularity (per-user lock, account-level invariant) - race sibling objects under the same invariant |
+
+### Step 4 - Success-rate bookkeeping
+
+Record every burst in a table like this; it becomes the evidence backbone
+of the finding and the fix-verification baseline.
+
+| Burst # | Technique | Size | Offset | Successes | Verified end state | Notes |
+|---|---|---|---|---|---|---|
+| 1 | Parallel HTTP/1.1 | 10 | n/a | 0 | Correct | Baseline spread too wide |
+| 2 | Last-byte sync | 10 | 0 | 3 | Limit exceeded by 2 | Window reachable |
+| 3 | Single-packet HTTP/2 | 10 | 0 | 8 | Limit exceeded by 7 | Reproducible |
+| 4 | Single-packet HTTP/2 | 10 | 0 | 9 | Limit exceeded by 8 | Confirmation run |
+
+A finding is solid when the success rate is meaningfully above zero across
+repeated bursts and the end state - not the responses - proves the break.
+
+## Database isolation levels and application races
+
+The existing "Database behavior" table covers the essentials. This section
+goes deeper, because the single most common analytical error in race work
+is blaming - or crediting - the isolation level for behaviour it does not
+control.
+
+### The key distinction: inside one transaction vs across transactions
+
+Isolation levels govern how *concurrent transactions* see each other's
+uncommitted and committed work. Most web races do not happen inside one
+transaction at all: the handler runs the check in one short transaction
+(or in autocommit, one statement), releases it, does other work, and runs
+the act in a second transaction. Between those transactions there is no
+isolation level to appeal to - the gap is fully exposed at every level,
+including SERIALIZABLE. Isolation only starts to matter when the developer
+*wraps* check and act in a single transaction, and even then the level
+decides whether the wrap actually closes the window.
+
+| Level | What it guarantees | Anomalies still possible | Effect on a wrapped check-then-act |
+|---|---|---|---|
+| READ UNCOMMITTED | Almost nothing; dirty reads allowed | Dirty read, non-repeatable read, phantom, lost update | Window wide open; the check may even read another request's half-finished act |
+| READ COMMITTED | Each statement sees data committed as of that statement | Non-repeatable read, phantom, write skew, lost update (without locking reads) | Still racy: the check statement and the act statement can each see different committed states, and two transactions can both pass the check |
+| REPEATABLE READ (snapshot isolation in most engines) | All statements in the transaction see one snapshot | Write skew in engines without predicate locking; phantoms handled differently per engine | Check reads a stable snapshot, but two transactions can still both pass and both write - producing write skew unless the writes touch the same row and the engine aborts one |
+| SERIALIZABLE | Outcomes equivalent to some serial order; conflicting transactions abort | Serialization failures (the application must retry) | Window genuinely closed *if* the application handles aborts correctly; an unhandled abort that falls through to a success path reopens it |
+
+Engine defaults worth knowing when you assess a target's likely posture
+(verify per deployment; frameworks and connection settings override these):
+
+| Engine | Common default isolation | Notes for race work |
+|---|---|---|
+| PostgreSQL | READ COMMITTED | REPEATABLE READ is snapshot isolation with first-updater-wins on row conflicts; SERIALIZABLE uses predicate locks (SSI) and aborts |
+| MySQL / InnoDB | REPEATABLE READ | Adds gap/next-key locking on indexed reads, which closes some phantom-shaped races that other engines leave open |
+| SQL Server | READ COMMITTED (locking-based) | Readers block writers by default unless snapshot options are enabled; bursts may manifest as blocking and timeouts rather than corruption |
+| Oracle | READ COMMITTED | SERIALIZABLE is snapshot-based; write skew is possible there |
+| SQLite | SERIALIZABLE by construction (single writer) | Whole-database write lock serializes writers; races convert into `SQLITE_BUSY` errors under contention - bursts often fail noisily rather than corrupt |
+
+### Write skew: the race that survives snapshot isolation
+
+Write skew is the pattern to test when a target uses transactions and
+still misbehaves. Two transactions each read an aggregate condition that
+spans multiple rows, then each updates a *different* row. Neither write
+conflicts, so snapshot isolation lets both commit - and the aggregate
+invariant breaks.
+
+| Element | Worked shape |
+|---|---|
+| Invariant | At least one doctor must remain on call |
+| Transaction A | Reads: two doctors on call. Acts: takes doctor 1 off call |
+| Transaction B | Reads (same snapshot): two doctors on call. Acts: takes doctor 2 off call |
+| Result | Zero doctors on call; no row was written twice, no lock was violated |
+| Web analogue | Two team admins each demote/remove a different "last admin"; two withdrawals approved against one shared pool via different sub-accounts |
+
+Test implication: when per-object races fail against a transactional
+target, pivot to sibling objects under one aggregate invariant.
+
+### Locking reads and their observable signatures
+
+| Mechanism | Behaviour | What you observe when testing |
+|---|---|---|
+| `SELECT ... FOR UPDATE` | Row locks held to commit; concurrent lockers wait | Burst latency grows linearly; end state correct; occasional lock-wait timeouts |
+| `SELECT ... FOR SHARE` | Shared locks; blocks writers, not readers | Check-heavy bursts proceed; commit steps queue |
+| Optimistic version column | Update includes the expected version; loser affects 0 rows | Losers receive conflict errors; if the app ignores the affected-row count, the race silently "succeeds" without effect - or worse, the app retries internally and re-reads |
+| Advisory locks (e.g. PostgreSQL `pg_advisory_xact_lock`) | Application-chosen lock keys | Correct only if every code path takes the same key; a second endpoint that skips the lock reopens the window - test all endpoints, not one |
+| Atomic conditional update | `UPDATE ... SET balance = balance - :amt WHERE id = :id AND balance >= :amt` | No window exists to find; verify by the affected-row discipline in responses |
+
+### Replica and cache reads: races without concurrency bugs
+
+| Architecture | Race shape |
+|---|---|
+| Check reads replica, act writes primary | Replication lag (milliseconds normally, seconds under load) is the window; even perfectly sequential attacker requests can double-spend if sent inside the lag - test with rapid *sequential* pairs, not just bursts |
+| Check reads cache, act writes database (or reverse) | Two stores updated in some order, non-atomically; the stale store serves the check until refreshed |
+| Counter in cache incremented atomically, limit checked in database | The two halves of the invariant live in different systems; whichever is checked can be desynchronized from whichever is enforced |
+| CDN / edge cached authorization or quota responses | A cached "allowed" response replays past the origin's state change |
+
+## Filesystem race patterns in depth
+
+Filesystem races are the original TOCTOU territory (the class was named
+for local file checks), and web applications reproduce every classic shape
+in upload, processing and serving pipelines.
+
+### The atomicity facts that decide these races
+
+| Operation | Atomic? | Consequence |
+|---|---|---|
+| Check existence (`stat`/`access`), then open/create | No - two separate operations | The classic gap: the path can be swapped between check and use (CWE-367 in its original form) |
+| `open` with `O_CREAT | O_EXCL` | Yes - create-or-fail is one operation | The correct primitive; if the application uses it, this window is closed |
+| `rename` within one filesystem | Yes | Safe publication pattern: write to a private temp name, rename into place |
+| Following a symlink | Resolution happens at use time | Validating the path string validates nothing about the final target |
+| Write to a predictable shared temp path | No | Another process (or an uploaded file, or a second request) can pre-create or replace the content |
+
+### Web-shaped filesystem patterns
+
+| Pattern | Pipeline shape | Test approach | Proof |
+|---|---|---|---|
+| Upload-then-scan | File lands in a served directory; AV/content scan runs after | Request the file's URL repeatedly during and immediately after upload | File served before (or despite) a malicious verdict |
+| Extract-then-validate | Archive unpacked to disk; entries checked afterwards | Craft an archive whose early entries are benign and later entries traverse or overwrite | Traversed/overwritten file exists, or is served, before validation rejects the archive |
+| Temp-file prediction | Processor writes intermediate output to a guessable name in a shared directory | Pre-plant or race-replace content at the predicted path via a second upload or request | Processor consumes attacker content, or output leaks another user's intermediate data |
+| Symlink swap | Upload or extraction lets the attacker place a symlink inside a tree the application later reads/writes through | Place link, then trigger the processing step that follows it | Application reads or overwrites the link target (within scope-safe targets only) |
+| Image/document conversion | Converter reads the upload more than once (probe, then convert) | Replace the file between probe and convert via a second path (shared storage, re-upload same name) | Output derived from the second file while metadata/checks came from the first |
+| Log and session files | State kept in files under predictable names | Parallel requests against features that read-modify-write those files | Lost updates: counters or session fields revert or merge incorrectly |
+| Download counter via file | "Serve file, then append to a count file" | Burst downloads of a limited file | Downloads exceed the limit recorded in the count |
+
+### Timing notes specific to file pipelines
+
+- File windows are usually *wide*: scanning, conversion and extraction take
+  tens of milliseconds to seconds, so naive parallelism often suffices;
+  reserve single-packet work for the in-handler races.
+- The racing request is frequently a plain GET of the predicted URL. Poll
+  at a modest rate inside the load budget rather than bursting blindly.
+- Shared storage (NFS, object-storage mounts) adds its own consistency
+  lag; a file may be visible on one node before another - the distributed
+  cousin of the replica-read race.
+
+## Classic case patterns: worked walkthroughs
+
+The four patterns below account for the large majority of real-world web
+race findings. Each is written as a complete walkthrough: the model, the
+preparation, the burst, the verification, and the result shapes to expect.
+Adapt the numbers to the engagement's agreed limits.
+
+### Pattern 1 - Coupon and voucher redemption (limit-overrun)
+
+| Model element | Value |
+|---|---|
+| Check | Coupon row: status unused, and no redemption row for this user |
+| Window | Coupon lookup, eligibility queries, balance update, redemption insert - typically separate statements |
+| Act | Account credited; coupon marked used |
+| Invariant | One coupon credits one account exactly once |
+| Likely serialization | Often none; sometimes a unique constraint on the redemption table (the control to probe for) |
+
+Walkthrough:
+
+1. Baseline: redeem the coupon once on a sacrificial test account; confirm
+   the credit and that a second, sequential redemption is refused. Record
+   the refusal's status and message.
+2. Prepare a fresh coupon and a fresh test account. Capture the exact
+   redemption request from the browser flow (coupon code, CSRF token,
+   session).
+3. Fire a single-packet burst of 20 identical redemption requests.
+4. Verify through the account page and the redemption history - not the
+   burst responses.
+
+| Observed result | Reading |
+|---|---|
+| 20 success responses, 20 credits, 20 redemption rows | No serialization anywhere; full limit-overrun |
+| 20 success responses, 1 credit, 1 redemption row | Responses are unreliable (handler credits conditionally but reports success); end state is safe - report the misleading response as a minor issue only |
+| 1 success, 19 constraint errors, 1 credit | Unique constraint works; check whether the credit step runs *before* the constrained insert anywhere - if a credit ever appears without a matching row, the order is wrong and a partial race remains |
+| 2-5 credits | Partial serialization (for example per-connection processing or a cache pre-check); still a finding, quantified exactly |
+
+### Pattern 2 - Balance spend and payment double-spend (limit-overrun / inverse)
+
+| Model element | Value |
+|---|---|
+| Check | Balance >= purchase amount, read at request start |
+| Window | Balance read, order creation, payment-provider call, balance deduction |
+| Act | Deduction committed; goods or service delivered |
+| Invariant | Total spent never exceeds balance; balance never goes negative unless overdraft is a feature |
+| Window wideners | The external payment call between check and act is the classic widener - it can stretch the window to hundreds of milliseconds |
+
+Walkthrough:
+
+1. Fund a test wallet with exactly one purchase's worth of credit (balance
+   = price of item X).
+2. Baseline: buy X once; confirm balance reaches zero and a second
+   sequential purchase is refused for insufficient funds.
+3. Refund the account to balance = price. Fire a parallel burst of 10 purchase requests for X. Naive
+   parallelism often suffices here because of the payment-call widener;
+   escalate to last-byte or single-packet only if needed.
+4. Also test the inverse shape: one withdrawal request and one purchase
+   request fired together against the same balance - opposing operations
+   that each validate against the pre-state.
+5. Verify: final balance, order list, and the payment provider's record if
+   the engagement provides access.
+
+| Observed result | Reading |
+|---|---|
+| Balance negative, multiple orders fulfilled | Confirmed double-spend; quantify total value extracted vs balance |
+| Multiple orders, one deduction | Fulfilment raced ahead of deduction; check whether a later reconciliation claws it back - test before any cleanup job runs and note the timing |
+| One order, multiple deductions | The inverse failure: deduction not idempotent; a funds-integrity finding in its own right |
+| All refused except one | Deduction is atomic (conditional update or lock); record as tested-and-closed |
+
+### Pattern 3 - OTP and MFA attempt counters (limit-overrun on a security control)
+
+| Model element | Value |
+|---|---|
+| Check | Attempts so far < maximum (commonly 3-10) |
+| Window | Counter read, code comparison, counter increment - frequently split, and the increment sometimes happens in a separate request path or asynchronously |
+| Act | Code accepted, or attempt consumed |
+| Invariant | An attacker gets at most the maximum number of guesses per code |
+| Special care | You are testing the *counter*, not brute-forcing a real code: use wrong codes throughout, on your own test account, inside the agreed attempt budget |
+
+Walkthrough:
+
+1. Trigger a fresh OTP for the test account. Sequentially submit wrong
+   codes up to the stated limit and confirm lockout, recording the exact
+   attempt at which refusal begins - this is the true sequential limit.
+2. Reset (new code). Fire a burst of 20-30 wrong-code submissions,
+   synchronized as tightly as the tooling allows.
+3. Count how many submissions were *processed as attempts* (distinct from
+   transport errors): responses that say "incorrect code" are processed
+   attempts; responses that say "too many attempts" are refusals.
+4. If processed attempts exceed the sequential limit, the counter is racy.
+   State the finding as "limit N, achieved M guesses in one burst" - do not
+   proceed to guess real codes; the counter bypass is the finding.
+5. Variants to probe: counter keyed per session (parallel sessions multiply
+   guesses without any race), counter incremented only on failure paths
+   that a timing or error variant can skip, and counter reset by requesting
+   a new code while the old code remains valid.
+
+| Observed result | Reading |
+|---|---|
+| Processed attempts > sequential limit under burst | Counter check-then-increment is non-atomic; confirmed |
+| Processed attempts == limit, extras refused | Counter is atomic (for example a single atomic increment-then-compare); closed |
+| Each new session gets a fresh limit, sequentially | Not a race but a counter-scoping flaw; report as its own finding |
+| Lockout applies to the account, not the code | Note the denial-of-service angle: an attacker can lock the victim out deliberately |
+
+### Pattern 4 - Inventory and seat reservation (multi-endpoint state machine)
+
+| Model element | Value |
+|---|---|
+| Check | Stock/seat availability, evaluated at browse, reserve and checkout steps - often authoritatively at only one of them |
+| Window | The whole reserve-to-pay interval; plus an intra-request window at the final commit |
+| Act | Stock decremented (or not) at commit; order confirmed |
+| Invariant | Confirmed orders for an item never exceed stock |
+| Shapes to test | Same-account parallel commits; many-account contention (if in scope); reserve-hoarding plus parallel commit |
+
+Walkthrough:
+
+1. Choose or create a test item with stock = 1 (or the smallest stock the
+   engagement allows you to manipulate).
+2. Walk the flow sequentially: reserve, pay, confirm. Note at which step
+   the stock display changes and at which step a second account is first
+   told "unavailable".
+3. Reset. Prepare two sessions (two test accounts if in scope, else two
+   carts in one account) all the way to the final commit step.
+4. Fire both commits with single-packet synchronization. Then repeat with
+   a burst of commits from sessions prepared identically.
+5. Verify from the item's stock read path and the order list.
+
+| Observed result | Reading |
+|---|---|
+| 2 confirmed orders against stock 1 | Commit step does not re-check or lock; oversell confirmed |
+| Both orders created, one auto-cancelled minutes later | A reconciliation job masks the race; still a finding - the invariant broke and refunds/notifications may already have fired |
+| Second commit refused with a stock error | Commit performs an atomic conditional decrement; closed at this step - pivot to the reserve step (parallel reserves may still oversubscribe holds) |
+| Reserves succeed beyond stock, commits serialize correctly | Oversubscription moved upstream: availability shown to users is wrong under contention; lower severity, real finding |
+
+General lessons the four patterns share:
+
+- The commit step is where value moves; preparation steps are where
+  sessions are staged. Confusing the two is the most common testing error.
+- Every pattern has a *sequential refusal* that defines the invariant.
+  Capture it first; without it, the burst result has no baseline.
+- The verified end state is always read from a different path than the one
+  raced. The racing endpoint's own responses are the least trustworthy
+  evidence in the whole test.
+
+## Detection via timing analysis
+
+Races announce themselves in timing before they announce themselves in
+state. These methods serve both sides of the table: the tester hunting a
+window, and the defender (or the report reader) looking for evidence that
+one exists.
+
+### Tester-side signals
+
+| Signal | How to elicit it | What it indicates |
+|---|---|---|
+| Latency inflation under small parallel load | Compare median response time at concurrency 1, 2, 5, 10 | Inflation roughly proportional to concurrency indicates serialization on a lock or a single-threaded section; flat latency indicates true parallelism - and therefore exposure |
+| Two-cluster response times in one burst | Histogram the burst's response times | The fast cluster usually took a reject or no-op path; the slow cluster executed the full commit. The cluster ratio estimates how many requests entered the window |
+| Server timestamps tighter than client send spread | Compare any server-generated timestamps in responses/logs with your send times | If server-side processing start times cluster within a millisecond while your sends spread over 50 ms, something server-side queued and released them together - a natural synchronization point worth targeting |
+| Error-type transitions | Watch how failure modes change as burst size grows: clean refusals, then conflict errors, then lock timeouts, then 5xx | The transition points map the defence layers in order: application check, constraint, lock, saturation. Each layer is a separate thing to test around |
+| Deterministic first-winner behaviour | Repeat identical bursts and note *which* request (by index) succeeds | If the same positional request always wins, processing is ordered (per-connection or FIFO queue) rather than concurrent - redirect effort to cross-connection or cross-session shapes |
+
+### Statistical discipline
+
+A race with a per-burst success probability of, say, 20 percent is real
+but easy to miss or to over-claim. Treat detection as a sampling problem:
+
+| Practice | Reason |
+|---|---|
+| Run at least 10 bursts before declaring a window closed | At a true 20 percent success rate, 10 bursts still miss roughly 1 time in 9; fewer bursts miss far more often |
+| Report successes as "k of n bursts, end state verified each time" | Converts an anecdote into a rate the client can use to verify the fix |
+| Keep burst parameters identical across repetitions | Changing size or technique between runs makes rates incomparable |
+| Separate "no race found" from "no race exists" in wording | Your result is bounded by your synchronization quality and sample size; say so |
+| Re-run the identical harness after a fix | A fix claim is only meaningful against the same success-rate measurement that produced the finding |
+
+### Defender-side detection (for the report's monitoring section)
+
+| Telemetry | Alert shape |
+|---|---|
+| State-transition logs with object IDs and timestamps | Two "unused -> redeemed" transitions for one object, ever; or any two transitions inside one millisecond from different requests |
+| Invariant monitors | Periodic or continuous checks: negative balances, redemptions > 1 per coupon, confirmed orders > stock. These catch races regardless of technique |
+| Request-arrival clustering | Many near-identical state-changing requests from one account inside a few milliseconds - the single-packet signature is *tighter* clustering than human or ordinary client behaviour produces |
+| Constraint-violation rates | A spike in unique-constraint or serialization-failure errors means someone is colliding with the control - either an attack or a bug |
+| Counter-integrity checks | Attempt counters that exceed their configured maximum in stored state prove a counter race after the fact |
+
+## Defences in depth, per pattern
+
+The short Defence notes section states the principles. This section maps
+each pattern in this skill to its primary defence, the implementation
+shape that actually works, and the verification test that proves it. The
+unifying rule: the invariant must be enforced at the lowest layer that
+sees all writers - usually the database - because any check that lives
+only in application code can be raced by definition.
+
+### Idempotency keys
+
+For operations that clients may legitimately retry (payments, order
+submission, webhook handling), the fix is not locking - it is making
+repetition harmless.
+
+| Design point | Correct shape | Failure mode if skipped |
+|---|---|---|
+| Key generation | Client generates a unique key per *logical* operation (UUID); retries reuse it | A new key per retry defeats the mechanism entirely |
+| Storage | Unique constraint on (key, endpoint/account scope) in the same store as the effect | A key stored in a separate cache can be lost or raced independently |
+| First request handling | Process once, store the response alongside the key | - |
+| Replay handling | Return the stored response; do not re-execute | Re-executing "but returning success" still applies side effects twice |
+| In-flight duplicate | Second arrival while the first is processing must wait, or receive a defined "in progress" response | Two concurrent first-arrivals both see "no key yet" and both execute - the idempotency store itself needs the unique constraint, not a check |
+| Expiry | Keys retained at least as long as the maximum retry horizon of clients | Early expiry reopens the duplicate window for slow retries |
+
+### Locking strategies
+
+| Strategy | Mechanism | Best for | Costs and caveats |
+|---|---|---|---|
+| Atomic conditional statement | One `UPDATE ... WHERE <condition>`; verify affected-row count = 1 | Counters, balances, stock, status transitions | The strongest default; requires the condition to be expressible in the statement |
+| Unique constraint | Database rejects the second insert | One-time semantics: redemptions, votes, claims | The application must treat the constraint error as a clean refusal, and must order side effects *after* the constrained insert or roll them back |
+| Pessimistic row lock | `SELECT ... FOR UPDATE` inside a transaction spanning check and act | Complex multi-row logic that cannot be one statement | Lock ordering must be consistent across code paths or deadlocks follow; lock scope is per-row, so aggregate invariants need a parent row to lock |
+| Optimistic locking | Version column; update conditioned on the read version; conflict = retry or refuse | Read-heavy, low-contention objects | Under genuine contention, retries can livelock; the affected-row count must be checked - ignoring it silently drops writes |
+| Application/advisory lock | Named lock keyed by the invariant's scope, taken in a transaction | Invariants spanning tables or stores | Every code path must take the same lock; one endpoint that forgets reopens the window. Distributed (Redis-style) locks additionally need fencing or expiry care - a lock that expires mid-operation is a window with extra steps |
+| Queue serialization | Route all operations on one object through a single-consumer queue or actor | High-contention single objects (one hot item, one wallet) | Adds latency and infrastructure; ordering guarantees must include the read paths users see |
+
+### Per-pattern defence map
+
+| Pattern (from this skill) | Primary defence | Supporting defences | Verification test |
+|---|---|---|---|
+| Coupon redemption | Unique constraint on (coupon, user) redemption row, inserted before crediting | Atomic status transition `unused -> redeemed` with affected-row check | Original single-packet burst now yields exactly 1 credit; losers get clean refusals |
+| Balance spend | Atomic conditional deduction (`balance >= amount` in the UPDATE) | Idempotency key on the purchase endpoint; ledger written in the same transaction | Burst of 10 against balance-for-1 yields 1 order, balance exactly 0, never negative |
+| OTP attempts | Atomic increment-and-compare in one operation (single statement or atomic counter), keyed to the code, not the session | Lockout state transitions conditional on current state; new code invalidates old code atomically | Burst of 30 wrong codes yields exactly the configured maximum processed attempts |
+| Inventory / seats | Atomic conditional decrement at commit; reservations carry expiry and are counted by the same atomic path | Unique constraint on (event, seat) for seat maps | Two prepared commits against stock 1 yield exactly 1 confirmed order across repeated runs |
+| One-time tokens | Conditional consume: `UPDATE token SET used = true WHERE id = ? AND used = false`, proceed only on 1 affected row | Short expiry; single active token per purpose per account | Parallel token replays: exactly one succeeds |
+| Vote / like | Unique constraint on (user, object) | Atomic counter maintained in the same transaction as the vote row | Parallel duplicate votes: one row, counter = 1 |
+| File upload pipeline | Serve only from a post-scan location; atomic create-exclusive temp names; rename into place after validation | No symlink following on user-influenced paths; extraction into a private directory with entry validation before any file is reachable | File URL never resolves before scan verdict; traversal archive produces no reachable file |
+| Multi-endpoint state machines | Every transition conditioned on the expected prior state, verified by affected-row count | One transaction per transition; invariants re-checked at the commit step, not only at preparation | Interleaved opposing operations: end state is always one of the legal sequential outcomes |
+
+### Anti-patterns that look like fixes
+
+| Proposed fix | Why it fails |
+|---|---|
+| "Add a check before the existing check" | Two checks race exactly as well as one; only atomicity helps |
+| Sleep/delay before the act | Widens the window; occasionally proposed, always backwards |
+| Client-side button disabling or request throttling | The attacker does not use the client |
+| Rate limiting alone | Slows exploitation but a synchronized burst of 10 inside the rate limit still breaks the invariant |
+| Locking in application memory (per-process mutex) | Multiple application instances each hold their own mutex; the race survives horizontally scaled deployments |
+| Checking the affected-row count nowhere | Conditional updates whose result is ignored are indistinguishable from no control |
+
 ## Self-check
 
 - [ ] Target, scope, permission AND load/value limits recorded before testing.

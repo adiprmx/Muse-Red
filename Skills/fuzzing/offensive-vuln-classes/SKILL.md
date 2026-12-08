@@ -497,6 +497,1078 @@ feature or sink over filtering its inputs when it is not essential.
 | Dropping the old label on reclassification | Trend history becomes incomparable | Keep label history with reasons in the record |
 | Reporting class without a fix direction | The reader cannot act on the taxonomy | Pair every class with its class-level defence |
 
+## Deep taxonomy expansion
+
+The tables above are the quick reference. This section expands the most
+consequential classes into full working entries, one rigorous subsection
+per class, so that an analyst can classify, defend the label, and brief
+the fix without leaving this document. Every entry uses the same fields:
+root cause, preconditions, detection signals, exploitation difficulty,
+CWE mapping, and a real-world example where a public one genuinely
+belongs to the class.
+
+Exploitation difficulty is stated as a property of the class in a
+typical modern deployment, not of any single instance: it assumes
+contemporary mitigations (address space layout randomization, stack
+canaries, non-executable memory, allocator hardening) unless the entry
+says otherwise. An instance in an unmitigated embedded target can be
+far easier than the class rating suggests, and the record for that
+instance should say so explicitly.
+
+### Use-after-free
+
+**Root cause.** A pointer, reference, handle, or index continues to be
+used after the object it denotes has been released. The code holds two
+inconsistent beliefs at once: the owner believes the object's lifetime
+has ended, and some other part of the program believes it has not. The
+defect is a lifetime bookkeeping failure, not a size failure: every
+access can be perfectly in-bounds for the allocation that used to exist
+and still be wrong, because the storage may now belong to a different
+object, a different type, or the allocator itself. Common shapes include
+a dangling pointer left in a container after an element is erased, a
+callback invoked after its target object was destroyed, an error path
+that frees a structure while a worker thread still holds it, and a
+reference count that is decremented one time too many so the object dies
+while references remain.
+
+**Preconditions.** The vulnerable code must be written in a language or
+style with manual or semi-manual lifetime management, or must cross a
+boundary where lifetimes are managed by hand (a C extension, a foreign
+function interface, an object pool). The attacker needs a path that
+frees the object and then reaches the stale use, and, for exploitation
+beyond a crash, a way to influence what reoccupies the freed storage in
+the window between the free and the use. Reachability of both the free
+and the use from attacker-influenced input is what separates a latent
+defect from a finding.
+
+**Detection signals.** AddressSanitizer reports `heap-use-after-free`
+with the allocation, free, and use stacks, which together are close to
+conclusive evidence. In black-box work, the signal is a crash whose
+faulting address or vtable-like pointer changes when the workload
+between two operations changes, or corruption that appears only when a
+create-delete-reuse sequence is performed in a specific order. Code
+review signals: a free or delete that is not followed by nulling or
+removing every alias, ownership transferred informally between modules,
+and callbacks or observers registered without a matching deregistration
+on every destruction path.
+
+**Exploitation difficulty.** High in a hardened modern process,
+moderate where the attacker controls allocation patterns. Reliable
+exploitation normally requires grooming the allocator so the freed slot
+is reoccupied with attacker-shaped data, then steering the stale use to
+treat that data as a trusted object, often via a function pointer or
+virtual table slot. Browsers and kernels, where this class has a long
+public history, add partitioning, quarantines, and delayed reuse
+precisely to break that grooming step.
+
+**CWE mapping.** Primary: CWE-416 (Use After Free). Related: CWE-415
+when the lifetime error is a double release, CWE-416's parent CWE-664
+(Improper Control of a Resource Through its Lifetime), and CWE-825
+(Expired Pointer Dereference) for the narrower dangling-pointer shape.
+
+**Real-world example.** Use-after-free defects were the dominant
+browser exploitation class through the 2010s: renderer engines in
+multiple major browsers repeatedly shipped fixes for stale-object use in
+document, style, and media handling, and exploit mitigations such as
+heap partitioning and free-list quarantines were designed specifically
+against this class. The lesson for classification is that the class
+name, not the component name, predicted the mitigation that worked.
+
+### Double free
+
+**Root cause.** The same allocation is released twice. The first release
+is correct; the second corrupts the allocator's bookkeeping, because
+the allocator records the block as free while some structure, often the
+block itself or a neighbouring free-list entry, still treats it as
+live, or records it twice so it can be handed out to two owners at
+once. Double frees usually arise from unclear ownership: two error
+paths each free the same buffer, a cleanup routine frees memory that a
+callee already freed, or a structure is freed field by field after the
+whole structure was already released. The defect is small; the
+consequence is that the allocator, the program's most trusted
+bookkeeper, is now working from a false ledger.
+
+**Preconditions.** Manual memory management with more than one plausible
+owner of a block, and an attacker-reachable path that triggers the
+second release. Many double frees hide on error paths, so the
+precondition often includes a second, independent failure: a failed
+allocation, a rejected parse, or an interrupted operation that runs two
+cleanup routines in sequence.
+
+**Detection signals.** Modern allocators abort loudly on many double
+frees, so the field signal is often an allocator assertion or a crash
+inside the free routine itself rather than at the defect site.
+AddressSanitizer reports `attempting double-free` with both free stacks,
+which names the defect directly. In review: a pointer freed in a helper
+and again by its caller, cleanup labels that fall through into a second
+free, and ownership comments that disagree with the code.
+
+**Exploitation difficulty.** Moderate to high. Historic allocator
+designs allowed a double free to be converted into an arbitrary write
+with modest effort; contemporary allocators detect the common shapes
+and abort, which converts many instances into denial of service.
+Exploitation that remains possible usually goes through the two-owners
+outcome: the block is allocated twice, and writes through one owner
+corrupt the object seen by the other.
+
+**CWE mapping.** Primary: CWE-415 (Double Free). Related: CWE-416 when
+the second release is better described as use of an expired pointer,
+and CWE-590 (Free of Memory not on the Heap) for the neighbouring
+defect where the pointer being freed was never an allocation at all.
+
+**Real-world example.** Double-free defects in widely deployed
+libraries and in the glibc allocator's own hardening history drove a
+generation of allocator checks: the public record of allocator
+mitigations being added release after release, each aimed at a double
+free or heap-metadata technique, is the clearest demonstration that
+this class is fought at the allocator layer as much as in application
+code.
+
+### Type confusion
+
+**Root cause.** A value or object is interpreted through a type other
+than the one it actually has. The program's layout assumptions, field
+offsets, method tables, or tag checks belong to type A, while the bits
+in memory belong to type B. Sources include unchecked casts, unions
+read through the wrong member, deserialization that trusts a type tag,
+a just-in-time compiler that optimizes on a type assumption an attacker
+can invalidate, and language runtimes that let a script-level value be
+treated as a native object. Once the interpretation diverges from
+reality, bounds checks, permission fields, and function pointers are
+all read from the wrong offsets, so a single confusion can manufacture
+several other classes at once.
+
+**Preconditions.** A boundary where types are asserted rather than
+proven: a cast, a union, a deserialization step, a JIT speculation, or
+a plugin interface. The attacker needs to control which real type
+reaches the point where the wrong type is assumed, and usually needs
+two object layouts whose fields overlap in a useful way, so that a
+length, a pointer, or a flag in one layout lands on a security-relevant
+field in the other.
+
+**Detection signals.** Sanitizer coverage is weaker here than for
+spatial errors: a confused access is often in-bounds for the real
+allocation, so AddressSanitizer may stay silent. Signals are crashes at
+implausible pointer values that turn out to be data fields of another
+object, a length field that changes when an unrelated field is written,
+and, in JIT engines, a miscompilation that disappears when optimization
+is disabled. Review signals: casts without a preceding tag check,
+unions whose discriminator is attacker-influenced, and runtime type
+checks performed once and then assumed across a mutation.
+
+**Exploitation difficulty.** High to establish, but high-value once
+established. A good confusion primitive typically yields a controlled
+read/write or a fake object, which is why type confusion has been a
+recurring class in browser engine exploitation: the JIT and object
+model provide many assertion boundaries, and one broken assumption can
+be amplified into a general memory primitive.
+
+**CWE mapping.** Primary: CWE-843 (Access of Resource Using
+Incompatible Type, "Type Confusion"). Related: CWE-704 (Improper
+Control of Generation of Code) is not a substitute; keep CWE-843 for
+the defect itself, and record CWE-191 or CWE-125 only when a separate
+numeric or spatial defect is independently present.
+
+**Real-world example.** Public browser exploitation write-ups across
+the last decade repeatedly feature JavaScript engine type confusion as
+the initial primitive: an optimizer or runtime routine assumes an
+array or object shape, the attacker mutates the shape at the one moment
+the assumption is stale, and the resulting confused access is built
+into a read/write primitive. The classification lesson is to name the
+confusion as primary even when the demonstrated impact is an
+out-of-bounds access, because the fix belongs at the type check, not at
+the access site.
+
+### Out-of-bounds write
+
+**Root cause.** A store writes past the end (or before the start) of
+the object it was meant to modify. The length or index used for the
+store is not reconciled with the destination's real capacity. The
+mismatch comes from a missing check, a check performed against the
+source size instead of the destination size, a check performed before a
+later transformation changes the length, or arithmetic that produced a
+plausible-looking but wrong bound. The write itself is usually a
+legitimate operation; what is broken is the program's belief about how
+much room it has.
+
+**Preconditions.** Attacker influence over the length, the index, or
+the content being written, plus a destination whose capacity is fixed
+or computed separately. The class is most dangerous where the
+destination is adjacent to control data: saved frame slots on a stack,
+allocator metadata on a heap, or function pointers and length fields in
+a neighbouring object. Network-reachable parsers and decoders are the
+classic habitat because they copy attacker-supplied lengths into
+fixed structures all day.
+
+**Detection signals.** AddressSanitizer reports `heap-buffer-overflow`,
+`stack-buffer-overflow`, or `global-buffer-overflow` on WRITE with the
+exact offset past the object, which settles the classification.
+Hardware watchpoints and page-protection tooling catch the same event
+in production-like builds. In review: copy calls whose length argument
+comes from the input rather than from the destination's capacity,
+loops whose exit condition is checked after the store rather than
+before, and size fields trusted from a header without reconciliation
+against the bytes actually present.
+
+**Exploitation difficulty.** Varies more than any other memory class.
+In an unmitigated process with attacker-controlled content, an
+out-of-bounds write over a saved return address or a function pointer
+is among the most direct routes to code execution. Under modern
+mitigations the write must usually be shaped into a data-only attack:
+corrupting a length, a flag, a credential pointer, or an adjacent
+object's method table. Difficulty is therefore recorded per instance,
+with the overwritten neighbour named whenever it is known.
+
+**CWE mapping.** Primary: CWE-787 (Out-of-bounds Write). Children and
+neighbours worth distinguishing: CWE-121 (stack-based), CWE-122
+(heap-based), CWE-124 (write before the start of the buffer, the
+"underwrite"), and CWE-788 (access using an out-of-range index into a
+container). When bad arithmetic produced the bound, CWE-680 or CWE-190
+is the earlier broken assumption and takes the primary label under the
+decision procedure in this skill.
+
+**Real-world example.** EternalBlue (CVE-2017-0144) was a buffer
+overflow class defect in a widely deployed network file-sharing
+service: a size miscalculation in the server let a crafted request
+write beyond its buffer, and because the service was reachable before
+authentication on countless machines, the instance was wormable. The
+classification lesson is the one this skill repeats: the class was
+ordinary, the reachability was not, and severity came from the pairing.
+
+### Out-of-bounds read
+
+**Root cause.** A read uses a length or index beyond the object it was
+meant to read from, and the extra bytes are returned, compared,
+branched on, or otherwise allowed to influence observable behaviour.
+The root causes mirror the write side: a claimed length trusted over
+the real length, an index not checked against the container, a
+terminator assumed rather than verified, or a structure field read from
+a shorter variant of the structure. The read does not corrupt anything
+itself, which is why the class is chronically under-prioritized; its
+damage is disclosure, and disclosure of the wrong bytes, such as
+private keys or session material, is total for the affected secret.
+
+**Preconditions.** The attacker must be able to steer the length or
+index and must have a channel through which the over-read bytes come
+back: echoed in a response, used to build a reply, or inferable from
+timing or error differences. An over-read into unmapped memory usually
+crashes instead, so exploitable instances live where the read stays
+inside mapped, populated memory: adjacent heap objects, a process's
+own key material, or a shared buffer.
+
+**Detection signals.** AddressSanitizer reports the read-side variants
+of the buffer-overflow family; MemorySanitizer catches the related
+case where the over-read bytes are uninitialized. The classic field
+signal is a response that is longer than the input justifies, or whose
+tail changes between identical requests because it contains whatever
+memory followed the source object. Review signals: a length field
+taken from the message itself and used to size a reply, string
+operations on buffers that are not guaranteed to be terminated, and
+structure casts applied to short inputs.
+
+**Exploitation difficulty.** Low to moderate for disclosure once the
+echo channel exists: the attacker typically needs no allocator grooming
+and no mitigation bypass to receive the bytes. The difficulty lies in
+aiming: the attacker often cannot choose exactly which memory follows
+the source, so the value of the instance depends on what the process
+keeps nearby. Repetition helps the attacker, because each request can
+sample a fresh slice.
+
+**CWE mapping.** Primary: CWE-125 (Out-of-bounds Read). Related:
+CWE-126 (over-read of a buffer that should be null-terminated or is
+read as a string), CWE-127 (under-read), CWE-200 when the record is
+about the exposure impact rather than the defect, and CWE-457 when the
+leaked bytes were never initialized at all, which makes the root cause
+an initialization failure rather than a bounds failure.
+
+**Real-world example.** Heartbleed (CVE-2014-0160) is the canonical
+instance: the TLS heartbeat extension echoed back a number of bytes
+taken from a length field in the request without checking that the
+request actually contained that many bytes, so a small crafted request
+could return up to a large slice of the server process's memory,
+including, in public demonstrations, private key material. The fix
+closed the class by reconciling the claimed length with the real one,
+and the incident remains the standard proof that a read-only defect can
+be a total compromise of confidentiality.
+
+### Uninitialized memory use
+
+**Root cause.** A value is read before anything has written a defined
+value to it on the path being executed. The storage contains whatever
+was there before: leftovers of a previous object, fragments of other
+requests, or, when the memory is returned to a user, data belonging to
+someone else. Sources include a structure partially filled by a parser
+and then copied out whole, a variable assigned only on one branch, a
+buffer reused without clearing, padding bytes between structure fields
+that the compiler never initializes but a copy operation faithfully
+transmits, and error paths that return a success-shaped object with
+fields nobody set.
+
+**Preconditions.** A path on which the write is skipped but the read
+still happens, and a consumer for the undefined value: a comparison
+that decides a security question, an output buffer sent to a peer, or a
+pointer or length field that later steers a memory operation. The
+class is worst where structures cross a trust boundary, kernel to
+user, service to client, or tenant to tenant, because the leftover
+content then belongs to the other side of the boundary.
+
+**Detection signals.** MemorySanitizer is the dedicated instrument and
+reports `use-of-uninitialized-value` with the origin of the storage.
+Valgrind's Memcheck reports the conditional-jump and syscall variants.
+Field signals are nondeterminism: identical inputs producing different
+outputs, padding bytes in a protocol capture that are not zero and
+change between runs, and information disclosure whose content looks
+like fragments of unrelated data. Review signals: structures returned
+by value after partial field assignment, `sizeof` copies of structures
+with padding, and buffers allocated but written only up to a parsed
+length while the full allocation is transmitted.
+
+**Exploitation difficulty.** Low for disclosure when the uninitialized
+bytes are copied into an output: no shaping is needed, only repetition
+and patience. Higher when the undefined value must steer control flow,
+because the attacker must also arrange for the leftover content to be
+a value they chose, usually by priming the allocator with a freed
+object of the right size.
+
+**CWE mapping.** Primary: CWE-457 (Use of Uninitialized Variable).
+Related: CWE-908 (Use of Uninitialized Resource) for the broader
+resource form, CWE-909 (Missing Initialization of Resource), CWE-456
+(Missing Initialization of a Variable), and CWE-200 when recording the
+disclosure impact of leaked leftovers.
+
+**Real-world example.** Public kernel security history contains a long
+series of information-disclosure fixes whose root cause was a
+structure copied to user space with uninitialized padding or unset
+fields, leaking kernel memory contents to any local caller. The class
+lesson generalizes: the defect is rarely the copy, it is the gap
+between what the code believes the structure contains and what was
+actually written, and the fix that closes the class is initializing at
+allocation or construction, not auditing each copy site forever.
+
+### Stack and heap overflow distinctions
+
+Stack and heap overflows are the same spatial defect in two different
+neighbourhoods, and the neighbourhood decides the exploitation shape,
+the detection tooling, and often the fix owner, so the distinction is
+worth recording even though both sit under out-of-bounds write.
+
+| Dimension | Stack overflow (CWE-121) | Heap overflow (CWE-122) |
+|---|---|---|
+| Destination | Fixed-size local array in a function frame | Dynamically allocated object |
+| Neighbours | Saved registers, saved return address, other locals | Allocator metadata, adjacent live objects |
+| Size known | At compile time, from the declaration | At run time, from the allocation call |
+| Classic control target | The saved return address | Function pointers and method tables in neighbours |
+| Typical mitigation | Stack canaries, frame layout, safe copy APIs | Allocator checks, object partitioning, guard pages |
+| Crash signature | Fault on return, corrupted frame values | Fault inside allocator, or later in a neighbour's use |
+| Common source | String and formatted copies into locals | Length-driven copies into parsed structures |
+
+**Root cause (shared).** A copy or store exceeds a fixed destination.
+On the stack the destination's size was decided by a declaration the
+input cannot change; on the heap it was decided by an allocation whose
+size computation is itself a frequent co-defendant, which is why heap
+overflows so often pair with an integer defect as the earlier broken
+assumption.
+
+**Preconditions (distinguishing).** A stack instance needs a call path
+that reaches the vulnerable function with attacker-sized input while
+the frame is live. A heap instance additionally needs the allocation
+and the overflowing copy to disagree, and exploitation usually needs
+some influence over what object is allocated next door, which is why
+heap work is described as grooming and stack work is not.
+
+**Detection signals (distinguishing).** Sanitizer wording names the
+neighbourhood directly (`stack-buffer-overflow` versus
+`heap-buffer-overflow`). A stack instance often crashes at function
+return with an instruction pointer the attacker recognizes; a heap
+instance often crashes later, in unrelated code, when the corrupted
+neighbour is used, so the crash site is evidence about the class, not
+just about severity.
+
+**Exploitation difficulty (distinguishing).** Historically the stack
+form was the easier of the two because the control target sits at a
+fixed offset from the destination; canaries and non-executable stacks
+were aimed at exactly that route. The heap form demands more
+preparation but survives different mitigations, and modern practice
+treats both as serious; the record should state which neighbourhood,
+which neighbour is corrupted, and which mitigation stands in the way,
+rather than a generic "buffer overflow, exploitable".
+
+**CWE mapping.** CWE-121 (Stack-based Buffer Overflow) and CWE-122
+(Heap-based Buffer Overflow), both children of CWE-787. Do not use
+CWE-120 (the classic unchecked-copy parent) as the primary label when
+the narrower neighbourhood is known; record CWE-120 only for legacy
+advisory cross-referencing.
+
+**Real-world example.** The EternalBlue instance above was exploited
+against a kernel-side pool allocation, a heap-neighbourhood defect,
+while the long public history of network daemon exploits in the early
+2000s was dominated by stack-neighbourhood defects in request-handling
+functions. The two eras teach the same lesson from opposite sides:
+mitigations retire neighbourhoods one at a time, and classification
+that records the neighbourhood predicts which mitigation matters.
+
+### Integer overflow
+
+**Root cause.** An arithmetic operation produces a result larger than
+the type can represent, and the value wraps to a small number (for
+unsigned types) or becomes implementation-defined or negative (for
+signed types). The defect is rarely the arithmetic itself; it is the
+later use of the wrapped value as if it were the true result, most
+often as an allocation size, a copy length, a loop bound, or an index.
+The program computed a lie and then trusted it with memory.
+
+**Preconditions.** Attacker influence over one of the operands, usually
+a count, a dimension, or a length from the input, and a downstream use
+of the result in a size context. The classic shape is a multiplication
+of element count by element size when allocating space for an array:
+each operand is individually reasonable, the product is not, the
+allocation succeeds at the wrapped small size, and the copy that
+follows writes the true amount.
+
+**Detection signals.** UndefinedBehaviorSanitizer reports signed integer
+overflow directly; unsigned wrap must be hunted with explicit checks or
+instrumented builds because the language defines it. Field signals: an
+allocation or length in a log or debugger that is inexplicably smaller
+than the inputs justify, and crashes that need implausibly large counts
+or dimensions to trigger. Review signals: multiplication or addition
+feeding an allocation or copy with no overflow check, and size
+computations mixing types of different widths.
+
+**Exploitation difficulty.** The overflow itself is usually easy to
+trigger with a crafted count; the difficulty is converting the
+resulting undersized allocation into controlled corruption, which
+makes the instance a compound finding: integer overflow as primary
+class, out-of-bounds write as the demonstrated consequence. Records
+should keep that ordering, because fixing only the copy site leaves the
+arithmetic free to undersize a different allocation tomorrow.
+
+**CWE mapping.** Primary: CWE-190 (Integer Overflow or Wraparound).
+Related: CWE-680 (Integer Overflow to Buffer Overflow) for the
+compound shape, CWE-191 for the subtraction mirror image, and CWE-128
+(Wrap-around Error) as the parent concept.
+
+**Real-world example.** Media and image parsing libraries have a long
+public record of count-times-size overflows: a crafted file declares a
+huge number of rows, frames, or components, the allocation wraps small,
+and the decoder writes the real data past it. The Stagefright-era
+Android media defects included exactly this family of arithmetic and
+bounds failures in a component that processed files from untrusted
+senders automatically, which is why the incident is used to teach that
+preconditions include how input arrives, not only what it contains.
+
+### Integer underflow, signedness, and truncation
+
+These three are grouped because they are one failure of numeric
+imagination in three costumes: the program assumes a value lives in a
+range, and the value escapes the range at the bottom, across the sign
+boundary, or through a narrowing conversion.
+
+**Root cause.** Underflow: a subtraction whose result would be negative
+wraps, in an unsigned type, to an enormous positive value, typically
+when a length is reduced by a header size the input did not actually
+include. Signedness error: a signed value, often negative after an
+error return, is compared or used where an unsigned value is expected,
+so minus one becomes the largest possible length. Truncation: a value
+is stored into a narrower type, a 64-bit length into a 32-bit field or
+a size into a 16-bit protocol field, discarding the high bits that made
+it large, so a check performed on the wide value is honoured by nobody
+when the narrow value is used.
+
+**Preconditions.** A length, count, or offset that the attacker can
+push toward a boundary: zero for underflow, the sign boundary for
+signedness, and the width boundary for truncation. Truncation needs a
+type boundary in the code, which is common at protocol, file format,
+and API edges where field widths are fixed by a specification written
+when large values seemed impossible.
+
+**Detection signals.** UBSan and explicit range-check builds catch some
+shapes; the reliable field signal is a length that becomes enormous or
+tiny after a small, plausible input change, such as declaring slightly
+less data than a header requires. Review signals: subtraction on a
+length before the check that the length is sufficient, error returns
+of minus one flowing into size parameters, casts to narrower types in
+size paths, and comparisons mixing signed and unsigned operands, which
+many compilers will flag if warnings are enabled and read.
+
+**Exploitation difficulty.** Moderate. The numeric event is easy to
+trigger; conversion into memory corruption follows the same path as
+integer overflow, and conversion into a bypass is sometimes even
+simpler: a negative price, a negative count, or a truncated length that
+passes a limit check is a logic-level win without any memory work.
+
+**CWE mapping.** CWE-191 (Integer Underflow), CWE-195 (Signed to
+Unsigned Conversion Error), CWE-196 (the reverse conversion), CWE-197
+(Numeric Truncation Error), with CWE-129 (Improper Validation of Array
+Index) and CWE-839 (numeric range comparison without a minimum check)
+as frequent companions. Record the specific one; "integer issue" is a
+symptom label, not a class.
+
+**Real-world example.** Length-minus-header underflows are a recurring
+public pattern in protocol parsers: a message claims a total length
+smaller than the fixed header, the parser subtracts, obtains a huge
+remaining length, and copies accordingly. The pattern has appeared in
+network stacks, file format readers, and media parsers across decades,
+which is why the class-level defence is always stated the same way:
+validate the length against the minimum before any arithmetic touches
+it, and do size arithmetic in a checked, single, wide type.
+
+### SQL injection
+
+**Root cause.** A query is built by concatenating untrusted input into
+the text of the query, so the input stops being a value and becomes
+part of the query's structure. The database cannot tell which words
+the developer wrote and which the attacker supplied, because at the
+point of execution there is only one string. Every other injection
+class is this same failure wearing a different interpreter's clothes.
+
+**Preconditions.** A data path from attacker-controlled input to a
+query built by concatenation, formatting, or string interpolation, in
+any layer: application, ORM escape hatch, reporting tool, or stored
+procedure that itself builds dynamic SQL. No special privilege is
+needed beyond reachability of the feature that issues the query, which
+is why login forms, search boxes, and sort parameters are the classic
+habitats.
+
+**Detection signals.** Behavioural: the query's result set changes when
+the input contains a quote, a comment marker, or a boolean expression,
+and errors from the database leak into responses. Timing signals
+appear when the database can be made to delay conditionally. Review
+signals are unambiguous: string concatenation or format calls in query
+construction, blocklist filters standing in for parameterization, and
+escaping applied by hand at some call sites but not others.
+
+**Exploitation difficulty.** Low where error messages or result
+differences are observable, because the attacker gets feedback on each
+attempt; moderate in blind settings, where the same extraction is done
+through boolean or timing side channels at higher request cost. Impact
+ranges from authentication bypass through full database read to, in
+some configurations, command execution through database features, and
+the record should state the demonstrated impact rather than the
+theoretical maximum.
+
+**CWE mapping.** Primary: CWE-89 (Improper Neutralization of Special
+Elements used in an SQL Command). Related: CWE-564 for the Hibernate
+query-language variant, CWE-943 as the parent covering other query
+languages, and CWE-20 only when nothing narrower fits, which for SQL
+injection it always does.
+
+**Real-world example.** The MOVEit Transfer incidents of 2023 were
+driven by an SQL injection in a widely deployed managed file transfer
+product; the injection let unauthenticated attackers reach the
+application's database, and because the product sat inside thousands of
+organizations, one class instance in one product became a mass
+data-theft event. The classification lesson: the class was the oldest
+one in this document, and reachability plus deployment concentration
+did all the damage.
+
+### OS command injection
+
+**Root cause.** Input is concatenated into a command line that a shell
+or a command interpreter parses, so shell metacharacters in the input
+become command structure: separators start new commands, substitutions
+execute, and redirections write files. Where no shell is involved, the
+neighbouring defect is argument injection, in which the input is taken
+as an additional option by the invoked program.
+
+**Preconditions.** A feature that shells out: invoking a system tool
+for conversion, lookup, compression, network diagnosis, or file
+handling, with any part of the command built from user input. The
+feature is often a convenience wrapper written early and forgotten,
+which is why inventories of shell-outs belong in every review of this
+class.
+
+**Detection signals.** Behavioural: a separator or substitution in the
+input produces the side effect of a second command, visible directly,
+through a created file, or through a timing difference when the second
+command sleeps. Review signals: shell invocation APIs with string
+commands, `shell=True`-style flags, command strings built by
+formatting, and sanitization that blocklists a few characters while
+leaving the interpreter's full grammar available.
+
+**Exploitation difficulty.** Low once the sink is reached, because the
+interpreter does the work: the injected command runs with the service
+account's privileges and needs no memory corruption and no mitigation
+bypass. The real difficulty for an attacker is finding the sink, which
+is a reconnaissance problem, not an exploitation problem; defenders
+should therefore treat any confirmed instance as effectively
+pre-authenticated code execution at the service's privilege level,
+adjusted only for network reachability.
+
+**CWE mapping.** Primary: CWE-78 (Improper Neutralization of Special
+Elements used in an OS Command). Related: CWE-88 (Argument Injection)
+for the no-shell variant, CWE-77 (Command Injection, the generic
+parent), and CWE-74 for injection into other control planes.
+
+**Real-world example.** Public incident history is full of command
+injection in network appliance and router administration interfaces,
+where diagnostic features such as ping or traceroute wrappers passed an
+address field into a shell; the pattern repeated across vendors and
+years because the feature shape, a form field glued to a system tool,
+is identical everywhere. Classify the pattern, sweep for the shape,
+and the class closes; patch the one field and it returns wearing a
+different label.
+
+### Code injection
+
+**Root cause.** Input is evaluated as code: passed to an eval-style
+function, compiled as a template or expression, resolved through a
+lookup mechanism that interprets it, or deserialized into behaviour.
+The program hands the interpreter input that was only ever meant to be
+data. The interpreter varies, expression languages, template engines,
+scripting runtimes, rule engines, but the broken assumption is one:
+that a data channel can carry expressions safely.
+
+**Preconditions.** A feature that evaluates: dynamic expressions in
+reports or filters, template rendering of user-supplied text, plugin
+or rule systems, lookup and naming resolution that supports
+expressions, or an administrative console with an expression field
+reachable by lower-privileged users. The most dangerous instances hide
+in features nobody thinks of as code: logging configuration, search
+syntax, and naming lookups.
+
+**Detection signals.** Behavioural: a harmless arithmetic or string
+expression in the input is evaluated and its result, not its text,
+appears in the output; error messages name an expression engine.
+Review signals: eval and compile calls, template engines configured to
+accept templates from users, expression-language evaluation of request
+data, and lookup features enabled by default in library configuration.
+
+**Exploitation difficulty.** Low once evaluation is confirmed, for the
+same reason as command injection: the platform executes the payload.
+The work is payload dialect, learning which objects the expression
+language exposes, not exploitation mechanics. Severity is bounded by
+the sandbox, if any, and the record should state whether evaluation
+runs in a restricted context or with the application's full object
+graph in reach, because that difference is the whole severity story.
+
+**CWE mapping.** Primary: CWE-94 (Improper Control of Generation of
+Code). Related: CWE-95 (Eval Injection) for the direct eval shape,
+CWE-917 (Expression Language Injection), CWE-1336 (Server-Side
+Template Injection), and CWE-502 when the evaluation arrives disguised
+as deserialization.
+
+**Real-world example.** Log4Shell (CVE-2021-44228) is the defining
+instance: a logging library's message lookup feature would resolve
+naming-directory expressions embedded in logged text, so any string an
+attacker could get logged, a username, a user agent, a chat message,
+could trigger the application to fetch and load code from an
+attacker-controlled server. The class lesson is that the sink was a
+feature, enabled by default, in a component present in an enormous
+share of the world's Java services; classification by root cause, data
+evaluated as a lookup expression, is what made the variant sweep
+possible.
+
+### Cross-site scripting
+
+**Root cause.** Input is emitted into a page, script, or document
+without encoding appropriate to the context it lands in, so the
+victim's browser executes it as script under the site's origin. The
+defect is a context error: the same input is harmless in one context
+and code in another, and generic escaping that ignores context is the
+usual reason a fix fails. Stored, reflected, and DOM-based forms are
+delivery attributes of one class, not three classes.
+
+**Preconditions.** A victim browser visiting a page that includes the
+input, for the stored form; a victim induced to open a crafted link,
+for the reflected form; and client-side code that writes input into a
+dangerous sink, for the DOM form. Impact requires the site origin to
+be worth something: a session, an authenticated application, or user
+trust in the page's content.
+
+**Detection signals.** Behavioural: a probe string containing markup
+or a script expression is returned unencoded in a context where it
+executes, confirmed in a real browser rather than inferred from source
+alone. Review signals: direct writes to document sinks, template
+auto-escaping disabled or bypassed with safe-marking flags, and
+encoding applied for the HTML context while the value lands in a
+script, attribute, or URL context.
+
+**Exploitation difficulty.** Low for the injection itself; the
+severity work is in what the origin allows, session riding, actions
+performed as the victim, and data read from the page. Modern browser
+mitigations and content security policy raise the cost of some shapes
+without closing the class, and the record should note the policy
+actually deployed rather than assuming one.
+
+**CWE mapping.** Primary: CWE-79 (Improper Neutralization of Input
+During Web Page Generation). Related: CWE-80 for the narrower
+script-related neutralization failures, CWE-116 (Improper Encoding or
+Escaping of Output) as the parent concept, and CWE-352 recorded
+separately when the demonstrated impact is a forged state-changing
+action rather than script execution itself.
+
+**Real-world example.** The long public history of stored scripting
+flaws in comment, profile, and messaging features, including worms
+that propagated profile to profile in early social platforms by
+scripting themselves into each viewer's page, established the class's
+signature lesson: when the payload is stored, the victim count is the
+audience of the page, and the attacker needs no further delivery
+mechanism. Classify by the missing context encoding, and the fix,
+context-correct output handling at the framework layer, follows.
+
+### Remaining injection classes
+
+The rest of the injection family shares the SQL entry's root cause and
+differs only in interpreter and payload grammar. They are recorded
+individually in a register, because the fix owner and the sweep pattern
+differ, but they are expanded here as one entry to keep the family
+visible as a family.
+
+| Class | Interpreter | CWE | Distinctive signal |
+|---|---|---|---|
+| LDAP injection | Directory filter parser | CWE-90 | Wildcards and parentheses change which entries match |
+| XPath injection | XML path evaluator | CWE-643 | A tautology expression returns sibling nodes |
+| XML external entity | XML parser | CWE-611 | A defined external entity resolves to a file or URL |
+| Header injection | HTTP response writer | CWE-113 | A line break in input creates a new response header |
+| Argument injection | Invoked program's option parser | CWE-88 | An input value starting with a dash is consumed as a flag |
+| Template injection | Template engine | CWE-1336 | Delimiters in input are evaluated as template syntax |
+| Unsafe deserialization | Object reconstruction layer | CWE-502 | The payload names types or triggers construction behaviour |
+| Log injection | Log reader and downstream tooling | CWE-117 | Forged lines or terminal escapes appear in log output |
+
+**Root cause (shared).** A grammar boundary is crossed without
+neutralization: data becomes filter, path, entity, header, option,
+template, or object graph. For deserialization the grammar is the type
+system itself: the payload specifies what gets built, and gadget chains
+in the application's own classes turn construction into execution.
+
+**Preconditions (shared).** Reachability of the interpreter with
+attacker-shaped input, and an interpreter configured permissively:
+external entities enabled, templates accepted from users, a rich class
+graph available to the deserializer. Configuration is a precondition
+worth recording, because the same library is safe in one deployment
+and a finding in another.
+
+**Detection signals (shared).** Each interpreter answers probes in its
+own grammar; the universal signal is that a metacharacter changes
+structure rather than content, a query returns more, a parser reaches
+out to a file or address, a response gains a header. Review signals
+are the family resemblance: concatenation into any interpreted string,
+parsers created without hardening flags, and deserializers pointed at
+untrusted bytes.
+
+**Exploitation difficulty (shared).** Low to moderate, scaling with
+how much feedback the interpreter returns. Deserialization sits at the
+high end of effort because a working payload must be assembled from
+the target's own classes, but its impact, code execution inside the
+application, matches the effort.
+
+**CWE mapping.** Per the table; the parent for the whole family is
+CWE-74 (Improper Neutralization of Special Elements in Output Used by a
+Downstream Component). Record the narrow child, never the parent, when
+the interpreter is known.
+
+**Real-world example.** The Equifax breach of 2017 was publicly
+attributed to an unpatched framework vulnerability of the
+expression-evaluation family in a dispute portal: the class was known,
+the fix existed, and the failure was exposure tracking, the same
+lesson the taxonomy table draws from it. The example is recorded here
+without borrowing its scale: most instances of this family are found
+in internal tools with a fraction of the audience and the same root
+cause.
+
+### Race conditions and TOCTOU
+
+Race defects are grouped because they share a shape, an assumption
+that was true when checked and false when used, but the two main forms
+differ in what races: the filesystem and external world in TOCTOU, and
+the program's own threads or requests in concurrent-execution races.
+
+**Root cause.** TOCTOU (CWE-366, with CWE-367 for the classic
+check-then-use form): a decision is made from a property of a named
+object, a path's existence, ownership, or type, and the object is then
+reached again by name, leaving a window in which an attacker who can
+change what the name points to substitutes a different object.
+Concurrent execution (CWE-362): shared state is read, modified, and
+written back in steps that are not atomic, so two executions interleave
+and one update is lost, duplicated, or applied to a half-updated
+state. In web systems the second form appears as parallel requests
+against a balance, a counter, a one-time token, or an inventory count.
+
+**Preconditions.** For TOCTOU: an attacker who can influence the object
+between check and use, classically a writable directory on the path, a
+symlink the attacker can plant, or a file the attacker can replace.
+For concurrency: the ability to issue overlapping operations, which
+any network client has, plus shared mutable state guarded by
+application logic rather than by an atomic operation or a transaction.
+Privileged helper programs that operate on user-controlled paths are
+the historic TOCTOU habitat; multi-step financial and quota operations
+are the modern concurrency habitat.
+
+**Detection signals.** ThreadSanitizer reports data races with both
+access stacks in local builds. Field signals: a check that passes and
+a use that fails or acts on different data when the target is swapped
+rapidly; balances or counters that end in impossible states under
+parallel load; a one-time action that succeeds twice when fired
+simultaneously. Review signals: existence or permission checks on a
+path followed by opening the same path, read-modify-write sequences on
+shared fields with no lock, transaction, or atomic update in sight,
+and uniqueness enforced by a select-then-insert pair instead of a
+constraint.
+
+**Exploitation difficulty.** Moderate, and probabilistic: the attacker
+must win a timing window, so success is measured in attempts rather
+than in a single crafted input. Windows can be widened, by slowing the
+victim with large inputs or many competing operations, and attempts
+are usually free and quiet, which is why a narrow window is a
+mitigation, not a fix. The class-level fix removes the window:
+operate on the already-opened object rather than the name, or make the
+operation itself atomic.
+
+**CWE mapping.** CWE-366 (Race Condition within a Thread), CWE-367
+(Time-of-check Time-of-use), CWE-362 (Concurrent Execution Using
+Shared Resource with Improper Synchronization), CWE-384's neighbour
+CWE-294 for the replay form in which the raced resource is a token's
+unused state, and CWE-696 (Incorrect Behavior Order) for ordering
+failures that are not strictly concurrent. Record TOCTOU only when a
+check and a use are genuinely separate operations; a single unsynchronized
+update is CWE-362.
+
+**Real-world example.** Dirty COW (CVE-2016-5195) was a race in the
+Linux kernel's copy-on-write handling: two operations on a private
+read-only memory mapping could interleave so that a write landed in the
+underlying file instead of a private copy, letting an unprivileged
+local user modify files they could only read, including system
+binaries. The classification lesson is that the defect was a race in a
+core invariant, present for years, and its severity came from the
+invariant it broke, not from the size of the window.
+
+### Cryptographic failure classes
+
+Cryptographic failures are classified by which promise broke: secrecy,
+integrity, authenticity, or unpredictability. The algorithm's name is
+rarely the root cause; the root cause is a choice, a verification step
+skipped, a key handled like data, or randomness that was not random.
+
+| Subclass | Broken promise | CWE | Typical recognition signal |
+|---|---|---|---|
+| Weak or broken algorithm | Secrecy or integrity over time | CWE-327 | Obsolete cipher, short key, or deprecated protocol version |
+| Misused mode or construction | Secrecy or integrity in practice | CWE-323 / CWE-780 | Reused nonce or IV, unauthenticated encryption, ECB pattern leakage |
+| Insufficient randomness | Unpredictability | CWE-338 / CWE-337 | Tokens derived from time, counters, or a seeded weak generator |
+| Improper certificate validation | Authenticity of the peer | CWE-295 | Any certificate accepted, or validation errors ignored |
+| Improper signature verification | Authenticity of data | CWE-347 | Modified signed content still accepted |
+| Weak password storage | Secrecy after database leak | CWE-916 | Fast, unsalted, or reversible password protection |
+| Missing encryption | Secrecy in transit or at rest | CWE-311 / CWE-319 | Secrets readable in storage, backups, or network captures |
+| Key management failure | All of them, eventually | CWE-321 / CWE-798 | Hardcoded, shared, embedded, or never-rotated keys |
+
+**Root cause.** A security property was delegated to a mechanism that
+does not provide it: a fast hash asked to resist offline guessing, a
+checksum asked to authenticate, a random generator seeded from the
+clock asked to be unpredictable, a TLS stack asked to verify a peer
+whose errors the code ignores. The unifying shape is a mismatch between
+the property the design assumes and the property the mechanism has.
+
+**Preconditions.** Varies by subclass and must be recorded per
+instance: offline access to a leaked database for password storage;
+a network position for certificate validation failures; prediction
+within a feasible window for weak randomness; and mere possession of a
+shipped artefact for hardcoded keys, which is why embedded keys are
+treated as already public.
+
+**Detection signals.** Configuration and code evidence dominate:
+algorithm and mode identifiers in code or handshakes, key lengths,
+generator seeding calls, validation callbacks that return success
+unconditionally, password hashes recognizable by format in a database
+sample. Behavioural confirmation includes accepting a wrong-name or
+self-signed certificate, predicting a token after observing a few, and
+identical ciphertext blocks betraying a pattern-preserving mode.
+
+**Exploitation difficulty.** Spans the widest range in this taxonomy.
+Accepting any certificate and using a hardcoded key are trivially
+exploited once found. Weak password storage converts a leak into
+credential compromise at a cost set by the hash choice, which the
+attacker pays offline and at leisure. Genuinely breaking a weakened
+but real primitive is expert work; the classification must therefore
+name the exact subclass, because "weak crypto" as a label hides the
+difference between a configuration fix and a research result.
+
+**CWE mapping.** Per the table. Keep CWE-327 for algorithm choice,
+CWE-338 for entropy source quality, CWE-295 and CWE-347 for the two
+verification failures, which have different owners, client networking
+versus data processing, and CWE-916 for password storage specifically
+rather than the generic CWE-327 it is often filed under.
+
+**Real-world example.** The public history of transport security
+includes large-scale downgrade and validation failures: protocols and
+clients that would accept export-grade or otherwise weakened
+parameters, and mobile applications found by academic studies to accept
+invalid certificates in bulk. The pattern-level lesson, which the
+studies stated and the taxonomy keeps, is that verification code fails
+open by default in real codebases: an error path nobody tested quietly
+becomes the accept path, so the class-level defence is a library whose
+only easy route is the verifying one.
+
+### Logic flaws
+
+Logic flaws are defects in what the program means, not in how it
+handles memory or input. The code does exactly what it was written to
+do; what it was written to do is exploitable. This family resists
+scanners more than any other, because there is no dangerous function to
+grep for, only a rule that is wrong, missing, or enforced in the wrong
+place.
+
+**Root cause.** A business or security rule exists in the designer's
+head, or in a requirements document, but is absent, incomplete, or
+misplaced in the code. Recurring shapes: a check performed on the
+client and trusted by the server; a multi-step workflow whose later
+steps do not verify that earlier steps happened; a quantity, price, or
+limit taken from the request instead of recomputed from server state;
+a state machine with a transition nobody listed but the code allows;
+an invariant, such as "a voucher is redeemed once", that no single
+component enforces because each assumes another does.
+
+**Preconditions.** Usually nothing more exotic than an ordinary
+account and knowledge of the workflow, which is why this family
+dominates real-world abuse reports: the attacker needs no malformed
+input at all, only a sequence of well-formed requests the designers
+did not imagine being sent. Preconditions worth recording are the role
+required, the workflow knowledge assumed, and whether the flaw needs
+one account or two.
+
+**Detection signals.** There is no sanitizer for meaning. Signals come
+from differential and stateful testing: the same action succeeding
+with a step skipped, a negative or zero quantity accepted, a limit
+that resets when approached from a different endpoint, two accounts
+whose combined actions violate a rule each respects alone, and totals
+that disagree between the screen, the API, and the ledger. Review
+signals: prices and totals present in request bodies, workflow state
+carried in client-supplied tokens without server verification, and
+checks that appear on one endpoint for an object and are absent on its
+sibling endpoints.
+
+**Exploitation difficulty.** Low, typically the lowest in this
+taxonomy, because nothing about the request is malformed and no
+mitigation stands in the way; the only cost is understanding the
+workflow well enough to see the gap. Detection difficulty is the
+mirror image: high for defenders, because the traffic looks legitimate
+and often only becomes visible in aggregate, in refund rates, inventory
+drift, or balances that do not reconcile.
+
+**CWE mapping.** CWE-840 (Business Logic Errors) is the family label;
+prefer the narrower member when one fits: CWE-841 (Improper
+Enforcement of Behavioral Workflow) for skipped or reordered steps,
+CWE-754 (Improper Check for Unusual or Exceptional Conditions) and
+CWE-696 for broken invariants and ordering, CWE-837 (Improper
+Enforcement of a Single, Unique Action) for repeatable one-time
+actions, CWE-639 and CWE-862 when the logic gap is specifically an
+object-level permission, and CWE-807 (Reliance on Untrusted Inputs in a
+Security Decision) when the flaw is trusting a client-supplied value
+for a decision. Record CWE-840 only when no narrower member describes
+the rule that failed, and name the rule in the record either way.
+
+**Real-world example.** Public post-mortems of e-commerce and fintech
+abuse repeatedly describe the same shapes: a refund flow that could be
+invoked without a corresponding return, a discount that stacked when
+applied through two channels at once, a transfer workflow whose
+confirmation step could be replayed because the server never marked
+the first confirmation spent. None of these involved a malformed byte;
+each was a rule the system failed to enforce about itself. They are
+described here without incident names because the pattern, not any one
+company's loss, is the teaching material, and because pattern-level
+classification is what lets a reviewer sweep a whole workflow family
+instead of fixing one endpoint.
+
+### Full class-to-CWE mapping table
+
+This table consolidates every class named in this skill, the quick
+reference and the expansion alike, into one cross-reference. It is the
+table to check before inventing a label: if a class is not here, add
+it to the register with its reasoning rather than forcing a row that
+does not fit.
+
+| Class | Primary CWE | Family |
+|---|---|---|
+| Out-of-bounds write | CWE-787 | Memory safety |
+| Stack-based buffer overflow | CWE-121 | Memory safety |
+| Heap-based buffer overflow | CWE-122 | Memory safety |
+| Buffer underwrite | CWE-124 | Memory safety |
+| Out-of-bounds read | CWE-125 | Memory safety |
+| Buffer over-read (string) | CWE-126 | Memory safety |
+| Use after free | CWE-416 | Memory safety |
+| Double free | CWE-415 | Memory safety |
+| Free of memory not on the heap | CWE-590 | Memory safety |
+| Null pointer dereference | CWE-476 | Memory safety |
+| Use of uninitialized variable | CWE-457 | Memory safety |
+| Use of uninitialized resource | CWE-908 | Memory safety |
+| Type confusion | CWE-843 | Memory safety |
+| Format string | CWE-134 | Memory safety / input |
+| Integer overflow | CWE-190 | Numeric |
+| Integer overflow to buffer overflow | CWE-680 | Numeric |
+| Integer underflow | CWE-191 | Numeric |
+| Signed to unsigned conversion error | CWE-195 | Numeric |
+| Unsigned to signed conversion error | CWE-196 | Numeric |
+| Numeric truncation | CWE-197 | Numeric |
+| Division by zero | CWE-369 | Numeric |
+| Improper validation of array index | CWE-129 | Numeric |
+| SQL injection | CWE-89 | Injection |
+| OS command injection | CWE-78 | Injection |
+| Command injection (generic) | CWE-77 | Injection |
+| Argument injection | CWE-88 | Injection |
+| Code injection | CWE-94 | Injection |
+| Eval injection | CWE-95 | Injection |
+| Expression language injection | CWE-917 | Injection |
+| Cross-site scripting | CWE-79 | Injection |
+| Server-side template injection | CWE-1336 | Injection |
+| LDAP injection | CWE-90 | Injection |
+| XPath injection | CWE-643 | Injection |
+| HTTP response splitting / header injection | CWE-113 | Injection |
+| Log injection | CWE-117 | Injection |
+| XML external entity | CWE-611 | Injection / input |
+| Unsafe deserialization | CWE-502 | Injection / input |
+| Missing authentication | CWE-306 | Access control |
+| Missing authorization | CWE-862 | Access control |
+| Improper authorization | CWE-863 | Access control |
+| Insecure direct object reference | CWE-639 | Access control |
+| Improper privilege management | CWE-269 | Access control |
+| Cross-site request forgery | CWE-352 | Access control |
+| Session fixation | CWE-384 | Access control |
+| Reliance on client-side enforcement | CWE-602 | Access control |
+| Path traversal | CWE-22 | Input handling |
+| Unrestricted file upload | CWE-434 | Input handling |
+| Server-side request forgery | CWE-918 | Input handling |
+| Open redirect | CWE-601 | Input handling |
+| Improper input validation (general) | CWE-20 | Input handling |
+| Improper encoding or escaping of output | CWE-116 | Input handling |
+| Encoding mismatch (UTF-8 errors) | CWE-176 | Input handling |
+| Race condition (general) | CWE-362 | State and logic |
+| TOCTOU | CWE-367 | State and logic |
+| Race within a thread (signal handlers) | CWE-366 | State and logic |
+| Capture-replay | CWE-294 | State and logic |
+| Insufficient session expiration | CWE-613 | State and logic |
+| Improper enforcement of behavioral workflow | CWE-841 | State and logic |
+| Improper enforcement of a single unique action | CWE-837 | State and logic |
+| Business logic error | CWE-840 | State and logic |
+| Improper check of exceptional conditions | CWE-754 | State and logic |
+| Incorrect behavior order | CWE-696 | State and logic |
+| Reliance on untrusted inputs in a security decision | CWE-807 | State and logic |
+| Use of a broken or risky cryptographic algorithm | CWE-327 | Cryptography |
+| Reversible one-way hash | CWE-916 | Cryptography |
+| Use of insufficiently random values | CWE-338 | Cryptography |
+| Predictable seed in PRNG | CWE-337 | Cryptography |
+| Improper certificate validation | CWE-295 | Cryptography |
+| Improper verification of cryptographic signature | CWE-347 | Cryptography |
+| Missing encryption of sensitive data | CWE-311 | Cryptography |
+| Cleartext transmission of sensitive information | CWE-319 | Cryptography |
+| Hardcoded or default credentials / keys | CWE-321 / CWE-798 | Cryptography |
+| Reuse of nonce or IV in encryption | CWE-323 | Cryptography |
+| Information exposure | CWE-200 | Configuration and exposure |
+| Active debug code in production | CWE-489 | Configuration and exposure |
+| Security misconfiguration | CWE-16 | Configuration and exposure |
+| Protection mechanism failure | CWE-693 | Configuration and exposure |
+| Uncontrolled resource consumption | CWE-400 | Resource management |
+| Inefficient algorithmic complexity | CWE-407 | Resource management |
+| Missing release of resource | CWE-404 | Resource management |
+| Allocation of resources without limits | CWE-770 | Resource management |
+| Inclusion of a vulnerable dependency | CWE-1395 | Supply chain |
+| Download of code without integrity check | CWE-494 | Supply chain |
+| Inclusion of functionality from untrusted sphere | CWE-829 | Supply chain |
+| Embedded malicious code / compromised build | CWE-506 | Supply chain |
+
+Reading the table honestly: a primary CWE is the start of a record,
+not the whole record. The register still needs the fit, the reasoning,
+the attributes, and the evidence, because two findings can share every
+row of this table and differ in everything that decides what happens
+next.
+
 ## Self-check
 
 Before submitting any classification work, confirm each line:

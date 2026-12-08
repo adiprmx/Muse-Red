@@ -502,6 +502,375 @@ type-driven parser.
   the data source and the demonstrated level - an unactionable finding.
 - Leaving marker files, test objects or poisoned cache entries behind after proof.
 
+## Deep-dive: detecting serialization formats in traffic
+
+Magic bytes are the fastest signal, but real traffic hides formats under
+layers of encoding, compression and framing. Work outward-in, record each
+layer you peel, and never conclude a format from the outermost layer alone.
+
+### Layer-by-layer detection workflow
+
+| Step | Action | What it reveals |
+|---|---|---|
+| 1 | Record the raw value exactly as sent, with its location and `Content-Type` | The framing the application itself claims |
+| 2 | URL-decode, then try base64 / base64url decode; note padding and alphabet | Whether the blob is transported as text-safe binary |
+| 3 | Check the first decoded bytes for compression magic (`1F 8B` gzip, `78 9C` / `78 DA` zlib, `42 5A 68` bzip2) and decompress if present | Formats are often compressed before encoding |
+| 4 | Match the decompressed prefix against the signature table below | The candidate format family |
+| 5 | Search the decoded bytes for readable class / type names | Class names confirm type-bearing formats and name the classpath |
+| 6 | Note entropy: near-random bytes with no structure suggest encryption, not serialization | Encrypted blobs need an integrity / oracle angle, not a gadget angle |
+| 7 | Re-encode your decoded value and compare byte-for-byte with the original | Confirms you fully understood the encoding stack before mutating |
+
+### Signature and prefix reference
+
+| Format | Raw prefix | Common base64 prefix | Readable markers inside |
+|---|---|---|---|
+| Java native serialization | `AC ED 00 05` | `rO0AB` | Class names in plain text, `TC_OBJECT` / `TC_CLASSDESC` structure |
+| Java (compressed stream) | gzip magic, then `AC ED` after inflation | `H4sIA` (gzip of Java stream varies) | Same as above after decompression |
+| PHP serialized | `O:`, `a:`, `s:`, `i:`, `d:`, `b:`, `N;` | Rarely base64; if so decodes to those tokens | Class name and property names in plain text |
+| .NET BinaryFormatter | `00 01 00 00 00 FF FF FF FF` | `AAEAAAD/////` | Assembly-qualified type names in plain text |
+| ASP.NET ViewState | BinaryFormatter-derived, MAC appended when enabled | `/wE` | Control state names; trailing MAC bytes when enabled |
+| Python pickle (protocol 2+) | `80 02` to `80 05` | `gAJ` / `gAR` / `gAU` depending on protocol | Module and callable names such as `__builtin__`, `builtins`, `posix` |
+| Python pickle (protocol 0) | ASCII opcodes, no `80` header | Plain text if not encoded | Lines such as `cposix\nsystem\n`, `(dp0`, `S'...'` |
+| Ruby Marshal | `04 08` | `BAh` | Symbol table (`:` names), class names, `I`, `o`, `;` markers |
+| Ruby / generic YAML | `---` document start | Plain text | `!ruby/object:ClassName`, `!!` tags |
+| Java / SnakeYAML | `---` document start | Plain text | `!!fully.qualified.ClassName` global tags |
+| JSON with type metadata | `{` | Plain text | `$type`, `@class`, `@type`, `$id` / `$values`, `__type` properties |
+| MessagePack | `80`–`8F` (fixmap), `DC` / `DD` (array), `C0`–`DF` type bytes | Varies | Usually no type names unless an extension type carries them |
+| Java Hessian / Kryo | Implementation-specific headers | Varies | Class names in Hessian; schema-dependent in Kryo |
+
+### Traffic locations that hide serialized data
+
+| Location | Why testers miss it | What to check |
+|---|---|---|
+| Session cookie | Looks like a random session id | Decode it; Java and PHP session blobs are often whole serialized objects |
+| Remember-me / auth token | Assumed to be a signed JWT | Check for non-JWT structure, two-part signed blobs, serialized principals |
+| Hidden form field / ViewState | Part of normal page HTML | Baseline its size and prefix across pages and roles |
+| JSON field containing a string | Outer format is plain JSON | Decode string fields recursively; nested base64 is a common carrier |
+| WebSocket / STOMP / SignalR message | Not in HTTP logs by default | Capture live frames in the browser and inspect binary payloads |
+| Queue message (visible via an API or error) | Producer and consumer are different services | Note the consumer's runtime, not just the producer's |
+| Cache key value in a shared store | Treated as internal-only | Any write primitive (SSRF, injection, upload) may become a poison primitive |
+| File download / export | Treated as a document | Exports are often native serialized graphs re-imported elsewhere |
+
+## Deep-dive: Java native serialization and gadget-chain anatomy
+
+### The stream itself
+
+A Java native stream is a typed, self-describing graph format. Understanding
+its layout lets you read a captured blob before reaching for any generator.
+
+| Stream element | Bytes / marker | Meaning |
+|---|---|---|
+| Stream magic | `AC ED` | Identifies a Java serialization stream |
+| Stream version | `00 05` | Protocol version 5; other values mean a different family |
+| `TC_OBJECT` | `73` | Start of an object instance |
+| `TC_CLASSDESC` | `72` | Class description: name, `serialVersionUID`, field layout |
+| `TC_STRING` | `74` | A string value |
+| `TC_ARRAY` | `75` | An array value |
+| `TC_REFERENCE` | `71` | Back-reference to an earlier handle in the same stream |
+| `TC_NULL` | `70` | Null reference |
+| `TC_ENDBLOCKDATA` | `78` | End of optional / block data for a class |
+
+Class descriptions appear in the stream in plain text. Extracting the strings
+from a decoded blob therefore gives you a free inventory: every class the
+sender serialized, its field names and often its `serialVersionUID`. Compare
+that inventory with the libraries the application ships before assuming any
+chain exists.
+
+### Hooks that fire during reconstruction
+
+| Hook | When it fires | Why it matters |
+|---|---|---|
+| `readObject` | Per class, during stream reading | Custom logic runs on attacker-set fields before validation |
+| `readObjectNoData` | When no field data is present for a class | Edge case in custom deserialization logic |
+| `readResolve` | After an object is fully read | Can replace the object with a different one |
+| `validateObject` | Via `ObjectInputValidation` registration | Validation callbacks can themselves call application logic |
+| `finalize` | At garbage-collection time, unpredictably | Historically abused; timing makes it unreliable as a primary vector |
+| `equals` / `hashCode` / `compareTo` | When a deserialized object is placed in a map, set or sorted structure | Often the trigger that starts a chain after parsing finishes |
+
+### Gadget-chain anatomy
+
+Every published Java chain has the same three-part shape. Naming the parts in
+a target's own classpath is the whole chain-building skill; the payload is
+only the encoding of a path you have already reasoned out.
+
+| Part | Role | What to look for in source / bytecode |
+|---|---|---|
+| Source (entry gadget) | A hook from the table above that deserialization invokes automatically | `readObject`, `hashCode`, `equals`, `compareTo` implementations that call further methods on field values |
+| Bridge gadgets | Intermediate classes that transform one call shape into another | Proxies, comparators, transformers, property getters, lazy maps, functors that invoke a stored callback |
+| Sink | The operation that gives impact | Reflective `Method.invoke`, `Templates` / bytecode loading, JNDI `lookup`, script-engine evaluation, file or network access |
+| Trigger container | The collection or wrapper that causes the source hook to fire | `HashMap`, `HashSet`, `PriorityQueue`, `BadAttributeValueExpException`-style carriers whose `toString` / hashing path reaches the source |
+
+Established chain families, by shape rather than by payload:
+
+| Family | Bridge idea | Typical sink | Notes |
+|---|---|---|---|
+| Commons Collections functor chains | `Transformer` objects stored in a lazy or chained map invoke each other in sequence | Reflective invocation, classically ending in runtime command execution | Requires Commons Collections 3.x / early 4.x shapes on the classpath; later versions changed the functor classes |
+| Commons BeanUtils chains | Property introspection reads attacker-named properties through getters in priority order | Class-loading or invocation reachable through a getter | Built around `BeanComparator` and property access, so a sorted container is the usual trigger |
+| Spring chains | AOP / remoting support classes connect a deserialized object to a naming or invocation call | JNDI lookup or reflective invocation | Depends on which Spring modules are present, not just Spring core |
+| JRE-only chains | JDK classes only: RMI / JMX support types and `equals`-driven triggers | RMI / JNDI interaction with an attacker server | No third-party library needed, but strongly JDK-version dependent |
+| URLDNS (detection only) | `URL` object inside a `HashMap` resolves its host when hashed | DNS lookup only, no code execution | JDK built-in classes only; the standard safe first proof |
+
+Two hard limits govern every Java chain:
+
+- Classpath reality: a chain is not present because it is famous. It is
+  present only if every class in the path is loadable by the consuming JVM,
+  at a compatible version, and not excluded by a filter.
+- Filter reality: JEP 290 filters and lookahead `ObjectInputStream`
+  subclasses can allowlist classes per stream, per class or globally. A
+  filter that rejects your detection class but would allow a business class
+  is a partial control, and the report should say exactly that.
+
+## Deep-dive: PHP object injection and magic methods
+
+### How property control becomes behaviour
+
+`unserialize()` rebuilds the named class without calling its constructor.
+Fields come straight from the string, including values the constructor would
+never have allowed. Behaviour arrives later, when a magic method or an
+application code path uses those fields.
+
+| Stage | What happens | Tester focus |
+|---|---|---|
+| Parse | Class is loaded, properties are populated from the string, references (`r:` / `R:`) are resolved | Can you name classes that are not normally reachable? |
+| Wake-up | `__wakeup()` (or `__unserialize()` on modern PHP) runs per object | Does it re-derive or overwrite a field you set? Does it trust a field for a path, role or flag? |
+| Use | Application code reads properties, compares the object, casts it to string, or calls methods on it | `__toString`, `__get`, `__call`, `__isset` fire here and chain into other objects |
+| Destruction | `__destruct()` runs at request end or on garbage collection | File, logging, HTTP-client and database objects with attacker-set fields are the classic end points |
+
+### Chain sources in real PHP applications
+
+| Source of gadgets | Typical useful behaviour | Notes |
+|---|---|---|
+| The application itself | Destructors and string conversions in app classes touching files, paths or queries | App-specific chains are the norm; read the app's own classes first |
+| Framework core classes | ORM, routing, mail, queue and template classes with rich magic methods | Present in almost every install of that framework version |
+| Logging / HTTP / filesystem libraries | Objects that write, send or delete using property values at destruction or flush time | Frequent final links because they act without further app code |
+| `phar://` metadata | A PHAR archive's metadata is unserialized when file functions touch the archive path | Needs an upload or path-control primitive plus a file operation on the phar path |
+
+Property-count and format details matter when building input by hand:
+protected properties are encoded with a null byte, `*`, null byte prefix,
+private properties with a null byte, declaring-class name, null byte prefix,
+and a length field that disagrees with the actual string content is a parse
+error, not a bypass. Historical `__wakeup` bypasses based on property-count
+mismatch were version-specific parser bugs (fixed years ago); treat any such
+claim as unproven until reproduced on the target's exact PHP version.
+
+## Deep-dive: .NET type handling
+
+### BinaryFormatter-family streams
+
+`BinaryFormatter`, `NetDataContractSerializer` and `SoapFormatter` record
+assembly-qualified type names and reconstruct whatever the stream names,
+running setters, serialization constructors and callbacks on the way. There
+is no safe mode for untrusted input in this family; Microsoft's own guidance
+is that `BinaryFormatter` is dangerous and cannot be made secure, and the
+type was obsoleted and progressively disabled in modern .NET releases.
+
+| Stream / feature | Marker | Testing note |
+|---|---|---|
+| BinaryFormatter blob | Base64 beginning `AAEAAAD/////` | Extract readable type names to inventory the graph |
+| `ISerializable` constructor | Type implements `GetObjectData` / serialization constructor | That constructor runs during parsing with attacker values |
+| `OnDeserializing` / `OnDeserialized` callbacks | Callback attributes on the type | Callbacks are .NET's equivalent of lifecycle hooks |
+| Surrogates and binders | Custom `SerializationBinder` | A strict binder that allowlists types is the only mitigating pattern; test whether it rejects an unexpected type |
+| Remoting channels | TCP / HTTP channel endpoints in legacy services | Formatter sinks behind remoting are unauthenticated by default in old deployments |
+
+### Json.NET type handling
+
+| `TypeNameHandling` setting | Behaviour | Risk on untrusted JSON |
+|---|---|---|
+| `None` | No type information read or written | Safe setting; `$type` is ignored as data |
+| `Objects` | `$type` honoured for object properties | Attacker chooses the instantiated type |
+| `Arrays` | `$type` honoured for array items | Same, through collection elements |
+| `Auto` | `$type` honoured when the declared type does not match | Easy to miss in review; still attacker-controlled |
+| `All` | `$type` honoured everywhere | Full type control |
+
+Related markers to test in JSON bodies: `$type` (type selection), `$id`,
+`$ref` and `$values` (reference and collection preservation that can smuggle
+type information), and `__type` in older Microsoft JSON serializers. The
+detection test is always the same shape: submit a harmless, known, benign
+type name the application would never normally emit, and see whether the
+error or the response shows it was instantiated rather than rejected.
+
+Known .NET gadget shapes revolve around types whose setters or callbacks
+perform work when populated: data-set types that load embedded XML,
+object-building / XAML-adjacent types, identity and claims types with
+deferred resolution, and remoting-related types. As with Java, name the
+shape and the required type's presence; do not assume a gadget exists
+because the formatter is unsafe.
+
+## Deep-dive: Python pickle data flow
+
+Python is not in the original three-stack scope of many test plans, but
+pickle-backed cookies, cache entries and queue messages are common in
+Python services and in ML tooling, where model and pipeline files are
+routinely pickle-based.
+
+### Why pickle is code execution by design
+
+Pickle is a stack-based virtual machine, not a data format. The stream is a
+program: opcodes push values, load named callables from modules, call them
+and build objects. Unpickling untrusted data is therefore equivalent to
+running untrusted code, which is the Python documentation's own warning.
+
+| Opcode / construct | Meaning | Why it matters |
+|---|---|---|
+| `GLOBAL` (`c`) | Push a named callable / class from a module | Names the callable the stream will use; readable in protocol 0 |
+| `STACK_GLOBAL` | Same, with names taken from the stack | Protocol 4 style; hides names from naive string scanning |
+| `REDUCE` (`R`) | Call the callable on the stack with the arguments on the stack | The actual invocation step in most exploit-shaped streams |
+| `BUILD` (`b`) | Apply a state dict to an object, via `__setstate__` or `__dict__` update | Populates an object without its constructor, like other runtimes |
+| `OBJ` / `INST` / `NEWOBJ` | Construct an instance of a class named by the stream | Type control, as in Java / .NET |
+| `PERSID` / persistent load | Resolve an external reference through the unpickler | Application-defined resolution can reach files or databases |
+
+### The data flow to trace
+
+| Stage | Question to answer |
+|---|---|
+| Producer | Who pickles: the web app, a worker, a cache layer, an ML pipeline, a third-party tool? |
+| Carrier | Cookie, Redis / memcached entry, message-queue body, shared file, model artefact? |
+| Consumer | Which process calls `pickle.loads` / `Unpickler.load`, and with what privileges? |
+| Callable surface | Does the application restrict `find_class` on a custom `Unpickler`, or use the default global loader? |
+| Adjacent loaders | Same question for `marshal.loads`, `shelve`, `dill.loads`, `yaml.load` without a safe loader, and `jsonpickle` decoding |
+
+Detection signatures: protocol 2+ streams start with `80 02`–`80 05` and
+base64 forms commonly start `gAJ`, `gAR` or `gAUS`; protocol 0 streams are
+ASCII and often contain readable module paths. A class or callable normally
+reduces through `__reduce__` / `__reduce_ex__`, which is the method that
+tells pickle how to reconstruct an object — and the method whose return
+value (callable plus arguments) defines the call that will happen at load
+time. The safe detection proof mirrors other stacks: a stream whose only
+effect is a DNS / HTTP callback or a marker, built and verified in a local
+interpreter of the same major version first.
+
+Safe patterns to recommend for Python: sign pickle data and verify before
+loading if legacy use is unavoidable, override `find_class` with a strict
+allowlist of modules and names, and prefer data-only formats (JSON,
+MessagePack without custom extension types, schema-defined buffers) for
+anything crossing a trust boundary. Loading pickle-based model artefacts
+from untrusted sources carries the same risk and should be called out in
+ML-heavy estates.
+
+## Deep-dive: Ruby Marshal and friends
+
+Ruby's `Marshal.load` restores objects named by the stream, allocating them
+without calling `initialize` and then applying marshalled state, with
+`marshal_load` / `Marshal` restore hooks running on the restored objects.
+Feeding attacker bytes to `Marshal.load` is the Ruby equivalent of the Java
+and pickle cases: type control plus lifecycle hooks.
+
+| Element | Detail |
+|---|---|
+| Stream header | Bytes `04 08` (Marshal format version 4.8) |
+| Base64 form | Commonly begins `BAh` when a Marshal blob is stored in a cookie |
+| Type markers | Single-character codes for object (`o`), instance-variable wrapper (`I`), symbol (`:` / `;`), string (`"`), hash (`{`) and others |
+| Restore hooks | `marshal_load` on restored objects; application and gem classes with side-effecting restore or accessor logic form the gadget surface |
+| Session relevance | Older Rails deployments used Marshal for cookie / session serialization; modern Rails defaults to JSON-based serializers, so finding Marshal implies legacy or custom configuration |
+| Adjacent loaders | `YAML.load` (Psych) with `!ruby/object` tags, and `Oj.load` in object mode, give comparable type control and must be inventoried alongside Marshal |
+
+Ruby gadget research established that chains can be assembled from classes
+in the standard library and common gems alone, ending in template rendering
+or file operations, without any application class being involved. As with
+every ecosystem here: verify the exact classes exist in the target's gem
+set, prove reachability with a callback-level probe first, and treat a
+`Marshal.load` sink on user input as a finding even before a chain is
+demonstrated, because the sink itself is the defect.
+
+Other loaders worth one line each in an inventory: Go `encoding/gob` is
+type-driven but decodes into an expected type (risk concentrates in
+interface fields), Node.js `node-serialize`-style `unserialize` historically
+allowed immediate function invocation in JSON payloads, and Rust
+`bincode` / serde formats decode into expected types and are not type-
+selecting by design. Record which model — type-selecting or
+expected-type — each loader in scope follows; that single fact predicts
+most of its risk.
+
+## Chain-building methodology (conceptual)
+
+Chains are built by reasoning over code, not by trying payloads until one
+works. The method below applies to every ecosystem in this skill.
+
+| Step | Work | Output |
+|---|---|---|
+| 1. Inventory | List every class / type reachable by the deserializer: classpath jars, Composer packages and autoload map, assemblies, Python modules, Ruby gems | A searchable list of candidate classes with versions |
+| 2. Find sources | Grep / decompile for lifecycle hooks: `readObject`, `__destruct`, `__toString`, setters, callbacks, `marshal_load`, `__setstate__`, `__reduce__` | Hook list with the fields each hook trusts |
+| 3. Find sinks | Search for reflective invocation, naming lookups, template / script evaluation, file write / delete, HTTP requests built from fields, query construction | Sink list with the argument shape each sink needs |
+| 4. Build the call graph | For each hook, note what it calls on which field; for each called method, note whether its receiver or arguments can be another deserialized object | A directed graph from hooks toward sinks |
+| 5. Walk backwards | Start at a sink and ask what object state makes it fire with controlled arguments; repeat until you reach a hook deserialization triggers automatically | A candidate path, expressed as nested objects and field values |
+| 6. Check constructibility | For every class on the path, confirm it is serializable / loadable by the target format and has no constructor or invariant the stream cannot satisfy | A path that can actually be encoded |
+| 7. Build locally | Assemble the object graph in a local harness of the same runtime and library versions; serialize it there | A payload whose shape you have already seen parse |
+| 8. Prove in stages | Detection effect first (callback / timing), then the minimum impact the scope allows | Evidence at each stage, with the option to stop after detection |
+| 9. Record dead ends | Note paths blocked by filters, missing classes or version differences | Prevents re-testing and sharpens the residual-risk statement |
+
+Judgement rules that keep this work honest:
+
+- A chain that needs a class the target does not ship is not a finding
+  about that target; report the sink and the missing precondition instead.
+- Public generators encode other people's completed step 5. Use them to
+  save time, but verify the encoded path against the target's inventory
+  (step 1) before sending anything.
+- Prefer the shortest path to a detection effect. Long chains are fragile,
+  more likely to crash the target, and add no evidentiary value.
+- If source is unavailable, errors are your decompiler: class-not-found,
+  type-mismatch and property errors each confirm one step of the graph.
+
+## Per-ecosystem defence tables
+
+### Java
+
+| Control | Concrete form | Residual risk if it is the only control |
+|---|---|---|
+| Avoid the format | Replace native serialization with JSON / schema-based formats mapped onto expected types | Other endpoints may still accept the native format |
+| Class filtering | JEP 290 filter or lookahead stream with a strict allowlist of the exact classes the feature needs | Allowlisted business classes can still carry usable hooks |
+| Integrity before parse | HMAC / signature verified before `readObject` is called, key held server-side only | Key disclosure reopens the sink completely |
+| Classpath hygiene | Remove unused gadget-rich libraries; patch the ones that remain | App classes alone can still form chains |
+| Safer libraries | Prefer data-binding configurations with default typing disabled and explicit allowed subtypes | Misconfiguration quietly re-enables type control |
+
+### PHP
+
+| Control | Concrete form | Residual risk if it is the only control |
+|---|---|---|
+| Avoid the sink | `json_decode` / JSON APIs instead of `unserialize()` on any user-influenced string | Stored serialized data may still be parsed elsewhere |
+| Allowlist classes | `unserialize($data, ['allowed_classes' => [...]])` with the smallest workable list | Allowed classes keep their magic methods |
+| Integrity before parse | Sign serialized session / token data and verify before `unserialize()` | Only as strong as key storage and verification order |
+| PHAR hygiene | Validate uploads by content, never pass user paths to file functions that resolve `phar://`, disable PHAR parsing where unused | Other wrappers and path tricks may remain |
+| Session serializer consistency | One serializer (`php_serialize`) across all apps sharing a session store | A second app with a weaker parser reintroduces the flaw |
+
+### .NET
+
+| Control | Concrete form | Residual risk if it is the only control |
+|---|---|---|
+| Remove unsafe formatters | No `BinaryFormatter`, `NetDataContractSerializer` or `SoapFormatter` on untrusted data; follow Microsoft's migration guidance | Legacy endpoints and remoting channels are easily forgotten |
+| Disable JSON type handling | Json.NET `TypeNameHandling = None`; reject unexpected `$type` properties | A single endpoint set to `Auto` / `All` reopens type control |
+| Strict binder where formatters remain | `SerializationBinder` that allowlists exact types and rejects everything else | Binder bugs or broad entries weaken it silently |
+| ViewState hygiene | MAC enabled, strong per-application `machineKey`, never a published or default key | Key exposure converts directly into forgery |
+| Expected-type serializers | `DataContractSerializer` / `XmlSerializer` with narrow known-type lists | Broad known-type lists approximate the unsafe formatters |
+
+### Python
+
+| Control | Concrete form | Residual risk if it is the only control |
+|---|---|---|
+| Avoid pickle across trust boundaries | JSON / MessagePack / schema buffers for cookies, queues and cache values | Internal pickle use remains reachable via any write primitive |
+| Restricted unpickler | Subclass `Unpickler`, override `find_class` with an exact module-and-name allowlist | An allowlisted callable can still be dangerous |
+| Integrity before load | Sign pickle payloads server-side and verify before `pickle.loads` | Key disclosure reopens it; does not help for third-party artefacts |
+| Safe YAML | `yaml.safe_load` or a loader with an explicit tag allowlist | Other loaders (`marshal`, `dill`, `shelve`) bypass the policy |
+| Artefact provenance | Only load pickle-based model files from trusted, verified sources | Supply-chain substitution defeats provenance-free loading |
+
+### Ruby
+
+| Control | Concrete form | Residual risk if it is the only control |
+|---|---|---|
+| Avoid Marshal on input | JSON session / message formats; never `Marshal.load` on cookie or request data | Legacy code paths and gems may still call it |
+| Safe YAML | Psych safe loading with an explicit permitted-class list | `Oj` object mode and other loaders sit outside the policy |
+| Integrity before load | Signed / encrypted cookie stores with server-side keys, verified before any restore | Key exposure reopens every loader behind it |
+| Gem hygiene | Remove unused gems; the gadget surface is the installed gem set | Stdlib-only chains mean hygiene reduces, not eliminates, risk |
+
+### Cross-ecosystem controls that always apply
+
+| Control | Why it applies everywhere |
+|---|---|
+| Verify integrity before parsing, in that order | A signature checked after reconstruction protects nothing |
+| Treat stored data as untrusted on read | Queues, caches and session stores are written by the weakest producer |
+| Log and alert on parse failures with class names | Unknown-class errors are an early, cheap attack signal |
+| Keep deserialization out of unauthenticated reach where possible | Authentication does not fix the sink, but it shrinks the attacker set |
+| Test the fix with the original payload | A remediation claim without a re-test is an assumption |
+
 ## Self-check
 
 - [ ] Target, scope and permission were recorded before the first active probe.

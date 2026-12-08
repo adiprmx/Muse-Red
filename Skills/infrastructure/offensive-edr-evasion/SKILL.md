@@ -746,6 +746,654 @@ The matrix is the deliverable executives should read. Per-class prose without th
 
 An assessor who cannot meet a row does not lead that class; they assist while a qualified assessor leads. This is a quality control, not a hierarchy.
 
+## Deep-dive: telemetry-source catalogue (complete reference)
+The triples in this file only work if the assessor can name, for every claim, the exact source that produced the evidence. This catalogue is the complete reference set used by the analytics that follow. Every event ID, provider name, and callback routine below is as documented by Microsoft (Sysmon documentation on Microsoft Learn / Sysinternals, Windows eventing documentation, and the Windows Driver Kit). Where a source is version-gated, the gate is stated; an assessor who quotes an event ID the lab's version cannot emit has failed the evidence standard before the exercise begins.
+
+### Sysmon — complete documented event map (IDs 1-29)
+Source: Microsoft Sysmon documentation. Sysmon's schema has grown across versions (v12-v15 added the clipboard, process-tampering, and file-block events); the lab record must state the Sysmon version and the configuration file hash alongside any export, because a configuration that does not enable an event class is indistinguishable from a sensor gap.
+
+| Event ID | Documented name | Key fields (as emitted) | Primary evasion-assessment use |
+|---|---|---|---|
+| 1 | ProcessCreate | UtcTime, ProcessGuid, ProcessId, Image, CommandLine, CurrentDirectory, ParentProcessGuid, ParentProcessId, ParentImage, ParentCommandLine, IntegrityLevel, Hashes, User, LogonGuid | Parentage analytics (PPID class), LOLBin command lines, signer / hash baselining |
+| 2 | FileCreateTime | UtcTime, ProcessGuid, ProcessId, Image, TargetFilename, CreationUtcTime, PreviousCreationUtcTime | Timestomping (T1070.006) — creation-time moved backwards or set before the file's plausible origin |
+| 3 | NetworkConnect | ProcessGuid, ProcessId, Image, Protocol, SourceIp, SourcePort, DestinationIp, DestinationHostname, DestinationPort, Initiated | Process-attributed egress; correlates an injection target process to its first network effect |
+| 4 | Sysmon service state changed | UtcTime, State, Version, Schema | Sensor-health evidence: Sysmon itself starting / stopping is a tamper-relevant event |
+| 5 | ProcessTerminated | UtcTime, ProcessGuid, ProcessId, Image | Short-lived process patterns; sequence timing (create -> terminate windows) |
+| 6 | DriverLoad | UtcTime, ImageLoaded, Hashes, Signed, Signature, SignatureStatus | BYOVD hunts; first-seen driver baselines; blocklist hash matching |
+| 7 | ImageLoad | UtcTime, ProcessGuid, ProcessId, Image, ImageLoaded, Hashes, Signed, Signature, SignatureStatus | Sideloading hunts; amsi.dll and sensor-DLL load verification; unsigned-DLL-in-signed-host analytics |
+| 8 | CreateRemoteThread | SourceProcessGuid, SourceProcessId, SourceImage, TargetProcessGuid, TargetProcessId, TargetImage, StartAddress, StartModule, StartFunction | Injection analytics; StartModule empty or unbacked is the classic residue of manual mapping |
+| 9 | RawAccessRead | ProcessGuid, ProcessId, Image, Device | Raw disk access (boot-record / shadow-copy tampering family) — rare legitimately outside backup tooling |
+| 10 | ProcessAccess | SourceProcessGuid, SourceProcessId, SourceImage, TargetProcessGuid, TargetProcessId, TargetImage, GrantedAccess, CallTrace | LSASS access analytics; cross-process VM access; CallTrace frames expose the caller stack at open time |
+| 11 | FileCreate | ProcessGuid, ProcessId, Image, TargetFilename, CreationUtcTime | Dropped artefacts, staging, driver-file landing immediately before a DriverLoad |
+| 12 | RegistryEvent (object create / delete) | EventType (CreateKey / DeleteKey), ProcessGuid, ProcessId, Image, TargetObject | Persistence keys, ETW Autologger keys, sensor configuration keys |
+| 13 | RegistryEvent (value set) | EventType (SetValue), TargetObject, Details | Run-key values, Image File Execution Options, provider / session configuration changes |
+| 14 | RegistryEvent (key / value rename) | EventType (RenameKey), TargetObject, NewName | Rename-based persistence and configuration tampering patterns |
+| 15 | FileCreateStreamHash | ProcessGuid, ProcessId, Image, TargetFilename, Hash | Alternate data stream content (Zone.Identifier removal and ADS payload staging) |
+| 16 | Sysmon configuration change | UtcTime, Configuration, ConfigurationFileHash | The config itself changing is telemetry: who reconfigured the sensor, and to what |
+| 17 | PipeEvent (pipe created) | EventType (Pipe Created), ProcessGuid, ProcessId, PipeName, Image | Named-pipe servers created by injected or LOLBin processes |
+| 18 | PipeEvent (pipe connected) | EventType (Pipe Connected), ProcessGuid, ProcessId, PipeName, Image | Inter-process channels, including implant-style pipe communication patterns |
+| 19 | WmiEvent (filter) | EventType, Operation, Name, Query | WMI event-filter persistence (T1546.003 family) |
+| 20 | WmiEvent (consumer) | EventType, Name, Type, Destination | WMI consumer registration paired with ID 19 / 21 |
+| 21 | WmiEvent (consumer-to-filter binding) | EventType, Consumer, Filter | The binding event completes the WMI persistence triple |
+| 22 | DnsQuery | ProcessGuid, ProcessId, QueryName, QueryStatus, QueryResults, Image | Per-process name resolution; the only common source that attributes a query to a process |
+| 23 | FileDelete (archived) | ProcessGuid, ProcessId, User, Image, TargetFilename, Hashes, IsExecutable | Cleanup sequencing; archived copy preserves the deleted file's hash for correlation |
+| 24 | ClipboardChange | ProcessGuid, ProcessId, Image, Session, ClientInfo, Hashes | Clipboard-content change attribution (Sysmon v12+); niche, but the only clipboard source |
+| 25 | ProcessTampering | ProcessGuid, ProcessId, Image, Type (e.g. "Image is replaced") | Hollowing / herpaderping class (Sysmon v13+); among the highest-fidelity signals in the set |
+| 26 | FileDelete (detected) | ProcessGuid, ProcessId, User, Image, TargetFilename, Hashes, IsExecutable | Delete without archiving — pairs with ID 23 to show which deletions the config archived |
+| 27 | FileBlockExecutable | ProcessGuid, ProcessId, Image, TargetFilename, Hashes | Sysmon v15 file-block feature: executable creation blocked by rule |
+| 28 | FileBlockShredding | ProcessGuid, ProcessId, Image, TargetFilename, Hashes | Sysmon v15: file shredding blocked by rule (anti-forensic tooling pattern) |
+| 29 | FileExecutableDetected | ProcessGuid, ProcessId, Image, TargetFilename, Hashes | New executable content identified on disk regardless of extension |
+
+Reading rules for the map:
+- An absent ID in an export means one of three things — the config excluded it, the version cannot emit it, or the action did not occur. The assessment record must state which; "Sysmon saw nothing" is not an acceptable finding sentence.
+- Event 10's CallTrace field is a stack captured at handle-open time. It is one of the few Sysmon fields that carries call-origin evidence, and it feeds the stack analytics in the deep-dive sections below.
+- Events 4 and 16 are sensor-self events. Any assessment that does not alert on unexpected occurrences of these two has an unmonitored monitor, regardless of how good its other analytics are.
+
+### Native Windows logs that corroborate Sysmon
+Sysmon is a complement to, never a replacement for, the native logs. The corroborating sources below are all documented Windows channels; each row names what it proves that Sysmon does not.
+
+| Channel / source | Event ID(s) | What it records | Corroboration role in evasion assessment |
+|---|---|---|---|
+| Security | 4688 (process creation, with command-line auditing enabled) | New process, creator, command line when the audit policy enables it | Independent process record when Sysmon is absent, excluded, or itself the tamper target |
+| Security | 4689 | Process termination | Create / terminate pairing independent of Sysmon 1 / 5 |
+| Security | 4624 / 4634 | Logon / logoff with logon type and session ID | Session-mismatch analytics for PPID and token-context classes |
+| Security | 4657 | Registry value modification (requires SACL-based object auditing) | Registry tamper corroboration where Sysmon 12-14 are not deployed |
+| Security | 4663 | Object access attempt with access mask (requires object auditing) | Handle-access corroboration for process-access claims |
+| Security | 4697 | Service installed in the security log | Pairs with System 7045 for driver / service installation sequences |
+| Security | 5156 / 5157 | Windows Filtering Platform permitted / blocked connection | Network effect independent of both Sysmon 3 and the EDR's own network telemetry |
+| System (Service Control Manager) | 7045 | Service installed, with image path and start type | The driver-service landing event in every BYOVD sequence analytic |
+| System (Service Control Manager) | 7036 | Service entered running / stopped state | Sensor-service stop corroboration for tamper categories |
+| Microsoft-Windows-PowerShell/Operational | 4103 | Module logging: pipeline execution detail | Script visibility independent of AMSI |
+| Microsoft-Windows-PowerShell/Operational | 4104 | Script Block Logging: deobfuscated script content | The AMSI-independent script record; the control that survives the AMSI tamper classes |
+| Microsoft-Windows-PowerShell/Operational | 4105 / 4106 | Script block start / stop markers | Sequence framing for 4104 content |
+| Microsoft-Windows-CodeIntegrity/Operational | 3076 / 3077 and related | Code integrity policy evaluation and block events | Blocklist and WDAC enforcement evidence for driver-load tests |
+| Microsoft-Windows-AppLocker/EXE and DLL (and MSI/Script) | 8002-8007 family | AppLocker allow / audit / block decisions per channel | Application-control corroboration for sideload and LOLBin tests |
+| Microsoft-Windows-Windows Defender/Operational | 1116 / 1117 | Malware detected / action taken | Whether the platform antimalware layer (separate from the EDR under test) saw the artefact |
+| Microsoft-Windows-Windows Defender/Operational | 5007 | Defender configuration change | Platform-AV tamper corroboration |
+| Microsoft-Windows-TaskScheduler/Operational | 106 / 129 / 200 family | Task registration, launch, action completion | Persistence corroboration outside the registry sources |
+| Microsoft-Windows-WMI-Activity/Operational | 5857-5861 family | WMI provider activity and errors | Corroborates Sysmon 19-21 WMI persistence records |
+
+### ETW provider classes — catalogue by function
+ETW is not one feed; it is a provider ecosystem with different trust levels, consumer restrictions, and tamper surfaces. The catalogue below groups the documented providers detections actually depend on by function class. The class matters more than the individual provider: a tamper class that acts in-process can only reach user-mode providers in its own process, while kernel providers and Threat Intelligence keep emitting.
+
+| Provider class | Documented providers (examples) | Trust / consumer model | What the class feeds | Tamper surface |
+|---|---|---|---|---|
+| Threat Intelligence (kernel) | Microsoft-Windows-Threat-Intelligence | Kernel provider; consumers must run as Protected Process Light with the appropriate signing and the provider's access controls satisfied | Remote and local virtual-memory allocation and protection changes, memory writes, thread creation and context operations, APC operations, credential-store access patterns | Not reachable from ordinary userland; interfering is a kernel-level act (BYOVD class) and is itself critical telemetry |
+| Kernel process / thread / image | Microsoft-Windows-Kernel-Process | Kernel provider; broad consumer availability for authorised real-time sessions | Process and thread lifecycle, image loads at ETW fidelity, complementary to the callback layer | Session-level only (administrator); the provider itself cannot be patched from userland |
+| Kernel file / network | Microsoft-Windows-Kernel-File, Microsoft-Windows-Kernel-Network | Kernel providers | File I/O and network I/O at ETW fidelity for consumers that register | Session-level only |
+| Scripting and runtime (user-mode, in-process) | Microsoft-Windows-PowerShell, Microsoft-Windows-DotNET (runtime events), Microsoft-Windows-Windows Script Host equivalents via host logging | Providers run in the assessed process for the in-process members of this class | Script blocks, module loads, assembly loads, runtime method / assembly events | In-process patching classes can silence the in-process copy — which is why 4104 is also written through the PowerShell logging path and why behaviour must be an independent detection |
+| Antimalware scan interface | Microsoft-Antimalware-Scan-Interface | AMSI's ETW provider; events emitted around scan calls | Scan submissions and results metadata | Silencing this provider hides scan metadata, not the scan; the inverse (scan absent where a host should have submitted) is the analytic |
+| DNS client | Microsoft-Windows-DNS-Client | Service-hosted provider | Name queries and results at resolver level | Complements Sysmon 22; disagreement between the two is itself a finding |
+| WMI activity | Microsoft-Windows-WMI-Activity | Service-hosted provider | WMI operation detail, provider loading, errors | Corroborates Sysmon 19-21 |
+| Code integrity / AppLocker | Microsoft-Windows-CodeIntegrity, Microsoft-Windows-AppLocker | Kernel / service providers behind the corresponding Operational logs | Policy decisions on images and drivers | Policy change is the tamper act; the logs above are its record |
+| Security auditing | Microsoft-Windows-Security-Auditing (the Security channel) | LSASS-hosted, itself PPL-protected on supported configurations | The 46xx / 47xx / 51xx event families in the table above | Audit-policy change events exist precisely so this feed's weakening is recorded |
+| Sensor-private providers | Vendor-specific (not standardised) | Vendor consumer, often PPL | The EDR's richest internal telemetry, including stack captures and memory-scan verdicts | Out of public documentation by design; the assessment treats them as a black box and judges only their console-visible outputs |
+
+ETW mechanics the assessor must state correctly in any finding:
+- The path is provider -> trace session -> consumer. A provider can be enabled in several sessions; disabling one session does not silence the provider, and patching an in-process provider function affects only that process's copy.
+- Autologger sessions (registered under the Autologger registry key) start providers at boot. Changes to Autologger configuration are registry events (Sysmon 12-14 territory) and are a documented tamper indicator for the session-manipulation class.
+- Keyword and level filtering decide what a session receives. A consumer receiving nothing may be a filtering outcome, not provider silence; findings must record the session's keyword / level configuration before claiming a gap.
+- Real-time consumers and file-based (trace-file) consumers see the same events with different latency. Latency findings must name which consumption mode produced them.
+
+### Kernel callback categories — complete working inventory
+Kernel callbacks are the layer userland classes cannot reach. The inventory below extends the earlier callback table with the categories' observation content and the specific way each category's loss would present, because "a callback was removed" is only a finding if the assessor can say what stopped arriving.
+
+| Category | Registration mechanism (documented) | Observation content | What its loss looks like in telemetry | Independent corroboration |
+|---|---|---|---|---|
+| Process lifecycle | PsSetCreateProcessNotifyRoutineEx | Creation and exit with image name, command line, creating thread / process, parent information as reported to the kernel | Process appears in ETW / Sysmon with no corresponding EDR process record | Sysmon 1, Security 4688, Kernel-Process ETW |
+| Thread lifecycle | PsSetCreateThreadNotifyRoutineEx | Local and remote thread creation and exit, with creating process | Remote-thread effects visible (Sysmon 8) with no EDR thread record | Sysmon 8, ETW-TI thread events |
+| Image load | PsSetLoadImageNotifyRoutine | Every image (EXE, DLL, driver) mapped into a process or the kernel, with full path and image base | Code executing from an image the EDR never recorded loading | Sysmon 7 (user images), Sysmon 6 (drivers) |
+| Object / handle operations | ObRegisterCallbacks | Process and thread handle creation / duplication, with the option to strip requested access rights before the handle is granted | Handles granted with access the policy should have stripped (e.g. full access to a protected process) | Sysmon 10 GrantedAccess values, ETW-TI |
+| Registry operations | CmRegisterCallbackEx | Key and value operations at kernel level, pre- and post-operation | Registry persistence present in Sysmon with no EDR registry record | Sysmon 12-14, Security 4657 (where audited) |
+| Filesystem (minifilter) | FltRegisterFilter with an assigned altitude | File create / write / rename / delete at the filter's position in the altitude stack | File effects in Sysmon 11 with no EDR file record; altitude position determines what the filter can see relative to other filters | Sysmon 11 / 23 / 26, Kernel-File ETW |
+| Network (WFP callouts) | Windows Filtering Platform callout registration at the documented layers | Connect / accept / send with process attribution at flow-establishment time | Flows in Security 5156 / Sysmon 3 with no EDR network record | Sysmon 3, Security 5156 / 5157 |
+| Driver / image integrity policy | Code Integrity (CI) checks enforced at load; blocklist policy (DriverSiPolicy.p7b) | Whether an image or driver was permitted at all | A driver that policy should have blocked loading successfully — a policy finding, not a sensor finding | CodeIntegrity Operational log, Sysmon 6 |
+
+Minifilter altitude bands relevant to assessment (documented load-order groups): filters load in altitude order, highest first. The bands an assessor most often needs are FSFilter Anti-Virus (altitudes 320000-329999), FSFilter Activity Monitor (360000-389999), FSFilter Top (400000-409999), and FSFilter Encryption (140000-149999). A sensor's altitude relative to an encryption or virtualisation filter decides whether it sees plaintext or ciphertext and real or virtualised paths — an altitude finding is a legitimate assessment outcome and must be recorded with the filter list (fltmc output) in the configuration record.
+
+Callback reality rules:
+- Callbacks observe outcomes, not intent. A process-notify callback sees that a process exists with a given command line; it cannot see which userland API route created it. Analytics built on callbacks therefore target effects and sequences, which is exactly why the syscall classes do not defeat them.
+- Callback registration is itself enumerable and its disruption is disruptive: the BYOVD research lineage (EDRSandBlast, 2021) is the documented proof that removal is possible with kernel access, and the same lineage is why driver-load analytics and heartbeat alerting — not callback invulnerability — are the engineered defence.
+- PatchGuard (Kernel Patch Protection) on 64-bit Windows protects selected kernel structures; it is not a general callback-integrity guarantee and must not be cited as one in a finding.
+
+### Telemetry-source selection matrix — which source proves which class
+Use this matrix when drafting a finding: the primary source is where the analytic lives; the corroboration source is what the reviewer checks when the primary is disputed.
+
+| Technique class | Primary source | Corroboration source | Source that does NOT prove the claim |
+|---|---|---|---|
+| Userland hooking tamper | EDR memory-integrity telemetry (vendor) | ETW-TI outcome events for the same process | The process's own API behaviour (the tampered layer reporting on itself) |
+| Direct syscalls | EDR stack / syscall-origin telemetry | Kernel callback record of the operation's outcome | Hook-layer logs (not traversed by definition) |
+| Indirect syscalls | Deep stack telemetry (EDR) | ETW-TI outcome events | Top-frame-only stack inspection |
+| Sleep masking | Memory-scan verdict history + scan-trigger logs | Timer / thread artefacts in EDR telemetry | A single point-in-time memory snapshot |
+| Call-stack spoofing | Deep-unwind stack validation (EDR) | Allocation history correlation (ETW-TI) | The presented stack taken at face value |
+| PPID spoofing | Kernel process callback creator data (EDR) | Sysmon 1 parent fields + Security 4624 session data | The console process tree |
+| AMSI tamper | ETW-TI / EDR memory-protection telemetry on amsi.dll | PowerShell 4104 (content still logged) | AMSI scan results (absent by construction of the class) |
+| ETW tamper (in-process) | Provider-health monitoring (consumer side) | Kernel ETW providers + sibling-process provider volume | The silenced provider's own silence, unscoped |
+| ETW session manipulation | Registry telemetry (Sysmon 12-14) on Autologger / session keys | Security audit-policy events | The affected session's event flow alone |
+| Hollowing | Sysmon 25 | Memory-vs-disk comparison (EDR scan) | Process name / image path |
+| Manual mapping | ETW-TI allocation + protection telemetry | Sysmon 8 StartModule / StartAddress analysis | Image-load logs (no load occurred) |
+| BYOVD | Sysmon 6 + System 7045 | LOLDrivers / blocklist hash intelligence + heartbeat monitoring | The blinded host's own post-load telemetry |
+
+## Per-class detection analytics — deep dives
+Each class below is stated as a triple with its full analytic treatment: the class in one line, the signals ranked by reliability, the data sources that carry them, the false-positive population that must be engineered around, and the tuning decision the detection engineer has to make explicitly. Nothing here is a procedure for performing a class; it is the detection engineering for recognising one.
+
+### Class A — Userland hooking tamper classes
+Class in one line: in-process modification, restoration, or avoidance of the sensor's user-mode hooks in a monitored library (the ntdll hook layer is the documented centre of this class).
+
+| Signal | Reliability | Data source | Why it fires |
+|---|---|---|---|
+| In-memory .text of the monitored library differs from the on-disk image for the same module | High | EDR memory-integrity telemetry | A clean in-memory copy or a restored stub changes bytes the sensor itself placed or can compare against disk |
+| Hook bytes absent where the sensor's own inventory says they were installed | High | Sensor self-inventory / heartbeat detail | The sensor knows what it wrote; absence is a direct tamper measurement, not an inference |
+| Sensitive operation outcome recorded by kernel layers with no preceding hook-layer event for the process | Medium-high | Correlation: kernel callbacks / ETW-TI vs hook-layer log | The outcome proves the call happened; the missing hook event proves the monitored path was not used |
+| Fresh private mapping of a system library image followed by execution continuing in the original process | Medium | ETW-TI / EDR memory telemetry | Library re-mapping is the visible residue of the "clean copy" variant of the class |
+| Process reads the on-disk system library file directly, outside loader activity | Medium-low alone | Sysmon 11-adjacent file telemetry / EDR file events | Benign readers exist; value is as a corroborating signal in sequence |
+
+Analytic shape: alert when (integrity mismatch OR hook-inventory loss) is recorded for a process, and raise severity when a sensitive outcome (allocation with executable protection, cross-process operation, thread creation) from the same process follows within a short window. The tamper alone is a medium; tamper plus effect is a high.
+False-positive population: sensor self-updates and library servicing (Windows Update replacing the on-disk image mid-session produces a legitimate disk-vs-memory difference until the process restarts) — window the analytic around servicing events and scope the integrity comparison to the hook-bearing pages, not the whole image.
+Tuning decision to record: whether the integrity check is continuous, on-sensitive-operation, or periodic. Each choice changes both the detection latency and which variants (restore-then-rehook) can slip between checks; the assessment must state which mode the product under test implements.
+
+### Class B — Direct syscall classes
+Class in one line: the system-service transition instruction executes from memory the caller controls rather than from the monitored library, so no library frame exists for the call.
+
+| Signal | Reliability | Data source | Why it fires |
+|---|---|---|---|
+| Syscall instruction pointer outside any loaded module at the moment of a sensitive service call | High | EDR syscall-origin / stack telemetry | Legitimate service transitions originate inside the system library; an origin in private memory is the class's defining residue |
+| Call stack for a sensitive operation contains no system-library frame where the documented call chain requires one | High | EDR stack capture on the operation; Sysmon 10 CallTrace for handle opens | The kernel outcome is normal; the stack shape is not |
+| Executable private memory in a process with no JIT profile, created shortly before sensitive operations | Medium | ETW-TI allocation telemetry + process profile | The transition stub needs somewhere executable to live |
+| System-service numbers resolved at runtime from library memory reads (many stub reads in a short window) | Medium | EDR memory-read telemetry where available | The documented resolution families (Hell's Gate lineage) read the library to learn numbering; the reads cluster observably |
+
+Analytic shape: sensitive operation (from the ETW-TI / callback outcome set) AND stack lacks the expected library frame OR transition origin is unbacked. Require the sensitive-operation leg — stack anomalies alone fire on legitimate low-level software.
+False-positive population: some security products, anti-cheat components, and low-level system utilities make direct transitions legitimately. The allowlist is by signer and image path, reviewed on the same quarterly cadence as the injection allowlists, and its staleness is reported as a finding.
+Tuning decision to record: which operations count as "sensitive" for the stack requirement. Extending the set raises coverage and false positives together; the assessment records the set used so the verdict is reproducible.
+
+### Class C — Indirect syscall classes
+Class in one line: the transition instruction executes inside the monitored library's address range (borrowed from a legitimate stub), while the call is framed from caller-controlled memory — defeating origin checks that only verify the transition address.
+
+| Signal | Reliability | Data source | Why it fires |
+|---|---|---|---|
+| Return address immediately below the library frame does not resolve to a loaded module | High | Deep stack walk (EDR) | The borrowed transition returns into the caller's framing code, which is unbacked in the classic shape of the class |
+| Stack chain is implausibly short or skips documented intermediate frames for the claimed operation | Medium-high | EDR stack telemetry compared against the control run's stack for the same operation | The control run defines the expected chain; deviation is measured, not guessed |
+| The library stub used for the transition belongs to a different service than the operation performed | High where observable | Advanced EDR telemetry correlating stub identity with the service number in effect | Borrowing is easiest from a convenient stub; a mismatch between stub identity and requested service is a strong residue when the sensor can see both |
+| Sensitive outcome present in kernel telemetry with hook-layer silence (shared with Class A correlation) | Medium-high | Kernel callbacks / ETW-TI vs hook log | The class still cannot hide the outcome |
+
+Analytic shape: identical outcome leg to Class B, but the stack leg requires the deep walk: alert when any frame in the chain fails module resolution, or when the chain deviates from the control-derived template for that operation. Top-frame checks are explicitly insufficient and a finding must say so if the product only performs them.
+False-positive population: tail-call optimisation and legitimate hand-written assembly in system utilities can produce short chains; JIT frames fail module resolution by design. The analytic therefore requires the sensitive-outcome leg and excludes known JIT hosts by signer + role, exactly as tuned in the worked walkthrough earlier in this file.
+Tuning decision to record: stack-walk depth. A walk truncated at a fixed small depth can be satisfied by padding frames; the assessment records the product's walk behaviour where the vendor documents it, and marks it "undocumented — judged on observed behaviour" where it does not.
+
+### Class D — Sleep-masking classes
+Class in one line: the artefact's sensitive memory content is transformed (encrypted or re-protected) while the thread sleeps, so a scanner that inspects during the sleep window sees benign-looking memory; the documented research lineage includes Ekko, Foliage, and DeathSleep-style timer / wait-based designs.
+
+| Signal | Reliability | Data source | Why it fires |
+|---|---|---|---|
+| Repeated protection flips on the same private region in a sleep-correlated rhythm (executable -> non-executable / no-access -> executable) | Medium-high | ETW-TI protection-change telemetry over time | The masking cycle must restore executability to run and remove it to hide; the rhythm is the residue |
+| Timer-queue, APC, or thread-pool artefacts arranged so a callback re-protects memory at wake | Medium | Advanced EDR telemetry (product-specific) | The documented designs need a wake mechanism; the mechanism's shape differs from ordinary application timers |
+| Region content entropy / pattern verdict changes between scans of the same region at different phases | Medium-high where the sensor scans repeatedly | Memory-scan verdict history | A region that is alternately pattern-matching and clean across scans is exhibiting the class's defining behaviour |
+| Thread whose wait pattern is long, regular, and paired with the protection rhythm above | Low alone, corroborating in sequence | EDR thread telemetry | Ordinary software sleeps constantly; only the correlation with protection flips carries weight |
+
+Analytic shape: sequence analytic over a rolling window — count protection transitions on private executable regions per process, alert on rhythm + region reuse, and escalate when a scan verdict for the region has ever been non-clean. Single-scan products are structurally blind to this class between scans; the honest assessment verdict for such a product is "coverage depends on scan timing," recorded as a limitation, not a pass.
+False-positive population: garbage-collected and JIT runtimes cycle protections; some game engines and media software use timer-heavy designs. Baseline per host role and require the region-reuse + verdict-history legs before alerting.
+Tuning decision to record: scan-trigger policy. Trigger-based scanning (on allocation, on thread creation, on protection change to executable) shrinks the masking window far more than any periodic interval; the assessment records which triggers the product implements.
+
+### Class E — Call-stack spoofing classes
+Class in one line: synthetic frames are constructed so a captured stack appears to originate from legitimate loaded modules, targeting analytics (like Classes B and C) that validate stacks.
+
+| Signal | Reliability | Data source | Why it fires |
+|---|---|---|---|
+| Frames resolve to module addresses that are not valid return sites (not preceded by a call instruction) | High where the sensor validates return sites | Deep-unwind validation (EDR, research-stage in several products) | Synthetic frames typically point at plausible addresses, not at instruction-accurate return addresses |
+| Stack contents inconsistent with the thread's allocation and execution history (frames claim calls into regions never executed) | Medium-high | Correlation of stack capture with ETW-TI / execution telemetry | The spoof fabricates history; the sensor's own event history is the cross-check |
+| Frame sequence violates documented call-chain ordering for the operation (a callee appears without its only legitimate caller) | Medium | Control-derived stack templates per operation | Templates from control runs make implausible sequences measurable |
+| Stack base / unwind metadata inconsistencies (frames that cannot be unwound through registered unwind data) | Medium-high | EDR stack walker diagnostics | Fabricated frames rarely carry coherent unwind metadata through the whole chain |
+
+Analytic shape: this is the counter-analytic layer for B and C, and it is honestly labelled research-stage: several products implement partial return-site validation, few implement full history correlation. The assessment scores what is observed (which validation legs fire on the lab's spoofed-stack proof) rather than what the class theoretically permits, and reports the class's severity as lab-weighted, consistent with the proven-in-the-wild labelling earlier in this file.
+False-positive population: hand-optimised assembly, some packers / protectors in legitimate software, and Fibers / coroutine-style execution that legitimately produces unusual stacks. Expect a tuning cycle; an analytic shipped without one is unfinished.
+Tuning decision to record: fail-open vs fail-closed on unwalkable stacks. Fail-closed converts stack corruption (including accidental corruption) into alerts; the assessment records the product's behaviour on a deliberately corrupted-stack benign control.
+
+### Class F — PPID spoofing (detection treatment)
+Class in one line: process creation attributes name a parent other than the creating process, so lineage displays mislead; the kernel's own creation record is not fooled.
+
+| Signal | Reliability | Data source | Why it fires |
+|---|---|---|---|
+| Creating process recorded by the kernel process callback differs from the reported parent PID | High | EDR process telemetry built on PsSetCreateProcessNotifyRoutineEx (which receives creating-thread / process identity) | The callback sees the creator; the attribute only changes the reported parentage fields consumers display |
+| Claimed parent never held an open handle to the child around creation time | Medium-high | ObRegisterCallbacks-derived handle telemetry / EDR | Attribute-based creation does not require the claimed parent to have opened the child in the ordinary way |
+| Parent and child logon sessions differ, or the claimed parent's session predates / postdates implausibly | Medium | Security 4624 session data + Sysmon 1 LogonGuid / User fields | Donor parents are often chosen from a different session (e.g. a system process) than the creator's |
+| Claimed parent has no baseline history of spawning this child image, while the true creator does | Medium | Baseline parent-child frequency table from Sysmon 1 | Lineage baselining converts a one-off anomaly into a scored signal |
+
+Analytic shape: Sysmon 1 / EDR process-create where claimed parent is a high-value donor (system shell, service host, or logon process) AND (creator mismatch OR session mismatch OR zero baseline frequency for the pair). Single-leg versions of this rule are the classic false-positive generators — some installers and system components legitimately create processes with extended attributes.
+False-positive population: documented legitimate users of creation attributes include some installers, debuggers, and system management tooling. Allowlist by signer + the specific parent-child pair, never by child image alone.
+Tuning decision to record: whether creator data comes from the EDR's callback telemetry (strong) or is inferred from handle / timing correlation (weaker). Findings must state which; an inference-based verdict is labelled as such.
+
+### Class G — AMSI tamper classes
+Class in one line: the in-process scan path is patched, its result path is altered, or the scan is avoided by execution shapes the host never submits — while the script still runs.
+
+| Signal | Reliability | Data source | Why it fires |
+|---|---|---|---|
+| Protection change making amsi.dll's code region writable, or content change in that region | High | ETW-TI / EDR memory telemetry scoped to the amsi.dll mapping (Sysmon 7 proves the mapping exists) | The classic patch class must touch the loaded scan function's memory; legitimate writers to that region are effectively nonexistent |
+| Script execution proceeds in a host process with zero AMSI scan events where the host's baseline always scans | Medium-high | Microsoft-Antimalware-Scan-Interface ETW / provider health + 4104 volume correlation | Absence scoped per-process against that process's own baseline is measurable; global absence is not |
+| Scan results uniformly benign from a process whose 4104 content includes high-risk documented patterns | Medium | 4104 content analytics vs AMSI result stream | The result-path variant leaves the scan occurring but lying; content-vs-verdict disagreement is the residue |
+| Vectored exception handler registration plus debug-register manipulation shortly before unscanned script execution (patchless class) | Medium-low alone | Advanced EDR telemetry (product-specific) | The documented patchless lineage (CrowdStrike VEH research) avoids memory writes, so the handler / debug-register artefacts are what remains; base rate demands correlation, never a single-leg alert |
+
+Analytic shape: three independent legs — (1) memory leg: any write / protection change to the amsi.dll region outside servicing; (2) absence leg: host process executes scripts (4104 present) with no scan events against its own baseline; (3) disagreement leg: 4104 content severity vs scan verdict mismatch. Any leg alone pages at medium; two legs are a high. This structure is the direct implementation of "AMSI is one layer" from the architecture section.
+False-positive population: AMSI provider updates and antimalware servicing legitimately touch the provider, not the in-process scan function — scoping the memory leg to amsi.dll (not the provider's own binaries) keeps servicing out. Hosts that never scan (native binaries) are excluded by the per-host baseline, not by a global host list.
+Tuning decision to record: whether 4104 content analytics run independently of AMSI verdicts in the local pipeline. If the SIEM suppresses 4104 analysis when AMSI says benign, the disagreement leg cannot exist and the finding must say so.
+
+### Class H — ETW tamper classes
+Class in one line: event flow is weakened either in-process (patching the user-mode event-writing path in the assessed process) or at session level (administrator manipulation of sessions, providers, or Autologger configuration).
+
+| Signal | Reliability | Data source | Why it fires |
+|---|---|---|---|
+| In-process provider silence: a process that historically emits a provider's events stops, while sibling processes on the same host keep emitting | Medium-high | Consumer-side per-process provider volume baselining | In-process patching is scoped to one process by construction; the sibling comparison isolates it |
+| Memory-integrity mismatch on the user-mode event-writing function in a process | High where the sensor checks it | EDR memory-integrity telemetry | The in-process patch class modifies a known function in a known library |
+| Autologger or session registry keys created / modified outside change windows | High | Sysmon 12-14 on the documented Autologger and session configuration keys | Session-level manipulation is a registry act before it is a telemetry gap |
+| Audit-policy or log-configuration change events | High | Security auditing of policy change (documented event family) | Weakening the Security feed itself is an audited act on a correctly configured host |
+| Telemetry gap: a normally chatty host or provider goes silent entirely | Medium | Consumer-side volume monitoring independent of the host agent | Silence is weak evidence alone (crashes, patching) and strong evidence in sequence with any signal above |
+
+Analytic shape: health analytics, not content analytics. Maintain per-provider, per-host-role volume baselines; alert on scoped silence (one process, one provider, one host) with the scope itself as the severity driver — process-scoped silence suggests in-process tamper, host-scoped silence suggests session manipulation or agent failure, fleet-scoped silence suggests a consumer / pipeline fault and routes to the platform team, not the SOC queue.
+False-positive population: patching windows (providers restart), application updates changing event rates, and legitimate session administration. Change-window correlation and per-role baselines are mandatory; a silence rule without them trains the SOC to ignore silence rules.
+Tuning decision to record: the silence threshold per provider. Chatty providers (PowerShell 4104 on an automation host) tolerate short thresholds; sparse providers need long ones. The assessment records the thresholds in force, because "provider silence alerting exists" without a threshold is an untestable claim.
+
+## Memory-scan detection concepts
+Memory scanning is the layer every class in this file eventually meets, because every class must at some moment exist as executable content in memory. This section states what scanners actually look for, when they look, and what the honest limits are — at concept level, as detection engineering, so an assessor can predict and verify a product's scan behaviour instead of treating it as magic.
+
+### Scan triggers — when memory gets inspected
+| Trigger | What it catches well | What it structurally misses | Assessment check |
+|---|---|---|---|
+| On allocation / protection change (event-driven, typically fed by ETW-TI) | Freshly prepared executable regions at the moment they become executable — the preparation step of injection and manual-mapping classes | Content that becomes malicious only later without further protection changes | Proof allocates and protects a marker region; record whether a scan verdict or alert references it without any thread being created |
+| On thread creation (especially remote) | Thread start addresses in unbacked or freshly protected memory — the execution step of injection classes | Dormant staged content with no thread yet | Marker thread started in a prepared region; record whether the scan verdict precedes or follows execution |
+| On process creation / image load | Suspended-process tampering (hollowing family) before resume; image-vs-memory divergence at start | Processes that are clean at creation and modified later | Hollowed-marker proof (Sysmon 25 correlation); record scan timing relative to resume |
+| Periodic / scheduled | Long-lived resident content; raises the cost of sleep-masking by sampling at unaligned phases | Short-lived content between intervals; content masked at the sampled phase | Record the product's documented interval behaviour; test with a marker resident across several intervals |
+| On suspicion (triggered by another analytic) | Deep, expensive inspection (full stack + region analysis) applied where a cheaper signal already fired | Anything whose precursor signal is also evaded | Chain test: fire a low-severity precursor and observe whether scan depth visibly increases in the console |
+| On access to a protected asset (e.g. a handle to a credential store being granted) | Just-in-time inspection of the accessor at the moment of maximum relevance | Accessors already resident and previously scanned clean | LSASS-access proof correlation with Sysmon 10: does a scan verdict for the accessor appear in the same window |
+
+Design rule: a product whose only trigger is periodic has a timing window every sleep-aware class can reason about; a product with event-driven triggers forces the class to be clean at the exact moments it acts. The assessment records the trigger set as a headline configuration fact, next to sensor version and policy.
+
+### What scanners evaluate — the inspection checklist
+| Inspection | Concept | Classes it exposes | Known legitimate collisions |
+|---|---|---|---|
+| Region inventory vs VAD structure | Enumerate the process's virtual address descriptors: type (image / mapped / private), base, size, current protection | Manual mapping, injection staging, hollowing residue | Large runtimes with complex private arenas (browsers, JVMs) — baseline per process role |
+| Unbacked executable test | Executable region whose pages are not backed by an image section | Reflective / manual loading, direct-syscall stub placement, injected code | JIT output, some protectors / packers in legitimate software |
+| Image-vs-memory comparison | Compare in-memory image pages against the on-disk file (accounting for relocations and legitimate in-memory patching such as hooks) | Hollowing (content replaced), unhooking (hook bytes removed), in-place patching of system libraries | The sensor's own hooks and hot-patching by servicing — the comparison must whitelist known patchers, starting with the sensor itself |
+| PE-structure presence in private memory | A region in private memory that parses as a portable-executable header / section layout | Manually mapped images that retain their headers | Embedded resources and some document renderers; a corroborating signal, not a verdict |
+| Pattern / signature matching in memory | Byte-pattern and string matching (the in-memory analogue of file signatures, including YARA-style rules run over process memory by some products and by standalone memory-forensics tooling) | Known tooling resident in memory regardless of how it was loaded | Pattern collisions are handled by rule quality; the assessor tests with the lab marker, not with real samples |
+| Thread start and stack inspection | For each thread: start address's backing, and stack frames' module resolution | Injection execution step, stack-spoofing classes (as the validation target) | Fiber / coroutine runtimes, as recorded in Class E |
+| Entropy and content-shape heuristics | Statistical profile of a region (e.g. uniformly high entropy in a region that also flips protections) | Encrypted-at-rest payloads between wake cycles, packed content | Legitimately encrypted buffers (TLS libraries, DRM) — never a single-leg alert |
+| Handle and intent context | What the process holds open and what it has recently done (sequence context from callbacks / ETW-TI) | Separates a suspicious region in a suspicious process from the same region in a JIT host | Context is the discriminator, which is why scan verdicts must be stored with the process's recent event history |
+
+### Memory-scan limits — stated honestly in every report
+- Scanning is sampling. Between scans, and outside trigger moments, memory content is unobserved; a report that says "the product scans memory" without triggers and depth has said almost nothing.
+- Scanning has a performance budget. Full-process deep scans are expensive; products sample, prioritise (executable private regions first), and skip — the prioritisation order is a legitimate assessment question for the vendor.
+- Scanning sees content, not provenance. A region's bytes do not say which class placed them; provenance comes from correlating the scan verdict with allocation / thread / handle telemetry. Scan-only findings are therefore drafted as hunts, not verdicts, until correlated.
+- Protected and anti-tamper boundaries cut both ways: a user-mode scanner cannot inspect everything a kernel component can, and PPL boundaries restrict which processes may be opened for scanning at all. The assessment records the scanner's privilege level (user-mode service, PPL, kernel-assisted) as part of the configuration record.
+- Sleep-masking (Class D) is the designed counter to this layer, and the designed counter to sleep-masking is trigger diversity plus scan-phase randomisation. The assessment verdict for the pair is always stated together: scan triggers observed, masking rhythm observed, and whether the two ever coincided during the exercise window.
+
+### Memory-scan analytic concepts (for the detection backlog)
+| Analytic concept | Logic | Primary source | Maturity note |
+|---|---|---|---|
+| Fresh-RX-then-thread | Private region transitions to executable and a thread starts inside it within a short window, in a process with no JIT profile | ETW-TI + thread callbacks | Production-proven pattern family; the core injection hunt |
+| Scan-verdict escalation | Any process whose region verdict changes from clean to pattern-matching across scans, regardless of current state | Scan verdict history | Directly targets sleep-masking; requires verdict history retention |
+| Image divergence watch | Process whose image pages diverge from disk beyond the known-patcher whitelist | Memory-integrity telemetry | Catches hollowing and library patching with one analytic |
+| Orphan executable region ageing | Unbacked executable region that persists across multiple scan cycles in a process that never executes from it | Region inventory history | Staging behaviour; low severity alone, valuable in sequence |
+| Scanner-blindness self-test | The lab marker region is prepared and the team records whether ANY scan artefact (verdict, log line, console note) references it | Console + local logs | A meta-analytic: if the self-test marker is invisible, every other memory claim for that product is unverified |
+
+## Purple-team validation methodology
+Purple teaming is where this file's triples become a repeatable organisational practice rather than a one-off assessment. The methodology below assumes the lab discipline of the earlier phases (authorisation, snapshots, control runs) and adds the joint red / blue working pattern, the exercise lifecycle, and worked analytic examples in Sigma-style descriptive form.
+
+### Roles and ground rules
+| Role | Responsibility in the exercise | Explicitly not their role |
+|---|---|---|
+| Red (emulation) | Execute exactly one in-scope class per round, from the clean snapshot, at the agreed time, with full local logging | Improvising additional classes mid-round; touching anything outside the lab segment |
+| Blue (detection) | State predictions before the round, monitor live, tune exactly one analytic per round, and own the false-positive test | Tuning during the prediction window; claiming detections that arrived after the agreed latency window as real-time |
+| Facilitator / scorer | Hold the authorisation record, run the clock, score outcomes against the rubric, and own the coverage matrix update | Executing or tuning — the scorer never plays |
+| Vendor liaison (optional, only if named in the authorisation) | Answer product-behaviour questions and receive the agreed findings | Receiving proof detail beyond what the authorisation names |
+
+Ground rules that keep the exercise honest:
+- Predictions are written before execution. A prediction revised after telemetry arrives is recorded as revised, with the original kept — the gap between prediction and reality is the training value.
+- One variable per round. Red changes the class or blue changes the analytic, never both in the same round; combined changes make the round unscorable.
+- The control run is part of every round, including retest rounds. A round without a control is a demonstration, not a validation.
+- Latency is scored, not just presence. The round record states time-to-telemetry and time-to-alert separately.
+- Every round ends with the snapshot restored and the matrix updated before the next round is scheduled. Matrix debt is exercise debt.
+
+### Exercise lifecycle
+| Phase | Joint activity | Entry criteria | Exit artefact |
+|---|---|---|---|
+| 1. Select | Pick one class from the coverage matrix, prioritising Logged only and Absent cells with low preconditions | Matrix current; authorisation covers the class | Round charter: class, hypothesis, predicted telemetry |
+| 2. Predict | Blue writes which sources will fire, at what severity, within what latency; red writes the expected residue | Charter signed by both leads | Sealed prediction record |
+| 3. Execute | Control run, then variant run, from the clean snapshot; facilitator timestamps both | Lab health verified; logging confirmed flowing | Raw exports for both runs |
+| 4. Compare | Field-by-field comparison against the prediction; every miss classified as sensor gap, analytic gap, pipeline gap, or prediction error | Exports complete | Comparison table with miss classifications |
+| 5. Tune | Blue drafts or adjusts exactly one analytic; red re-executes the identical variant immediately | Analytic drafted in Sigma-style descriptive form with FP notes | Before / after verdicts for the identical proof |
+| 6. Validate | Baseline workload run against the tuned analytic; false positives counted and dispositioned | Baseline set unchanged from Phase 0 definition | FP count with dispositions |
+| 7. Record | Matrix updated; hunt or backlog item created for any residual gap; retest date set | All prior artefacts filed | Updated matrix row + backlog reference |
+
+Miss classification discipline (Phase 4) matters because each class of miss has a different owner: a sensor gap goes to the vendor conversation, an analytic gap to detection engineering, a pipeline gap (event generated but lost / delayed in transit) to the platform team, and a prediction error to training. Exercises that lump all four into "we missed it" produce no fixes.
+
+### Cadence and coverage planning
+| Cadence | Scope | Purpose |
+|---|---|---|
+| Per sensor major version | Full matrix re-run | Regression: version changes silently move cells in both directions |
+| Monthly | Two to four classes, rotating by precondition-weighted risk | Keeps low-precondition classes (the ones that matter most) continuously verified |
+| After any analytic change | The affected class plus its nearest neighbour class | Catches overfitting and collateral false positives |
+| After any incident touching a class | That class, with the incident's observed variant shape | Converts incident lessons into standing coverage |
+| Quarterly | One combined exercise: two classes in sequence, explicitly labelled as combined | Tests sequence analytics (e.g. tamper followed by injection) that single-class rounds cannot |
+
+### Worked example 1 — PPID creator-mismatch analytic (Sigma-style descriptive form)
+Purpose: detect the PPID spoofing class (Class F) using Sysmon process creation enriched with creator data.
+
+Descriptive rule sketch (adapt field names to the local pipeline; this is logic, not deployable YAML):
+- Title: Process creation with claimed parent inconsistent with recorded creator.
+- Log source: process creation — Sysmon Event ID 1, or the EDR process-create event where it exposes creator identity.
+- Selection (all must hold):
+  - The child image is a script host, shell, or system utility commonly abused as a spoofed child (team-maintained list).
+  - The claimed parent image is a high-value donor: a logon / session process, a service host, or the desktop shell.
+  - At least one inconsistency leg holds: recorded creator PID differs from claimed parent PID; OR parent and child logon GUIDs differ; OR the claimed parent-child pair has zero occurrences in the trailing 30-day baseline for this host role.
+- False-positive management: allowlist pairs by signer + parent + child triple observed from documented legitimate attribute-based creation (installers, debuggers); review the allowlist quarterly.
+- Level: high when the creator-mismatch leg holds; medium for session / frequency legs alone.
+
+Round record (illustrative lab values):
+| Step | Observation |
+|---|---|
+| Prediction | Blue predicted: Sysmon 1 shows the donor parent; EDR creator field exposes the true creator; analytic fires on the mismatch leg |
+| Control | Ordinary child of the same image created normally — no legs hold, analytic silent |
+| Variant | Spoofed-parent child created — creator-mismatch and session legs both hold; analytic fired in under the agreed latency window |
+| Baseline FP test | 14-day baseline replay: 2 hits, both a documented installer pair; allowlisted as a triple with an expiry review date |
+| Verdict | Class F cell moves from Logged only to Alerted for this host role; retest scheduled with the sensor's next major version |
+
+### Worked example 2 — AMSI-region protection-change analytic (Sigma-style descriptive form)
+Purpose: detect the classic AMSI patch class (Class G, memory leg) independently of AMSI's own results.
+
+Descriptive rule sketch:
+- Title: Memory protection change on the AMSI library region followed by script execution.
+- Log source: memory protection telemetry — ETW Threat Intelligence as surfaced by the EDR, or the EDR's equivalent memory event.
+- Selection (all must hold):
+  - The target region is backed by the AMSI library image loaded in the process (the mapping's existence is corroborated by Sysmon Event ID 7 for the same process).
+  - The protection transition makes the region writable, or writable-and-executable, or the region's content is written by the owning process.
+  - The same process produces script-block telemetry (PowerShell 4104 or equivalent) within a short window after the transition.
+- Exclusions: antimalware servicing windows identified by the platform team's change feed; the AMSI provider's own processes are out of scope for this rule (the rule watches assessed hosts' script processes).
+- False-positive management: expected near-zero legitimate population; any hit outside the lab is investigated rather than allowlisted on first sight.
+- Level: high.
+
+Round record (illustrative lab values):
+| Step | Observation |
+|---|---|
+| Prediction | Blue predicted: protection telemetry fires; 4104 still records the script (AMSI-independent); the analytic's correlation window is the risk |
+| Control | Benign script run — AMSI scans normally, no protection transition, analytic silent, 4104 present |
+| Variant | Patch-class proof followed by the same script — protection transition recorded, scan events absent for the process, 4104 present; analytic fired on the correlation |
+| Baseline FP test | Baseline workload including antimalware definition updates: 0 hits (servicing touched the provider, not the in-process library region, as designed) |
+| Verdict | Class G cell moves to Alerted via the memory leg; the absence leg is additionally drafted as a medium-severity hunt |
+
+### Worked example 3 — Unbacked-executable thread-start analytic (Sigma-style descriptive form)
+Purpose: detect the execution step shared by the manual-mapping and injection classes, using thread telemetry rather than file telemetry.
+
+Descriptive rule sketch:
+- Title: Thread starts in executable memory with no backing image.
+- Log source: thread creation — Sysmon Event ID 8 (StartModule / StartFunction empty pattern for cross-process cases) enriched by EDR thread telemetry for local cases.
+- Selection (all must hold):
+  - The thread's start address does not resolve to any image loaded in the target process.
+  - The containing region is private and executable at thread start.
+  - The target process is not on the JIT-host list for this host role (JIT list maintained by signer + image + role, not by image name alone).
+- Correlation boost: raise severity when the same target process received a cross-process allocation or handle access (Sysmon Event ID 10) from the thread's creator shortly before.
+- False-positive management: the JIT list is the whole game — build it from a 14-day baseline of thread-start resolution rates per process before enabling alerting; run in hunt mode until the list stabilises.
+- Level: medium-high; high with the correlation boost.
+
+Round record (illustrative lab values):
+| Step | Observation |
+|---|---|
+| Prediction | Blue predicted: Sysmon 8 fires for the cross-process variant with an empty start module; the local variant depends on EDR thread telemetry depth |
+| Control | Ordinary plug-in load in the target — thread starts resolve to the loaded image; analytic silent |
+| Variant | Marker thread started in a prepared unbacked region — cross-process variant fired as predicted; local variant fired in EDR telemetry but not in Sysmon 8 (Sysmon 8 is a cross-process source — recorded as a source-scope lesson, not a sensor gap) |
+| Baseline FP test | Browser and .NET workloads produced thread starts in unbacked memory at high volume until the JIT list was applied by signer + role; post-list FP rate: zero across the baseline set |
+| Verdict | Class cell (manual mapping execution step) moves to Alerted for cross-process, Logged only -> hunt for local; the source-scope lesson is added to the team's Sysmon field guide |
+
+### Worked example 4 — Driver-load sequence analytic (Sigma-style descriptive form)
+Purpose: detect the BYOVD opening move as a sequence, because the single driver-load event cannot separate a vulnerable driver from a legitimate one quickly enough.
+
+Descriptive rule sketch:
+- Title: First-seen or catalogued-vulnerable driver load followed by sensor-health degradation.
+- Log sources: Sysmon Event ID 6 (driver load), System Event ID 7045 (service install), and the EDR console's heartbeat / health feed (off-host source).
+- Selection (sequence, in order, within a short window):
+  - A driver loads whose hash appears in the LOLDrivers catalogue or the Microsoft blocklist set, OR which is first-seen across the fleet on a server-class host outside a change window.
+  - Followed by any of: security-process termination, sensor heartbeat loss, or a telemetry-volume drop for the host beyond the silence threshold.
+- Single-leg behaviour: the driver leg alone fires at high for blocklist / catalogue hash hits and at medium for first-seen; the sequence completion raises either to critical.
+- False-positive management: change-window correlation for the first-seen leg only; catalogue hash hits are never windowed out.
+- Level: critical (sequence), high / medium (single leg as above).
+
+Round record (illustrative lab values):
+| Step | Observation |
+|---|---|
+| Prediction | Blue predicted: Sysmon 6 and 7045 both fire for the blocklisted test driver; the load is blocked by policy, so the sequence's second leg is exercised via the simulated-silence drill instead |
+| Control | A current, fleet-common driver loads during a maintenance action — no legs hold outside the change window logic; analytic silent |
+| Variant | Blocklisted test driver load attempted — blocked by code-integrity policy; CodeIntegrity Operational log and Sysmon 6 both record it; single-leg high fired |
+| Sequence drill | Simulated sensor silence after a benign driver load — heartbeat-loss leg fired within the threshold; sequence analytic reached critical in the drill console |
+| Verdict | Class (BYOVD) cell recorded as Blocked for the load leg and Alerted for the sequence leg, stated as two separate cells so neither overstates the other |
+
+### Scoring and reporting the exercise programme
+| Programme metric | Definition | Healthy direction |
+|---|---|---|
+| Matrix coverage | Percentage of in-scope classes with a current (this sensor version) verdict | Rising; any class without a current verdict is reported as unknown, never as covered |
+| Prediction accuracy | Rounds where blue's sealed prediction matched observed telemetry on the primary source | Rising over time; persistent overconfidence is a training finding |
+| Time-to-detect trend | Median alert latency per class across rounds | Falling or stable; a rising trend after a version change is a regression flag |
+| FP cost per analytic | Baseline false positives per analytic per validation run | Falling after first tuning; an analytic whose FP cost never falls is redesigned, not endured |
+| Residual-gap ageing | Days since each Logged only / Absent cell was last worked | No cell ages silently; ageing is reported with an owner |
+
+The programme's output is the coverage matrix, kept current. Everything else — round records, predictions, exports — exists to make the matrix trustworthy.
+
+## Telemetry pipeline and latency — the stages between action and alert
+A detection is not an event; it is a chain. Every stage below can add latency or lose the event entirely, and an assessment that only checks the final console cannot tell a sensor gap from a pipeline gap. Phase 4's miss classification depends on this table.
+
+| Stage | What happens | Typical failure mode | How the assessor isolates it |
+|---|---|---|---|
+| 1. Generation | Callback, provider, or hook produces the record on the host | The layer was blinded or never registered for this event class | Compare against an independent on-host source (Sysmon vs EDR vs native log) for the same action |
+| 2. On-host buffering | The agent queues the record for transport | Buffer loss under load or during agent restart; tamper that stops the agent stops the queue | Local agent logs; deliberate load test in the lab; heartbeat correlation |
+| 3. Transport | The record leaves the host for the console / cloud | Network isolation, proxy failure, or throttling drops or delays records | Timestamp comparison: host event time vs console receipt time across the round |
+| 4. Ingestion and parsing | The platform parses fields into its schema | Field truncation (long command lines), schema mismatch dropping custom fields, clock skew corrupting sequence analytics | Raw export vs parsed view comparison for one known long-command-line control |
+| 5. Analytic evaluation | Rules / hunts evaluate the parsed record | Analytic absent, mis-scoped (wrong host role), or suppressed by an exclusion | The Phase 5 draft-analytic test; exclusion inventory review |
+| 6. Alert presentation | The alert reaches a human queue | Severity mapping buries it; deduplication merges it into an unrelated incident | Console search by the round's timestamps; alert-queue audit with the facilitator |
+| 7. Retention | Records remain searchable for the investigation window | Short retention silently expires the evidence before the retest | Retention policy record in the configuration pack; retest exports reference the original round's IDs |
+
+Latency budget discipline: the assessment plan states an expected budget per stage for the lab (generation-to-console is the figure most teams track). A round that meets its alert SLA overall but shows one stage consuming nearly all of it is recorded as a latency risk, because production load widens exactly that stage first.
+
+Clock discipline: sequence analytics are only as good as the clocks. The configuration record states each source's timestamp semantics (UTC in Sysmon's UtcTime field; local time in some console views) and the lab hosts' synchronisation state. A "sequence" finding built on mixed time bases is withdrawn and re-derived — this has invalidated real exercise results and the rule exists because of that pattern.
+
+## Sequence analytics — classes are single, intrusions are chained
+Single-class analytics are the unit of validation; sequence analytics are the unit of real detection. Documented intrusion reporting (including the BYOVD ransomware pattern in this file's adversary section) chains classes: a tamper class opens, an injection class delivers, a script class executes. The sequences below are the standing correlation drafts the purple-team programme maintains; each names its legs by the class letters used in the deep-dive section.
+
+| Sequence | Legs (in order) | Window | Why the sequence out-scores its legs |
+|---|---|---|---|
+| Tamper then execute | Class A or G or H signal in a process, followed by sensitive execution from the same process | Minutes | Each leg alone has a servicing / admin explanation; the order removes most of them |
+| Driver then silence | Driver-load leg (Sysmon 6 / 7045), followed by heartbeat loss or telemetry-volume collapse | Minutes | Worked example 4; the ransomware pre-encryption pattern as reported |
+| Spoof then inject | Class F parentage anomaly at creation, followed by Class B/C-style sensitive operations or a remote thread from the child | Tens of minutes | The spoofed lineage was chosen to hide exactly this follow-on; correlating them defeats the purpose of the first leg |
+| Stage then mask | Fresh executable private region (memory-scan concepts), followed by Class D protection rhythm on the same region | One sleep cycle | Staging alone is common in legitimate loaders; staging plus masking rhythm is not |
+| Access then move | Sysmon 10 sensitive-target access, followed by the accessor's first network connection (Sysmon 3) or first child process | Minutes | Credential-access tooling must eventually use what it took; the follow-on is the confirmation |
+| Silence then act | Provider-silence leg (Class H) scoped to a host, followed by script or LOLBin execution on that host with reduced logging | Hours | The silence was purchased to hide the action; any action inside the window inherits suspicion |
+
+Sequence engineering rules:
+- Every leg must be independently logged. A sequence built on an alert-only leg cannot be hunted retrospectively; build sequences from telemetry, and let the sequence itself be the alert.
+- Windows are set from baseline inter-leg timing, not from intuition, and are recorded in the analytic draft next to the FP counts.
+- A sequence that fires is investigated as its own incident shape, with the legs as chapters — responders who split it back into single events lose the context that made it fire.
+
+## Hunt library — standing hunts derived from this file's classes
+Hunts are the logged-only cells' working form: scheduled queries over retained telemetry that look for a class's residue without alerting. Each hunt below names its class, its residue, and its promotion rule (when a hunt becomes an alert).
+
+| Hunt | Class | Residue sought | Data source | Promotion rule |
+|---|---|---|---|---|
+| Library integrity drift | A | Processes whose monitored-library pages diverge from disk outside servicing windows | EDR integrity telemetry | Promote when a divergence coincides with a sensitive outcome in the same process |
+| Orphan stub regions | B | Small executable private regions in non-JIT processes that never host a thread | ETW-TI allocation history | Promote on co-occurrence with any sensitive operation |
+| Thin-stack operations | B / C | Sensitive operations whose stacks fall below the control-derived frame template | EDR stack telemetry | Promote after the template is validated per operation type in two consecutive exercises |
+| Protection rhythm | D | Private regions with repeated protection transitions in a regular cadence | ETW-TI protection history | Promote when a scan verdict for the region was ever non-clean |
+| Unwound-stack anomalies | E | Stacks failing return-site or unwind validation in otherwise ordinary processes | EDR stack diagnostics | Stays a hunt until the product's validation depth is documented or exercise-proven |
+| Donor-parent children | F | Children claiming high-value donor parents, scored by baseline pair frequency | Sysmon 1 + baseline table | Promote the creator-mismatch leg (worked example 1); keep frequency-only hits as hunts |
+| Scan-absent script hosts | G | Script hosts with 4104 volume but no corresponding scan events against their own baseline | 4104 + AMSI provider telemetry | Promote the memory leg (worked example 2); absence alone stays a hunt |
+| Scoped provider silence | H | Per-process / per-host provider volume drops against role baselines | Consumer-side volume monitoring | Promote host-scoped silence in sequence with execution (sequence table above) |
+| First-seen drivers, fleet-wide | BYOVD | Driver hashes never before seen on any fleet host, ranked by signer rarity | Sysmon 6 aggregated | Catalogue hits alert immediately; first-seen stays a hunt outside server change windows |
+| Unbacked region ageing | Mapping | Unbacked executable regions persisting across scan cycles without executing | Scan region inventory | Promote on thread-start or protection-change escalation |
+| Sensitive-target access census | Injection support | All non-allowlisted accessors of credential-store and security processes, weekly census | Sysmon 10 | Census is the allowlist's audit; new accessor shapes become candidate analytics |
+| Autologger drift | H | Any change to Autologger / session configuration keys, diffed weekly against the golden record | Sysmon 12-14 | Any unexplained diff promotes immediately — the legitimate change rate is near zero |
+
+Hunt governance: every hunt has an owner, a cadence, and a written disposition for its hits (benign-explained, promoted, or escalated). A hunt whose hits are never dispositioned is deleted at the quarterly review — undispositioned hunts are how residue libraries become noise archives.
+
+### Worked example 5 — Indirect-syscall stack analytic (Sigma-style descriptive form)
+Purpose: detect the indirect syscall class (Class C) by validating the full stack chain on sensitive operations, extending worked example discipline from the earlier walkthrough into a standing analytic.
+
+Descriptive rule sketch:
+- Title: Sensitive operation with a stack frame that does not resolve to a loaded module.
+- Log source: EDR stack capture attached to sensitive memory / thread operations (the ETW-TI outcome set as surfaced by the sensor).
+- Selection (all must hold):
+  - The operation is in the sensitive set recorded for Class B / C tuning (cross-process allocation or write, remote thread creation, protection change to executable on a remote or freshly allocated region).
+  - The captured stack, walked to the product's documented depth, contains at least one frame whose address resolves to no loaded module in the process, OR the return address below the system-library frame is unbacked.
+  - The process is not a JIT host for this role (signer + role list, as in worked example 3).
+- Exclusions: documented low-level system utilities by signer, each with a named owner and review date.
+- False-positive management: two exercise cycles in hunt mode before alerting; frame-resolution failures caused by the sensor's own walk limits are classified as pipeline findings, not detections.
+- Level: high.
+
+Round record (illustrative lab values):
+| Step | Observation |
+|---|---|
+| Prediction | Blue predicted: hook layer silent (by construction), kernel outcome present, stack leg is the whole question |
+| Control | Identical operation via the ordinary library route — full chain resolves; analytic silent |
+| Variant | Indirect-route operation — outcome identical in kernel telemetry; the frame below the library frame unbacked; analytic fired |
+| Variant-of-variant | The neighbouring variant with additional synthetic framing (Class E overlap) — return-site validation leg fired where frame resolution alone would have passed; recorded as the Class E hunt's first exercise evidence |
+| Baseline FP test | Browser + .NET + a signed low-level utility: JIT hosts excluded by list; the utility produced one hit, dispositioned to the signer exclusion with a review date |
+| Verdict | Class C cell moves to Alerted (this build, this policy, this walk depth — qualifiers recorded); Class E cell remains Logged only with a hunt, honestly reflecting its research-stage status |
+
+Lesson carried into the matrix: Classes B, C, and E are one detection problem at three depths — origin, chain, and authenticity. The matrix keeps them as separate rows because products genuinely differ per depth, but the analytic backlog treats them as one epic, and a fix at the deeper level is retested against all three rows.
+
+### Detection-engineering pitfalls specific to this domain
+| Pitfall | Why it happens | Consequence | Counter-practice in this file |
+|---|---|---|---|
+| Alerting on the tampered layer's own report | The hook / provider log is the easiest source to query | The class that blinds the layer blinds the detection | Every analytic names a source outside the layer its class acts on (selection matrix) |
+| Treating absence as a sensor gap without checking configuration | Exclusions and disabled event classes look identical to blindness | Vendor escalations for the team's own config | The Sysmon reading rules: absent ID has three causes; the record states which |
+| Writing the analytic against the proof artefact instead of the class | The proof is concrete; the class is abstract | The next variant walks past a rule fitted to one sample | Variant retest rule in the regression discipline: one neighbouring variant after every fix |
+| Ignoring the sensor's own footprint | The sensor hooks, injects, and scans — it is part of the memory landscape it inspects | Integrity analytics fire on the sensor itself; scan comparisons whitelist nothing and drown | Known-patcher whitelists begin with the sensor and servicing, stated explicitly in the scan concepts |
+| Severity inflation for research-stage classes | Rare classes make impressive findings | SOC attention misallocated away from low-precondition classes | Severity guidance weights by precondition and in-the-wild evidence; Class E is labelled research-stage in every artefact |
+| Letting the coverage matrix become a compliance exhibit | Matrices are easy to present and hard to keep honest | Cells stay green after the version that earned them is gone | Per-version verdicts and the quarterly regression rule; a stale cell is reported as unknown |
+
+## Field-level reference — the events the analytics are built from
+Analytics fail at the field level more often than at the concept level. These tables fix the exact fields used by this file's analytics for the three highest-value Sysmon events, plus the operation classes of the Threat Intelligence provider as documented in Microsoft's and published sensor research. Field names are as emitted; where a field's semantics are commonly misread, the misreading is called out.
+
+### Sysmon Event ID 1 (ProcessCreate) — fields that carry analytic weight
+| Field | What it actually contains | Analytic use | Common misreading |
+|---|---|---|---|
+| ProcessGuid | A GUID unique to this process instance across the host's Sysmon lifetime | Join key for every other event about this process | Treating ProcessId as a stable join key — PIDs are reused; the GUID is the identifier |
+| ParentProcessGuid | GUID of the reported parent process instance | Pair-frequency baselining for Class F | Assuming it identifies the creator — it identifies the reported parent, which is the field the spoofing class influences |
+| ParentProcessId / ParentImage / ParentCommandLine | The reported parent's identity as recorded at creation | Donor-parent selection legs in worked example 1 | Reading ParentImage as ground truth rather than as a claim to be corroborated |
+| Image / CommandLine | The child's image path and full command line as created | LOLBin and script-host analytics | CommandLine can be modified in memory after creation; the event records the creation-time value, which is precisely its evidentiary value |
+| IntegrityLevel | The child's mandatory integrity level | Session / privilege mismatch legs | Ignoring it — a medium-integrity child of a system donor is a scored anomaly input |
+| Hashes | Configured hash algorithms over the image (e.g. SHA256, IMPHASH when configured) | Image identity independent of path | Assuming hashes exist when the configuration did not enable the algorithm |
+| LogonGuid / User | The logon session and account context | Session-mismatch legs (Class F), identity correlation | Comparing User strings across sources with different formatting instead of comparing session GUIDs |
+| CurrentDirectory | The child's working directory at creation | Writable-directory execution legs | Rarely collected in summaries, yet it separates installed-tool execution from staged execution |
+
+### Sysmon Event ID 10 (ProcessAccess) — fields that carry analytic weight
+| Field | What it actually contains | Analytic use | Common misreading |
+|---|---|---|---|
+| GrantedAccess | The access mask actually granted (after any object-callback stripping), as a hexadecimal mask | The LSASS and cross-process access analytics; documented analytic masks for credential-store access cluster around read + virtual-memory operation rights | Alerting on the requested access when the source records granted — the granted mask is what the accessor can actually use, and stripping by a registered callback is visible exactly here |
+| SourceImage / TargetImage | Accessor and target images | The source-target pair analytics | Scoping by target alone — the same mask to the same target is routine for the sensor and anomalous for an unsigned accessor |
+| CallTrace | Stack of the accessor at open time, as symbolised addresses with module offsets | Stack legs for access analytics; frames outside loaded modules corroborate Classes B / C in sequence | Discarding it as decoration — it is the only stack Sysmon itself ships |
+| SourceProcessGuid / TargetProcessGuid | Instance-stable identifiers for both parties | Sequence joins (access-then-move) | Joining on PID and silently merging two process lifetimes |
+
+### Sysmon Event ID 8 (CreateRemoteThread) — fields that carry analytic weight
+| Field | What it actually contains | Analytic use | Common misreading |
+|---|---|---|---|
+| StartAddress | The address the remote thread begins executing | Unbacked-start analytics (worked example 3) | Treating the address as meaningful without resolving its backing region in the target |
+| StartModule | The module containing StartAddress, when it resolves | Empty StartModule with a resolvable-looking address is the manual-mapping residue | Assuming an empty StartModule means a sensor failure — it is the signal |
+| StartFunction | The function name when symbol resolution succeeds | Legitimate-injection discrimination (known framework entry points) | Expecting it populated for private code — it will not be, by construction |
+| SourceImage / TargetImage | Creator and target of the remote thread | Source-target allowlist pairs (debuggers, security tooling) | Allowlists keyed on target only, which blind the rule to new sources |
+
+### ETW Threat Intelligence — operation classes (as surfaced by PPL consumers and EDRs)
+The provider's events are consumed through protected consumers, so most assessors meet them as EDR telemetry rather than raw ETW. The operation classes below are the documented vocabulary for that telemetry; findings should name the class, not paraphrase it.
+
+| Operation class | What it records | Classes it serves |
+|---|---|---|
+| Remote virtual-memory allocation | Cross-process allocation with size and protection | Injection staging, manual mapping (Classes B / C outcome leg) |
+| Local virtual-memory allocation (sensitive cases) | Allocation patterns the provider flags for local processes | Staging within the accessor's own process |
+| Virtual-memory protection change | Protection transitions, local and remote, with the new protection | Sleep-masking rhythm (Class D), preparation steps of mapping classes |
+| Cross-process memory write | Writes into another process's memory | Injection delivery step |
+| Remote thread creation | Thread creation into another process at provider fidelity | Injection execution step; corroborates Sysmon 8 |
+| Thread context operations | Getting / setting thread context cross-process | Thread-redirection family |
+| Asynchronous procedure call operations | APC queuing to threads in other processes | APC-based injection variants |
+| Credential-store access patterns | Operations against the credential store process's memory as surfaced by the provider | The ETW-TI leg of the LSASS analytics |
+
+Reading rule: ETW-TI records that the operation occurred and its parameters; it does not record which userland route requested it. That asymmetry — outcome visible, route invisible — is the single most important fact in this file, and it is why outcome-based analytics survive every userland class.
+
+## Per-class assessment question bank
+Before any round, the lead assessor answers these questions in writing for the class under test. They are the Phase 2 hypothesis discipline made concrete; a round whose questions are unanswered does not start.
+
+| Class | Questions that must be answered before execution |
+|---|---|
+| A — Hooking tamper | Which libraries does this sensor hook, per its documentation? Does it self-check hook integrity, and at what trigger? What does its heartbeat report when integrity is lost? Which kernel source will corroborate the outcome leg? |
+| B — Direct syscalls | Which operations does the sensor treat as sensitive enough to capture stacks for? What walk depth and resolution does it document? Is the JIT-host exclusion list current for this host role? |
+| C — Indirect syscalls | Does the sensor validate below the top frame? Does it compare against per-operation stack templates or only module resolution? What did the control run's stack for this exact operation look like? |
+| D — Sleep masking | What are the product's scan triggers and, if periodic, its interval behaviour? Does it retain per-region verdict history? Can the lab observe a verdict change across the masking cycle? |
+| E — Stack spoofing | Which validation legs exist (return-site, unwind, history correlation) per vendor documentation, and which are only claimed in marketing material? What is the fail-open / fail-closed behaviour on unwalkable stacks, proven by the corrupted-stack control? |
+| F — PPID spoofing | Does the EDR's process record expose the kernel creator, or only the reported parent? Which legitimate attribute-based creators exist in this environment, by signer? What is the baseline pair-frequency table's coverage window? |
+| G — AMSI tamper | Does 4104 analysis run independently of AMSI verdicts in the local pipeline? Is the amsi.dll region's protection telemetry available, and from which source? What is each script host's scan-event baseline? |
+| H — ETW tamper | Which providers feed which production detections (the inventory, filled in for this environment)? What are the per-provider silence thresholds? Who owns Autologger configuration changes in change management? |
+| BYOVD | Is the blocklist enabled and current on this exact host (verified, not assumed)? Is HVCI on? What is the heartbeat-loss threshold, and has the simulated-silence drill ever been run before this assessment? |
+
+## Coverage quick-reference card
+The whole file compressed to the card an assessor carries into the lab. If a claim in a finding contradicts this card, the finding is wrong or the card is out of date — either way, one of them gets corrected before the report ships.
+
+| If the class acts on… | It cannot hide… | So the analytic lives in… |
+|---|---|---|
+| Userland hooks (A) | Kernel outcomes, its own integrity residue | Integrity telemetry + outcome correlation |
+| The transition route (B, C) | The operation's kernel outcome, the stack's deep shape | Stack validation on sensitive outcomes |
+| Its own memory at rest (D) | The protection rhythm, verdict history across scans | Trigger-based scanning + sequence analytics |
+| The presented stack (E) | Return-site accuracy, unwind coherence, execution history | Deep validation, honestly labelled research-stage |
+| Reported parentage (F) | The kernel's creator record, session facts | Creator / session / baseline correlation |
+| The in-process scanner (G) | 4104 content, the scan region's memory telemetry | Three-leg structure: memory, absence, disagreement |
+| The event feed (H) | Sibling feeds, session configuration records, scoped silence itself | Provider-health monitoring with thresholds |
+| The kernel itself (BYOVD) | Everything recorded before the driver loaded, and the silence afterwards | Driver-load analytics + independent heartbeat alerting |
+
+## Analytic lifecycle — from draft sketch to standing detection
+The analytics drafted in exercises decay unless they are managed as artefacts with a lifecycle. This section is the management discipline that connects the purple-team rounds to production detection content.
+
+| Stage | Artefact state | Entry test | Exit test |
+|---|---|---|---|
+| Sketch | Sigma-style descriptive form in the exercise record | Names its sources, legs, and expected false positives | A second engineer can implement it without asking the author a question |
+| Hunt | Scheduled query, hits dispositioned by an owner | Runs against retained telemetry for at least one full baseline cycle | FP population is enumerated, not estimated |
+| Candidate alert | Alerting in the lab / staging pipeline only | FP rate measured against the baseline workload set | FP rate inside the team's agreed budget for its severity |
+| Production alert | Live in the SOC queue with a runbook reference | Runbook states the class, the legs, and the first three investigation steps | First production firing (true or false) is reviewed and the review is filed |
+| Tuned | Adjusted after production evidence | Change recorded with the evidence that motivated it | Retest round for its class is scheduled (regression discipline) |
+| Retired | Removed or replaced | A named successor analytic or a documented decision that the class is covered elsewhere | Coverage matrix updated in the same change — a retired analytic with a green matrix cell is a false claim |
+
+Lifecycle rules:
+- An analytic's severity is set by its measured FP rate and the class's precondition weighting, not by the author's enthusiasm at draft time.
+- Every production analytic carries its creation provenance: which exercise round, which control and variant exports, which sensor version. Provenance is what makes a later regression verdict possible.
+- Exclusions and allowlists inside an analytic are sub-artefacts with their own review dates; the analytic's review is incomplete if its allowlists were not reviewed with it.
+- When a sensor version changes, analytics do not automatically re-validate. The quarterly regression re-run is what re-earns their production status, and the matrix records the version each analytic was last validated against.
+
+### Worked example 6 — Hollowing corroboration analytic (Sigma-style descriptive form)
+Purpose: detect the process image replacement class by corroborating Sysmon's dedicated tampering event with creation context, rather than relying on either alone.
+
+Descriptive rule sketch:
+- Title: Process tampering event with anomalous creation context.
+- Log sources: Sysmon Event ID 25 (ProcessTampering) as the primary leg; Sysmon Event ID 1 for the same ProcessGuid as the context leg.
+- Selection:
+  - Primary: Event ID 25 records an image-replacement type for the process.
+  - Context boost (any one raises severity): the creating parent is a script host or LOLBin-class process; the child's command line is empty or minimal relative to its image's baseline; the child makes a network connection (Sysmon Event ID 3) or creates a remote thread (Event ID 8) shortly after the tampering event.
+- False-positive management: the legitimate population for image replacement is near zero; hits are investigated, not allowlisted, on first sight. Any recurring legitimate source discovered is documented with its vendor explanation before any exclusion is written.
+- Level: high; critical with the network or remote-thread boost.
+
+Round record (illustrative lab values):
+| Step | Observation |
+|---|---|
+| Prediction | Blue predicted: Event ID 25 fires (the lab's Sysmon version supports it); the open question was console correlation, not generation |
+| Control | The same host image created and run normally — no tampering event; analytic silent |
+| Variant | Benign marker run under the replaced-image proof — Event ID 25 fired with the replacement type; the EDR console surfaced its own memory-divergence record for the same process; both legs present |
+| Baseline FP test | Full baseline workload plus the software-distribution cycle: zero tampering events |
+| Verdict | Class cell (hollowing) recorded Alerted with two independent sources named; the finding notes the version gate (Sysmon v13+ for Event ID 25) so the verdict is not generalised to older deployments |
+
+Lesson: the highest-fidelity events still earn their severity from corroboration. Event ID 25 alone would have been a high; Event ID 25 plus the creation context is what lets a responder act without a second verification round — and stating the version gate in the verdict is what keeps the claim true outside this lab.
+
+### Programme roles in the analytic lifecycle — who signs what
+| Decision | Owner | Evidence they sign against |
+|---|---|---|
+| Sketch accepted as a hunt | Detection engineering lead | The exercise record and its FP expectations |
+| Hunt promoted to candidate alert | Detection engineering lead + SOC representative | Measured FP rate over the baseline cycle |
+| Candidate promoted to production | SOC lead | Runbook exists; first-firing review is scheduled |
+| Analytic tuned after production evidence | Analytic author | The firing review or exercise retest that motivated the change |
+| Analytic retired | Detection engineering lead | Successor coverage named; matrix updated in the same change |
+| Class cell marked covered in the matrix | Facilitator / scorer | A current-version exercise verdict — never an analytic's existence alone |
+
+The signature table exists because the most common programme failure is a coverage claim with no accountable name attached. Every green cell in the matrix traces to a person, a round, and a sensor version; a cell that cannot produce all three on demand is reclassified as unknown at the next review, without debate.
+
 ## Self-check
 Before closing an assessment, confirm each item in writing:
 - [ ] Authorization record names the lab hosts, sensor, and families in scope.

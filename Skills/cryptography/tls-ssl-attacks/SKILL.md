@@ -494,6 +494,481 @@ Avoid these errors, which repeatedly weaken TLS assessments and reports:
 - Recommending "enable HSTS" without checking subdomain readiness,
   which can break services and cause the fix to be rolled back.
 
+## Named attack reference
+The historical TLS attacks below recur in scanners and reports, often as
+bare names. Each is a specific protocol or implementation behaviour with
+specific preconditions; none of them follows from a version banner alone.
+Use this section to decide which attacks are even plausible against a
+given endpoint before running the protocol test in Phase 6, and to phrase
+the finding with the attacker's actual required position.
+
+### Attack summary table
+
+| Attack | Year | Target layer | Core precondition | Effect when exploited |
+|---|---|---|---|---|
+| BEAST | 2011 | TLS 1.0 CBC records | Attacker-chosen plaintext sent next to a secret in the same connection; predictable chained IVs | Byte-by-byte recovery of secrets such as session cookies |
+| CRIME | 2012 | TLS or SPDY compression | Attacker input compressed together with a secret; ciphertext length observable | Recovery of secrets such as cookies from length changes |
+| BREACH | 2013 | HTTP response compression | Attacker input reflected in a compressed response body that also contains a secret | Recovery of secrets such as CSRF tokens from length changes |
+| Lucky13 | 2013 | CBC suites in TLS / DTLS | Many connections sending crafted records; timing differences in padding and MAC processing measurable | Plaintext recovery through a timing padding oracle |
+| POODLE | 2014 | SSLv3 CBC suites | SSLv3 accepted, CBC negotiated, attacker can force fallback and make the victim issue crafted requests | Recovery of secret bytes, classically cookies, one byte at a time |
+| DROWN | 2016 | SSLv2 plus RSA key transport | Any server sharing the RSA key or certificate supports SSLv2; attacker records TLS sessions | Decryption of recorded TLS sessions through an SSLv2 padding oracle |
+| Sweet32 | 2016 | 64-bit block ciphers (3DES, Blowfish) in CBC | Very large volume of traffic under one key on a long-lived connection | Plaintext block recovery from birthday collisions |
+| ROBOT | 2017 | RSA PKCS#1 v1.5 key transport | Server answers distinguishably to invalid PKCS#1 v1.5 padding in RSA key exchange | Decryption of recorded sessions; RSA signing operations against the server key |
+| Raccoon | 2020 | Finite-field DH key exchange, TLS 1.2 and earlier | Server reuses DH shares across connections; fine-grained timing measurable over many connections | Recovery of the premaster secret for a recorded session |
+| ALPACA | 2021 | Cross-protocol, certificate scope | A second-protocol server (mail, FTP, other) holds a certificate valid for the target web hostname; attacker can redirect the victim's connection | Cross-protocol content confusion, credential or data theft, security-control bypass |
+
+### POODLE (CVE-2014-3566)
+POODLE (Padding Oracle On Downgraded Legacy Encryption) targets CBC
+suites in SSLv3. SSLv3 does not protect CBC padding bytes with the MAC,
+so a server that reveals whether padding is valid becomes a decryption
+oracle. The attacker needs a network position, the ability to make the
+victim's client issue requests with a secret (classically a cookie) at a
+controlled offset, and a way to force the connection down to SSLv3 —
+browsers once retried failed handshakes at lower versions, which the
+attacker induced by breaking modern handshakes. Each secret byte takes
+on the order of a few hundred requests. A later variant hit TLS
+implementations that reused SSLv3-style padding handling without fully
+checking padding bytes, so "SSLv3 disabled" is the primary verdict and
+"TLS padding checked correctly" is the follow-up question. Remediation:
+disable SSLv3 entirely; TLS_FALLBACK_SCSV (RFC 7507) additionally lets
+clients and servers refuse attacker-induced fallback below their best
+shared version.
+
+### DROWN (CVE-2016-0800)
+DROWN (Decrypting RSA with Obsolete and Weakened eNcryption) is a
+cross-protocol attack: SSLv2 support anywhere the same RSA key or
+certificate is deployed turns that SSLv2 endpoint into a Bleichenbacher
+padding oracle against RSA key exchange. The attacker passively records
+TLS sessions that used RSA key transport, then submits modified versions
+of the recorded key-exchange ciphertext to the SSLv2 service and uses
+its responses to decrypt the session. General DROWN required large
+numbers of SSLv2 connections; a "special DROWN" variant abused an
+OpenSSL SSLv2 implementation flaw to cut the cost sharply. The critical
+scoping lesson is that the vulnerable service may not be the TLS service
+being tested: mail servers, legacy appliances, or forgotten hosts
+sharing the certificate are all in play. Remediation: disable SSLv2 on
+every service using the key, and prefer forward-secret key exchange so
+recorded sessions do not depend on the long-term RSA key at all.
+
+### ROBOT (2017)
+ROBOT (Return Of Bleichenbacher's Oracle Threat) showed that the 1998
+Bleichenbacher padding oracle against RSA PKCS#1 v1.5 encryption was
+still reachable in TLS RSA key transport in many mainstream products,
+nearly two decades after countermeasures were published. Implementations
+leaked padding validity through distinct alert messages, connection
+behaviour, or timing, giving the attacker an oracle strong enough to
+decrypt a recorded RSA key-exchange session. Because the oracle performs
+an RSA private-key operation on attacker-chosen input, it can also be
+abused to produce signatures with the server's key. Testing means
+sending crafted ClientKeyExchange messages and comparing error and
+timing behaviour across padding-valid and padding-invalid variants — a
+dedicated protocol test, not a banner check. Remediation: disable RSA
+key transport suites in favour of (EC)DHE, or run a stack with proven
+constant-behaviour countermeasures.
+
+### Raccoon (CVE-2020-1968)
+Raccoon targets finite-field Diffie-Hellman key exchange in TLS 1.2 and
+earlier. When the shared DH secret begins with zero bytes, those bytes
+are stripped before the secret feeds the key derivation, and the
+resulting computation time differs measurably. A single difference is
+far too small to observe, but servers that reuse the same DH share
+across many connections let the attacker collect the statistics needed
+to turn the timing leak into equations of the Hidden Number Problem and
+recover the premaster secret for a recorded session. Preconditions are
+therefore specific: static or reused DH shares, DH (not only ECDHE)
+suites offered, and an attacker who recorded the target session and can
+open many connections to the server. Remediation: never reuse DH
+shares, prefer ECDHE, and migrate to TLS 1.3, which derives keys
+differently and is not affected in this form.
+
+### ALPACA (2021)
+ALPACA (Application Layer Protocol Confusion Attack) exploits the fact
+that a certificate authenticates a hostname, not a protocol. If a
+non-HTTPS service — classically an FTP or mail server — holds a
+certificate valid for a web application's hostname (through a wildcard
+or a shared multi-name certificate), an attacker with a network position
+can redirect the victim's HTTPS connection to that other service. The
+two protocols are confused for each other: attacker-controlled content
+uploaded or reflected through the second protocol can be served in the
+web origin's context, enabling data theft and bypass of web security
+controls. Testing requires mapping every service that presents a
+certificate covering an in-scope web hostname, not just web servers.
+Remediation: keep certificates scoped per service, use ALPN strictly so
+endpoints reject the wrong protocol, and apply the cross-protocol
+countermeasures published with the attack, such as protocol-specific
+greetings and strict SNI handling.
+
+### BEAST (CVE-2011-3389)
+BEAST (Browser Exploit Against SSL/TLS) attacks CBC in TLS 1.0, where
+each record's IV is the last ciphertext block of the previous record and
+therefore predictable to a network attacker. An attacker who can get
+chosen plaintext encrypted adjacent to a secret — the original proof of
+concept abused a browser plug-in weakness to escape same-origin limits —
+can guess the secret one byte at a time by adjusting the chosen block so
+that a correct guess produces a recognisable ciphertext equality. The
+attack is historical context for why TLS 1.0 is retired: mitigations
+were explicit random IVs in TLS 1.1 and later, and a browser-side record
+splitting workaround. In a modern assessment, BEAST matters mainly as
+the verdict attached to any remaining TLS 1.0 CBC endpoint, not as a
+practical demonstration to reproduce.
+
+### CRIME (CVE-2012-4929) and BREACH (CVE-2013-3587)
+CRIME recovers secrets from TLS-level (or SPDY) compression: when
+attacker-chosen text is compressed in the same stream as a secret such
+as a cookie, a guess that matches secret bytes compresses better, and
+the attacker reads the result from ciphertext lengths. BREACH moved the
+same oracle one layer up, to ordinary HTTP gzip compression of response
+bodies, where the secret is typically a CSRF token and the attacker
+input is a reflected request parameter. CRIME is closed by disabling
+TLS compression, which every modern stack does. BREACH cannot be closed
+by a TLS setting; mitigations are application decisions: do not compress
+responses that mix secrets with reflected input, mask tokens with a
+per-response random value, add length-hiding padding, and enforce
+origin checks so the attacker cannot trigger the victim's requests.
+Report the two separately: CRIME is a server TLS configuration verdict,
+BREACH is an application behaviour verdict that TLS testing discovers
+but application testing confirms.
+
+### Lucky13 (CVE-2013-0169)
+Lucky13 is a timing attack on the MAC-then-encode-then-encrypt CBC
+construction used by TLS and DTLS. Processing time for a received record
+depends on how much padding must be stripped before the MAC check, and
+carefully crafted records turn that small difference into a padding
+oracle that recovers plaintext after large numbers of sessions against
+the same connection context. It demonstrated that CBC in TLS was not
+merely old but structurally fragile: correct remediation is constant-time
+record processing in the library and, at the configuration level,
+preferring AEAD suites and TLS 1.3, which removed CBC suites entirely.
+A Lucky13 claim in a report should name the stack behaviour tested; for
+patched modern libraries the honest verdict is usually "class closed by
+AEAD-only policy", not a fresh timing measurement.
+
+### Sweet32 (CVE-2016-2183)
+Sweet32 is a birthday-bound attack on 64-bit block ciphers — 3DES and
+Blowfish — used in CBC mode. After roughly 2^32 blocks encrypted under
+one key, ciphertext blocks begin to collide, and a collision leaks the
+XOR of the two plaintext blocks; with enough known or chosen plaintext
+in the stream, the unknown block (for example part of a cookie or a
+Basic-auth credential) can be recovered. The original research
+demonstrated recovery against long-lived 3DES connections after
+capturing hundreds of gigabytes of traffic, so the practical
+preconditions are a persistent connection, high volume, and repeated
+secret material — VPNs and long-lived tunnels are the realistic
+exposure, not a single page load. Remediation: retire 3DES and Blowfish
+from TLS entirely; where legacy constraints remain, enforce strict
+rekeying limits well below the birthday bound.
+
+## Certificate-validation flaw classes
+Beyond the per-certificate catalogue above, validators themselves fail
+in recurring classes. Knowing the classes tells you which test
+certificates to build; a client that passes the self-signed test may
+still fall to one of these.
+
+- Error-code confusion: verification APIs that return rich error values
+  are consumed by code that treats any non-exception result, or the
+  wrong constant, as success. The 2012 study "The Most Dangerous Code in
+  the World" showed this pattern across non-browser TLS stacks, where
+  middleware and SDKs silently disabled validation. Test by presenting
+  each invalid class separately, because the bug may swallow only some
+  error paths.
+- Chain-building errors: verifiers that ignore the basicConstraints
+  CA flag let any leaf certificate sign for other names; verifiers that
+  ignore nameConstraints accept certificates issued outside a
+  subordinate CA's permitted subtree; verifiers that skip path-length
+  or key-usage checks accept chains no conforming client would. Build
+  test chains for each property, not only fully bogus certificates.
+- Hostname matching errors: wildcards matched beyond the left-most
+  label, wildcards matched against IP addresses, embedded partial
+  wildcards, and matching against the deprecated CN field when SANs are
+  present. The historic null-prefix class — a CA issuing a name
+  containing an embedded NUL byte, which C-string verifiers then
+  truncated — is closed in maintained software but still defines the
+  test shape: names are compared as the verifier parses them, not as
+  they were issued.
+- Differential behaviour: the Frankencerts research (2014) generated
+  mutated certificates and showed major validators disagreeing on the
+  same input. Where a target ships its own validator (embedded,
+  appliance, custom stack), expect disagreement with browser behaviour
+  and test the target's validator on its own terms.
+- Revocation soft-fail: clients that cannot reach a CRL or OCSP
+  responder proceed anyway, so a revoked certificate remains usable
+  against them. Stapling shifts this to the server; test what the
+  client does when the stapled response is absent, expired, or invalid,
+  not only whether revocation data exists.
+
+### Certificate Transparency log analysis
+CT logs (RFC 6962) record publicly trusted certificates, and they are
+an assessment source in their own right, independent of the target's
+cooperation:
+
+- Inventory: enumerate every certificate ever issued for in-scope
+  domains via public log search (for example crt.sh or Censys). Names
+  in SANs routinely reveal forgotten subdomains, staging hosts, and
+  internal naming conventions — each is a candidate TLS endpoint for
+  Phase 1 that DNS alone may not disclose.
+- Issuance control: flag certificates from CAs or ACME accounts the
+  owner does not recognise. An unexpected issuer is either shadow IT or
+  a mis-issuance indicator, and both need an owner answer. Compare
+  against the domain's CAA records (RFC 8659), which state which CAs
+  may issue at all.
+- Pre-certificates: a logged pre-certificate proves issuance intent
+  before deployment, useful for confirming that a suspicious live
+  certificate corresponds to a legitimate planned deployment.
+- Hygiene: find certificates still logged as valid for decommissioned
+  hosts, duplicate keys across environments, and certificates whose
+  names expose internal infrastructure in a public log permanently.
+- Limit: CT covers publicly trusted issuance. Internal PKI certificates
+  never appear, so absence from CT proves nothing about an internal
+  service; state that boundary in the report.
+
+## Implementation bug classes
+Protocol-correct configurations still fall to library bugs. Three
+classes account for the landmark cases and define what to test for in
+unmaintained or embedded stacks.
+
+### Memory over-read: the Heartbleed class (CVE-2014-0160)
+The TLS heartbeat extension (RFC 6520) lets one side send a payload and
+a declared length, and receive the same payload back. OpenSSL's
+implementation copied the declared length from peer memory without
+checking it against the actual record length, so a crafted heartbeat
+request returned up to 64 KiB of process memory per request — repeatedly,
+and without any log entry. Returned memory could include session keys,
+credentials, and the server's private key, which is why the response to
+Heartbleed was key replacement and certificate re-issuance, not patching
+alone. Assessment rules for the class: extension support is not proof —
+only the permitted active probe distinguishes a patched build; and any
+confirmed over-read on a long-unpatched service is reported with the
+assumption that key material is compromised until the owner proves
+rotation.
+
+### Signature-verification skips
+A second class silently skips the check that authenticates the peer:
+
+- Apple's "goto fail" flaw (CVE-2014-1266): a duplicated `goto fail`
+  line in SecureTransport's signed-key-exchange verification exited the
+  function with a success status before the signature was ever checked,
+  so an attacker could present any ephemeral key with an invalid
+  signature and be accepted as the server.
+- GnuTLS (CVE-2014-0092): error handling inside certificate
+  verification returned a success code on a failure path, so invalid
+  certificates verified as valid in affected versions.
+- BERserk (2014): Mozilla's NSS library failed to check length fields
+  correctly when verifying RSA PKCS#1 v1.5 signatures, allowing forged
+  signatures that conforming verifiers would reject.
+
+The shared shape is an early exit or an error value misread as success.
+These are library-version facts, not configuration facts: establish the
+exact library and build in scope, check the vendor's fixed versions,
+and where possible prove behaviour with the corresponding invalid-input
+test rather than asserting from a banner.
+
+### Handshake state-machine flaws
+A third class accepts handshake messages in the wrong state or skips a
+state entirely. The OpenSSL ChangeCipherSpec injection (CVE-2014-0224)
+let an attacker force early, weak keying material when both peers ran
+vulnerable OpenSSL. The SMACK research (2015) systematically found
+state-machine skips across stacks, several of which enabled FREAK-style
+downgrades by accepting export parameters the client never offered.
+Assessment consequence: for embedded and rarely updated stacks, forced-
+negotiation tests (Phase 3) double as state-machine tests — a server
+that accepts a message sequence no conforming stack would accept is a
+finding even if no named attack is attached.
+
+## TLS 1.3 specifics
+TLS 1.3 (RFC 8446) removed whole attack families — static RSA and DH key
+transport, renegotiation, compression, and CBC suites are gone, and
+forward secrecy is mandatory in the (EC)DHE modes. It introduced its own
+test surface:
+
+- 0-RTT early data: data sent on a resumed connection before the
+  handshake completes is not protected against replay by the protocol.
+  RFC 8446 lists server-side mitigations (single-use tickets, recording
+  ClientHello values within a freshness window), but the application
+  remains responsible: early data must carry only idempotent, safe
+  operations. Test by replaying captured early data against the target
+  with test accounts and observing whether a state-changing effect
+  repeats. A server that accepts 0-RTT for payment, transfer, or
+  settings-change requests has a finding regardless of library quality.
+- PSK modes: resumption uses pre-shared keys in two modes — psk_ke,
+  which provides no forward secrecy for the resumed session, and
+  psk_dhe_ke, which mixes in a fresh (EC)DHE exchange. A server willing
+  to negotiate psk_ke reintroduces exactly the recorded-traffic risk
+  TLS 1.3 was designed to remove. Inspect which modes the server
+  accepts, not only whether resumption works. Ticket lifetimes are
+  also bounded by the specification (a ticket lifetime above seven
+  days is non-conformant) and should be short in policy.
+- Downgrade protection: a TLS 1.3-capable server that ends up
+  negotiating TLS 1.2 or below embeds a sentinel value in the last
+  eight bytes of ServerHello.random — the ASCII string "DOWNGRD"
+  followed by 0x01 for TLS 1.2, or 0x00 for TLS 1.1 and below. A client
+  that offered TLS 1.3 must check for this sentinel and abort if it
+  appears, which converts silent downgrade into a hard failure. Verify
+  the sentinel behaviour in handshake captures when testing stacks that
+  claim TLS 1.3, and remember TLS_FALLBACK_SCSV still protects the
+  older-version fallback path.
+- Encrypted handshake: certificates and most handshake messages after
+  ServerHello are encrypted, so passive captures prove less than they
+  did for TLS 1.2. Plan evidence collection at the endpoint (server
+  logs, client tooling, testssl.sh output) rather than relying on wire
+  captures alone.
+- Middlebox compatibility mode: TLS 1.3 sessions commonly mimic TLS 1.2
+  resumption on the wire (legacy session IDs, injected ChangeCipherSpec
+  messages). Do not report these artefacts as TLS 1.2 fallback; confirm
+  the negotiated version from the supported_versions extension.
+
+## Mutual TLS misconfigurations
+Client-certificate authentication fails quietly: the handshake succeeds
+and the application trusts an identity that was never really checked.
+Recurring misconfigurations to test explicitly:
+
+- Optional, not required: the server requests a client certificate but
+  accepts the connection without one, and the application treats the
+  resulting empty identity as authenticated or fails open to another
+  mechanism. Present no certificate and confirm the application refuses.
+- Over-broad trust store: the server trusts a large public CA bundle
+  for client authentication, so any certificate those CAs issue to
+  anyone — including an ordinary domain-validated server certificate —
+  is accepted as a client identity. Present a certificate from a
+  trusted-but-unintended CA and observe.
+- Identity mapping errors: the application reads the wrong field (CN
+  instead of the SAN that carries the identity), accepts any valid
+  certificate as a single shared or administrative identity, or maps
+  identities case-insensitively where the issuer does not. Test with
+  two distinct valid client certificates and confirm they map to two
+  distinct, correct authorisations.
+- No revocation for client certificates: server certificates get the
+  OCSP attention; client certificates often have no CRL or OCSP
+  checking at all, so a departed employee's or lost device's
+  certificate keeps working until expiry. Check the configured
+  revocation path and the certificate lifetime together.
+- Termination header spoofing: TLS terminates at a load balancer that
+  passes the client identity to the backend in a header. If the header
+  is not stripped from external requests, or the backend is reachable
+  directly, an attacker simply sets the header and becomes any client
+  identity. Test the backend path and header handling, not only the
+  front door.
+- Shared and embedded keys: one client certificate shared across a
+  fleet, or private keys embedded in a distributed application, means a
+  single extraction compromises every holder with no way to revoke one.
+- Hardening drift: mTLS endpoints are frequently internal and are
+  missed by the protocol and cipher policy applied to public endpoints;
+  include them in the same downgrade and suite enumeration.
+
+## Client-side transport failures
+Two client-side defences deserve their own tests because their failures
+are silent and their configuration lives outside the TLS handshake.
+
+### HSTS preload gaps
+HSTS is trust-on-first-use: before the first HTTPS visit, or after the
+policy expires, a browser can still be sslstripped (the 2009 technique
+of rewriting HTTPS links to HTTP from a network position). The preload
+lists shipped with browsers close that first-visit gap, but only for
+submitted domains. Check precisely:
+
+- Whether the domain is actually preloaded, not merely "preload ready":
+  the header must carry a max-age of at least one year (31536000
+  seconds), includeSubDomains, and the preload directive, and the
+  domain must have been submitted and accepted.
+- Subdomain coverage: preloading the apex with includeSubDomains covers
+  subdomains, but a subdomain operated separately may serve its own
+  weaker policy; new subdomains created after submission inherit the
+  apex policy, which also means an HTTP-only subdomain breaks — the
+  usual reason owners resist the fix, and a fact to surface early.
+- Removal reality: preload removal takes effect only as browsers ship
+  updated lists, over months. Treat preload as a one-way commitment in
+  remediation advice.
+- Non-web gaps: HSTS and preloading are browser mechanisms. Mail
+  clients, APIs, and native apps get nothing from them; their stripping
+  defence is enforced TLS in the client configuration itself.
+
+### Pinning failures
+HTTP Public Key Pinning (RFC 7469) was deprecated and removed from
+major browsers after real sites pinned themselves into outages and the
+mechanism proved abusable for hostile pinning. Pinning survives as an
+application-level control, mainly in mobile and thick clients, where
+its failure modes are:
+
+- No backup pin: pinning a single leaf or intermediate with no spare
+  pin means routine rotation either breaks the application or trains
+  operators to ship an emergency build with pinning disabled.
+- Leaf-only pinning without a rotation plan: the pin breaks at every
+  renewal unless issuance is controlled; CA or intermediate pins with
+  a backup survive rotation better but widen the trusted set.
+- Inconsistent coverage: pinning enforced in the main API client but
+  not in WebViews, background sync, analytics, or crash-reporting
+  flows, so the interception path simply moves to the unpinned flow.
+- Runtime disable switches: configuration flags, remote config, or
+  debug hooks that turn pinning off, present in production builds.
+- User-CA confusion: on platforms where the application opts into
+  trusting user-installed CAs, pinning may be the only control left;
+  test both together rather than treating them as alternatives.
+
+## Testing methodology
+A repeatable method keeps results comparable across endpoints and
+retests. The following workflow assumes the authorization record is
+complete and Phase 1 inventory exists.
+
+### testssl.sh workflow
+1. Run one full pass per endpoint, per SNI name, per port. A run
+   against a bare IP describes only the default virtual host.
+2. Work the output in a fixed order: protocols offered, server cipher
+   preference, forward secrecy and key-exchange groups, certificate
+   chain and transparency, then the named-vulnerability section.
+3. Use the individual check flags to isolate a single question on a
+   retest (for example the dedicated checks for Heartbleed, ROBOT,
+   DROWN, POODLE, Sweet32, or CCS injection) instead of re-running the
+   full scan and diffing noise.
+4. Remember that testssl.sh ships its own OpenSSL build with legacy
+   protocol support: it can offer SSLv3 or export suites that the
+   system OpenSSL of a modern distribution cannot. Record the tool
+   version with the evidence, since check coverage changes between
+   releases.
+5. Produce machine-readable output alongside the terminal log (the JSON
+   output options) so results across many endpoints can be normalised,
+   diffed between edge and origin, and compared exactly on retest.
+6. For names resolving to several addresses, test each address; CDN
+   and load-balanced fleets routinely present mixed postures.
+7. Mind the load: a full pass opens many connections. On small
+   appliances use the tool's throttling options and the engagement's
+   agreed rate limits, and stop on the agreed instability signals.
+
+### Interpreting grades and scanner verdicts
+Public grading services such as SSL Labs score an endpoint across
+protocol support, key exchange, and cipher strength, combine the
+scores into a letter grade, and then cap the grade when specific
+vulnerabilities or obsolete protocol support are present. Used well,
+grades are triage; used badly, they become the finding. Rules:
+
+- A grade describes one hostname on one address at one moment. It says
+  nothing about other SNI names, other addresses, the origin behind the
+  edge, STARTTLS services, or any client's validation behaviour.
+- Grades drift as criteria tighten: an unchanged server can lose a
+  grade when the rubric retires another protocol or suite. Report the
+  underlying facts (protocols, suites, groups, certificate properties)
+  so the finding survives rubric changes.
+- A top grade does not clear the classes grades cannot see: 0-RTT
+  replay, mTLS identity mapping, CT-log surprises, client validation,
+  and plaintext backend hops are all invisible to a handshake grader.
+- A capped or failing grade is a lead, not a verdict: identify which
+  specific check imposed the cap, then confirm it with the forced-
+  negotiation or protocol test from the workflow before reporting.
+- Scanner severity colours inside testssl.sh follow the same rule:
+  they rank what to confirm first. The report cites the handshake
+  evidence, and the scanner output is attached as supporting material.
+
+### Order of work and retest discipline
+- Sequence every endpoint the same way: passive observation, baseline
+  handshake, forced negotiation, named-attack checks, client tests,
+  then confirmation captures. Identical order makes negative results
+  meaningful and retests diffable.
+- Retest after remediation with the exact case that succeeded before
+  (same SNI, same forced version or suite, same invalid certificate),
+  plus the nearest variant, because fixes frequently close one path
+  and leave its sibling open.
+- Record tool names and versions, system time, and the address actually
+  tested for every run; TLS results against anycast and load-balanced
+  names are otherwise impossible to reproduce or dispute.
+
 ## Self-check
 Confirm every item before closing the assessment or submitting the report:
 

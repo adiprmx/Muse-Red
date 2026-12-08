@@ -484,6 +484,447 @@ Additional notes for defenders:
 | Reporting scanner evasion without proof | A pass verdict is not user impact | Show what the unscanned file actually does |
 | Re-testing after a fix with new accounts | Breaks comparability | Reuse the same accounts, files, and matrix |
 
+## Validation-layer taxonomy
+
+An upload pipeline is not one check. It is a chain of independent
+decisions made by different components, often at different times,
+and a finding exists wherever two components in the chain disagree
+about what the file is. Test each layer in isolation before chaining
+them; a bypass that works at one layer but is stopped at the next is
+still evidence about that layer, and it becomes exploitable the day
+the downstream layer is reconfigured.
+
+### The eight layers, in request order
+
+| # | Layer | Where it runs | What it actually inspects | Typical failure mode |
+|---|---|---|---|---|
+| 0 | Client-side validation | Browser JavaScript, HTML `accept` attribute | Filename string and browser-reported MIME type | Treated as a security control; bypassed by replaying the request directly |
+| 1 | Edge / WAF / reverse proxy | CDN rule, ModSecurity-style ruleset, proxy body filter | Raw multipart body, part headers, filename bytes | Rules match on one representation; the origin parses another |
+| 2 | Framework multipart parser | Servlet, PHP SAPI, Express/multer, Django, Rails, ASP.NET | Boundaries, part names, `filename`, part `Content-Type` | Duplicate parts, missing fields, or odd encodings bind differently than the validator expects |
+| 3 | Application extension check | Application code | Filename suffix, sometimes the whole name | Blocklist instead of allowlist; checks a different suffix than the server later uses |
+| 4 | Application MIME check | Application code, sometimes a sniffing library | Declared `Content-Type`, or type guessed from bytes | Trusts the client-declared header; or sniffs only the first bytes |
+| 5 | Content inspection | Magic-byte check, full parser, image decoder, AV engine | File bytes, structure, metadata, embedded content | Checks only a signature prefix; parser accepts files the validator rejected and vice versa |
+| 6 | Transformation | Image re-encoder, thumbnailer, document converter, archive extractor | Decoded content, then writes a new file | Output keeps attacker-controlled name, metadata, or trailing data; extraction writes outside its root |
+| 7 | Storage and serving | Filesystem, object storage, web server, CDN | Stored name, stored metadata, request path | Stored file is executed, sniffed, or served inline under an attacker-influenced type |
+
+### What each layer can and cannot prove
+
+| Layer result | What it proves | What it does not prove |
+|---|---|---|
+| Client check bypassed | Nothing on its own; expected behaviour | That the server is vulnerable |
+| Edge rule bypassed, app rejects | The edge and app disagree on representation | A stored-file finding |
+| Extension check bypassed, file quarantined | Extension validation is weak in isolation | That the file is reachable or executable |
+| Magic-byte check passed by a polyglot | The check reads a prefix, not the whole file | That any downstream parser treats it as the second type |
+| Re-encoding strips a marker | That processor, at those settings, removes that class of embedded content | That all metadata, trailing data, and chunk types are stripped |
+| File stored in a web root | Location risk | Execution; that requires a handler mapping and a retrieval proof |
+| File executed once on retrieval | Code execution at proof level, at that time | Persistence, privilege level beyond the server account, or data access |
+
+### Validation decision matrix to build per endpoint
+
+For every endpoint, fill one row per test file and one column per
+layer. Empty cells are untested layers, not safe layers.
+
+| Test file property | L1 edge | L3 extension | L4 MIME | L5 content | L6 transform | L7 serve |
+|---|---|---|---|---|---|---|
+| Valid allowed file (baseline) | pass | pass | pass | pass | re-encoded or stored as-is | record type + disposition |
+| Allowed extension, wrong magic bytes |  |  |  |  |  |  |
+| Wrong extension, valid allowed magic bytes |  |  |  |  |  |  |
+| Allowed extension, declared type spoofed |  |  |  |  |  |  |
+| Double extension, inner = executable |  |  |  |  |  |  |
+| No extension, valid allowed content |  |  |  |  |  |  |
+| Oversize by 1 byte over stated limit |  |  |  |  |  |  |
+| Valid image, marker in metadata |  |  |  |  | survives? |  |
+| Valid image, marker after logical end of file |  |  |  |  | survives? |  |
+
+## Bypass classes per validation layer
+
+Bypasses cluster by the layer they defeat. Naming the layer in the
+finding matters because the fix lives at that layer: patching the
+extension check does not fix a serving misconfiguration, and the
+report should never imply that it does.
+
+### Extension-layer bypass classes
+
+| Class | Mechanism | Preconditions | Notes for the tester |
+|---|---|---|---|
+| Blocklist gap | An executable extension the list never named (`.phtml`, `.php5`, `.phar`, `.shtml`, `.jspx`, `.cfm`, `.ashx`) is accepted | Server actually has a handler for that extension | Acceptance alone is not execution; check the handler mapping on retrieval |
+| Case mismatch | Validator compares case-sensitively; filesystem or handler compares case-insensitively | Mixed-case name survives storage unchanged | Record the stored name byte-for-byte, not as displayed |
+| Double extension, validator-first | Validator reads the first suffix; server reads the last, or the reverse | The two readers disagree on which suffix counts | Test both orders: `file.php.jpg` and `file.jpg.php` |
+| Separator confusion | A character the validator treats as part of the name (`;`, `/`, `\`, additional dot) is treated as a delimiter by the server or container | Container-specific path parsing | Classic in servlet containers with path parameters; verify on the actual stack, do not assume |
+| Trailing dot / trailing space | Name normalisation on Windows-style filesystems strips a trailing `.` or space after the validator has seen it | Windows storage or a compatibility layer | Stored name differs from submitted name; capture both |
+| Null-byte truncation (historical) | Very old runtimes and C-backed libraries terminated the filename at a null byte, so `file.php%00.jpg` was checked as `.jpg` and stored as `.php` | Pre-5.3.4 PHP and comparable legacy stacks only | Modern runtimes reject or encode the null; report as historical context unless the target stack is genuinely that old |
+| Extension stripping, single pass | Code removes one occurrence of a blocked substring, so a doubled form collapses to the blocked form after one pass (`file.phpphp` style constructions and `file.p.phphp` variants) | Naive `replace` based filter | Test the exact transformation the code performs; do not generalise to stacks that parse instead of replace |
+| Unicode and normalisation | Compatibility characters, overlong forms, or right-to-left marks change how the name displays versus how it is stored | Filter and filesystem normalise at different stages | Compare submitted, stored, and displayed names as three separate values |
+| Content-type-derived extension | Server or framework derives the stored extension from the declared MIME type, not the submitted name | Upload library configured to generate names from type | Spoofing the header then changes the stored suffix directly |
+
+### MIME-layer bypass classes
+
+| Class | Mechanism | What to record |
+|---|---|---|
+| Declared-type trust | Application reads the multipart part `Content-Type` and never inspects bytes | The request showing an allowed declared type over disallowed content, accepted |
+| Sniffer disagreement | Application sniffs with one library; browser or server sniffs with another on retrieval | Both type verdicts, with the tool or library named where known |
+| Parameter injection | Declared type carries parameters (`text/plain; charset=...`, boundary-like extras) that one parser honours and another ignores | Raw part header exactly as sent |
+| Missing-type default | Part sent with no `Content-Type` falls through to a permissive default | Whether the default was reject, `application/octet-stream`, or a guess from the extension |
+| Type confusion on serve | Stored metadata type is taken from the upload, then replayed verbatim in the download response | Response `Content-Type` equal to the attacker-supplied value |
+
+### Magic-byte and content-layer bypass classes
+
+| Class | Mechanism | Limits |
+|---|---|---|
+| Signature prefix only | File begins with a valid image or document signature; the remainder is unrelated content | Defeated by any full decode; survives only prefix checks |
+| Valid container, hostile member | A genuinely valid ZIP-based format (DOCX, XLSX, JAR, APK-style containers) carries an unexpected member file or path | The container is valid; the risk is in extraction or member handling, not the signature |
+| Metadata residence | Marker or active content lives in EXIF, XMP, comment chunks, or document custom properties | Often stripped by re-encoding; test survival, do not assume it |
+| Trailing data | Content appended after the logical end marker of an image or PDF | Many parsers ignore trailing data; some indexers and sniffers do not |
+| Chunk / segment abuse | Format-legal chunks with unusual types, order, or declared lengths confuse one parser but not another | Parser differential; name both parsers in the evidence |
+| Format confusion pair | One file is simultaneously valid in two formats (GIF/AR-style and image/archive pairs are the long-standing examples) | A finding only when the application actually invokes both parsers somewhere |
+
+### Image re-encoding: what it does and does not settle
+
+Re-encoding is the strongest common content control for images, but
+its coverage is specific. Test it as a spectrum, not a binary.
+
+| Re-encoding behaviour | Marker in pixels | Marker in metadata | Marker in trailing data | Active content (SVG) |
+|---|---|---|---|---|
+| Full decode and re-encode to same format | Destroyed if not part of the image | Usually stripped | Usually stripped | Not applicable: SVG is XML text, not rasterised by an image re-encoder |
+| Decode and convert to a different format (e.g. to WebP or JPEG) | Destroyed | Stripped | Stripped | SVG must be rasterised explicitly, otherwise it passes through unchanged |
+| Metadata strip only (no re-encode) | Survives | Stripped | Survives | Survives |
+| Resize / thumbnail generation only for previews | Original often kept intact | Original kept | Original kept | Original kept; only the thumbnail is safe |
+| Header check plus storage as-is | Survives | Survives | Survives | Survives |
+
+Key consequences for testing:
+
+- Always retrieve the *original* stored file, not only the thumbnail
+  or preview. Many pipelines re-encode derivatives and serve the
+  untouched original on the main download path.
+- An SVG upload is never neutralised by an image pipeline that only
+  handles raster formats. SVG requires XML parsing, script and
+  external-reference removal, or serving with a non-rendering
+  disposition from a separate origin.
+- Re-encoding does not fix storage location. A re-encoded file in an
+  executable directory with an attacker-controlled name is still a
+  naming and storage finding.
+- Re-encoding can introduce its own risk: decoder libraries are a
+  recurring source of memory-safety vulnerabilities, so boundary and
+  malformed files belong in the processing test phase, in scope.
+
+### Archive extraction attack classes
+
+Archives move the attack from the uploaded file to every entry
+inside it. The extractor, not the upload validator, decides where
+each entry lands.
+
+| Class | Mechanism | Safe proof | Primary defence |
+|---|---|---|---|
+| Zip Slip (path traversal entries) | Entry names contain `../` segments; a naive extractor joins the name to the target directory without canonicalising | One entry whose name places a marker text file one directory above the extraction root, inside the lab area | Canonicalise each entry path and reject any result outside the extraction root |
+| Absolute-path entries | Entry name begins with `/` or a drive-style prefix and is used as-is | Same marker approach, absolute path only inside an agreed lab directory | Reject absolute entry names outright |
+| Symlink entry, then file through the link | Archive contains a symlink entry pointing outside, followed by a file entry whose path goes through that link | Link plus marker file; check where the marker resolved | Extract links as links never, or reject link entries; do not follow links while writing |
+| Hardlink entries (TAR) | Entry is a hardlink to a path outside the root | Marker read/write only where scope allows | Reject hardlink entries in untrusted archives |
+| Decompression bomb (flat) | One entry expands at an extreme ratio (the classic nested `42.zip`-style construction is the well-known public example) | Only with explicit DoS scope: a modest-ratio archive and measured expansion, never a maximum-ratio bomb on a shared system | Cap total expanded bytes and per-entry ratio during streaming extraction |
+| Nested / recursive bomb | Many layers of archives each expanding moderately, multiplying across layers | Processing-time measurement on a two- or three-layer sample | Cap recursion depth and cumulative expanded size across layers |
+| Entry-count and name flood | Tens of thousands of tiny entries, or extremely long entry names | Small-scale version plus timing | Cap entry count and entry-name length |
+| Duplicate entry overwrite | Two entries share one path; the later overwrites the earlier during extraction | Two entries with different marker contents; record which survives | Reject duplicate paths or extract entries in isolation |
+| Case-collision overwrite | Entries differ only by case and collide on a case-insensitive filesystem | Two marker entries differing only by case | Normalise and check collisions before writing |
+| Special-file entries | Device, FIFO, or socket entries in TAR are recreated by a privileged extractor | Listing evidence only (`tar -tv`); do not extract as root | Reject non-regular, non-directory entry types |
+| Encrypted / unscannable archive | Password-protected entries pass scanning because the scanner cannot read them | Note the scanner verdict on a protected archive containing a marker | Fail closed: unscannable archives are quarantined, not delivered |
+| Parser differential in listings | The scanner's archive library and the extractor's library disagree on entry names or count | Listing from both tools showing the disagreement | Scan with the same library that extracts, or extract first in a sandbox and scan the result |
+
+Extraction testing rules:
+
+- Build crafted archives locally with Python `zipfile` / `tarfile`
+  or command-line tools so entry names are byte-exact; GUI archive
+  tools silently normalise traversal names away.
+- Inspect with a listing command first. Extraction is the active
+  step and needs the traversal destination to be inside the agreed
+  test area.
+- Record the extractor's identity where error messages or behaviour
+  reveal it; Java, Python, .NET, and OS-native extractors have
+  historically differed in default traversal protection, and several
+  major libraries only added default checks after public Zip Slip
+  disclosures in 2018.
+
+## Server parsing quirks
+
+These are documented, long-standing behaviours of real server
+stacks. Each is conditional: it matters only when the matching
+configuration is present. The tester's job is to establish whether
+the condition holds on the target, not to assert that it must.
+
+### Apache httpd
+
+| Behaviour | Condition | Upload relevance |
+|---|---|---|
+| Multi-view / multiple extensions | A name like `file.php.123test` can be handled as PHP when the final suffix is unknown to Apache's mime mapping and an earlier suffix maps to a handler, under the classic `FilesMatch` / handler configuration style | A validator that checks only the final extension disagrees with the server about the file's type |
+| Per-directory config (`.htaccess`) | `AllowOverride` permits overrides in the upload directory | An uploaded config file changes handler or MIME behaviour for that directory, affecting every later upload |
+| `mod_mime` extension stacking | Apache treats each dot-separated segment as metadata (language, encoding, type) until it meets an unknown segment | Names with several suffixes are interpreted segment by segment, not as one extension |
+| Handler vs type mapping | `AddHandler` and `AddType` configurations differ in which suffix position triggers execution | Explains why one double-extension form executes and another does not on the same host |
+
+### nginx with PHP-FPM
+
+| Behaviour | Condition | Upload relevance |
+|---|---|---|
+| Path-info style interpretation | A location block passes the request path to PHP-FPM in a way that lets a stored file be requested with a trailing path segment (the long-documented `.../file.jpg/x.php`-style pattern and the related `cgi.fix_pathinfo` behaviour on the PHP side) | An inert stored image is executed as code because the interpreter, not the filename, decided |
+| Regex location precedence | A broad regex location for one interpreter matches paths the operator intended for static serving | Upload directory falls under the interpreter location despite a separate static location existing |
+| `try_files` and fallback routing | Fallback routes unknown paths to the application front controller | Requests for stored files reach application code with the filename as a parameter, changing access-control assumptions |
+
+Safe testing note: for interpreter-interpretation issues, the proof
+is a benign marker file executed via the crafted request path, once.
+Do not generalise a positive result to other hosts; the behaviour is
+a product of that exact configuration.
+
+### Microsoft IIS
+
+| Behaviour | Condition | Upload relevance |
+|---|---|---|
+| Semicolon path parameter | Historically, IIS treated a `;` in the path as a parameter delimiter, so a name in the form `file.asp;.jpg` could be checked as one type and executed as another on old versions | Legacy-stack finding; verify version before reporting relevance |
+| Trailing dot / trailing space normalisation | Windows filesystem semantics strip trailing dots and spaces from names | Validator sees `file.asp.` or `file.asp `; the stored and executed name loses the trailing character |
+| Alternate data stream syntax (historical) | NTFS `::$DATA` suffix on old IIS versions changed type handling | Historical context only on modern supported IIS; do not present as current behaviour |
+| Short (8.3) filename behaviour | Legacy 8.3 name generation can expose or collide names in some configurations | Relevant to enumeration discussions, not a primary upload bypass on modern stacks |
+| `web.config` in a writable directory | IIS honours per-directory configuration where the directory is writable and configuration delegation allows it | An uploaded configuration file can alter handler mappings for that folder, comparable to the Apache per-directory case |
+
+### Servlet containers and application servers
+
+| Behaviour | Condition | Upload relevance |
+|---|---|---|
+| Path parameter handling (Tomcat-class) | Container strips `;jsessionid`-style path parameters when resolving a resource | A name carrying a semicolon segment may resolve to a different suffix than the validator computed |
+| Case sensitivity differences | Container on a case-insensitive filesystem resolves extension case differently from a case-sensitive validator | Mixed-case executable extensions resolve to the handler |
+| Double URL encoding in filters | A security filter decodes once; the container decodes again before resolving the file | Encoded separators or dots appear only after the filter has passed the request |
+| Welcome-file and default servlet mapping | Stored file names that match application route patterns are dispatched to code instead of static serving | Retrieval behaviour differs by stored name, not just by extension |
+
+### Cross-stack parsing differentials worth one test each
+
+| Differential | Test | Why it matters |
+|---|---|---|
+| Which duplicate multipart field wins | Send two `filename` values or two file parts with the same name | Validator may check the first while storage uses the last |
+| Backslash as separator | Filename containing `\` segments | Windows-backed storage treats it as a path separator; a Linux-based filter may not |
+| Trailing slash on retrieval | Request the stored file with and without a trailing path segment | Reveals path-info style interpreter behaviour |
+| URL-encoded dot in extension | Extension containing an encoded dot in the request path on retrieval | Filter and server decode at different stages |
+| Content-Type stored vs sniffed | Compare the response type with the stored metadata type | Shows whether serving trusts upload-time metadata or re-derives the type |
+
+## Storage and serving mistakes (deep dive)
+
+Most upload findings with real impact are decided here, after every
+validator has passed. A perfectly validated file can still be a
+finding if it is stored, named, or served wrongly.
+
+### User-controlled storage paths
+
+| Mistake | How it happens | Consequence | Test |
+|---|---|---|---|
+| Original filename used as storage key | Developer stores under the client-supplied name for convenience | Attacker controls extension, collisions, and sometimes directories | Upload two files with the same name; upload a name with separators |
+| Filename concatenated into a path without canonicalisation | `uploadDir + "/" + filename` with no check on the joined result | Traversal out of the upload directory | Marker name with `../` aimed at an agreed test directory |
+| User ID or tenant taken from a request field | Storage path built from a form field instead of the session | Cross-tenant overwrite or read | Change the field to another test account's identifier |
+| Predictable generated names | Timestamp, sequence, or hash-of-content names | Other users' files are guessable; content-hash names also confirm whether a known file exists | Upload twice and compare names; check name entropy across uploads |
+| Overwrite without ownership check | Same-name upload replaces any existing file | One user replaces another user's avatar, document, or evidence file | Account A uploads a name; account B uploads the same name; fetch and compare |
+
+### Serving mistakes
+
+| Mistake | Mechanism | Impact |
+|---|---|---|
+| Uploads served from the application origin | Stored SVG, HTML, or sniffed content runs with the app's cookies and origin trust | Stored XSS in the application's security context |
+| Missing `Content-Security-Policy: sandbox` or `Content-Disposition: attachment` on user files | Browser renders the file inline as a document | Same-origin script execution for active formats |
+| Missing `X-Content-Type-Options: nosniff` combined with a wrong or generic stored type | Older and permissive sniffing behaviour upgrades content to HTML | Markup in a nominally inert file executes |
+| Stored `Content-Type` replayed from upload metadata | Attacker chose the type at upload time | Any uploaded file can be served as `text/html` on demand |
+| Extension-based type chosen at serve time from an attacker-controlled stored name | Renaming via a second feature changes the served type | A file validated as an image is later served as markup |
+| CDN caches an authenticated file at a shared URL | Cache key ignores cookies; cache headers allow shared caching | Private uploads leak to unauthenticated requesters through the edge |
+| Signed URLs with excessive lifetime or no binding | Leaked URL remains a bearer capability | Long-term unauthorised access after a single leak |
+| Range / preview / thumbnail endpoints skip the download authorisation check | Each retrieval path implemented separately | Private file readable through the one unchecked path |
+| Directory listing enabled on the upload location | Server auto-index is on | Enumeration of every stored filename |
+
+### CDN and content-type sniffing, stated precisely
+
+- A CDN does not create a sniffing risk by itself. The risk appears
+  when the CDN or origin returns user content with a type that does
+  not match the bytes, from an origin the browser trusts, without
+  `nosniff`. Test the exact response a browser receives through the
+  CDN, not the origin response in isolation; the two can differ.
+- Serving user files from a *separate* hostname that holds no
+  session cookies is a recognised strong control (the pattern used
+  by large providers for user content). Record whether the target
+  does this; it changes the severity of every active-content finding.
+- `Content-Disposition: attachment` prevents inline rendering in
+  browsers that honour it, but does not stop a determined user from
+  opening the downloaded file locally. Report it as a browser-context
+  control, not a content control.
+
+## Race-to-execution patterns
+
+Race findings depend on the pipeline having a window in which the
+file exists in a reachable state before its final verdict or final
+location is applied. Establish that the window exists before trying
+to use it; on a synchronous pipeline there is no window and the test
+result should say so.
+
+| Pattern | Pipeline shape that creates the window | How the test works | Evidence |
+|---|---|---|---|
+| Validate-after-store | File is written to its final web-accessible path, then scanned; a failing verdict deletes it afterwards | Upload a marker file and request its predictable URL repeatedly during and immediately after upload | A response captured inside the window, with timestamps for upload, verdict, and access |
+| Async scanner queue | Upload returns success; scanning happens in a worker seconds later | Fetch the file in the interval between the upload response and the scan verdict appearing in the UI or API | Status field or UI state showing "pending" while the file is already downloadable |
+| Move-after-processing | File lands in a staging path, then is moved to storage after conversion | Guess or learn the staging path pattern from error messages; request the file there during processing | Staging URL response for a large or slow-processing test file |
+| Thumbnail-before-check | Preview or thumbnail is generated and published before the main file is approved | Request the preview URL for an unapproved upload | Preview reachable while the original shows as pending or rejected |
+| Replace-during-read | Processor reads a file by name while a second upload with the same name is in flight | Upload a slow second version while an import or conversion of the first is running | Processor output matching the second file's marker |
+| Chunked-assembly gap | Resumable upload exposes partially assembled files, or the completion step trusts client-supplied final metadata | Complete an upload with final metadata that differs from the chunks' properties | Stored file whose name or type matches the completion request, not the chunks |
+| Delete-race on cleanup | Rejected file's URL remains valid until an asynchronous cleanup job runs | Request a rejected file's URL over the following minutes | Post-rejection response captured with its timestamp |
+
+Race testing discipline:
+
+- Use only benign marker files; a race proof needs timing evidence,
+  not a stronger payload.
+- Automate the request loop at a modest rate agreed in scope, and
+  log every attempt with timestamps so the window is measurable.
+- A race that requires winning against a sub-second window on a
+  remote system may be real but unreliable; report the observed
+  window size and success rate honestly instead of claiming
+  dependable exploitation.
+- If names are random and unguessable, a validate-after-store race
+  is usually not exploitable without a separate information leak of
+  the URL. Say so when that is the case.
+
+## Per-stack walkthroughs
+
+Short, ordered test sequences per common stack. Each assumes the
+mapping phases are done and a baseline upload exists. Stop at the
+first proof level agreed in scope.
+
+### PHP on Apache
+
+1. Baseline: upload a valid image; record the stored name and URL.
+2. Extension family: mixed case, double extension in both orders,
+   alternate PHP extensions (`.phtml`, `.php5`, `.phar` where the
+   application might accept them), trailing dot.
+3. Multi-extension interpretation: a name with an executable suffix
+   followed by an unknown suffix, requested directly, to test the
+   classic Apache segment behaviour under the target's configuration.
+4. Per-directory config: if a config-style filename is accepted into
+   the upload directory, check whether later requests to that
+   directory change behaviour. Treat acceptance alone as a finding;
+   do not chain it further without scope.
+5. Retrieval: request the stored marker directly; distinguish
+   "served as text", "served as image", and "executed" outcomes.
+6. Record the handler evidence (response body shape) for the report.
+
+### PHP on nginx / PHP-FPM
+
+1. Baseline and stored-path discovery as above.
+2. Extension family as above, expecting most interpreter tricks to
+   fail at the filename level on a well-configured stack.
+3. Path-info test: request the stored benign image with a trailing
+   path segment ending in an executable suffix, and compare the
+   response with the plain request. A change in how the body is
+   processed indicates interpreter interpretation of the path.
+4. Location precedence: request stored files under several path
+   shapes (subdirectories, encoded separators) and note any shape
+   that reaches the interpreter instead of static serving.
+5. If no interpretation is observed, report the upload findings at
+   storage level only; do not claim the path-info class applies.
+
+### ASP.NET on IIS
+
+1. Baseline: valid document or image upload; record stored naming —
+   whether the application preserves names or generates GUID-style
+   names changes which tests matter.
+2. Extension family: `.asp`, `.aspx`, `.ashx`, `.asmx`-class names
+   only where the feature's allowlist might miss them; mixed case;
+   trailing dot and trailing space forms.
+3. Semicolon form on older stacks only, and only after the version
+   is established; on current IIS treat a negative result as final.
+4. Per-directory configuration: test whether a `web.config`-style
+   file is accepted into a writable served directory, and report
+   acceptance as a configuration finding.
+5. Check serving: whether uploaded files are served by the static
+   file middleware with a type derived from the extension, and
+   whether active formats are served inline from the app origin.
+6. Check authorisation on the download action versus direct static
+   access to the same file where a path is predictable.
+
+### Java servlet containers (Tomcat-class)
+
+1. Baseline upload and stored-name recording.
+2. Extension family: `.jsp`, `.jspx`, and archive types (`.war` is
+   normally a deployment action, not an upload outcome — test only
+   whether an upload path can reach a deployment directory, and
+   report the path evidence rather than attempting deployment).
+3. Path-parameter form: semicolon segment in the stored name and in
+   the retrieval path; compare resolution.
+4. Archive handling: if the application extracts ZIP/JAR-style
+   uploads, run the full extraction table (traversal, links,
+   duplicates) — Java extraction code written with raw
+   `ZipInputStream` and string concatenation is the historical home
+   of Zip Slip.
+5. Serving: check whether stored files are served by the default
+   servlet, a Spring-style resource handler, or the application,
+   since each applies different type and authorisation logic.
+
+### Node.js (Express-class) applications
+
+1. Baseline: identify the multipart library from behaviour and error
+   messages (field-name errors and limits are characteristic).
+2. Filename handling: test names with separators and dot segments
+   against the storage code pattern — direct use of the client's
+   original filename in a path join is the common failure.
+3. Duplicate-field behaviour: send repeated fields and file parts;
+   libraries differ on single value versus array binding, and
+   validation written for one shape can be bypassed with the other.
+4. Static serving: check the static middleware's handling of the
+   upload directory — dotfile handling, index behaviour, and whether
+   the served type comes from the stored extension via a mime table.
+5. Template and preview rendering: uploaded text, Markdown, or SVG
+   rendered by server-side templates is the usual active-content
+   path on this stack; test with a text-only marker.
+
+### Python (Django / Flask-class) applications
+
+1. Baseline: record whether storage is local media storage or an
+   object-storage backend; the serving path differs completely.
+2. Name handling: framework storage layers typically sanitise names
+   and append suffixes on collision — verify collision behaviour and
+   whether the final name is predictable.
+3. Development-mode serving trap: media files served by the
+   framework's development helper in a deployment that was never
+   switched off are served with framework type guessing and no
+   authorisation; check whether that route is live.
+4. Image handling: where an imaging library validates on save,
+   malformed-image handling and decompression limits (pixel-count
+   caps) are the relevant processing tests.
+5. Archive extraction in Celery-style workers: test the extraction
+   table against the worker's output directory, and record the delay
+   between upload and extraction as part of the race assessment.
+
+## Defence configuration table
+
+Concrete configuration intent per stack, for the report's
+remediation section. These are directions to verify against the
+vendor's current documentation, not drop-in files.
+
+| Stack / layer | Control | Configuration intent |
+|---|---|---|
+| Apache httpd | No execution in upload directory | Remove handler and type mappings for script extensions in that directory (`RemoveHandler` / `RemoveType` style) and set `php_admin_engine off` equivalents per module in server config, not in a user-writable file |
+| Apache httpd | No per-directory override from uploads | `AllowOverride None` on the upload directory so an uploaded config file has no effect |
+| nginx | Static-only upload location | A dedicated `location` for the upload path that serves files directly and never passes to the application interpreter, with an explicit type table |
+| nginx + PHP-FPM | No path-info execution | Pass only real files to the interpreter (`try_files` with a not-found result before the PHP location) and set `cgi.fix_pathinfo=0` on the PHP side |
+| IIS | Handler restrictions | Remove script handlers for the upload virtual directory and deny configuration delegation to that directory |
+| IIS | Request filtering | Deny the executable extension set at the request-filtering layer as defence in depth behind the application allowlist |
+| Object storage (S3-class) | Private by default | Bucket policy denies public read; access only through the application or short-lived signed URLs; stored `Content-Type` set by the server from verified content, never copied from the upload request |
+| Object storage | Safe disposition | User files served with `Content-Disposition: attachment` (or a sandbox CSP) and `X-Content-Type-Options: nosniff` via response-header overrides |
+| CDN | Cache separation | Authenticated or per-user file URLs excluded from shared caching; cache key includes authorisation context where files are not public |
+| Application (any stack) | Name generation | Random identifier (UUID or equivalent) as the storage key; original filename kept only as display metadata; extension chosen by the server from the verified type |
+| Application (any stack) | Allowlist enforcement | One allowlist of business-required types enforced identically at every entry point, including API, mobile, import, and resumable-completion handlers |
+| Application (any stack) | Content verification | Magic-byte check plus full parse by a maintained library; images re-encoded from decoded pixels; SVG sanitised as XML or rejected |
+| Application (any stack) | Archive policy | Extract only in a sandbox directory, reject traversal, absolute, link, and duplicate entries, cap entries, ratio, and total expanded size, fail closed on encrypted archives |
+| Application (any stack) | Serving origin | User files served from a separate hostname with no session cookies, or from the app origin only with attachment disposition, `nosniff`, and a sandbox CSP |
+| Platform | Limits and scanning | Size and rate limits at proxy and application; AV/content scanning that fails closed into quarantine; verdict recorded before the file becomes reachable |
+| Platform | Race closure | Files unreachable until validation and scanning complete: store to a private staging location, publish by an atomic move or a status flag checked on every retrieval path |
+
+Remediation verification checklist for the retest:
+
+| Fix claimed | Retest that settles it |
+|---|---|
+| Allowlist added | Replay the full extension variant table; only business types accepted |
+| Re-encoding enabled | Marker-in-metadata and trailing-data files retrieved after upload no longer contain the marker, on the original-file path, not only thumbnails |
+| Storage moved out of web root | Direct request to the old upload URL returns not-found; retrieval only through the authorised download path |
+| Random renaming | Two uploads of the same name produce unrelated storage keys; old predictable URLs stop working |
+| Extraction hardened | The crafted traversal, link, duplicate, and absolute-path archives are all rejected with no file written outside the sandbox |
+| Serving headers fixed | Retrieval responses show the safe type, attachment disposition where intended, and `nosniff`, through the CDN as well as at the origin |
+| Race closed | A marker upload requested continuously during processing is never returned before its validation verdict is recorded |
+
 ## Self-check
 
 - [ ] Target, scope, permission, and proof ceiling recorded before

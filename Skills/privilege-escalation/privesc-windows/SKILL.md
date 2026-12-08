@@ -486,6 +486,319 @@ escalation assessments:
 15. Writing a report full of technique names with no single
     clear, ordered, proven path.
 
+## Deep dive: token privilege abuse classes
+A privilege is a named right carried inside an access token.
+Three states matter and they are not interchangeable:
+
+- Assigned: policy grants the privilege to the account or group.
+- Present: the privilege is listed in the token of the process.
+- Enabled: the privilege is switched on for use. Most privileges
+  start disabled in an interactive token; code can enable them
+  at will when they are present, so "present but disabled" is
+  not a mitigation.
+
+Record all three states per privilege. The table below covers
+the privileges that appear again and again in real escalation
+paths. Danger ratings assume the privilege is present in a
+token a standard user or a low-value service account controls.
+
+| Privilege | What it actually permits | Typical abuse class | Danger |
+|---|---|---|---|
+| SeImpersonatePrivilege | Impersonate a client's security context after authentication | Coerce or accept a SYSTEM connection (named pipe, RPC, DCOM) and impersonate it; the "Potato" family and print-spooler pipe techniques live here | Critical for service accounts |
+| SeAssignPrimaryTokenPrivilege | Assign a primary token to a process | Pair with an impersonation token to spawn a process as the impersonated identity instead of only acting on a thread | Critical |
+| SeCreateTokenPrivilege | Create an arbitrary access token from scratch | Mint a token with any SID, group, and privilege set, including a full administrator token | Critical; almost never legitimately assigned |
+| SeTcbPrivilege | Act as part of the operating system | Create logon sessions and tokens; trusted computing base access in all but name | Critical |
+| SeDebugPrivilege | Open any process regardless of its DACL | Read or inject into SYSTEM and security processes, including credential memory on unprotected builds | Critical |
+| SeLoadDriverPrivilege | Load and unload device drivers | Load a signed but vulnerable driver, or any driver where signing policy allows, and cross into the kernel | Critical |
+| SeBackupPrivilege | Read any file bypassing its DACL, for backup intent | Read credential stores, configuration secrets, and protected files the account could never open normally | High |
+| SeRestorePrivilege | Write and restore files bypassing DACLs, and set arbitrary security descriptors | Overwrite a file a privileged process trusts, replace a service binary, or rewrite an object's owner and ACL | High to critical |
+| SeTakeOwnershipPrivilege | Take ownership of any securable object | Take ownership of a protected file, key, or service, then rewrite its DACL to grant yourself full control | High |
+| SeSecurityPrivilege | Manage the security event log and audit policy | Clear or alter audit records, weakening every detection that depends on the log | High (anti-forensic) |
+| SeManageVolumePrivilege | Perform volume maintenance and direct disk operations | Raw disk access paths that bypass file ACLs entirely on permissive builds | High |
+| SeSystemEnvironmentPrivilege | Read and write firmware environment variables | Modify UEFI NVRAM variables, affecting boot configuration on permissive firmware | High |
+| SeTrustedCredManAccessPrivilege | Access Credential Manager as a trusted caller | Read stored credentials through the credential backup and restore interface | High |
+| SeRelabelPrivilege | Rewrite the integrity label of an object | Raise or lower mandatory labels, defeating integrity-level separation for that object | High |
+| SeIncreaseQuotaPrivilege | Adjust process memory quotas and assign tokens in older paths | Supporting privilege in token-assignment chains | Medium |
+| SeProfileSingleProcessPrivilege | Profile a single process | Performance profiling interfaces historically abused for information disclosure | Medium |
+| SeSystemtimePrivilege | Change the system clock | Break time-based controls, log correlation, and ticket validity windows | Medium |
+| SeShutdownPrivilege | Shut down the local system | Availability impact only in most contexts | Low to medium |
+| SeUndockPrivilege | Eject the machine from a docking station | Physical convenience right, rarely a path | Low |
+| SeChangeNotifyPrivilege | Bypass traverse checking on directories | Granted to Everyone by design; reach objects by full path even without traverse rights on parents | Low by itself; note it in ACL analysis |
+| SeMachineAccountPrivilege | Create computer accounts in the domain | Domain-side abuse (account quota), not local escalation by itself | Context dependent |
+| SeEnableDelegationPrivilege | Enable delegation on accounts in the domain | Domain trust abuse, not a local path | Context dependent |
+
+Abuse-class notes:
+
+- Impersonation is the single most productive class for service
+  accounts. Any service account holding SeImpersonatePrivilege
+  that can be reached by, or can be induced to accept, a SYSTEM
+  authentication is one coercion step from SYSTEM. The spooler
+  pipe technique and the DCOM/RPC "Potato" techniques differ
+  only in how the SYSTEM context is brought to the account.
+- Backup and restore are a matched pair. Backup alone reads
+  secrets. Restore alone writes. Together, or restore alone on
+  the right target file, they close a full escalation path.
+- Take-ownership is a two-step path, never a one-step one: own
+  the object first, then use owner rights to rewrite its DACL.
+  Reports that stop at "can take ownership" understate it.
+- Debug, load-driver, create-token, assign-primary-token, and
+  TCB are administrative in effect even when held by an account
+  that is not in Administrators. Treat any of them on a standard
+  account as a finding on its own, before any validation.
+- A privilege held by a group the user belongs to counts exactly
+  like a privilege assigned to the user directly. Check group
+  assignments in local security policy, not only user rights
+  shown for the account name.
+
+## Deep dive: service misconfiguration mechanics
+
+### How an unquoted path is actually resolved
+When a service binary path contains spaces and is not wrapped
+in quotation marks, the service control manager must guess
+where the executable name ends and its arguments begin. It
+tries each space boundary in order, appending the executable
+extension at each step. For a path of the form:
+
+`C:\Program Files\Vendor Suite\Agent\agent.exe -run`
+
+the resolution attempts, in order, are:
+
+| Attempt | Candidate actually tried |
+|---|---|
+| 1 | `C:\Program.exe` |
+| 2 | `C:\Program Files\Vendor.exe` |
+| 3 | `C:\Program Files\Vendor Suite\Agent.exe` |
+| 4 | The full intended path with its arguments |
+
+The path is exploitable only when all three are true: the path
+is unquoted, it contains at least one space, and the attacker
+can write one of the earlier candidate locations (a directory
+in which a candidate executable can be planted, or a writable
+candidate file itself). A space in a path whose every parent
+directory is administrator-only is a hygiene note, not a path.
+
+### Service DACL access masks that matter
+A service security descriptor is read with the service control
+tooling and expressed in SDDL. The rights below are the ones
+that convert directly into escalation. Everything else is
+noise for this purpose.
+
+| Right (SDDL / API name) | What it allows | Escalation value |
+|---|---|---|
+| SERVICE_CHANGE_CONFIG (CC) | Change ImagePath, run-as account, start type, failure actions | Direct: point the service at your binary |
+| SERVICE_START (SS) | Start the service | Turns a config or binary weakness into execution on demand |
+| SERVICE_STOP (SO) | Stop the service | Pairs with start; also enables binary replacement while stopped |
+| SERVICE_ALL_ACCESS (GA) | Full control of the service object | Direct |
+| GENERIC_WRITE (GW) | Maps to change-config on services | Direct |
+| WRITE_DAC (WD) | Rewrite the service DACL | Indirect but complete: grant yourself change-config |
+| WRITE_OWNER (WO) | Take ownership of the service object | Two-step: own, then rewrite DACL |
+| DELETE (SD) | Delete the service | Availability and replacement games; rarely the cleanest path |
+| SERVICE_QUERY_STATUS / QUERY_CONFIG | Read state and configuration | Enumeration only |
+
+Common over-grant patterns seen on real builds:
+
+- Interactive Users or Authenticated Users holding change-config
+  on a third-party service after a permissive installer ran.
+- A broad application support group holding start and stop on a
+  service whose binary directory is writable by the same group.
+- WRITE_DAC granted through a generic "full control" grant made
+  against the service during troubleshooting and never removed.
+
+### Writable binaries, DLLs, and the registry twin
+Three objects define what a service runs, and each is checked
+separately because fixing one does not fix the others:
+
+| Object | Where it lives | What writability gives |
+|---|---|---|
+| The binary file itself | Path in ImagePath | Replace the executable the service runs |
+| Every directory on the binary path | Each parent folder | Replace, rename, or shadow the binary; plant unquoted-path candidates |
+| DLLs the binary loads from its own directory | Service install folder | Code execution inside the service without touching the binary |
+| The service registry key | `HKLM\SYSTEM\CurrentControlSet\Services\<name>` | Rewrite ImagePath or Parameters even when the service DACL itself is tight |
+| The service DACL | Service object descriptor | Change-config as above |
+
+Notes that decide real findings:
+
+- A tight service DACL with a writable ImagePath registry key
+  is still a full path. Always check both.
+- Failure actions are part of configuration. A failure command
+  pointing at a writable script runs as the service account on
+  crash, which an attacker who can stop the service controls.
+- Services running as virtual accounts or managed service
+  accounts limit blast radius compared with SYSTEM, but a
+  writable binary still yields that service identity, its
+  database rights, and any impersonation privilege it holds.
+- Delayed-start and trigger-start services still count. A
+  trigger the attacker can fire (a device event, a network
+  event, an RPC call) is as good as start rights.
+
+## Deep dive: DLL search-order hijacking classes
+When a program loads a DLL by name without a full path, Windows
+searches an ordered list of locations. With safe DLL search
+mode enabled (the default since Windows XP SP2), the standard
+order for desktop applications is:
+
+1. The directory of the application itself.
+2. The system directory (System32).
+3. The 16-bit system directory.
+4. The Windows directory.
+5. The current working directory.
+6. Directories on the PATH environment variable.
+
+KnownDLLs are loaded from System32 regardless of this order and
+cannot be shadowed this way. Side-by-side assemblies, API set
+redirection, and explicit load flags (such as loading with an
+altered search path or a requirement to load only from System32
+or the application directory) change the picture per binary, so
+the order above is the baseline to verify against, not a law.
+
+| Class | Mechanism | Typical victim |
+|---|---|---|
+| Phantom (missing) DLL | The application requests a DLL that does not exist in any searched location; planting it in an early location supplies the code | Services and scheduled tasks requesting optional or legacy DLLs |
+| Application-directory planting | Attacker can write the folder the elevated application runs from | Tools installed into user-writable folders that later run elevated |
+| Current-directory planting | An elevated process is launched with a working directory the attacker controls, and safe search or load flags do not exclude it | File-association handlers and "open with" elevated workflows |
+| PATH planting | A PATH directory writable by standard users is searched by an elevated process loading by name | Services and tasks inheriting a polluted machine PATH |
+| Search-order shadowing | A real DLL exists later in the order, but an attacker copy in an earlier location loads first | Applications installed outside Program Files |
+| Redirection (.local / SxS) | A redirection file or manifest in the application folder steers loads to a local copy | Legacy applications with redirection enabled |
+| DLL proxying | The planted DLL forwards every expected export to the genuine DLL while also running attacker code | Used to keep the victim application functional so the hijack survives casual testing |
+| Service DLL load | A SYSTEM service loads a DLL relative to its binary folder, PATH, or a configuration value | Third-party services with plug-in folders |
+
+Assessment notes:
+
+- A hijack claim needs three facts together: the load is by
+  name or relative path, the searched location is writable by
+  the attacker, and the loading process runs at a higher
+  privilege or integrity than the attacker.
+- Proxying is why "the application still worked" is not proof
+  that no hijack occurred. Check loaded module paths, not just
+  application behaviour.
+- Modern mitigations to record when present: loading restricted
+  to System32 and the application directory by policy or by the
+  binary's own load flags, KnownDLLs coverage, signed DLL
+  enforcement in protected processes, and installation into
+  administrator-only folders.
+
+## Deep dive: UAC bypass classes and their patching history
+User Account Control separates a filtered standard token from
+the elevated token of the same administrator account. A "UAC
+bypass" is any technique that crosses from the filtered token
+to elevated code execution without a consent prompt. Microsoft
+has consistently treated UAC as an integrity and convenience
+boundary rather than a serviced security boundary, which is
+why many techniques below were closed by changing the component
+behaviour, removing an auto-elevation, or adding detection —
+not by issuing a security bulletin with a CVE.
+
+| Class | Mechanism at technique level | Status pattern |
+|---|---|---|
+| Auto-elevate registry hijack | An auto-elevating binary reads a command, file association, or protocol handler from a per-user registry key the standard token can write (the file-explorer settings helper and its `ms-settings` handler is the best-known instance; an earlier instance abused the event viewer's file association) | Event-viewer variant closed by changing the component; settings-helper variant long treated as by-design, increasingly blocked by Defender signatures and build hardening |
+| Elevated scheduled-task abuse | A built-in task that runs elevated silently (the silent disk-cleanup task is the classic case) reads an environment variable the user can set, steering it to a user binary | Mitigated by task and component changes in later builds; verify per build |
+| COM elevation | An elevated COM object exposes methods (file copy into protected folders, shell elevation interfaces) callable from medium integrity without a prompt | Individual objects removed, restricted, or re-marked per build; the class is never wholly closed |
+| Mock trusted directory | A user-created directory tree mimics a protected system path so an auto-elevating binary copied into it believes it runs from a trusted location and loads a planted DLL | Closed by path-verification hardening after public research disclosure |
+| Environment-variable steering | Auto-elevating tools and tasks expand variables such as the Windows directory from the user's environment block | Fixed case by case; each new auto-elevating component must be re-checked |
+| Installer / extraction abuse | Elevated installer helpers extract or copy files into user-chosen locations, letting a planted DLL or binary be written into a trusted path | Older instances patched in the Windows 7 era; modern equivalents handled as component bugs |
+| Elevated file-operation abuse | Consented elevated operations (copy, rename, delete) are redirected mid-operation by filesystem links to act on protected targets | Mitigated by improved link handling; still build-specific |
+
+Patching-history framing for reports:
+
+| Era | What changed |
+|---|---|
+| Windows Vista / 7 | UAC introduced with a large auto-elevate surface; many early bypasses closed as component bugs across service packs |
+| Windows 8 / 8.1 | Auto-elevate list reduced; several registry-hijack targets changed to read machine hives only |
+| Windows 10 (early builds) | Public research systematised the classes above; fixes arrived as component behaviour changes, rarely with CVEs, consistent with the not-a-security-boundary position |
+| Windows 10 (later builds) | Additional auto-elevating components hardened or removed; endpoint detection signatures became the primary control for known techniques |
+| Windows 11 | Consent experience tightened; Microsoft announced Administrator Protection, moving elevation toward just-in-time, isolated admin tokens instead of a persistent split token, which retires several classes by design rather than by patch |
+
+Report a UAC finding with: exact build, the component and class,
+whether a consent prompt appeared, and the missing compensating
+control (application control, standard-user separation, or
+detection). "UAC bypass exists" without the build is not a
+finding, because applicability is build-specific by nature.
+
+## Deep dive: credential-store surfaces
+
+### LSASS and credential isolation states
+Whether credentials can be read from the logon process memory
+depends on which protection state the build is in. Record the
+state before claiming anything about credential exposure.
+
+| State | What it means | Practical effect |
+|---|---|---|
+| No protection | The logon process runs as a normal process; debug privilege or an administrator token can open it | Credential material in memory is reachable to any local admin or debug-privilege holder |
+| LSA protection (RunAsPPL) | The logon process runs as a protected process light; unsigned or non-conforming code cannot load into it, and ordinary admin handles are refused | Memory reading now needs a signed protected-process path or a kernel driver; casual admin tooling fails |
+| Credential Guard | Credential material is moved into an isolated virtualization-based environment separate from the normal kernel | Even kernel-adjacent access in the normal environment does not reach the isolated secrets; domain and derived credentials are protected, some legacy protocols lose compatibility |
+| Remote Credential Guard / restricted admin mode for RDP | Credentials are not sent to, or not left on, the remote host | Protects the connecting administrator's credentials from a compromised target host rather than the reverse |
+
+Notes:
+
+- LSA protection is off by default on many upgraded builds and
+  on by default only for qualifying new installs on recent
+  Windows 11 versions; never assume it — read the configuration.
+- Protection states stop casual access, not a determined holder
+  of kernel execution. Report them as cost-raising controls.
+- The assessment action is always to record the state. Opening
+  the logon process memory is outside proof-of-concept scope.
+
+### DPAPI scope
+The Data Protection API encrypts secrets (saved credentials,
+browser logons on Chromium-based browsers, private keys, task
+and service secrets in some products) under keys with two
+fundamentally different scopes:
+
+| Scope | Key held by | Who can decrypt | Assessment meaning |
+|---|---|---|---|
+| Current user | A master key in the user's profile, itself protected by a key derived from the user's logon password | That user, in that user's logon context | Any code running as the user can decrypt the user's blobs; malware or a co-resident process needs no elevation at all |
+| Local machine | A machine-wide master key protected under SYSTEM-held material | Any process on that machine that can call the API with machine scope — effectively any local user for machine-scope blobs | Machine-scope secrets are only as strong as the weakest local account |
+| Domain backup | A copy of user master keys recoverable with the domain backup key held by domain controllers | Domain administrators, via the backup key | A "local" user secret is recoverable domain-side; relevant when judging blast radius, not a local path by itself |
+
+DPAPI findings to look for: blobs stored next to the data they
+protect in readable application folders, machine scope chosen
+where user scope was intended, and master-key files reachable
+because a profile or backup folder ACL is wrong.
+
+### Store inventory beyond the obvious
+
+| Store | Location type | Typical contents | Default protection |
+|---|---|---|---|
+| Credential Manager (Windows vaults) | Per-user vault files | Network, RDP, and application credentials, web credentials in legacy components | DPAPI user scope |
+| Browser password stores | Per-user profile database | Saved site logons | DPAPI user scope (Chromium family); platform keychain equivalents vary |
+| LSA secrets | Registry under a SYSTEM-only key | Service account passwords, cached logon material, machine secrets | SYSTEM access only; reachable after SYSTEM is proven, not a path to it |
+| SAM database | Registry hive file, locked while running | Local account password hashes | SYSTEM-only live; exposure means backup or shadow-copy ACL failure |
+| Cached domain logons | LSA-held cache | Verifiers for offline domain logon | SYSTEM-only; count and presence are the reportable facts |
+| Group Policy Preferences files | Domain policy shares and local cache | Legacy embedded passwords | Obfuscated with a key Microsoft itself published when the feature was deprecated (MS14-025 era); treat any such password as plaintext |
+| Task and service stored credentials | Task definitions, service configuration | Run-as passwords for automation | DPAPI / LSA protection; presence plus who can read the definition is the finding |
+| Third-party clients | Per-user registry keys and config files (terminal, file-transfer, and database clients) | Saved host passwords | Ranges from DPAPI to plain reversible encoding; check per product |
+
+## Per-class detection notes
+Detection is recorded per class so the defender reading the
+report can map each proven path to a control that would have
+seen it. Event IDs below are the standard Windows security and
+system log entries and the widely deployed Sysmon schema.
+
+| Class | Primary signals | Notes |
+|---|---|---|
+| Privilege abuse (impersonation, debug) | Security 4673 / 4674 (privileged service called, operation on a privileged object); 4672 on the resulting special logon | Enable sensitive-privilege-use auditing or these are silent |
+| Service config change | System 7045 (service installed); Security 4697 where service-install auditing is enabled; Sysmon 12/13 on the service registry key | Diff ImagePath values against a known-good baseline |
+| Service start of a replaced binary | System 7036 state changes plus process-creation 4688 / Sysmon 1 with an unexpected binary path or hash | Hash allow-listing on service binaries catches what ACL review missed |
+| Unquoted-path plant | Sysmon 11 (file create) for executables in path-root locations; Sysmon 1 where the parent is the service control manager and the image is not the expected binary | Alert on executable creation directly under drive roots and suite roots |
+| DLL hijack | Sysmon 7 (image loaded) showing a module loaded from a user-writable path into an elevated process | Baseline normal module paths per application; deviations are high signal |
+| UAC bypass attempts | Sysmon 1 with the consent process or an auto-elevating binary as parent of an unusual child; Sysmon 13 writes to per-user class keys used by known hijacks | Known-technique keys are few and stable; explicit watch-lists work well |
+| Scheduled-task creation or edit | Security 4698 (task created), 4702 (task updated); Sysmon file events on the task store | Alert on tasks running as SYSTEM created outside change windows |
+| LSASS access attempts | Sysmon 10 (process access) targeting the logon process, especially with broad access masks | One of the highest-value endpoint rules; tune out signed security tooling explicitly |
+| DPAPI operations | Security 4692-4695 (master-key backup, recovery, protection, unprotection) where DPAPI auditing is enabled | Rare in normal use at volume; spikes deserve review |
+| Credential-store reads | Sysmon 1 / 4688 for vault and credential utilities run by unusual parents; file access auditing on vault and browser store files | Presence of the tool is a lead, not proof; correlate with the account and parent |
+| Group and policy change | Security 4732 (member added to a security-enabled local group), 4719 (audit policy change), 4739 / group-policy change events | Membership change to Administrators should page a human |
+| Log clearing | Security 1102 (audit log cleared); System 104 | Treat as an incident on its own, not as housekeeping |
+
+Detection-writing rules:
+
+1. Name the event source and ID precisely; "check the logs" is
+   not a detection note.
+2. State which audit subcategory must be enabled for the signal
+   to exist at all. Several signals above are off by default.
+3. Pair every proven path in the report with at least one row
+   from this table, or state plainly that the path is silent
+   under default logging — that silence is itself a finding.
+
 ## Self-check
 Confirm every item before closing the assessment. If any item
 fails, the work is not finished.

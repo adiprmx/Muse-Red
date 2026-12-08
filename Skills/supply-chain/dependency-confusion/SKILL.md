@@ -424,6 +424,396 @@ Layered control summary:
 - Running the test during a release window.
 - Writing the report before the retest, then never updating it.
 
+## Deep dive: resolver behaviour by ecosystem
+
+The table in Techniques summarises ambiguity points. This section
+records the actual resolution mechanics behind each one, because a
+test that assumes the wrong mechanic produces confident nonsense.
+Everything below is documented resolver behaviour; verify it against
+the resolver version in scope before relying on a detail, since
+defaults have shifted between major versions in several ecosystems.
+
+### npm: scopes and registry configuration
+
+npm configuration is layered. From highest to lowest precedence:
+command-line flags, environment variables of the form
+`npm_config_*`, the project `.npmrc`, the per-user `~/.npmrc`, the
+global `$PREFIX/etc/npmrc`, and npm's built-in defaults. A setting
+found in a higher layer wins silently, which is why a project can
+look correctly configured while a developer's user-level file
+quietly overrides it.
+
+Two keys decide source selection:
+
+| Key | Effect |
+| --- | --- |
+| `registry` | The default registry for every unscoped package, and for scoped packages with no scope mapping |
+| `@<scope>:registry` | The registry used for all packages under `@<scope>`, and only that registry |
+
+Behaviour that follows from those two keys:
+
+- A scoped package with a mapping is requested from the mapped registry only. npm does not fall back to the default registry if the mapped registry returns 404; the install fails.
+- A scoped package with no mapping goes to the default registry. If the default is the public registry, the internal scope is effectively unprotected on that machine, and the 404 requests themselves disclose the scope and package names to the public registry operator.
+- An unscoped package always uses the default registry. There is no per-package source mapping in npm itself, so an unscoped internal name can only be protected by pointing the default registry at a private registry that itself proxies the public one.
+- Within the chosen registry, npm selects the highest version satisfying the semver range in `package.json`, or the version behind the requested dist-tag (default `latest`). It never compares candidates across registries, because it only ever queries one registry per package.
+- `package-lock.json` records a `resolved` URL per package. Once a lockfile exists and is honoured, the recorded URL, not the current `.npmrc`, decides where the artefact comes from.
+- Publishing an `@scope` package defaults to restricted access; that is an access control on the registry side, not a resolution control.
+
+Yarn and pnpm consume the same model with different file formats:
+
+| Client | Scope mapping mechanism |
+| --- | --- |
+| npm | `@scope:registry` in `.npmrc` |
+| pnpm | Same `.npmrc` keys as npm |
+| Yarn Classic | `@scope:registry` in `.yarnrc` |
+| Yarn Berry | `npmScopes.<scope>.npmRegistryServer` in `.yarnrc.yml` |
+
+Hosted private registries differ in what they accept. GitHub
+Packages, for example, requires npm packages to be scoped and
+requires the scope mapping to point at it; an unscoped internal name
+cannot be protected through it at all. Always confirm the private
+feed's naming constraints during Phase 2, not during the test.
+
+### Python: pip index-url versus extra-index-url semantics
+
+pip has no scopes and no per-package source mapping. Its two index
+options are routinely misunderstood, so state them exactly:
+
+| Option | Meaning |
+| --- | --- |
+| `--index-url` | Replaces the default index (PyPI) entirely |
+| `--extra-index-url` | Adds an index alongside the current one; it is not a fallback and not a secondary |
+
+With both configured, pip queries every index for the project,
+merges all candidate files returned through the PEP 503 simple API,
+and selects the single best candidate: the highest version that
+satisfies the requirement specifier and the environment's
+compatibility tags. Consequences:
+
+- An extra index is searched with equal standing. If the private package also exists publicly at a higher version, the public candidate wins.
+- Making the private index the `--index-url` and PyPI the `--extra-index-url` changes nothing about selection. The merge still happens; only the set of indexes matters, not which flag carried which URL.
+- For an identical version published in two indexes, pip's choice depends on link ordering across the merged candidate list, not on a documented index priority. Treat an equal-version collision as unpredictable and test it empirically rather than assuming the private copy wins.
+- Pre-releases are excluded unless the specifier or `--pre` allows them, per PEP 440 ordering. A public pre-release does not beat a private stable release under default settings.
+- PyPI rejects uploads whose version contains a local version segment (the `+local` part of PEP 440). Internal builds stamped like `1.4.0+internal.7` therefore cannot be mirrored onto PyPI under the same version string, which changes what an equal-version test can even publish.
+- Configuration reaches pip from the command line, from `PIP_INDEX_URL` / `PIP_EXTRA_INDEX_URL` environment variables, and from `pip.conf` / `pip.ini` files at global, user, and site level, with the command line taking precedence. A CI image can therefore carry an extra index that no repository file mentions.
+- PEP 503 name normalisation collapses runs of `-`, `_`, and `.` into a single `-` and lowercases. `my_pkg`, `my-pkg`, and `My.Pkg` are the same project to pip and PyPI, even if the private feed treats them as distinct strings.
+
+Other Python tooling adds the source controls pip lacks:
+
+| Tool | Source control | Behaviour |
+| --- | --- | --- |
+| Poetry | `[[tool.poetry.source]]` with `priority = "primary"`, `"supplemental"`, or `"explicit"` | Explicit sources are used only for packages that name them in `tool.poetry.dependencies`; supplemental sources are consulted after primary ones |
+| uv | `[[tool.uv.index]]` plus per-package `[tool.uv.sources]` | The default `--index-strategy first-index` takes versions only from the first index containing the package; `unsafe-best-match` reproduces pip's merged behaviour |
+| Pipenv | `[[source]]` blocks in `Pipfile`, per-package `index` assignment | A package assigned to a named source is resolved from that source |
+
+The pip finding to report precisely is therefore not "pip is
+insecure" but "this configuration merges indexes, and under a merge
+the highest satisfying version wins regardless of origin."
+
+### JVM: Maven and Gradle repository ordering
+
+Maven's effective repository list comes from the super POM (which
+contributes Maven Central), the project `pom.xml`, profiles, and
+`~/.m2/settings.xml`. Points that decide confusion outcomes:
+
+- Repositories are consulted in declaration order for a given artefact; the first repository that contains the requested version supplies it. Order in the effective POM is therefore a security property, and it can be inspected with `mvn help:evaluate` or the effective-POM output rather than guessed from one `pom.xml`.
+- `settings.xml` mirrors rewrite repository URLs before resolution. A `<mirrorOf>*</mirrorOf>` mirror sends every repository, including Central, through one internal host, which is the standard single-entry-point pattern. `mirrorOf` also supports exclusions such as `*,!internal-repo`, so one mis-typed mirror entry can silently exempt exactly the repository that mattered.
+- Plugin repositories are a separate list (`<pluginRepositories>`) with their own defaults. An estate can be correctly ordered for dependencies and completely unordered for build plugins, and plugins execute during the build by design.
+- Release and snapshot handling differ. Timestamped SNAPSHOT selection uses repository metadata timestamps; release selection does not compare freshness across repositories.
+- Maven has no lockfile by default. Without a plugin that records and enforces resolved versions, every clean build re-resolves.
+
+Gradle resolves differently, and the differences matter in a test:
+
+- Repositories declared in the `repositories` block are checked in declaration order. For a fixed version, the first repository providing the module wins; for dynamic versions (`1.+`, `latest.release`) and version ranges, Gradle lists versions across repositories before choosing.
+- Repository content filtering lets a repository declare which groups, modules, or versions it may serve (`content { includeGroup "..." }`). `exclusiveContent` goes further: modules matching its filter are resolved only from its repository and are excluded from every other repository. That is Gradle's closest equivalent to source mapping.
+- Since Gradle 6.8, `dependencyResolutionManagement` in settings can centralise repository definitions, and `RepositoriesMode.FAIL_ON_PROJECT_REPOS` makes a project that declares its own repositories fail the build. Without it, any module's build script can add a repository.
+- `gradle/verification-metadata.xml`, when present and enforced, pins expected checksums per artefact, which detects substitution even when the wrong repository supplied the file.
+
+### .NET: NuGet sources and source mapping
+
+NuGet configuration accumulates. `nuget.config` files are applied
+from the drive root down to the project directory, then the user
+configuration, then the machine-wide configuration, and sources
+from every level are combined unless a nearer file clears them.
+
+- Without source mapping, restore queries all enabled sources. Candidates are aggregated across sources, so a version range or a floating version (`1.*`, `1.0.*`) can be satisfied by a higher version from a public source even when the private source holds the intended package. Which source supplies an identical ID and version depends on source order and local cache state, another reason cache control is mandatory in testing.
+- A `<clear />` element inside `<packageSources>` removes every source inherited from higher-level configuration files. Its absence is a common finding: a repository ships a correct `nuget.config`, but a user-level file adds the public source back.
+- `dotnet nuget list source` shows the effective enabled sources for a directory; run it from the build directory, not from a home directory, or it will show a different answer.
+
+Package source mapping, available since NuGet 6.0, is the
+ecosystem's designed control:
+
+- Each `<packageSource>` under `<packageSourceMapping>` lists `<package pattern="..." />` entries. A pattern is either an exact package ID or an ID prefix ending in `*`; `*` alone matches everything.
+- When patterns are defined for a source, that source is used only for matching packages. A package that matches no pattern in any source fails restore with an error instead of falling back to an unmapped source.
+- If a package matches patterns in more than one source, the longest matching pattern wins, so `Contoso.Library.*` beats `Contoso.*`, which beats `*`.
+- Mapping is only as strong as its broadest pattern. Mapping `*` to the public source and a prefix to the private source is the intended shape; mapping `*` to both reintroduces aggregation for everything outside the prefix.
+
+Locking is separate: setting `RestorePackagesWithLockFile` to
+`true` generates `packages.lock.json`, and CI restores with
+`RestoreLockedMode` (or `--locked-mode` on the CLI) fail if restore
+would resolve anything different from the lock file, including a
+different version pulled in by a newly visible source.
+
+### Ruby: RubyGems sources and Bundler source blocks
+
+RubyGems keeps a flat, unscoped namespace and a list of remote
+sources (`gem sources --list`), with `https://rubygems.org` as the
+default. The gem client aggregates metadata across all configured
+sources and selects the highest version satisfying the requirement,
+so a second source added for one purpose exposes every gem name to
+that source's ordering rules, and vice versa.
+
+Bundler narrows this considerably, and the narrowing is the test
+surface:
+
+- The Gemfile's top-level `source` is the default for every gem not otherwise assigned. Declaring more than one global source produces a Bundler warning precisely because the resolution becomes ambiguous; treat that warning in a build log as a finding seed.
+- A `source "https://private.example/" do ... end` block restricts the gems declared inside it to that source only. Unlike pip's extra index, this is a true per-gem binding: Bundler will not satisfy a block-declared gem from the global source.
+- `Gemfile.lock` records each source in its own `GEM` section with its `remote:` line, and lists the gems resolved from it underneath. The lockfile therefore states provenance directly, which makes it one of the easiest ecosystems to audit.
+- Mirrors configured with `bundle config mirror.<original-url>` rewrite a source URL at resolution time. A stale mirror entry can redirect a correctly declared private source to a host the estate no longer controls.
+
+## Discovering internal package names
+
+Phase 1 inventory is only complete when it includes names that no
+manifest in the repository admits to. Internal names escape through
+predictable channels; work through them systematically, using only
+artefacts the authorising organisation owns or has published.
+
+| Channel | What it reveals | Where to look |
+| --- | --- | --- |
+| Committed resolver configuration | Private feed hostnames, scope names, index URLs | `.npmrc`, `pip.conf`, `nuget.config`, `settings.xml` in public repositories |
+| Lockfiles in public repositories | Exact internal names, versions, and resolved source URLs | Any lockfile committed alongside open-source code that shares build infrastructure |
+| JavaScript bundles | Package names and versions embedded in `node_modules` paths inside source maps and bundled licence headers | Published `.js.map` files, Electron application bundles (`app.asar` contains a real `package.json`) |
+| Public CI logs | Resolver error text quoting the exact name, and sometimes the feeds searched | Open-source projects built on the same estate, failed public builds |
+| Error messages in issues and forums | Copy-pasted resolver failures naming internal packages | The organisation's own public issue trackers and support posts |
+| Container images | Manifests and install commands preserved in image layers | Published images from the estate, inspected layer by layer |
+| Shipped desktop and mobile apps | Dependency manifests bundled with the product | Installed application contents owned by the organisation |
+| Documentation and screenshots | Names in install examples, dashboards, and build screenshots | Public docs, talks, and blog posts from the estate |
+
+Error messages deserve their own pass, because each ecosystem
+leaks differently:
+
+| Ecosystem | Characteristic leak |
+| --- | --- |
+| npm | `npm error 404 Not Found - GET https://registry.npmjs.org/@scope/name` publishes the scope and name to anyone who sees the log |
+| pip | `ERROR: Could not find a version that satisfies the requirement name==x.y.z (from versions: none)` confirms the name and the expected version |
+| NuGet | Error NU1101 states the package was not found in any source; NU1102 lists the versions that were found per source, disclosing what the private feed holds |
+| Maven | `Could not find artifact group:artifact:version in <repository id>` discloses coordinates and the repository identity together |
+| Bundler | `Could not find gem 'name (x.y.z)' in source at ...` names both the gem and the private source URL |
+
+Method for turning leaks into an inventory:
+
+1. Collect candidate names from every channel above; record the channel and artefact for each name, because provenance decides how much you trust it.
+2. Normalise each name per ecosystem rules (PEP 503 normalisation for Python, case rules for NuGet IDs, hyphen and underscore handling elsewhere) and note collisions created by normalisation itself.
+3. Cross-reference candidates against the private feed. A referenced name that the private feed does not hold is the highest-priority inventory item: either the reference is stale, or the build already resolves it from somewhere else.
+4. Cross-reference against the public registry only for names inside namespaces you own or are authorised to check, and record existence, never payload.
+5. Feed every confirmed name back into the Phase 1 inventory for owner confirmation before any marker work begins.
+
+Discovery stops at names. Reading another organisation's leaked
+manifest may be how a name surfaces during research reading, but
+testing against a name you do not own is outside this skill, as the
+scope section states.
+
+## Version-number strategy: what actually wins
+
+The original published dependency-confusion research popularised
+publishing a very high version number so the resolver would prefer
+the public package. That works only where the requirement actually
+admits the high version. A test that publishes one inflated version
+and stops has measured the requirement strings, not the resolver.
+
+| Requirement shape | Does a higher public version win? |
+| --- | --- |
+| Open range (`>=1.0`, `*`, `latest`) | Yes, in merged-source resolvers; this is the classic exposure |
+| Caret / compatible range (npm `^1.2.3`, Bundler `~> 1.2`) | No; the range caps below the next breaking version, so inflation outside the cap is ignored |
+| Floating (NuGet `1.*`, Gradle `1.+`) | Only inside the floated segment; `99.0.0` does not satisfy `1.*` |
+| Maven range `[1.0, 2.0)` | Only inside the range; versions outside are not candidates |
+| Exact pin (`==1.2.3`, `1.2.3` with lockfile enforcement) | No higher version is considered at all |
+| Exact pin, no lockfile, private source silent | The same version from another source can be selected; version strategy is irrelevant and source priority is everything |
+
+Realities that complicate the simple picture:
+
+- Prerelease ordering cuts both ways. Internal builds are often stamped as prereleases (`1.4.0-internal.5` in semver, where a prerelease sorts below its own release). A public plain `1.4.0` outranks it under an open range even though the numbers look equal.
+- Local version segments in Python sort after the public version they extend, and, as noted above, cannot be uploaded to PyPI at all, so the public twin of an internally stamped version necessarily carries a different string.
+- Most resolvers do not compare publication timestamps across sources for release versions. Freshness wins ties only in snapshot-style systems (Maven SNAPSHOT metadata) and in human reasoning, not in npm, pip, or NuGet release selection.
+- Registries impose their own ceilings: version strings must parse under the ecosystem's rules, some registries reject implausible or abusive version spam, and a yanked or deleted version may remain resolvable for existing lockfiles while disappearing for fresh resolution. Record the registry's response to each marker version as evidence.
+- A lockfile collapses the whole question. When the lockfile is present and enforced, the recorded version and source are installed regardless of what any registry now offers, which is why the lockfile-regenerated variation exists: it is the moment version strategy becomes live again.
+- Defensively, raising internal version numbers is an arms race, not a control. It can be a temporary mitigation while source mapping is rolled out, and the report should label it exactly that.
+
+For marker design this means the three-version ladder in Phase 3
+is not ceremony. Publish the equal, higher-in-range, and
+higher-out-of-range variants your scope permits, and let the
+results show which requirement shapes in the real manifests are
+actually exposed.
+
+## Prevention configuration by ecosystem
+
+Each ecosystem has exactly one configuration shape that removes
+ambiguity rather than reducing it. Anything weaker should be
+reported as partial.
+
+### npm: pin the scope, or own the default registry
+
+```ini
+# .npmrc, committed with the project
+@myorg:registry=https://npm.internal.example.com/
+//npm.internal.example.com/:_authToken=${NPM_TOKEN}
+registry=https://registry.npmjs.org/
+```
+
+Scoped names are safe under this shape. Unscoped internal names
+are not protected by it at all; for those, `registry` itself must
+point at the private registry, with the private registry proxying
+public packages, so no install ever talks to the public registry
+directly.
+
+### pip: one index that aggregates, never two that merge
+
+```ini
+# pip.conf
+[global]
+index-url = https://pypi.internal.example.com/simple
+```
+
+There is deliberately no `extra-index-url` line. Because pip
+merges indexes, the only sound pip-native posture is a single
+index: an internal repository manager that hosts private packages
+and proxies the public ones. Where that is impossible, move the
+project to a tool with per-package source binding (Poetry explicit
+sources or uv `[tool.uv.sources]`) and record pip itself as the
+residual risk. Adding `--require-hashes` with a fully hashed
+requirements file additionally pins artefact content, so a
+same-version substitution fails verification.
+
+### Maven and Gradle: one entry point, enforced order
+
+For Maven, route everything through the internal repository
+manager in `settings.xml`:
+
+```xml
+<mirrors>
+  <mirror>
+    <id>internal</id>
+    <mirrorOf>*</mirrorOf>
+    <url>https://maven.internal.example.com/repository/group</url>
+  </mirror>
+</mirrors>
+```
+
+For Gradle, combine centralised repositories with exclusive
+content for internal groups:
+
+```groovy
+// settings.gradle
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url 'https://maven.internal.example.com/repository/private' }
+            }
+            filter { includeGroup 'com.myorg.internal' }
+        }
+        mavenCentral()
+    }
+}
+```
+
+### NuGet: source mapping with a cleared source list
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="internal" value="https://nuget.internal.example.com/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="internal">
+      <package pattern="MyOrg.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+
+The `<clear />` is load-bearing: without it, sources from user and
+machine configuration files join the list the mapping was written
+for. Commit this file with the solution and enable locked-mode
+restore in CI.
+
+### RubyGems and Bundler: source blocks, one global source
+
+```ruby
+# Gemfile
+source "https://rubygems.org"
+
+source "https://gems.internal.example.com" do
+  gem "myorg-internal-toolkit"
+end
+```
+
+Keep exactly one global source. Every internal gem lives in a
+source block, which binds it to the private source exclusively,
+and the resulting `Gemfile.lock` sections make the binding
+auditable after the fact.
+
+### Control strength summary
+
+| Ecosystem | Full-strength control | Weaker substitute often mistaken for it |
+| --- | --- | --- |
+| npm | Scope mapping committed per project, or private default registry | Reserving the name on the public registry |
+| pip | Single aggregating index, or a tool with explicit per-package sources | Ordering index flags, or trusting version numbers |
+| Maven | `mirrorOf=*` to an internal group repository | Declaring the private repository first in one `pom.xml` |
+| Gradle | `exclusiveContent` plus `FAIL_ON_PROJECT_REPOS` | Repository order alone |
+| NuGet | Package source mapping with `<clear />` and locked restore | Disabling a source on one developer machine |
+| Bundler | Source blocks for every internal gem | A second global source listed first |
+
+## Detection: registry monitoring and lockfile auditing
+
+Prevention drifts. Detection is what notices the drift, and it has
+three independent vantage points; a mature estate runs all three.
+
+### Watch the public registries for your own names
+
+- Poll the public registry's official API or metadata endpoint for each internal name on a schedule: the npm registry document for the package, the PyPI JSON API, the NuGet registration and search APIs, the RubyGems API, and Maven Central's search API. A name that returns a result you did not publish is a detection event, not a curiosity.
+- Track the owning account, not just existence. A name held by your own organisation's public account is the governance reservation working; the same name held by any other account is an incident.
+- Include normalisation variants in the watchlist: hyphen, underscore, and dot forms in Python; case variants for NuGet IDs; hyphenated and concatenated forms elsewhere.
+- Watch the private feed's side too. Repeated not-found requests for an internal name in the private feed's access log mean some client is resolving without the private configuration, or resolving in the wrong order, and is one public publication away from confusion.
+
+### Audit lockfiles for source, not just version
+
+Lockfiles are the estate's own record of what was actually
+installed. Audit the source field per ecosystem:
+
+| Ecosystem | Where the source is recorded |
+| --- | --- |
+| npm | `resolved` URL per package in `package-lock.json`; the hostname must be the expected registry |
+| Yarn Berry | `resolution` and checksum entries in `yarn.lock`, with the registry implied by the resolver protocol recorded per entry |
+| pip (raw) | Nothing; a plain `requirements.txt` records no source, which is itself an audit finding |
+| Pipenv | `Pipfile.lock` records the source name per package where multiple sources exist |
+| Poetry | `poetry.lock` carries a `source` block per package resolved outside the primary source |
+| Maven | No lockfile by default; audit the effective repository list and build logs instead |
+| Gradle | Build logs and `verification-metadata.xml`; repository of origin is otherwise not persisted |
+| NuGet | `obj/project.assets.json` records the restore sources and the package paths used |
+| Bundler | `Gemfile.lock` groups gems under `GEM` sections headed by their `remote:` |
+
+A CI gate that fails when a lockfile's recorded source leaves an
+allowlist of hostnames converts this audit from a periodic review
+into a standing control. Pair it with a lockfile-diff review rule:
+any pull request that changes a package's source while keeping its
+name and version is escalated, because that diff is the exact
+signature of a confusion event.
+
+### Alert on resolution behaviour in CI
+
+- Capture resolver logs centrally and alert when an internal name is recorded against a public source hostname, whatever the build outcome.
+- Generate an SBOM per build and diff the supplier and download-location fields against the previous build; a source change for an unchanged version is the highest-signal diff an SBOM can produce.
+- Keep marker retests scheduled after registry, base-image, and package-manager upgrades, and treat a retest that suddenly reaches the marker endpoint as a Sev-worthy regression.
+- Retain private feed query logs long enough to reconstruct which builds asked for a name during a suspected exposure window; without them, the exposure window in the report is guesswork.
+
 ## Self-check
 
 Before closing a dependency confusion test, confirm each item:

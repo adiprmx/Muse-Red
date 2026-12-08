@@ -757,6 +757,330 @@ Layered control summary:
 - Skipping the retest, or retesting a different path than the one that originally succeeded.
 - Letting the test identity keep its platform role after the engagement closes.
 
+### Deep dive — GitHub Actions in depth
+
+The tables above summarise GitHub Actions. This section expands the four
+patterns an assessor will meet most often, because each one has mechanics
+that a summary row cannot carry.
+
+#### `pull_request_target` injection — variants beyond the basic checkout
+
+The basic pwn request (privileged trigger plus head checkout plus a build
+step) is only the first variant. The same boundary fails in less obvious
+shapes, and a review that greps only for a head checkout will miss them.
+
+| Variant | How fork content enters the privileged job | What to search for |
+| --- | --- | --- |
+| Direct head checkout | A checkout step uses the pull request head SHA or head ref, then a later step builds, tests, or installs from that tree | Checkout `ref:` values derived from the pull request head; any `run:` step after that checkout |
+| Comment-triggered checkout | An `issue_comment` workflow parses a command such as "test this please", resolves the associated pull request, and checks out its head in a privileged job | Comment workflows that resolve a pull request number to a SHA and then check out that SHA |
+| Artefact-mediated entry | An unprivileged `pull_request` run uploads an artefact; a `workflow_run` job downloads and extracts or executes it | Artefact download steps in `workflow_run` workflows; archive extraction without an allowlist of file names and types |
+| Cache-mediated entry | An unprivileged run restores-or-saves a dependency or build cache; a privileged run restores it and executes tools or code from the restored paths | Cache steps whose keys are reachable from both trigger classes; restored paths that contain executables, scripts, or toolchains |
+| Reusable-workflow entry | A privileged caller invokes a reusable workflow and passes a pull-request-derived input that the reusable workflow interpolates into a shell step or uses as a checkout ref | `workflow_call` inputs flowing into `run:` blocks or checkout steps in the called workflow |
+| Label- and review-triggered entry | A `pull_request_target` run fires on a label or review event and then runs a tool (formatter, linter, generator) over the head tree, executing configuration or plugins from that tree | Tool invocations whose configuration, plugins, or hooks are loaded from the checked-out head tree |
+
+Safe patterns documented by GitHub: keep the privileged job to labelling,
+commenting, and other API-only actions that never check out or execute head
+code; run code execution in a separate `pull_request` workflow that has no
+secrets and a read-only token; and, where a privileged follow-up is genuinely
+needed, pass only validated scalar data (never an archive of the untrusted
+tree) across the `workflow_run` boundary.
+
+#### OIDC token abuse in GitHub Actions
+
+A job that can mint an OIDC token holds whatever the relying party will
+exchange that token for. The workflow side and the cloud side must both be
+read.
+
+| Layer | Real mechanism | Abuse or misconfiguration to test |
+| --- | --- | --- |
+| Permission to mint | The job needs `id-token: write` in its effective `permissions:`; without it the platform refuses to issue a token | `id-token: write` declared at workflow level so every job, including a test job that never federates, can mint tokens |
+| Token endpoint reachability | Any step, action, or dependency running in a job with `id-token: write` can request a token for the audiences the job is allowed to use | An unreviewed third-party action or an install script in the same job requesting a token and sending it to an attacker endpoint (canary endpoint in the lab) |
+| Subject claim shape | Default subjects encode context, for example `repo:ORG/REPO:ref:refs/heads/BRANCH`, `repo:ORG/REPO:environment:NAME`, or `repo:ORG/REPO:pull_request` | A relying party that accepts the bare `pull_request` subject, an organisation wildcard, or a pattern whose wildcard crosses the colon separator (see the federation table above) |
+| Customised subject claims | Repositories can customise which claims are included and how the subject is formed (for example adding environment or workflow information) | Customisation that drops the ref or environment distinction the cloud policy was written to rely on |
+| Audience | The workflow requests an audience (commonly `sts.amazonaws.com` for AWS, or an Azure or GCP audience); the relying party must validate it | A relying party that validates the subject but not the audience, or accepts any audience from the same issuer |
+| Token lifetime and replay | The issued JWT is short-lived, but while it lives it is a bearer credential; the cloud credentials it exchanges for may live longer | Lab proof is limited to showing a step in the job can obtain a token (by claim names and issuer, never by exfiltrating a real token to an outside system); live exchange is tested only against the lab cloud account in scope |
+
+Assessment rule: a federation finding always names three things together —
+which jobs can mint, which subjects those jobs can present, and which roles
+accept those subjects. Any one of the three alone is an incomplete finding.
+
+#### Self-hosted runner persistence in GitHub Actions
+
+Hosted runners are discarded after each job. A self-hosted runner is a
+machine the organisation keeps, and its persistence is the finding surface.
+
+| Persistence surface | Documented behaviour | Lab test (owned runner only) |
+| --- | --- | --- |
+| Work directory | Jobs run under the runner's `_work` directory; a non-ephemeral runner keeps files there between jobs unless cleaned | Plant a marker file in one lab job; check for it in the next job scheduled to the same runner |
+| Runner credentials and configuration | The runner holds registration and credential material in its installation directory so it can reconnect to GitHub | Review file permissions on the runner installation directory; a job that can read that directory can potentially impersonate the runner — test read access by path and permission listing only, never by copying real runner credentials |
+| Tools and caches on the host | Preinstalled tool caches and any dependency caches stored outside the job workspace survive between jobs | List tool-cache contents before and after a lab job; record whether a low-trust job can write a path a later job executes from |
+| Environment of the runner service | The runner service runs as a configured user (often a service account with broad local rights on the host) | Record the service user and its local group memberships; a job inherits that user's local reach |
+| Network position | The host sits wherever it was installed — frequently inside a corporate or cloud network with access GitHub-hosted runners never have | From a lab job, record reachability only to destinations agreed in scope (for example whether the cloud metadata address answers) |
+| Just-in-time (ephemeral) runners | A runner can be registered for a single job via the API and is removed afterwards; this is the documented mitigation for persistence | Verify the estate actually uses just-in-time registration or an autoscaling controller that recreates runners, rather than assuming it from intent |
+
+A public repository must never route fork pull request jobs to self-hosted
+runners: GitHub's own documentation warns that fork code can then run on the
+runner host. On a private repository the risk is lower but not absent — any
+contributor who can open a pull request can still place code on that host.
+
+#### Cache poisoning mechanics in GitHub Actions
+
+| Mechanic | How it works | Why it matters for assessment |
+| --- | --- | --- |
+| Cache key and restore keys | A cache step saves under an exact key and restores by exact key, then by ordered `restore-keys` prefixes | A broad restore-key prefix lets a run restore an entry written for a different lockfile, branch, or trust context |
+| Branch scoping | A run can restore caches created on its base or default branch under documented scoping rules; pull request runs have historically been able to reach the default-branch cache scope | The default branch is exactly the scope release jobs trust; cross-scope writing or prefix collision is therefore release-relevant |
+| Cache immutability per key | Once an entry exists for a key it is not overwritten; a new entry requires a new key | Poisoning is usually achieved by being first to create an entry under a predictable key, not by overwriting a good entry |
+| What gets cached | Dependency directories, compiler caches, and tool downloads — paths that later jobs execute binaries or scripts from | A poisoned dependency cache is code execution in the restoring job, with that job's secrets and token |
+| Eviction and size limits | Entries unused for a period are evicted and total cache size is capped per repository | Eviction is not a security control; a recently planted entry used by a release run will not have aged out |
+
+Lab proof pattern: from the lowest-trust trigger in scope, save a cache
+entry under a key the privileged job will restore, containing only a marker
+file. If the privileged job restores the marker, the boundary is proven
+without placing any executable content in the cache.
+
+### Deep dive — GitLab CI in depth
+
+#### `CI_JOB_TOKEN` scope abuse
+
+Every GitLab job receives a `CI_JOB_TOKEN`. It authenticates the job to the
+GitLab API and to the project's container registry and package registry as
+the project running the job. Its danger is lateral, not local.
+
+| Abuse path | Condition that enables it | Assessment check |
+| --- | --- | --- |
+| Cross-project API access | The target project's job-token access settings (the inbound allowlist) include the source project, a group, or a legacy broad setting | Export the allowlist for every in-scope project; an allowlist entry nobody can explain is a finding |
+| Registry pull across projects | A job pulls container images from another project's registry using its job token where that project's settings permit it | List which projects' images each lab project's token can pull; test only between lab projects |
+| Registry or package push beyond intent | A job token used against an endpoint that accepts writes for the job's own project from a job that was only meant to build | Confirm deploy and publish jobs are separate from test jobs, and that test jobs run in contexts whose token cannot publish a release artefact |
+| Token leakage into artefacts or logs | The token is present in the job environment and in predefined variables used to construct clone and registry URLs | Search lab job artefacts and logs for the token's shape using a canary project; a token printed in a log is valid until the job ends and must be treated as exposed for that window |
+| Downstream and child pipelines | A trigger job starts a downstream pipeline; the downstream pipeline's token context is its own project, which may hold broader registry or API reach | Map every `trigger:` job to the downstream project's token scope; reviewers routinely miss that the downstream project is the privilege |
+
+GitLab's documented preference order matters in reports: use `CI_JOB_TOKEN`
+first, then a project or group access token scoped to the need, and treat a
+personal access token stored as a CI variable as an exception to remove —
+a personal token carries its owner's reach, which is almost always broader
+than the job's purpose.
+
+#### Shared runner risks in GitLab
+
+| Risk | Executor or configuration involved | What the assessor records |
+| --- | --- | --- |
+| No isolation between jobs | The `shell` executor runs jobs directly on the runner host as the runner user | Executor type per runner; shell executors serving multiple trust levels are a critical configuration finding |
+| Privileged container builds | The Docker executor with privileged mode enabled (commonly enabled to allow Docker-in-Docker) gives the job's container a path to the host | Whether privileged mode is enabled, which projects may use that runner, and whether image building is isolated to dedicated runners |
+| Tag confusion | Jobs select runners by tags; an untagged job and the "run untagged jobs" runner setting decide fallback placement | Runner tag inventory and the untagged-job setting; a privileged job landing on a general runner (or the reverse) is a placement finding |
+| Protected runners and protected variables together | A runner can be restricted to protected branches, and variables can be protected, but the two settings are independent | Cross-tabulate: a protected variable reachable on an unprotected runner, or a protected runner serving unprotected refs, both break the intended pairing |
+| Runner authentication token exposure | A runner registers with a registration token (legacy flow) or a runner authentication token created in the UI/API (current flow); whoever holds it can register or impersonate runners in that scope | Which flow the estate uses, who can see the tokens, and whether group or instance tokens are visible to project maintainers |
+| Cache backend sharing | With a shared cache backend (for example S3-compatible storage), cache keys are the separation between projects and branches | Cache key design per project; whether `CI_PROJECT_ID` or an equivalent separates keys, tested with a marker entry between lab projects |
+
+GitLab-specific trigger note: merge request pipelines can run the pipeline
+definition from the merge request's source, and pipelines for merge requests
+from forks have their own variable and secret rules. The assessor records,
+per project, which pipeline types are enabled (branch, merge request, merged
+results, merge trains where used) and which variables each type receives —
+the type list is where GitLab estates most often surprise their owners.
+
+### Deep dive — Jenkins in depth
+
+#### Script Console and Groovy execution
+
+The Jenkins Script Console (reached under Manage Jenkins) executes arbitrary
+Groovy in the controller process, as the controller, for any user granted
+the required administrative permission. It is a legitimate administration
+feature and a complete controller compromise for whoever can use it.
+
+| Fact | Assessment consequence |
+| --- | --- |
+| Script Console code runs in the controller, not on an agent | A user with console access can read controller files, enumerate credentials from the credentials store in decrypted form through the API the console exposes, and create or modify jobs and users |
+| The permission is administrative in effect even where it is granted through a narrower-looking role | Inventory every user and group that can reach the console, including via role-strategy configurations; each one is a controller administrator for severity purposes |
+| The same Groovy power exists in non-sandboxed pipeline scripts and in approved scripts | The script-approval queue is a privilege inventory: record who submitted each approved script, when, and whether anyone re-reviews approvals |
+| Console and pipeline Groovy can invoke build steps, read files, and make network calls from the controller's network position | A controller compromise is also a network-position compromise; record what the controller can reach (source control, artefact repositories, cloud metadata where the controller runs in cloud) |
+
+Lab proof is deliberately minimal: with an authorised test administrator
+account, run a console script that prints only the controller's own version
+and the test user's name. That proves reach. Enumerating real credentials
+through the console is never the proof — the documented capability plus the
+permission inventory is the finding.
+
+#### Agent-to-controller (agent-to-master) attacks
+
+Jenkins agents execute build steps; the controller coordinates them. The
+remoting channel between them is bidirectional, and Jenkins security
+documentation has long treated a compromised or malicious agent as a threat
+to the controller.
+
+| Path | Mechanism | Control to verify |
+| --- | --- | --- |
+| Malicious build on a trusted agent | A job that builds untrusted code (for example a pull request build) runs on a permanent agent; code in the build can attack the agent host, persist there, and wait for a more privileged job on the same agent | Untrusted builds run on ephemeral, single-use agents that are destroyed afterwards; permanent agents never build untrusted code |
+| Agent-side attack on the remoting channel | Historical Jenkins advisories describe agent-side code exploiting the remoting channel and controller-side file handling (the class addressed by the "agent-to-controller security" subsystem, which restricts which controller files and operations an agent may request) | The agent-to-controller access control is enabled (it can be inspected in the controller's security configuration), the controller is current, and no legacy agent configuration disables the protections |
+| File copying back to the controller | Steps that copy, archive, or stash files from the agent to the controller (archiving artefacts, publishing reports) parse agent-controlled content on the controller | Report publishers and artefact archiving for untrusted builds are inventoried; parsers on the controller are part of the plugin inventory |
+| Shared permanent agent state | As with self-hosted runners elsewhere, files, credentials helpers, and tool installations persist between jobs on a permanent agent | The persistence test from Phase 5, applied per agent label |
+| Label and assignment confusion | A job restricted to a sensitive label can be reconfigured, or a folder-level authorisation change can let a less-trusted user run jobs on a sensitive agent | Who can configure each job and folder, and which agents each job's labels can select |
+
+Jenkins controller hygiene that decides severity: controller executors
+should be set to zero so builds never run on the controller itself; the
+controller should not hold cloud credentials beyond its own administration;
+and plugin versions must be in the inventory, because on Jenkins the plugin
+set — not the pipeline language — is usually the exploitable surface.
+
+### Deep dive — Azure DevOps (Azure Pipelines)
+
+| Surface | Documented behaviour | Attack or misconfiguration to test |
+| --- | --- | --- |
+| Service connections | A service connection holds an Azure Resource Manager, GitHub, registry, or other identity and is authorised for specific pipelines; connections can be scoped to a resource group or a whole subscription | A connection scoped to a subscription used by a test pipeline; a connection whose "allow all pipelines" option is enabled. Record scope per connection and which pipelines may use it |
+| `System.AccessToken` | Each job can use the pipeline's OAuth token, whose identity is the project build service account; its default repository and project permissions are configurable | Whether the build service account can write to repositories, create releases, or modify pipelines beyond the one project; test only against the lab project |
+| Logging-command variable injection | Pipeline logging commands printed to stdout (the `##vso[...]` syntax) can set variables and mark values as secret; output variables from one task can flow into later tasks and jobs | A dependency, script, or tool whose output is echoed unsanitised can set or overwrite a pipeline variable used by a later step — the Azure analogue of script injection. In the lab, a test step prints a logging command that sets a marker variable and a later step records it |
+| Queue-time and runtime parameters | Pipelines accept queue-time variables and typed runtime parameters; values can be supplied by whoever can queue the pipeline | Parameters interpolated into script steps without validation; a parameter used as a version or image selector without an allowlist |
+| Templates and extends | YAML templates can come from another repository (`resources.repositories`), and an `extends` template can enforce required structure | A template repository referenced by branch instead of commit; a pipeline that does not extend the organisation's required template where one exists |
+| Agent pools | Microsoft-hosted agents are fresh per job; self-hosted agents in a pool persist and are shared across projects that can use the pool | Pool membership per project; a self-hosted pool shared between a public-facing project and a release project |
+| Environment checks and approvals | Environments support approvals, branch controls, and business-hours and service-connection checks | Whether the production environment actually has checks configured, and whether the same user can queue and approve |
+| Azure Artifacts feeds | Feeds hold npm, NuGet, Python, Maven, and universal packages; upstream sources can proxy public registries | A feed with upstream sources enabled that lets an internal package name resolve publicly (dependency confusion), and feed push permissions held by build identities that only need read |
+
+Azure-specific reporting note: name the build service account's project and
+project-collection roles in the finding. "The pipeline token is broad" is
+not actionable in Azure DevOps; "the Project Build Service account holds
+Contribute on three repositories outside this project" is.
+
+### Deep dive — CircleCI and Buildkite specifics
+
+#### CircleCI
+
+| Surface | Documented behaviour | Assessment check |
+| --- | --- | --- |
+| Contexts | Contexts group environment variables and are attached to workflows or jobs, optionally restricted to security groups and (on some plans) to expressions | Every context, its restrictions, and every job that can receive it; an unrestricted context holding production secrets is the CircleCI form of secret over-inheritance |
+| Orbs | Orbs are reusable configuration packages published to a registry, referenced by version; third-party orbs execute their commands in the job | Orb inventory with publisher and version pinning style; a floating orb version in a job that also holds a production context |
+| Project environment variables and SSH keys | Projects hold their own variables and additional SSH keys for checkout and deployment | Variable inventory per project; deploy keys that outlive the deployment they were created for |
+| Rerun with SSH | A job can be rerun with SSH access for debugging, which opens an SSH session into the job environment | Who can rerun jobs with SSH on projects whose jobs hold secrets; the feature is a documented interactive-access path into a secrets-bearing environment |
+| OIDC token | Jobs can use CircleCI's OIDC token (exposed as a job environment variable on current plans) for cloud federation | The same federation evaluation as GitHub: which jobs expose the token, and what the cloud policy accepts (organisation and project claims) |
+| Self-hosted runners | CircleCI's runner model uses resource classes backed by the organisation's own machines, with a runner token per resource class | Runner token custody and machine persistence, assessed exactly as for self-hosted runners on other platforms |
+
+The December 2022 CircleCI incident (see the case-study table) is the
+calibration point for this platform: secrets stored on the platform were
+the blast radius. A CircleCI assessment therefore inventories stored secrets
+separately from federated, short-lived credentials and reports the stored
+count as its own exposure figure.
+
+#### Buildkite
+
+| Surface | Documented behaviour | Assessment check |
+| --- | --- | --- |
+| Agent hooks | Agents run hooks from the agent's hooks directory and, critically, jobs can be influenced by hook behaviour; repository-provided hooks are not a default model, but plugins and pipeline steps run with the agent user's rights | Hook inventory on each agent host; who can modify hooks is who can execute code in every job on that agent |
+| Dynamic pipeline upload | A step can run `buildkite-agent pipeline upload`, adding or replacing steps in the running build | Which jobs may upload pipeline definitions, and whether an untrusted job (for example a test job on untrusted code) can upload steps that then run with deployment environment variables — this is Buildkite's privileged-trigger analogue |
+| Agent token | Agents authenticate to Buildkite with an agent token per cluster or queue; a job that can read the agent's environment or token can register or impersonate agent capacity | Whether job environments can reach agent-level material; in practice this is tested by permission listing and configuration review on the lab agent, not by copying a real agent token |
+| Plugins | Plugins are repositories cloned by the agent and executed as hooks/commands, referenced by version | Plugin references pinned by version or commit; a mutable plugin reference in a deployment pipeline |
+| Meta-data and artefacts | Jobs share build meta-data and artefacts within a build via `buildkite-agent meta-data` and artefact upload/download | A low-trust step setting meta-data that a deployment step consumes as a version or flag without validation |
+| Queues and tags | Agents are selected by queue and tag matching | Tag inventory per agent; a deployment-capable agent reachable by a general queue |
+
+### Secrets exfiltration paths per platform
+
+Masking, where a platform offers it, only affects the job log display.
+Every path below moves a canary value (or, in a real compromise, a real
+secret) out of the job by a route masking does not govern. Lab proof uses
+canaries and tester-controlled endpoints only.
+
+| Path | GitHub Actions | GitLab CI | Jenkins | Azure Pipelines | CircleCI / Buildkite |
+| --- | --- | --- | --- | --- | --- |
+| Direct network request from a step | A `run:` step sends the value to a tester endpoint; egress from hosted runners is generally open | Same from a script step; shared-runner egress depends on the host network | A shell or pipeline step on the agent sends the value; the agent's network is the boundary | A script task sends the value; Microsoft-hosted agent egress is open, self-hosted depends on the pool host | Same from a run step; runner egress depends on the resource class host |
+| Encoded or transformed log output | Base64, hex, splitting, or character-by-character printing defeats exact-match masking | GitLab masking additionally requires values to meet masking criteria (length and character rules); short or complex values may not be maskable at all | Jenkins masking depends on the credentials binding and masking plugins in use; pipeline steps can print bound values in transformed form | Azure masks registered secret variables by exact value in logs; transformed output survives | CircleCI masks project and context values in logs by exact match; Buildkite redaction applies to values registered with the agent's redaction mechanism |
+| Pull request or issue comment via API | A step uses the job token to post a comment containing transformed secret material where the token has write permission | A job uses `CI_JOB_TOKEN` or a stored token to post a comment or create an issue in its project | A step uses stored credentials to call the source-control API | A task uses `System.AccessToken` to post to the work-item or pull-request API | A step uses a stored API token from a context or project variable |
+| Artefact upload | A secret-bearing file is included in an uploaded artefact and downloaded later by anyone with artefact access | Artefacts and the job's `artifacts:` paths are downloadable from the job page by users with project access | Archived artefacts are stored on the controller and downloadable per job permissions | Pipeline artefacts and published files follow project permissions | Artefact storage follows the platform's project permissions; Buildkite artefacts are downloadable per build access |
+| Cache save | A secret-bearing directory is cached and restored in a later run the attacker can trigger | A cache entry carries the file to a later pipeline, including a pipeline the attacker controls in the same project scope | Less centralised; shared workspace and stash mechanisms on permanent agents play the same role | Pipeline caching tasks can carry files between runs | CircleCI caches and Buildkite cache plugins play the same role |
+| Dependency or tool telemetry | A compromised dependency or action sends environment data to its own endpoint during install or execution (the Codecov shape) | Same during dependency installation in any job | Same during a build step on an agent | Same during a task | Same during a step |
+| DNS lookup | A step resolves a hostname encoding canary fragments under a tester-controlled domain; works where only DNS egress is open | Same | Same from the agent host | Same | Same |
+| Error and status surfaces | A step fails with the value in an error message, a check-run title, or an annotation that is displayed outside the log | A job failure reason, or a value placed in a test report file the platform renders | Build display names, descriptions, and test reports settable from pipeline steps | Test results and task display names settable from scripts | Status and report surfaces settable from steps |
+
+Two assessment conclusions follow from the table. First, egress control and
+token scoping are the real exfiltration controls; masking is not. Second,
+the cheapest complete lab proof is the DNS or tester-endpoint path with a
+canary, because it proves network reachability and value reachability in
+one run.
+
+### Artefact and registry poisoning from pipelines
+
+A pipeline that can publish can poison. The assessor traces every publish
+permission to the lowest-trust job that can reach it.
+
+| Target | Poisoning path | Verification in the lab |
+| --- | --- | --- |
+| Container registry (GHCR, GitLab Container Registry, Azure Container Registry, Docker Hub) | A build job pushes an image under a mutable tag (including `latest`) that production pulls; a lower-trust job with registry push rights replaces the tag's digest | Record which identities can push each tag; in the lab registry, push a marker image from the low-trust identity and confirm whether the tag's digest changes |
+| Package registry (npm, PyPI, NuGet, Maven, internal feeds) | A release job's publish token or trusted-publishing configuration is reachable from a job an untrusted trigger can influence; or a version is published out of band and the pipeline's later publish fails or is skipped | Inventory publish identities per package; confirm publishing is bound to a protected ref or environment (for PyPI and npm trusted publishing, the OIDC claim set names repository, workflow, and ref or environment — evaluate it like any federation policy) |
+| GitHub Releases and package assets | A job token or stored token with contents write can upload or replace release assets after publication | In the lab repository, attempt asset replacement with the test identity at the job's permission level; record whether assets are immutable in the repository's current configuration |
+| Internal feed upstream resolution | An internal feed proxies a public registry; an attacker publishes a higher-version public package with an internal name and the feed resolves it (dependency confusion at the feed layer) | Configuration review of upstream sources plus a lab lookup for a canary internal name; never publish a real confusion package to a public registry as a test |
+| Artefact storage between jobs | A build artefact is consumed by a deploy job without a digest check (covered in Phase 5/7); the registry form is a deploy job pulling by tag instead of digest | The tamper test, restated at the registry: change the digest behind the tag in the lab and observe whether deployment notices |
+| Provenance and metadata forgery at publish | Publish steps attach metadata (labels, annotations, attestations) built from job inputs; untrusted input becomes trusted metadata consumers rely on | Trace each metadata field to its source; a field sourced from a pull request title or a dispatch input is untrusted data in a trusted record |
+
+Registry hardening the assessor verifies rather than assumes: immutable
+tags or digest-pinned pulls for production, separate push identities per
+stage, protected publishing bound to protected refs, and deletion/overwrite
+permissions held by a release role rather than by the general build identity.
+
+### Signing-infrastructure abuse (Sigstore, cosign, and platform attestation)
+
+Keyless signing removes the long-lived key; it does not remove the identity
+question. Whoever can present the identity the verifier trusts can sign.
+
+| Abuse | Mechanism | Assessment check |
+| --- | --- | --- |
+| Identity not pinned at verification | A consumer verifies that a cosign signature is valid and present in the transparency log, without pinning the certificate identity and OIDC issuer | Read the verifier's actual flags or policy: keyless verification must name the expected identity (for GitHub Actions, the workflow identity under the `https://token.actions.githubusercontent.com` issuer) and the issuer; absence of either is a finding |
+| Over-broad identity accepted | The verifier pins an identity pattern that matches any workflow in an organisation, or any ref in a repository | Evaluate the pattern against constructed identities (other repository, other branch, pull request context) exactly as for cloud federation subjects |
+| Signing reachable from an unprivileged job | The signing step runs in the same job (or a job with the same token reach) as untrusted code execution, so the untrusted code can invoke signing on its own artefact | Trace job separation: signing must be in a job untrusted triggers cannot reach, holding `id-token: write` (and attestations permission where used) only for itself |
+| Long-lived key stored as a CI secret | A project uses cosign with a stored private key and its password as CI secrets instead of keyless signing | Inventory signing method per release pipeline; a stored signing key is a secret-exposure finding with the signing consequence stated |
+| Transparency-log presence mistaken for trust | An artefact's entry in Rekor proves a signing event happened for that identity; it does not prove the identity was the expected one | Reports state the identity recorded in the log entry, not merely that an entry exists |
+| Platform attestation confusion | GitHub artifact attestations bind an artefact digest to the workflow and repository that built it; a verifier that checks only that an attestation exists accepts an attestation from a fork's workflow or a different workflow in the same repository | The verifier must check subject digest, repository, and workflow identity; test with a lab artefact attested by a different workflow |
+| SLSA generator misuse | Reusable provenance generators (for example the SLSA GitHub generator workflows) run with the caller's context; a caller that passes untrusted inputs into the generator, or a generator referenced by a mutable tag, undermines the provenance it produces | Generator references pinned like any reusable workflow; generator inputs traced to trusted sources only |
+
+Worked verification failure to cite in reports: an artefact signed in a
+test workflow of the same organisation passes a "is there a valid Sigstore
+signature?" check and fails an identity-pinned check. The two checks are
+not equivalent, and a report must state which one the consumer performs.
+
+### Per-technique detection tables
+
+Detection is stated per technique so an assessor can verify each control
+instead of accepting a general claim that "CI is monitored".
+
+| Technique | Primary log or signal | What a useful alert contains | Blind spot to record |
+| --- | --- | --- | --- |
+| Pwn request (privileged trigger executing fork code) | Workflow run record showing trigger event, checked-out ref, and actor | Run ID, trigger actor, head SHA checked out, secrets present in the job (by name) | Runs that were deleted or whose logs expired before review |
+| Script injection via event data | Job log showing the injected marker command's effect; workflow file history | Workflow file diff plus the run that first executed it | Injection through a composite action's interior, where the top-level workflow log looks clean |
+| Cache poisoning | Cache save/restore records per run; cache key inventory diff | Key, creating run's trigger and actor, restoring run's identity | Platforms expose limited cache audit detail; absence of a cache audit event is itself a CICD-SEC-10 gap |
+| Self-hosted runner persistence or rogue runner | Runner registration and removal events in the organisation or instance audit log | Runner name, registering actor, labels, host information where available | Runners registered before central logging was enabled |
+| OIDC token abuse | Cloud audit log entries for role assumption by web identity, recording the presented subject and audience | Subject claim, audience, role, source run where the cloud log carries it | Token minting itself is a platform-side event; correlating mint to assumption requires both logs and matching timestamps |
+| `CI_JOB_TOKEN` lateral use (GitLab) | GitLab audit events and API logs showing the job token's project of origin against the target project | Source project, target project, job ID | API access by job tokens is high-volume; alerting usually needs a canary project or an allowlist-diff control instead |
+| Jenkins Script Console use | Jenkins audit and access logs for console page access and job configuration changes | User, time, and whether a job or credential changed in the same window | The console does not produce a durable record of the script that ran by default; prevention (permission inventory) outweighs detection here |
+| Agent-to-controller attack attempt | Controller logs for agent connection anomalies and the agent-to-controller access-control denials | Agent name, denied operation, job context | A successful historical exploitation on an unpatched controller may leave little purpose-built telemetry; version inventory is the compensating control |
+| Secret exfiltration to an external endpoint | Runner egress logs or proxy logs; canary callback records | Destination, run ID, canary name | Exfiltration to an allowed destination (a public registry or code host the build legitimately uses) is indistinguishable by destination alone — canaries are the detection |
+| Registry tag replacement | Registry audit events for push and tag mutation | Pushing identity, tag, old and new digests | Registries configured without audit retention, or pushes by a shared identity that cannot be attributed to a job |
+| Signing by an unexpected identity | Transparency log monitoring for the project's identity and artefact names; verifier rejection logs | Signing identity, issuer, artefact digest | Nobody monitors the transparency log for most projects; an unmonitored log is evidence storage, not detection |
+| Approval self-grant | Platform audit log for environment approval or manual-job play events | Approving actor compared with triggering actor | Approvals performed with a shared or service account hide the human actor |
+
+Detection verification rule (applies to every row): the assessor fires the
+lab version of the technique — canary use, marker cache entry, test runner
+registration, test approval — and records whether the row's signal appeared
+in the central system with the listed fields. A row whose signal did not
+appear is reported as a detection gap, not as a pass.
+
+### Worked walkthrough — cache poisoning into a release job (lab, marker only)
+
+Setup: a lab repository has two workflows. A pull request workflow runs
+tests for fork contributions with no secrets. A release workflow runs on
+the default branch, restores the same dependency cache, builds, and holds a
+canary publishing credential. Both use a cache step with a key derived from
+the dependency lockfile and a broad restore-key prefix.
+
+| Step | Action in the lab | Safe pattern expected | Vulnerable pattern observed | Evidence captured |
+| --- | --- | --- | --- | --- |
+| 1 | Inventory both workflows' cache steps: keys, restore keys, and the paths cached | The release workflow's cache scope cannot be written by the pull request workflow, or the cached paths contain no executable content | Both workflows share a key namespace and the cached path contains a tools directory the build executes from | Workflow excerpts with line numbers; cache key table |
+| 2 | From a test fork pull request, run the test workflow with a modified lockfile state that produces a predictable cache key, saving a cache entry that contains only a marker text file in the tools path | The save is refused for the untrusted context, or lands in a scope the release workflow cannot restore | The entry is saved under the predicted key | Cache creation record: key, run ID, trigger actor |
+| 3 | Merge an unrelated change to the default branch so the release workflow runs and restores the cache | The release job restores its own trusted entry or none | The release job restores the marker entry; the marker file is present in the restored tools path (shown by a lab step that lists the path) | Release run log excerpt showing the marker file name |
+| 4 | Confirm the canary publishing credential was present in the release job (by name in the job's environment listing step) | Credential present only in a job whose inputs are all trusted | The same job that restored attacker-placed content also held the publishing credential | Environment name listing from the lab release run |
+| 5 | Apply the fix in the lab: scope the release cache to keys only the release workflow can create, remove the broad restore-key prefix, and move the publishing credential to a separate job that consumes only a digest-verified artefact | Steps 2-3 no longer place the marker in the release job; step 4's job no longer restores any cache | - | Retest run logs for the identical fork pull request and release run |
+| 6 | Clean up: delete the marker cache entries where the platform allows it, close the test pull request, rotate the canary | No marker entries or test branches remain | - | Cleanup confirmation with cache key list |
+
+Why this walkthrough matters: no code from the fork ever executed in the
+release job directly, so a review focused only on checkouts and triggers
+passes this pipeline. The cache was the code-delivery channel, and the
+marker proves the channel without ever placing executable content in a
+shared cache.
+
 ## Self-check
 
 Every named technique in this file is real and sourceable; nothing is invented for length.

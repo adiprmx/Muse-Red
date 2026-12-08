@@ -484,6 +484,534 @@ consequence into a mere vantage point.
 - Skipping teardown verification, leaving poisoned caches, proxy settings,
   or routes that distort the client's network after the test.
 
+## Deep dive: Layer 2 position attacks
+
+The position-establishment table earlier names the methods; this section
+gives each one the operational depth an operator needs: exact protocol
+behavior, the tooling that implements it, the signals defenders see, and
+the switch features that defeat it.
+
+### ARP spoofing in depth
+
+ARP (RFC 826) has no authentication. A host accepts an ARP reply it never
+asked for (a gratuitous ARP) and updates its cache, because the protocol
+was designed for a trusted LAN. Two poisoning modes matter:
+
+| Mode | Mechanism | Result |
+|---|---|---|
+| Gratuitous ARP broadcast | Attacker broadcasts "gateway IP is at attacker MAC" to the whole segment | All hosts that accept it route via the attacker; noisy and easy to detect |
+| Targeted unicast replies | Attacker sends forged replies only to the victim (for the gateway) and to the gateway (for the victim) | Bidirectional position on one host pair; far quieter, the normal assessment mode |
+| ARP request spoofing | Attacker answers ARP requests for the target IP faster than the real owner | Position without gratuitous traffic, but race-dependent and intermittent |
+
+Operational notes:
+
+- Bidirectional poisoning is required for a stable middle. Poisoning only
+  the victim yields a half-duplex view and breaks return traffic unless
+  the attacker also forwards correctly.
+- The attacker host must have IP forwarding enabled and must relay frames
+  with correct MAC addresses; a poisoner that does not forward is a
+  denial of service (see Common mistakes).
+- Bettercap's `arp.spoof` module and Ettercap's unified sniffing are the
+  classic implementations. Bettercap can restrict targets
+  (`arp.spoof.targets`) and run in full-duplex mode; its `net.probe`
+  module first enumerates live hosts so poisoning is aimed, not sprayed.
+- Cache timeouts vary by OS (Windows and Linux both age entries on the
+  order of tens of seconds to minutes), so poisoners re-send replies on
+  an interval, typically every 10–20 seconds. That periodicity is itself
+  a detection feature.
+- Static ARP entries defeat poisoning for the pinned pair but do not
+  scale and are rarely deployed beyond a handful of critical servers.
+
+ARP spoofing detection surfaces:
+
+| Signal | Where seen | Why it fires |
+|---|---|---|
+| One IP claimed by two MACs, or MAC flapping between switch ports | Switch CAM logs, arpwatch | The gateway IP alternates between the real and attacker MAC |
+| Unsolicited ARP replies at high rate | IDS (Snort/Suricata ARP preprocessor), Zeek `arp.log` anomalies | Legitimate ARP is mostly request-driven; gratuitous storms are abnormal |
+| Gateway MAC change without a change ticket | arpwatch new station / changed ethernet address alerts, NAC logs | Gateway hardware rarely changes MAC |
+| Duplicate IP / gratuitous ARP rate alarms | Dynamic ARP Inspection syslog on the switch | DAI rate-limits and drops ARP that contradicts the binding table |
+
+The controlling defence is Dynamic ARP Inspection (DAI), which validates
+ARP packets against the DHCP snooping binding table (or static ARP ACLs)
+and drops contradictions. DAI depends on DHCP snooping being correct;
+both are covered in the consolidated defence table below.
+
+### DNS spoofing in depth
+
+On-segment DNS spoofing is a race: the client sends a UDP query, and the
+first plausible answer wins. The attacker must match the query name, the
+16-bit transaction ID, and the destination port. On the same segment the
+attacker sees the query itself, so all three are known and the race is
+trivially winnable — this is categorically easier than off-path cache
+poisoning of the Kaminsky type, which had to guess the ID and port.
+
+| Variant | Conditions | Notes |
+|---|---|---|
+| Race the legitimate resolver | Attacker on segment sees the query | Answer arrives first because the attacker is one hop away and the resolver is not |
+| Answer for names the resolver would NXDOMAIN | Typos, internal suffixes, search-list expansions | The most reliable interception route: there is no legitimate answer to race |
+| Rogue resolver via DHCP | Attacker controls the DHCP offer (see DHCP section) | No race at all; the client asks the attacker directly |
+| LLMNR/mDNS substitution | Name never reaches DNS | Covered in the poisoning section below |
+
+Limits that must be recorded honestly in a report:
+
+- DNSSEC-validating stub resolvers reject forged answers for signed
+  zones; most enterprise internal zones are unsigned, so this rarely
+  saves the internal case.
+- DNS over HTTPS / DNS over TLS (RFC 8484 / RFC 7858) to a pinned
+  resolver removes the on-segment query entirely. Browsers with DoH
+  enabled by default bypass segment DNS spoofing for web names, but OS
+  resolution for internal names usually still uses segment DNS.
+- A spoofed answer only redirects; what happens next is decided by TLS
+  validation on the redirected connection (see TLS interception section).
+
+### DHCP attacks: starvation and rogue servers
+
+DHCP (RFC 2131) is unauthenticated broadcast: a client DISCOVERs, any
+server may OFFER. Two attacks follow directly.
+
+| Attack | Mechanism | Consequence | Primary defence |
+|---|---|---|---|
+| DHCP starvation | Attacker floods DISCOVERs with randomized client MACs (tools: DHCPig, Yersinia, Gobbler) until the pool is exhausted | Legitimate clients get no lease and fall back or fail; sets up the rogue server | Port security limiting MACs per port, DHCP rate limiting, 802.1X |
+| Rogue DHCP server | Attacker answers DISCOVERs with its own lease: attacker as default gateway and/or DNS | Full position (gateway) or resolution control (DNS) for every client that accepts the offer | DHCP snooping: only trusted uplink ports may send server messages (OFFER/ACK) |
+
+Notes:
+
+- Starvation alone is a denial of service and is only in scope as the
+  setup step for a rogue server proof, with the safety limits from the
+  authorization record applying in full.
+- The rogue-DNS-only variant is stealthier than rogue gateway: traffic
+  still flows through the real gateway, but name resolution is
+  attacker-controlled, which converts directly into the DNS spoofing
+  position without racing.
+- DHCP snooping is the foundation control: it classifies ports as trusted
+  (server side) or untrusted, drops server messages on untrusted ports,
+  and builds the IP–MAC–port binding table that DAI and IP Source Guard
+  consume. A finding that "rogue DHCP succeeded" almost always implies
+  snooping is absent or the attacker port was misconfigured as trusted.
+- IPv6 has no DHCP dependency for basic addressing (SLAAC), which is why
+  the IPv6 attacks below work even on networks that "don't use IPv6".
+
+## Deep dive: name-resolution poisoning and Responder-class tooling
+
+### Protocol-by-protocol behavior
+
+| Protocol | Transport / scope | Who answers | Default state | What the answer elicits |
+|---|---|---|---|---|
+| LLMNR (RFC 4795) | UDP 5355, multicast 224.0.0.252 / FF02::1:3 | Any host on the link | Enabled on Windows; historically on by default | Client connects to the answerer and typically attempts NTLM authentication |
+| NBT-NS | UDP 137, broadcast | Any host on the subnet | Enabled on Windows interfaces unless disabled; NetBIOS over TCP/IP setting decides | Same: connection plus NTLM authentication attempt |
+| mDNS (RFC 6762) | UDP 5353, multicast 224.0.0.251 / FF02::FB | Any host on the link | On by default in Windows 10/11 for some name classes, and pervasive in Apple/Linux (Avahi/Bonjour) estates | Service discovery answers steer clients to attacker-advertised services |
+| WPAD via LLMNR/NBT-NS/DHCP | Client seeks `wpad` name | Whoever answers for `wpad` | "Automatically detect settings" historically default in Windows/IE lineage; modern Edge/Chrome behavior varies by build | Client fetches `wpad.dat` (a PAC file) from the answerer and routes web traffic per its rules |
+
+Trigger conditions the operator should state precisely: poisoning only
+fires when DNS fails — a mistyped hostname, a short name expanded with a
+search suffix that does not resolve, a decommissioned server still in a
+script, or a single-label name in an application config. Estates generate
+these constantly; that background rate is what makes the technique
+practical rather than theoretical.
+
+### Responder and Inveigh: what they actually do
+
+Responder (by Laurent Gaffié) listens on the poisoning protocols and
+runs a shelf of fake servers. Its relevant, real behaviors:
+
+- Poisoners: LLMNR, NBT-NS, and mDNS can each be toggled; the
+  `--disable-ess` and per-protocol settings in `Responder.conf` control
+  which servers run (SMB, HTTP, HTTPS, LDAP, MSSQL, FTP, DNS, and
+  others).
+- Its SMB server elicits NTLMv1/NTLMv2 challenge-response material; its
+  HTTP server elicits NTLM or Basic authentication depending on
+  configuration. Captured hashes are written per protocol and user in
+  its logs, in hashcat-compatible formats (NTLMv2 is hashcat mode 5600,
+  NTLMv1 mode 5500).
+- Analyze mode (`-A`) listens and reports what it *would* poison without
+  answering — the correct first step on an unfamiliar segment, and the
+  mode to use when the scope is observation-only.
+- Responder's rogue DHCP and WPAD-serving options exist but are separate,
+  deliberate escalations, not defaults to leave on.
+
+Inveigh (by Kevin Robertson) is the Windows-native counterpart: a
+PowerShell (legacy) and C# implementation that performs the same
+LLMNR/NBT-NS/mDNS spoofing and capture from a compromised or lab Windows
+host, where installing Python tooling is impractical. Its detection
+profile differs: it runs in userland on an endpoint rather than from an
+obvious test laptop, so network-only detection misses it and host
+telemetry (process, module loads, raw socket use) becomes the surface.
+
+### Detection surfaces for poisoning and capture
+
+| Layer | Signal |
+|---|---|
+| Network IDS | Suricata/Snort rules for LLMNR/NBT-NS responses from non-standard sources; Zeek logs showing one host answering for many distinct names |
+| Honeypot names | A canary hostname that DNS never resolves: any authentication attempt to it is poisoning or capture by definition |
+| Endpoint | Sysmon and EDR telemetry for Responder/Inveigh processes, Python on servers, UDP 137/5355 listeners on workstations |
+| Authentication logs | NTLM authentications to hosts that are not servers, or to the same unexpected host from many clients in a short window |
+| Responder-specific | Responder's default SMB server has fingerprintable behavior; tools such as Conveigh and Zeek responder-detection scripts look for hosts answering LLMNR/NBT-NS for names they cannot own |
+
+The single most effective preventive control remains disabling LLMNR
+(Group Policy: "Turn off multicast name resolution") and NetBIOS over
+TCP/IP where they are not needed, plus DNS hygiene (registering the
+names clients actually ask for) to shrink the fall-through population.
+
+## Deep dive: WPAD abuse
+
+The Web Proxy Auto-Discovery Protocol lets a client find a PAC file that
+dictates, per URL, which proxy to use — or to go direct. Whoever serves
+the PAC file controls the victim's web routing. Attack paths:
+
+| Path | Mechanism | Notes |
+|---|---|---|
+| Name poisoning for `wpad` | LLMNR/NBT-NS/mDNS answer, or a wildcard DNS record | The classic Responder route: its WPAD server returns a PAC pointing HTTP traffic at the attacker's proxy |
+| Rogue DHCP option 252 | DHCP offer includes a WPAD URL | Requires the rogue-DHCP position; option 252 is honored by some clients and ignored by others — verify per build |
+| PAC as interception policy | PAC sends chosen domains via the attacker proxy, everything else DIRECT | Keeps traffic volume low and avoids breaking the client; the proxy then sees plaintext HTTP and can attempt TLS interception on HTTPS |
+
+Consequences and limits, stated honestly:
+
+- A malicious PAC gives a proxy position, not automatic plaintext:
+  HTTPS still arrives as CONNECT tunnels and is only readable if the
+  client accepts the proxy's certificate (see TLS section).
+- Plain HTTP through the proxy exposes content and any Basic or NTLM
+  authentication the site requests; Responder's WPAD setup pairs the PAC
+  with an authentication-demanding proxy to harvest NTLM material for
+  relay.
+- Modern browsers have narrowed WPAD: Chrome and Edge sandbox PAC
+  resolution and some configurations ignore network-supplied WPAD, while
+  OS-level WinHTTP/WinINET behavior differs. The finding must name the
+  exact client and setting tested; "WPAD is enabled" asserted from one
+  browser is a common overclaim.
+- Defence: disable "automatically detect settings" where proxies are not
+  used, publish a legitimate `wpad` record pointing at a controlled PAC
+  (or a blocking one), and filter PAC content at managed proxies.
+
+## Deep dive: IPv6 rogue RA and DHCPv6 attacks
+
+Many estates run dual-stack hosts on IPv4-only managed networks. IPv6 is
+enabled by default on Windows, macOS, and Linux, and SLAAC (RFC 4861 /
+RFC 4862) makes every host trust Router Advertisements from the link.
+
+| Attack | Mechanism | Consequence |
+|---|---|---|
+| Rogue Router Advertisement | Attacker multicasts RAs announcing itself as a router, optionally with a high preference and an RDNSS (RFC 8106) DNS option | Hosts add the attacker as a default router and/or DNS resolver; traffic and resolution flow through the attacker |
+| Rogue DHCPv6 | Attacker answers DHCPv6 solicits with its own DNS (address assignment may still come from elsewhere) | Resolution control without touching routing — the basis of mitm6 |
+| mitm6 chain (Fox-IT, Dirk-jan Mollema) | Rogue DHCPv6 sets attacker as DNS for a targeted domain; when the victim resolves the WPAD or target name, attacker answers; NTLM authentication to the attacker's HTTP/LDAP services is relayed (typically with ntlmrelayx to LDAPS/AD) | Domain privilege escalation in default-configured Windows estates: relayed machine or user authentication creating accounts or setting resource-based constrained delegation |
+| SLAAC address spoofing / fake prefix | RA announces an attacker prefix | Hosts autoconfigure addresses in the attacker's prefix, routing return traffic through the attacker |
+
+Why this works on "IPv6-free" networks: hosts prefer IPv6 when it
+appears, Windows requests DHCPv6 by default, and nothing in the IPv4
+control stack (DHCP snooping, DAI) sees RA or DHCPv6 traffic at all.
+
+Defences and detection:
+
+| Control | Effect |
+|---|---|
+| RA Guard (RFC 6105) on switch ports | Drops RAs from ports not connected to legitimate routers |
+| DHCPv6 Guard / snooping | Drops DHCPv6 server messages from untrusted ports |
+| Disable IPv6 where genuinely unused | Removes the surface; must be done by policy, not by unbinding alone on Windows, which leaves components active |
+| Monitor for new IPv6 routers/DNS | IDS alerts on RAs from unknown sources; DHCPv6 server detection in NAC tooling |
+| LDAP signing + channel binding, SMB signing | Breaks the relay half of the mitm6 chain even when the position half succeeds |
+
+## Deep dive: SMB relay in depth
+
+### Why signing is the whole question
+
+NTLM relay works because the NTLM messages are self-contained: the
+target's challenge is answered by the victim client, and nothing in the
+exchange proves the client intended to authenticate to *that* target.
+SMB signing breaks the relay because the session key derived during
+authentication is used to sign subsequent messages; the relaying attacker
+does not know the session key (it never learns the password or its hash
+equivalent for this purpose) and cannot produce valid signatures once
+the target requires them.
+
+Signing states and their relay consequences:
+
+| Target configuration | Relay outcome |
+|---|---|
+| Signing disabled | Relay succeeds; attacker can read, write, and (with privilege) execute via the relayed session |
+| Signing enabled but not required ("sign if client agrees") | Relay succeeds: the relay simply does not negotiate signing |
+| Signing required | Relay fails at session setup / first signed message; target logs a signing or logon event and the session dies |
+| SMB encryption required (per share or server-wide) | Relay fails; encryption, like signing, needs the session key |
+
+Version facts worth recording in findings:
+
+- Windows domain controllers have required SMB signing for SYSVOL/NETLOGON
+  access for many releases; member servers and workstations historically
+  only *enabled* it.
+- Microsoft announced and shipped a change making SMB signing required by
+  default in Windows 11 24H2 and Windows Server 2025. An estate mid-migration
+  is therefore a mixed matrix: the relay test must enumerate per-target
+  state, not assume the estate's posture from its newest member.
+- SMB1 changes nothing about signing logic but removes modern dialect
+  protections; its presence is reported as its own finding.
+
+### Relay target matrix
+
+ntlmrelayx (Impacket) is the reference relay implementation; its target
+modules reflect what each protocol accepts. The matrix below is the
+test-planning tool: for every in-scope target class, the control that
+decides the outcome and the proof ceiling at proof-of-concept level.
+
+| Target | Deciding control | If relay succeeds, PoC ceiling | Notes |
+|---|---|---|---|
+| SMB file server | SMB signing required | List a test share; with admin, service creation is possible but beyond PoC without written authorization | The original relay target; SAM/LSA dumping via relay is post-exploitation, not PoC |
+| LDAP | LDAP signing required | Read-only directory query | Signing and channel binding are separate settings; test both |
+| LDAPS | Channel binding (EPA): "always" vs "when supported" | Bind succeeds only when binding is not enforced | LDAPS without enforced channel binding is relayable despite TLS — a frequent surprise finding |
+| HTTP / IIS with Windows Auth | Extended Protection for Authentication (EPA) | Authenticated request as the lab identity | EPA binds the NTLM exchange to the TLS channel; absent EPA, TLS does not stop relay |
+| AD CS web enrollment (`/certsrv`) | EPA on the enrollment endpoint | Certificate requested as the relayed identity (the ESC8 technique in the AD CS taxonomy) | A machine-account certificate converts a relay into durable impersonation; highest-impact common target |
+| AD CS RPC enrollment | EPA / interface protections | Generally resistant in current builds | Record the build; this surface has been hardened specifically against relay |
+| MSSQL | ForceEncryption on the server | Query execution as the login, xp_cmdshell only if separately enabled and authorized | Encryption requirement plays the signing role |
+| SMTP / IMAP / POP3 with NTLM | Rarely any binding | Authenticated session as the lab mailbox | Legacy but still found on appliances and multifunction devices |
+| WinRM / HTTP management | EPA and Kerberos preference | Session as the lab identity | Frequently overlooked in relay inventories |
+
+### Coercion: making the victim authenticate
+
+Relay needs an incoming authentication. Coercion techniques make a
+*server or workstation* authenticate to the attacker with its machine
+account, which is far more valuable than a user hash because machine
+accounts are privileged in directory operations and certificate
+enrollment.
+
+| Coercion source | Mechanism (public, documented) | Authentication elicited |
+|---|---|---|
+| PetitPotam (MS-EFSRPC) | Calls such as `EfsRpcOpenFileRaw` on the Encrypting File System RPC interface induce the host to authenticate to an attacker-specified UNC path | Machine account NTLM to attacker SMB/HTTP |
+| PrinterBug (MS-RPRN) | Print Spooler `RpcRemoteFindFirstPrinterChangeNotification` asks the target to connect back to an attacker printer | Machine account NTLM; requires Spooler running, still common on servers it should not be |
+| DFSCoerce (MS-DFSNM) | DFS namespace RPC calls with attacker path | Machine account NTLM |
+| ShadowCoerce (MS-FSRVP) | File Server VSS Agent RPC calls | Machine account NTLM |
+| WebDAV coercion variant | Coerced connection to an HTTP (WebClient) target instead of SMB | NTLM over HTTP, which matters where outbound SMB is filtered but HTTP is not |
+
+Chaining, as proven in public research and reproduced in labs:
+
+1. Coerce a domain controller or server machine account (PetitPotam-class).
+2. Relay it to AD CS web enrollment (ESC8) to obtain a certificate for
+   that machine account.
+3. Use the certificate to request a Kerberos TGT for the machine account
+   (PKINIT), converting a one-shot relay into reusable authentication.
+4. With a DC's machine account, directory replication (DCSync-class
+   operations) becomes possible — this last step is impact demonstration
+   territory and is named in reports, not executed, at PoC scope.
+
+Microsoft's PetitPotam mitigations are the defence checklist for this
+chain: disable NTLM where possible, require SMB signing, enable EPA on
+AD CS and IIS, apply KB5005413 guidance (disable the EFS RPC behaviors /
+NTLM on domain controllers per the advisory), and stop the WebClient
+service on servers. Note the honest limit: several coercion interfaces
+remain reachable in current builds; the chain is broken at the *relay*
+link (signing/EPA) more reliably than at the coercion link.
+
+### Reflection is not relay
+
+NTLM *reflection* — bouncing a host's authentication back to itself —
+was closed by MS08-068 for SMB. Later research (including the 2025
+CVE-2025-33073 class of bypasses involving crafted DNS records and
+reflection to other local services) shows the boundary is still actively
+probed. Reports must distinguish: cross-host relay (this skill's core),
+same-host reflection (a patching finding), and local NTLM bypasses.
+
+## Deep dive: Kerberos relay and binding notes
+
+Kerberos resists classic relay better than NTLM because service tickets
+are issued for a specific SPN: a ticket for `cifs/fileserver` cannot be
+presented to `ldap/dc`. The residual surfaces an operator should know:
+
+| Surface | Reality |
+|---|---|
+| SPN-agnostic services | Where a service accepts tickets for multiple or wildcard SPNs, or where HTTP services share SPNs loosely, cross-service presentation has been demonstrated (the KrbRelay / KrbRelayUp research line) |
+| Local privilege via relay | KrbRelayUp chained resource-based constrained delegation locally: relay a machine's own Kerberos authentication to LDAP to configure RBCD on itself, then impersonate an administrator to the same host. This is a local escalation chain, mitigated by LDAP signing/channel binding on DCs and by restricting who can set RBCD attributes |
+| Downgrade to NTLM | The most practical "Kerberos relay" in estates is avoiding Kerberos: reach the service by IP address (SPN lookup fails, client falls back to NTLM) or poison name resolution so the SPN is attacker-chosen. Defence: restrict NTLM, and note that IP-based access is itself an audit signal |
+| Channel binding for Kerberos | Kerberos supports channel binding via the authenticator; EPA enforcement on the receiving service is what makes it decisive, same as for NTLM |
+
+Rule of thumb for reports: Kerberos findings are almost always
+*fallback* findings (NTLM was reachable) or *configuration* findings
+(RBCD writable, EPA absent), not breaks of Kerberos itself. State them
+that way.
+
+## Deep dive: TLS interception realities
+
+### Why classic sslstrip mostly fails now
+
+sslstrip (Moxie Marlinspike, 2009) rewrote HTTPS links in plaintext HTTP
+pages to HTTP and proxied the real HTTPS connection itself. It depended
+on the victim starting on HTTP. Three changes collapsed that assumption:
+
+| Change | Effect |
+|---|---|
+| HSTS (RFC 6797) | After one secure visit, the browser refuses HTTP for the host for the policy lifetime; the strip never gets its plaintext page |
+| HSTS preload lists | Major browsers ship built-in HSTS entries for popular domains, so even the *first* visit is HTTPS — the first-visit gap sslstrip needed is closed for preloaded sites |
+| HTTPS-First / HTTPS-Only modes | Browsers attempt HTTPS by default and warn or block on fallback, shrinking the population of genuine HTTP entry points |
+
+What remains testable today, honestly framed:
+
+- Sites and internal applications that still serve an HTTP entry point
+  with no HSTS: the strip still works there, and the finding is the
+  missing HSTS / HTTP listener, not sslstrip itself.
+- Non-browser clients: mobile apps, update agents, IoT, and API clients
+  with their own HTTP stacks often have no HSTS at all. Internal names
+  are never preloaded. This is where downgrade proofs still land.
+- HSTS applies per host and only after a *successful* HTTPS visit over a
+  trusted connection; it never protects the very first visit to a
+  non-preloaded host, and `includeSubDomains` gaps leave sibling hosts
+  strippable.
+
+### What interception actually requires in 2026 estates
+
+| Path | Requirement | Honest characterization |
+|---|---|---|
+| Enterprise proxy CA installed | Managed trust store contains the proxy CA | Legitimate architecture; testing verifies scope (which categories are bypassed, e.g. finance/health) and pinning exceptions |
+| Test CA installed on lab device | Tester controls the device trust store | Proves visibility capability only, per the earlier technique notes |
+| Client validation flaw | App disables validation, accepts any chain, or checks chain but not hostname | The real finding class; test per client build |
+| User click-through | Browser warning bypassed by the user | A human-factors result: modern browsers make this multi-step and hide it behind interstitials; record the exact steps, do not equate with silent interception |
+| Protocol downgrade to plaintext service | Service offers plaintext fallback (LDAP simple bind, SMTP without TLS) | Not a TLS break; a fallback finding |
+
+Certificate warnings are data, not obstacles to narrate around: the
+report records which clients hard-fail (HSTS errors and pinning failures
+cannot be clicked through in mainstream browsers), which warn with a
+bypass, and which proceed silently. Certificate Transparency also means
+a publicly trusted certificate issued for the victim name by a real CA
+would be publicly logged — one reason interception at scale uses private
+CAs on managed devices rather than mis-issued public certificates.
+
+## Deep dive: captive portals
+
+Captive portals are deliberate MITM infrastructure, and testing them
+checks the boundaries of that legitimacy.
+
+How detection works (the endpoints are public and stable):
+
+| OS | Probe | Expected result |
+|---|---|---|
+| Android / ChromeOS | `http://connectivitycheck.gstatic.com/generate_204` | HTTP 204 with empty body |
+| Windows | `http://www.msftconnecttest.com/connecttest.txt` | Body `Microsoft Connect Test` |
+| Apple | `http://captive.apple.com/hotspot-detect.html` | Page containing `Success` |
+
+Any other response tells the OS a portal exists, and it opens a
+restricted browser view (Captive Network Assistant on Apple, the Android
+sign-in activity, Windows' NCSI flow). Test points:
+
+- Pre-authentication reach: what resolves and connects before login
+  (DNS is usually open; DNS tunneling through the portal is the classic
+  pre-auth escape and a real finding where it works).
+- Session binding: is portal authorization bound to MAC, IP, or a token?
+  MAC cloning of an already-authorized lab device is the standard bypass
+  proof — the portal sees the authorized MAC and admits the clone.
+- TLS behavior: the portal may redirect HTTP probes but must not
+  intercept HTTPS; a portal (or rogue AP imitating one) that presents
+  certificates for real sites tests user click-through in its purest
+  form.
+- Rogue portal risk: any AP can imitate a portal login page and harvest
+  credentials entered into it. The control is user behavior plus
+  enterprise profiles that never join open SSIDs; the test proves how
+  indistinguishable the imitation is, using lab credentials only.
+
+## Deep dive: 802.1X and NAC bypass concepts
+
+802.1X authenticates a *port* (or session) before granting network
+access. Bypass concepts target the gap between "the port is authorized"
+and "this specific device was authenticated".
+
+| Concept | Mechanism | Condition |
+|---|---|---|
+| Piggyback behind an authenticated device | Attacker inserts a hub/bridge between an authenticated endpoint (often a VoIP phone with a pass-through port, or a workstation) and the switch; the attacker's traffic rides the open port | Switch port configured for single-host mode without per-device re-authentication; multi-auth mode defeats it |
+| MAC spoofing of an authorized device | Attacker clones the MAC of a printer or phone admitted via MAB (MAC Authentication Bypass) and takes its port when it is offline, or duplicates it where checks are lax | MAB in use for headless devices; printers are the classic weak identity |
+| MAB profiling abuse | NAC admits devices by fingerprint (DHCP options, CDP/LLDP, HTTP user agent); attacker mimics a printer's fingerprint | Profiling-based NAC without cryptographic identity |
+| Fail-open behavior | When the RADIUS server is unreachable, ports fall back to a critical/auth-fail VLAN — test whether that VLAN is more privileged than intended | Misconfigured critical VLAN |
+| Guest / remediation VLAN escape | The restricted VLAN still reaches internal services (DNS, update servers) that provide a pivot | Over-broad ACLs on the restricted segment |
+
+Honest framing: 802.1X with EAP-TLS and per-device certificates,
+multi-auth port mode, and certificate-based (not MAC-based) admission
+for headless devices close most of these. MAB is an admission that the
+device cannot authenticate; every MAB entry is a standing spoofing
+invitation and belongs in the finding inventory as such, with the
+compensating controls (profiling, port security, restricted VLAN)
+recorded beside it.
+
+## Consolidated detection and defence matrix
+
+One row per technique in this skill: the control that prevents it, the
+telemetry that detects it, and the retest signal that proves the control
+works. This is the table to copy into a remediation plan.
+
+| Technique | Prevention | Detection | Retest pass signal |
+|---|---|---|---|
+| ARP spoofing | DAI + DHCP snooping; static ARP for critical pairs; 802.1X | arpwatch MAC changes; switch DAI drop logs; IDS gratuitous-ARP rate | Poisoning replies dropped at the port; victim cache never changes |
+| DHCP starvation | Port security (max MACs per port); DHCP rate limiting; 802.1X | DHCP pool exhaustion alarms; DISCOVER rate per port | Pool survives the flood window; legitimate client still leases |
+| Rogue DHCP server | DHCP snooping trusted-port discipline | Rogue-server detection in NAC/IDS; clients reporting unexpected gateway/DNS | Attacker OFFER dropped; no client accepts a rogue lease |
+| DNS spoofing | DoH/DoT to managed resolvers; DNSSEC validation; segmentation | Resolver answer anomalies; IDS on-segment answer races | Forged answers ignored or never seen by the client |
+| LLMNR/NBT-NS poisoning | Disable both protocols by GPO; DNS hygiene | Honeypot-name authentications; Zeek/IDS responder alerts | No client connects or authenticates to the poisoner |
+| mDNS abuse | mDNS gateway scoping; disable where unused | Unexpected service advertisements in discovery logs | Attacker-advertised service not accepted by lab clients |
+| WPAD abuse | Disable auto-detect; publish controlled `wpad`; DHCP option 252 governance | PAC fetch logs to non-corporate hosts; proxy config drift alerts | Lab client fetches only the managed PAC or none |
+| IPv6 rogue RA | RA Guard; DHCPv6 Guard; disable IPv6 by policy where unused | IDS RA-from-unknown-source alerts; new-router monitoring | RAs dropped at access ports; no rogue default route installed |
+| DHCPv6 / mitm6 | DHCPv6 Guard; LDAP signing + channel binding (breaks the relay half) | Rogue DHCPv6 server alerts; unexpected IPv6 DNS in client configs | Victim keeps legitimate DNS; relay to LDAP fails binding check |
+| NTLM capture | Disable LLMNR/NBT-NS; restrict NTLM; strong passwords (length over complexity theatre) | Honeypot authentications; NTLM-to-non-server alerts | No material captured in the test window |
+| NTLM relay to SMB | Require SMB signing (default in Windows 11 24H2 / Server 2025); disable SMB1 | Signing-failure and anomalous-source logons on targets | Relay dies at session setup; failure logged server-side |
+| NTLM relay to LDAP/LDAPS | LDAP signing + channel binding "always" | Bind anomalies; DC security logs for unbound NTLM binds | Relayed bind rejected with binding error |
+| Relay to AD CS (ESC8) | EPA on enrollment endpoints; prefer RPC enrollment; restrict enrollment permissions | Certificate requests from unusual sources/hosts for machine accounts | Relayed request rejected; no certificate issued |
+| Coercion (PetitPotam-class) | Disable NTLM on DCs per KB5005413 guidance; patch; stop WebClient on servers; EPA/signing at relay targets | Machine-account logons to unexpected hosts; EFS/Spooler RPC anomaly monitoring | Coerced authentication, if elicited at all, cannot be relayed anywhere useful |
+| TLS stripping | HSTS with preload submission; HTTPS-only listeners; no HTTP entry point | HTTP requests for the application in proxy logs | Client never completes a plaintext session |
+| STARTTLS stripping | Require TLS (implicit TLS ports, MTA-STS / enforced StartTLS policies) | Sessions without TLS in mail/LDAP logs | Interference yields connection failure, logged |
+| Captive portal bypass | Bind authorization to per-session token, not MAC alone; restrict pre-auth DNS | Multiple IPs/devices per authorized identity; DNS tunnel heuristics | Cloned-MAC lab device not admitted |
+| 802.1X bypass | EAP-TLS; multi-auth port mode; certificate identity for headless devices; least-privilege critical VLAN | NAC logs for duplicate MACs, fingerprint changes on a port | Piggybacked/cloned device gets no access or lands in the restricted VLAN |
+
+## Worked walkthrough: relay chain in a lab estate
+
+A complete, minimal proof combining the sections above. All hosts are lab
+builds; the account is created for the test.
+
+Environment:
+
+| Role | Build / configuration |
+|---|---|
+| Client | Windows 11 lab workstation, LLMNR enabled, standard user `LAB\relay.tester` |
+| File server | Windows Server 2019 member server, SMB signing enabled but not required |
+| Domain controller | LDAP signing not required; channel binding set to "when supported" |
+| AD CS | Enterprise CA with web enrollment published, EPA not enabled on `/certsrv` |
+| Tester | Linux host on the same segment running Responder and ntlmrelayx |
+
+Steps and evidence:
+
+1. **Scope check.** Authorization record names the segment, the lab
+   account, the file server and AD CS as relay targets, and a read-only
+   proof ceiling. Responder is configured to answer only the agreed
+   test name; ntlmrelayx target list contains only the two named hosts.
+2. **Passive baseline (30 minutes).** Capture shows background LLMNR
+   fall-through from several lab hosts for decommissioned names —
+   confirming the trigger population exists before any active step.
+3. **Capture proof.** The lab client is directed (per the test plan) to a
+   mistyped share name. Responder answers the LLMNR query; the client
+   authenticates with NTLMv2. Capture file records the lab account's
+   challenge-response only. Finding half one: poisoning elicits
+   relayable material from a default-configured client.
+4. **Relay proof to SMB.** The exchange is repeated with ntlmrelayx
+   relaying to the file server. The server accepts the session and lists
+   the agreed test share. The *server's* security log shows the lab
+   logon sourced from the tester host — the destination-side evidence
+   the report requires. Control probe: the same relay against a second
+   server with signing required fails at session setup, proving the
+   control, not luck, decides the outcome.
+5. **Coercion + AD CS escalation proof (named separately in scope).** A
+   PetitPotam-class call induces the lab file server's machine account
+   to authenticate to the tester; ntlmrelayx relays it to the AD CS web
+   enrollment endpoint, which issues a certificate for the machine
+   account. The CA's issued-certificates log is the evidence. This is
+   recorded as a separate, higher-severity finding: the chain converts a
+   segment position into durable machine impersonation. No use is made
+   of the certificate beyond confirming issuance; it is revoked at
+   teardown and the revocation recorded.
+6. **Negative proofs.** Relay to LDAPS fails once channel binding is set
+   to "always" on a test DC — recorded as an effective control. The
+   IPv6 path is tested with a rogue RA: RA Guard on the lab switch drops
+   it; recorded as an effective control with the switch log excerpt.
+7. **Teardown.** Responder and relay stopped; poisoned caches expire and
+   are verified clear by a fresh resolution test; the certificate is
+   revoked; captured material inventoried and destroyed per the
+   authorization record; normal authentication from the lab client to
+   both servers verified.
+8. **Findings written.** Three findings, separated by consequence class:
+   (a) poisoning elicits NTLMv2 from default clients (capture);
+   (b) SMB relay accepted where signing is not required (relay);
+   (c) coercion-to-AD CS chain yields a machine certificate (relay with
+   durable consequence). Each cites its destination-side log, names the
+   exact configuration state, and maps to the defence matrix row that
+   closes it.
+
 ## Self-check
 
 Before closing an engagement using this skill, confirm every item:

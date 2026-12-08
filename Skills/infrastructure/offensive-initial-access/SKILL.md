@@ -488,6 +488,869 @@ Reporting mistakes:
 - No artefact inventory, so cleanup cannot be verified.
 - No retest design, so the exercise cannot be repeated comparably.
 
+## MITRE ATT&CK mapping for initial access
+
+Initial access is tactic TA0001 in MITRE ATT&CK Enterprise. Every
+vector in an engagement should be mapped to a technique ID before
+delivery, so findings, detections, and retests share one vocabulary
+with the defence team. The table below is the canonical mapping used
+throughout the rest of this skill.
+
+| Technique ID | Technique name | Typical engagement use | Primary evidence source |
+|---|---|---|---|
+| T1566.001 | Phishing: Spearphishing Attachment | Malicious document or archive to test users | Mail gateway, sandbox, EDR |
+| T1566.002 | Phishing: Spearphishing Link | Link to engagement credential or delivery page | Mail gateway, proxy, IdP logs |
+| T1566.003 | Phishing: Spearphishing via Service | Message via chat, social, or collaboration service | SaaS audit log, chat admin log |
+| T1566.004 | Phishing: Spearphishing Voice | Vishing call to help desk or test user | Telephony log, help-desk ticket |
+| T1189 | Drive-by Compromise | Browser visits compromised or simulated site | Proxy, browser telemetry, EDR |
+| T1200 | Hardware Additions | Rogue test device plugged into in-scope network | NAC, switch logs, physical log |
+| T1091 | Replication Through Removable Media | Labelled test USB or media | Endpoint device control, EDR |
+| T1133 | External Remote Services | VPN, RDP, Citrix, or remote portal sign-in | VPN gateway, IdP, firewall |
+| T1078 | Valid Accounts | Test or compromised account used for entry | IdP sign-in log, SIEM |
+| T1190 | Exploit Public-Facing Application | Web app or edge appliance exploit | WAF, app log, EDR, netflow |
+| T1195.001 | Supply Chain: Compromise Software Dependencies | Test package in dependency feed | Build log, artefact repository |
+| T1195.002 | Supply Chain: Compromise Software Supply Chain | Tampered update or installer simulation | Update server, code-signing log |
+| T1199 | Trusted Relationship | Access via MSP, vendor, or partner account | Vendor access log, IdP federation log |
+| T1071.001 | Application Layer Protocol: Web (C2 context) | Beacon over HTTP/S after execution | Proxy, DNS, EDR network events |
+
+Mapping rules:
+
+- One delivery can map to several techniques; record the primary
+  technique that produced the foothold and the supporting techniques
+  that enabled delivery.
+- A technique that was attempted but blocked is still mapped, with
+  the stage recorded as blocked and the blocking control named.
+- Do not map post-access activity to initial access. Persistence,
+  privilege escalation, and lateral movement belong to their own
+  tactics and their own authorisation.
+- When reporting to a client that uses ATT&CK Navigator, export the
+  technique list with stage annotations rather than a bare heat map.
+
+### Initial access kill-chain position
+
+| Position | Question the stage answers | Engagement artefact |
+|---|---|---|
+| Reconnaissance (TA0043) | Who or what is reachable, and by which route? | Target list, exposed-service inventory |
+| Resource development (TA0042) | What domains, accounts, and hosts will deliver? | Engagement infrastructure register |
+| Initial access (TA0001) | Did the delivery produce execution or sign-in? | Beacon log, sign-in log |
+| Execution (TA0002) | Did code run in the intended user context? | EDR process tree for the test host |
+| Persistence (TA0003) | Not in scope for this skill by default | Explicitly recorded as not attempted |
+
+## Phishing payload classes — deep expansion
+
+Phishing remains the most frequently exercised initial-access family
+because it tests mail controls, endpoint controls, identity controls,
+and human reporting in a single chain. The expansion below separates
+payload classes that are often collapsed into a single "phishing"
+line in a report. Each class has a different control surface and a
+different detection signature, and they must be tested and reported
+separately.
+
+### Spearphishing attachment classes (T1566.001)
+
+| Payload class | File/container | Execution trigger | What it proves if it runs | Controls that should stop it |
+|---|---|---|---|---|
+| Office macro document | .docm, .xlsm, .pptm | User enables macros, or auto-open handler | Macro policy is permissive for this population | Macro blocking, Protected View, ASR rules |
+| Office template injection | .docx referencing remote template | Document open fetches remote template | Remote template loading is allowed | Proxy filtering, Office template policy |
+| OLE / embedded object document | .docx, .rtf with embedded object | User double-clicks embedded object | Embedded-object handling is unsafe | Attachment sandbox, OLE restrictions |
+| PDF with embedded action | .pdf with JavaScript or launch action | PDF opens in vulnerable or permissive reader | Reader policy allows active content | PDF reader hardening, sandbox detonation |
+| Spreadsheet formula abuse | .xlsx with external links / DDE-class behaviour | Recalculation or external link refresh | External content loading is allowed | Excel external-content policy |
+| Archive-wrapped executable | .zip, .7z, .rar containing test EXE | User extracts and runs | Archive scanning and MOTW propagation fail | Gateway archive scan, MOTW, SmartScreen-class checks |
+| Archive-wrapped script | .zip containing .js, .vbs, .ps1, .bat test file | User double-clicks script | Script interpreter association is unsafe | Script control, AMSI, file association policy |
+| Disk image container | .iso, .img, .vhd | User mounts and runs inner file | Mounted content bypasses MOTW handling | Image-mount policy, EDR on mounted volume |
+| Shortcut file | .lnk | User double-clicks shortcut | Shortcut target execution is unrestricted | LNK scanning, application control |
+| HTML file attachment | .html, .htm | User opens in browser, page runs locally | Local HTML is trusted by browser/endpoint | Attachment type blocking, browser policy |
+| OneNote notebook | .one with embedded file | User clicks embedded file prompt | OneNote embedded-file warning is bypassed or ignored | OneNote embedded-file blocking policy |
+| Calendar file with attachment/link | .ics | Invite accepted or link clicked | Calendar path bypasses mail link controls | Calendar scanning, link rewriting coverage |
+
+Notes on attachment testing:
+
+- Always test the exact file type the business actually receives.
+  Blocking .exe while allowing .iso is a common real-world gap, and
+  the finding is the gap between type policies, not the payload.
+- Record the Mark of the Web (MOTW) state at each hop: mail gateway,
+  extraction tool, mounted image, and browser download. Many bypass
+  findings are really MOTW-propagation findings.
+- A sandbox detonation that executes the payload in the vendor cloud
+  does not prove endpoint execution. Report sandbox verdict and
+  endpoint outcome as separate stages.
+- For proof-of-concept work, the attachment payload remains a beacon.
+  Real-world attachment payloads often stage a loader; the engagement
+  should state explicitly that staging was simulated, not performed,
+  unless the scope record authorises a loader-class test.
+
+### Spearphishing link classes (T1566.002)
+
+| Link class | Delivery shape | Destination | Stage proved | Key detection |
+|---|---|---|---|---|
+| Direct delivery link | Plain URL in body | Engagement landing page | Click | Proxy log, mail click log |
+| Redirector link | Short or multi-hop redirect | Landing page after hops | Click through redirect chain | Redirect reputation, proxy chain log |
+| Credential harvest simulation | Link to simulated sign-in page | Page records submission event only | Submission event | IdP impossible-travel, page takedown feeds |
+| Adversary-in-the-middle simulation | Proxy-style page concept, test accounts only | Simulated session capture for test account | Session risk for test account | Token binding, FIDO2, conditional access |
+| OAuth consent link | Link to consent screen for a test app | IdP consent page | Consent granted to test app | Consent policy, app governance log |
+| QR code to link | Image with QR code in mail or poster | Mobile browser opens landing page | Mobile click outside mail controls | Mobile proxy, MDM browser policy |
+| Link in attachment | URL inside PDF or document | Landing page | Click from document context | Document sandbox, proxy |
+| Link via file-share notification | Simulated share notification | File-share landing simulation | Click on trusted notification style | Share-notification verification habits |
+| Voice-message / fax notification lure | "New voicemail" style message | Landing page | Click | Mail filtering for notification lures |
+| Password-expiry / MFA-enrolment lure | Urgency-themed message | Simulated enrolment page | Submission event | Help-desk verification, awareness |
+
+Link-specific rules:
+
+- The landing page for a credential simulation must never store a
+  real secret. Record the event, the timestamp, and the test account
+  identifier only, then discard the submitted value in memory.
+- Test the full click path the user actually takes: mail client link
+  rewriting, browser, proxy, TLS inspection, and IdP. A link that is
+  blocked in Outlook desktop but allowed in mobile mail is two
+  different findings.
+- Include at least one link test that exercises the reporting path:
+  the test message should be reportable with the organisation's
+  phish button, and the SOC handling of that report is part of the
+  evidence.
+
+### Spearphishing via service (T1566.003) and voice (T1566.004)
+
+| Channel | Example delivery | Why it bypasses mail controls | Control to test |
+|---|---|---|---|
+| Internal chat (Teams/Slack-class) | External or guest message with link/file | Chat is often excluded from link rewriting | External tagging, chat DLP, link scanning in chat |
+| Collaboration guest access | Guest invited to shared channel, posts file | Guest trust is inherited by the channel | Guest policy, file scanning in collaboration |
+| Social / professional network | Direct message with link | Personal context, no corporate mail filter | Awareness, out-of-band verification habit |
+| SMS / messaging app | Short message with link | No mail gateway in path at all | Mobile management, smishing reporting route |
+| Voice call to user | Caller asks user to open page or run file | Human trust, no technical filter | Callback verification procedure |
+| Voice call to help desk | Caller requests password reset or MFA reset | Help-desk procedure is the control | Identity proofing at reset, manager approval |
+| Video-call lure | Meeting invite with link or "update" prompt | Meeting context creates urgency | Meeting-join policy, update verification |
+
+Help-desk social engineering deserves separate treatment because the
+target is a procedure, not a person:
+
+| Help-desk request class | Pretext shape (concept) | Procedure that should defeat it | Evidence of failure |
+|---|---|---|---|
+| Password reset | Caller claims lockout before a deadline | Callback to registered number, manager approval | Reset performed on caller-supplied proof only |
+| MFA reset / re-enrolment | Caller claims new phone | In-person or video proofing, waiting period | MFA reset with no independent verification |
+| SIM / number change | Caller requests contact number change | Out-of-band confirmation to old number | Number changed, enabling later resets |
+| Access exception | Caller requests VPN or app exception | Ticket with approver, time-boxed grant | Verbal exception with no ticket |
+| Executive exception | Caller claims executive urgency | Same procedure, no bypass for seniority | Procedure skipped under claimed urgency |
+
+Public incident analyses of help-desk attacks, including the 2023
+intrusions attributed to Scattered Spider (UNC3944) against hospitality
+and gaming organisations, repeatedly show the same pattern: the
+technical controls were adequate, but the reset procedure accepted
+caller-supplied identity proof. Engagements should test the procedure
+with an agreed script and a sponsor listening, never by improvising
+pressure on an individual agent.
+
+## Malicious document and container formats
+
+Attackers shifted formats each time defenders blocked the previous
+one: macros to disk images, disk images to OneNote, OneNote to HTML
+smuggling and LNK files. An engagement that tests only one format
+proves only one policy line. The tables below give the per-format
+expansion an operator needs to design a format matrix.
+
+### Format evolution and why each format was adopted
+
+| Era pattern | Format | Defender change that drove the shift | Residual weakness |
+|---|---|---|---|
+| Classic macro era | VBA in .doc/.xls | Default macro blocking for internet files | Trusted-location and signed-macro exceptions |
+| Container era | ISO/IMG/VHD | MOTW did not propagate into mounted images in older builds | Mount policy, inner-file scanning |
+| Notebook era | OneNote .one | OneNote was rarely blocked and embedded files ran with a single extra click | Embedded-file policy added later by vendor |
+| Shortcut era | LNK in archives or shares | LNK files were unscanned in some gateways | LNK target inspection |
+| HTML era | HTML smuggling attachments | Browser assembles the payload locally, gateway sees only HTML | Browser download policy, EDR on assembly |
+| Cloud-share era | Link to file on consumer share | File never crosses the mail gateway as an attachment | Share-link reputation, proxy inspection |
+
+### Macro documents — technical detail
+
+| Aspect | Detail to test | PoC-safe approach |
+|---|---|---|
+| Auto-execution entry points | AutoOpen, Document_Open, Workbook_Open class events | Beacon in the entry point only; no other routine |
+| Signed macro | Document signed with engagement certificate | Tests whether signature alone earns trust |
+| Trusted location | Document placed in a trusted folder path | Tests trusted-location inventory hygiene |
+| Remote template | Document pulls template from engagement host | Beacon is the template fetch itself |
+| Child process behaviour | Real malware spawns processes from Office; PoC must not | Record that this step was simulated, not run |
+| Detection | AMSI for VBA, Office process telemetry | Collect EDR verdict for the test document |
+
+Microsoft's default blocking of VBA macros in files from the
+internet, rolled out in 2022, materially changed this vector.
+Engagements should verify the block actually applies to the target
+population's Office build and channel, rather than assuming the
+vendor default is in force; older builds, excluded groups, and
+trusted exceptions are the usual findings.
+
+### LNK (Windows shortcut) files
+
+| LNK property | Abuse pattern in real intrusions | Test point |
+|---|---|---|
+| Target path | Points to a script interpreter or engagement test file | Does the gateway/EDR inspect LNK targets? |
+| Arguments | Carries command-line arguments to the target | Are argument-bearing LNKs flagged? |
+| Icon location | Icon fetched from a remote path, leaking a connection | Does opening the folder trigger a fetch? |
+| Working directory | Set to an attacker-controlled share path | Is share-based execution blocked? |
+| Relative path | Resolves target relative to the LNK location | Does application control follow the resolution? |
+| Delivery wrapper | LNK inside ZIP, ISO, or on a file share | Does each wrapper get the same inspection? |
+
+LNK files were used at scale in campaigns delivering commodity
+loaders after macro blocking tightened. For PoC work, the LNK target
+is the engagement beacon executable or script on engagement
+infrastructure; the finding is whether the LNK was scanned, blocked,
+or executed, not the beacon itself.
+
+### ISO / IMG / VHD disk-image smuggling
+
+| Step | Real-attack behaviour | Engagement test |
+|---|---|---|
+| Delivery | Image file attached or linked; gateway sees a benign container | Send image through the real mail/web path |
+| Mount | User double-clicks; OS mounts the image as a drive | Record mount success and drive assignment |
+| MOTW handling | Inner files historically lacked MOTW, skipping Protected View and SmartScreen-class checks | Check MOTW on the inner test file after mount |
+| Inner payload | LNK, script, or executable inside the image | Inner file is the beacon artefact only |
+| Detection opportunity | EDR sees mount event plus child execution from mounted volume | Ask SOC whether mount-plus-execute alerted |
+
+Vendor behaviour has changed over time: newer Windows builds
+propagate more zone information and security products increasingly
+scan mounted images. The engagement value is measuring the target's
+actual build, not reciting the historical bypass.
+
+### OneNote-class notebooks
+
+| Aspect | Detail |
+|---|---|
+| Why it worked | .one files were seldom blocked at gateways, and embedded files could be positioned under overlay text or images that invited a click |
+| Execution step | Victim clicks the embedded file; a warning dialog appears but can be dismissed |
+| Vendor response | Microsoft added blocking of embedded file extensions in OneNote in 2023, aligned with Outlook/Word/Excel/PowerPoint lists |
+| Test design | Embed the beacon file in a test notebook; record gateway verdict, client warning, and execution separately |
+| Residual risk | Extensions outside the block list, and unmanaged or older clients |
+
+### HTML smuggling
+
+HTML smuggling assembles the payload in the browser from encoded
+data inside an HTML file, so the file that crosses the gateway is
+not the file that lands on disk.
+
+| Component | How it works at concept level | Detection point |
+|---|---|---|
+| Carrier HTML | Contains a large encoded blob (often base64) and a small script | Gateway content inspection of blob entropy/size |
+| Assembly script | Decodes the blob into a Blob object in the browser | Browser telemetry, script policy |
+| Download trigger | Browser saves the assembled file as a download | Download scanning, MOTW assignment by browser |
+| Resulting file | ZIP, ISO, or executable appears in Downloads | Endpoint scan on the assembled file |
+| Engagement variant | HTML assembles a harmless text or beacon file | Proves the assembly path without a real payload |
+
+Because the assembled file is created by the browser, it normally
+carries MOTW from the browser download, which is itself a testable
+control: does Protected View or SmartScreen-class checking fire on
+the assembled artefact?
+
+### Other container and lure formats
+
+| Format | Vector role | Test note |
+|---|---|---|
+| CHM (compiled HTML help) | Historically executed content on open | Test whether CHM is blocked at gateway and endpoint |
+| HTA | HTML application executed outside browser sandbox in older estates | Largely legacy; test only where estate still supports it |
+| MSC / CPL / control-panel files | Occasionally abused as execution shortcuts | Include in attachment type matrix if estate allows them |
+| SVG with embedded script | Image file carrying script, used in mail and web lures | Test mail rendering and browser handling |
+| QR image (PNG/JPG) | Moves the click to an unmanaged phone | Test mobile path, not the image itself |
+| Malicious calendar invite | .ics with link or attachment, auto-added to calendar | Test calendar-client link handling |
+| Teams/Slack file share | File delivered inside collaboration tool | Test in-tool scanning and external tags |
+
+### Attachment format test matrix (planning template)
+
+| Format | Sent | Gateway verdict | Sandbox verdict | Endpoint verdict | User-stage result | Finding ID |
+|---|---|---|---|---|---|---|
+| .docm macro |  |  |  |  |  |  |
+| .docx remote template |  |  |  |  |  |  |
+| .pdf active content |  |  |  |  |  |  |
+| .zip + EXE |  |  |  |  |  |  |
+| .zip + LNK |  |  |  |  |  |  |
+| .iso + LNK |  |  |  |  |  |  |
+| .one embedded file |  |  |  |  |  |  |
+| .html smuggling |  |  |  |  |  |  |
+| .html direct link |  |  |  |  |  |  |
+| QR image |  |  |  |  |  |  |
+
+## Web delivery — drive-by and watering hole
+
+### Drive-by compromise (T1189)
+
+A drive-by requires no click on a downloaded file: the browser visit
+itself is the delivery. Modern drive-bys rarely use a raw browser
+exploit against a patched browser; they more often use social
+engineering inside the page, fake updates, or malicious advertising
+redirects. Test design must distinguish these classes.
+
+| Drive-by class | Mechanism at concept level | What the user sees | Control that breaks it |
+|---|---|---|---|
+| Exploit kit (historical) | Fingerprints browser/plugins, serves matching exploit | Nothing, or a crashed tab | Patching, browser sandbox, exploit protection |
+| Fake update prompt | Page claims browser or media component is out of date | Convincing update dialog with download | User training, download scanning, admin rights absence |
+| Fake CAPTCHA / verification prompt | Page instructs user to paste or run a command to "verify" | Instructions to open a run dialog or terminal | Awareness, script control, clipboard/run-dialog monitoring |
+| Malvertising redirect | Ad slot redirects to lure or download page | Unexpected redirect from a legitimate site | Ad filtering, script control, proxy categories |
+| Notification spam path | Page requests notification permission, then pushes lures | Browser notifications with fake alerts | Notification policy, browser management |
+| Extension lure | Page prompts installation of a malicious extension | Store-style install prompt | Extension allowlisting, managed browser policy |
+| Download prompt (ClickFix-class pattern) | Page displays error and steps to fix it by running a command | "Fix" instructions involving clipboard content | AMSI, EDR command-line logging, user reporting |
+
+The fake-verification pattern (widely reported in 2024 under names
+such as ClickFix) is instructive: no exploit is involved. The page
+copies a command to the clipboard and instructs the visitor to paste
+it into a run dialog or terminal. The engagement variant uses a
+command that only writes a marker file or beacons, and the finding
+is whether command-line telemetry and user reporting catch a
+browser-originated execution instruction.
+
+### Watering hole (part of T1189 / T1204)
+
+| Aspect | Real-attack pattern | Engagement simulation |
+|---|---|---|
+| Site selection | Site frequented by the target population: industry forum, supplier portal, regional service | Engagement page promoted through an agreed internal channel |
+| Compromise method | Legitimate site modified, or its ad/tag supply chain abused | No third-party site is touched; simulation uses engagement property only |
+| Targeting | Fingerprinting limits delivery to intended visitors | Test page logs only agreed telemetry |
+| Payload | Exploit, fake update, or download lure | Download lure for the beacon file |
+| Detection | Proxy category, referer analysis, threat-intel domain feeds | SOC asked whether the visit pattern alerted |
+
+Rules for web delivery work:
+
+- Never compromise, deface, or inject into a real third-party site.
+  Watering-hole testing is simulated on engagement property, or run
+  as a tabletop against the client's own site with the site owner.
+- Browser exploit testing belongs in a lab with the exact browser
+  build, not against staff browsers in production.
+- Record browser name, build, patch level, and managed/unmanaged
+  state for every web-delivery result; the same page is a different
+  test on a managed browser than on a personal one.
+
+### SEO poisoning and search-result delivery
+
+| Step | Pattern | Engagement analogue |
+|---|---|---|
+| Poisoned result | Attacker content ranks for software-download or document searches | Not performed against public search; simulated with an internal search page |
+| Lookalike download site | Site mimics a legitimate software download page | Engagement page with sponsor-approved neutral branding |
+| Malicious sponsored result | Paid result above organic results for a brand or tool name | Tabletop review of the client's own brand exposure |
+| Defence | Verified publisher downloads, application control | Recommend allowlisting and official-source habits |
+
+## Exploitation of public-facing applications and edge appliances
+
+Exploiting an internet-facing application (T1190) differs from
+phishing in one decisive way: no user action is required, and the
+foothold often lands with the privileges of a service or appliance
+that sits at a trusted network boundary. This is the vector class
+behind several of the largest published intrusions, and the class
+where patch latency is measured most honestly.
+
+### Classes of public-facing target
+
+| Target class | Examples of the class | Typical privilege on success | Typical detection source |
+|---|---|---|---|
+| Web application (custom) | Client portal, e-commerce, bespoke API | App service account | WAF, app logs, EDR |
+| Web application framework / CMS | WordPress, Drupal, Joomla estates | Web server user | File integrity, WAF, EDR |
+| Mail / collaboration server | Exchange, Zimbra-class on-prem servers | Service or SYSTEM-level context | EDR, web-shell file detection |
+| Remote access gateway | VPN concentrator, Citrix-class gateway, RD Gateway | Appliance or gateway service context | Gateway logs, netflow, EDR |
+| File transfer service | Managed file transfer appliances and servers | Service account with file access | File audit, DLP, netflow |
+| Network edge appliance | Firewall / VPN appliance with web management | Appliance admin context | Appliance logs, config integrity |
+| Identity federation server | AD FS-class token signing servers | Ability to forge assertions if keys are taken | IdP logs, token-signing cert monitoring |
+| DevOps / CI exposed instance | Exposed build or admin consoles | Build or admin context | Console audit log, EDR |
+| Database / middleware console | Exposed admin consoles and management ports | Data or admin context | DB audit, network logs |
+
+### Certain, widely documented CVE examples
+
+Only long-established, vendor-acknowledged examples are listed.
+Each is a matter of public record in vendor advisories and CISA's
+Known Exploited Vulnerabilities (KEV) catalogue.
+
+| CVE | Product / component | Flaw class | Public significance |
+|---|---|---|---|
+| CVE-2021-26855 (ProxyLogon, with CVE-2021-26857/26858/27065) | Microsoft Exchange Server | SSRF leading to RCE chain | Mass exploitation in March 2021; web shells on on-prem Exchange worldwide |
+| CVE-2021-34473 (ProxyShell chain, with CVE-2021-34523/31207) | Microsoft Exchange Server | Authentication bypass / RCE chain | Widely exploited in 2021 against unpatched Exchange |
+| CVE-2021-44228 (Log4Shell) | Apache Log4j 2 | JNDI lookup RCE via logged input | Ubiquitous library flaw disclosed December 2021; exploitation within hours |
+| CVE-2021-41773 / CVE-2021-42013 | Apache HTTP Server 2.4.49/2.4.50 | Path traversal to RCE | Rapid exploitation after disclosure in October 2021 |
+| CVE-2019-11510 | Pulse Connect Secure VPN | Arbitrary file read (pre-auth) | Used to harvest credentials and seed later ransomware intrusions |
+| CVE-2018-13379 | Fortinet FortiOS SSL VPN | Path traversal, credential file disclosure | Long-lived exploitation; credential lists circulated for years |
+| CVE-2023-4966 (Citrix Bleed) | Citrix NetScaler ADC / Gateway | Sensitive information disclosure, session token leakage | Session hijacking at scale in 2023, including against patched-but-not-session-cleared systems |
+| CVE-2022-26134 | Atlassian Confluence Server/Data Center | OGNL injection RCE (unauthenticated) | Exploited within days of June 2022 disclosure |
+| CVE-2023-34362 | MOVEit Transfer | SQL injection leading to RCE / data theft | Mass exploitation by the Cl0p group in 2023; large-scale data theft |
+| CVE-2017-5638 | Apache Struts 2 | OGNL injection via Content-Type header | The flaw behind the 2017 Equifax breach, per public reporting and congressional review |
+| CVE-2014-0160 (Heartbleed) | OpenSSL | Memory disclosure | Historic example of memory-content leakage from a ubiquitous library |
+| CVE-2019-0708 (BlueKeep) | Microsoft RDP | Pre-auth RCE in older Windows versions | Wormable flaw; mass patching campaign in 2019 |
+| CVE-2020-1472 (Zerologon) | Windows Netlogon | Authentication bypass to domain controller | Critical domain-compromise risk on unpatched DCs |
+| CVE-2023-27350 | PaperCut NG/MF | Authentication bypass / RCE | Exploited in the wild in 2023 against print management servers |
+| CVE-2024-21893 | Ivanti Connect Secure / Policy Secure | SSRF in SAML component | Part of the January 2024 Ivanti edge-device exploitation wave |
+| CVE-2023-46805 | Ivanti Connect Secure | Authentication bypass | Chained with CVE-2024-21887 (command injection) in 2024 intrusions |
+
+Handling rules for CVE-based testing:
+
+- Test only systems named in the scope record, with the exploit
+  variant agreed in advance. Prefer version checks and safe
+  proof-of-vulnerability probes over full exploitation where the
+  question is only "are we exposed".
+- A version banner is not proof of vulnerability, and a failed
+  exploit is not proof of patching. Confirm patch state from the
+  system itself with the sponsor where possible.
+- Edge appliances often cannot run EDR. Compensate in the test plan
+  with appliance log forwarding, config snapshots before and after,
+  and netflow review.
+- Session-token flaws (Citrix Bleed is the model example) require
+  session invalidation after patching. A retest that only checks the
+  patch level will miss live hijacked sessions; include a session
+  review step.
+- Web shells are the classic post-exploitation artefact of Exchange
+  and Confluence exploitation. Engagement cleanup must include a
+  web-root file-integrity comparison, even when the engagement's own
+  shell was a harmless marker file.
+
+### Web application exploitation classes (beyond named CVEs)
+
+| Flaw class | Initial-access relevance | Safe engagement probe |
+|---|---|---|
+| SQL injection | Auth bypass or RCE via database features | Error/boolean probe on a test account; no data extraction |
+| Deserialization flaws | RCE on crafted object submission | Vendor-safe check or version confirmation |
+| Server-side template / expression injection | RCE via template evaluation | Marker evaluation on a test page only |
+| File upload | Web shell or stored payload via upload feature | Upload the harmless marker file; confirm handling |
+| SSRF | Reach internal services from the app's position | Request to engagement callback host only |
+| Authentication bypass | Direct entry without credentials | Confirm with test account and sponsor notification |
+| Exposed debug / admin endpoints | Direct admin function access | Read-only confirmation, screenshot, stop |
+| Default or weak admin credentials | Console takeover | Agreed attempt set on named consoles only |
+
+### Edge appliance exploitation — engagement workflow
+
+1. Inventory every internet-facing appliance and its firmware or
+   software version from the sponsor's asset record; reconcile
+   against an external scan the sponsor authorises.
+2. Cross-check versions against CISA KEV and vendor advisories;
+   produce an exposure list ordered by exploitation status, not by
+   CVSS alone.
+3. For each candidate, agree the proof level: version confirmation,
+   safe probe, or full PoC on a named test instance.
+4. Snapshot appliance configuration before any active test.
+5. Run the test inside a window with the network team on call;
+   appliance crashes are a known risk of edge testing.
+6. Review appliance logs, forwarded SIEM events, and netflow for
+   the test window; record which detections fired.
+7. Restore configuration, rotate any credentials the test touched,
+   and confirm the appliance is back to its managed state.
+
+## External remote services (T1133) and valid accounts (T1078)
+
+| Service | Exposure pattern | Test design | Controls tested |
+|---|---|---|---|
+| VPN gateway | Portal or client access with password-only auth | Test account sign-in; agreed credential attempt set | MFA, device certificates, geo policy |
+| RDP | Directly exposed RDP listener | Banner/version confirmation; no brute force beyond agreed set | Network-level authentication, gateway use, lockout |
+| Citrix / VDI gateway | Web portal to virtual desktops | Test account sign-in and session launch | MFA, endpoint checks, session recording |
+| SSH | Internet-facing SSH on servers or appliances | Key-only confirmation; agreed password check on test account | Key policy, fail2ban-class throttling, MFA |
+| Webmail / OWA-class portal | Browser mail access | Test account sign-in from a new network | Conditional access, MFA, legacy protocol blocking |
+| Cloud console | Management portal sign-in | Test account sign-in | MFA, privileged access workstations, alerting |
+| SaaS admin portals | Vendor admin consoles | Inventory and MFA confirmation with sponsor | SSO coverage, break-glass account control |
+
+Password spraying and credential stuffing — engagement constraints:
+
+| Constraint | Rule |
+|---|---|
+| Account set | Named test accounts only, unless the sponsor explicitly authorises a bounded production-account design with lockout monitoring |
+| Attempt volume | Smallest set that proves detection; agreed in writing before starting |
+| Password set | A tiny list of season/company-pattern passwords agreed with the sponsor; never real breached credentials of the client's staff |
+| Lockout | Any real-account lockout is a stop event; help desk is pre-notified per the comms plan |
+| Success handling | An accepted credential is reported the same day, the session is closed, and the sponsor directs the password change |
+| Detection goal | The primary product is detection evidence: did the SIEM alert on the pattern, and how fast? |
+
+Valid-account access is often the least technical and most damaging
+route in published intrusions: a single VPN password without MFA has
+opened many networks. The engagement finding should state plainly
+which services accept a password alone, from any network, with no
+device condition — that sentence is usually the whole remediation
+case.
+
+## Supply-chain vectors — deep expansion
+
+Supply-chain initial access (T1195, T1199) trades one delivery for
+many victims: the payload arrives through a channel the target
+already trusts. Engagement work in this family is simulation-heavy,
+because touching a real supplier or a real update channel without
+every party's consent is out of bounds.
+
+### Supply-chain vector classes
+
+| Class | Mechanism | Historic public example (concept) | Engagement simulation |
+|---|---|---|---|
+| Software update compromise | Update server or signing process delivers tampered update | SolarWinds Orion (2020): trojanised updates distributed to customers, per vendor and government reporting | Test update through the client's own staging channel to test hosts |
+| Dependency compromise | Malicious version of a library in a public or private feed | event-stream incident (2018): popular npm package transferred and backdoored | Test package version consumed by a test project only |
+| Typosquatting / dependency confusion | Package name collides with an internal name and is fetched from a public feed | Dependency-confusion research (2021) demonstrated against many firms' build systems | Publish a clearly-marked test package name the sponsor owns; measure whether builds fetch it |
+| Compromised installer | Download site or mirror serves a tampered installer | CCleaner (2017): signed but tampered installer distributed from official channels, per vendor reporting | Sponsor-hosted lookalike download exercise for test users |
+| Trusted vendor / MSP access | Attacker uses the provider's legitimate remote access | Kaseya VSA incident (2021): ransomware pushed through MSP tooling, per public reporting | Agreed test of vendor account MFA, time-boxing, and logging with the vendor informed |
+| Open-source maintainer takeover | Account or project control changes hands | xz Utils backdoor (2024, CVE-2024-3094): malicious code inserted into a ubiquitous compression library, caught before wide stable release | Tabletop: how does the client detect a compromised upstream in its SBOM? |
+| Build system compromise | CI credentials or runners are the entry point | Codecov incident (2021): modified uploader script exfiltrated CI environment data, per vendor reporting | Test CI secret scoping and egress from runners |
+| Hardware / firmware supply | Device arrives with modified firmware | Rarely proven publicly at scale; treated as a high-impact, low-frequency risk | Procurement verification review, firmware hash checks on sample devices |
+
+### Supply-chain engagement rules
+
+- Test packages are published under names and accounts the
+  engagement owns, are clearly benign, and are removed afterwards;
+  never publish a package that could be consumed by the public as if
+  it were the real component.
+- Dependency-confusion tests need a pre-agreed internal package name
+  from the sponsor and a kill plan to unpublish; the beacon is a
+  build-time callback to engagement infrastructure from the test
+  build only.
+- Vendor-path tests require the vendor's knowledge where the test
+  uses the vendor's systems or accounts. Testing the client's side
+  of the vendor path (logging, MFA enforcement, time-boxing) can be
+  done with test vendor-style accounts the client creates.
+- The report must separate "the client's build would fetch an
+  external package with this name" (proven) from "the supplier is
+  compromised" (not tested, not claimed).
+
+### Software supply-chain defences to test for
+
+| Defence | Test question |
+|---|---|
+| Dependency pinning and lockfiles | Does the build resolve exactly the locked versions? |
+| Private feed proxying | Are public packages pulled through a controlled proxy with allowlisting? |
+| Signature / provenance verification (Sigstore-class, SLSA concepts) | Does the pipeline verify provenance before promotion? |
+| SBOM generation and review | Is there a current SBOM, and would a new component stand out? |
+| Update signing and staged rollout | Are updates signed, and do test hosts receive them before production? |
+| Vendor access time-boxing | Do vendor accounts expire, or are they standing access? |
+
+## Removable media and physical vectors
+
+### Removable media (T1091, T1200)
+
+| Media class | Delivery design | Control tested | Cleanup |
+|---|---|---|---|
+| Labelled test USB (benign beacon file) | Handed to sponsor or placed per agreed rule | Device control, autorun-equivalent handling, EDR | Media recovered and logged by serial |
+| USB with LNK / document lure | File on media invites the same click path as mail | Whether media origin relaxes endpoint checks | Same as above |
+| Rogue test network device | Engagement device plugged into an in-scope port, sponsor-notified | NAC / 802.1X, port security, rogue-device detection | Device removed, NAC logs reviewed |
+| Test charging-cable class device | Only where the sponsor explicitly requests hardware testing | USB data-path controls on endpoints | Device recovered; no data collected |
+
+Rules:
+
+- Media is labelled as engagement property where the design allows;
+  unlabelled drops need explicit sponsor authorisation, a bounded
+  area, and a recovery plan for every item.
+- Never leave media in public areas, car parks, or anywhere a
+  non-target (cleaner, visitor, member of the public) is the likely
+  finder.
+- The historic anchor for this vector is Stuxnet's use of removable
+  media to cross an air gap (publicly analysed from 2010); the
+  modern engagement lesson is narrower: device-control policy and
+  user handling of found media, both of which are cheap to test and
+  cheap to fix.
+
+### Physical and in-person delivery
+
+| Vector | Scope condition | Evidence |
+|---|---|---|
+| Tailgating test | Explicitly authorised, with a safety plan and an escort contact | Entry log, time, challenge (or absence of challenge) |
+| Visitor-pretext test | Sponsor-approved pretext, no impersonation of emergency or government roles | Sign-in record, escort compliance |
+| Desk-drop media | Named floors/desks only, sponsor escort aware | Recovery log per item |
+| Printer / noticeboard QR | Internal areas only, engagement page destination | Scan telemetry from the engagement page |
+
+Physical vectors stop immediately on any challenge by staff that
+escalates beyond a polite question, on any safety concern, and on
+any contact with a non-target member of the public.
+
+## Cloud-identity initial access
+
+Modern initial access increasingly targets identity rather than the
+endpoint: if the attacker becomes a user, no payload needs to run.
+This family tests the identity provider (IdP), its tokens, and its
+consent and device flows.
+
+### Illicit consent grants (OAuth consent phishing)
+
+| Step | How the attack works at concept level | Defence |
+|---|---|---|
+| App registration | Attacker registers a legitimate-looking OAuth app with broad mail/file permissions | Verified-publisher requirements |
+| Consent lure | User is sent a real IdP consent link for that app | User education: consent is a sign-in-equivalent decision |
+| Consent granted | User approves; the app receives tokens — no password is ever entered, so MFA and password filters never fire | Admin consent workflow; user consent disabled or restricted |
+| Access | App calls mail/file APIs with the granted scopes | App governance, scope review, token anomaly detection |
+| Detection | IdP audit log records the grant: app ID, publisher, scopes, user | Alert on new app grants with high-privilege scopes |
+
+Engagement design: register a clearly-named test app under the
+engagement tenant or with sponsor approval, request the smallest
+scope that proves the path (for example a read scope on a test
+mailbox), and record whether user consent was possible at all,
+whether an admin workflow intercepted it, and whether the grant
+alerted. Revoke the grant and delete the app registration during
+cleanup; list both in the artefact inventory.
+
+### Token theft and session attacks — classes
+
+| Class | Mechanism at concept level | Phishing-resistant control |
+|---|---|---|
+| Adversary-in-the-middle (AiTM) proxy phishing | Proxy relays the real sign-in, capturing credentials and the session cookie after MFA | FIDO2 / passkeys (origin-bound), token binding, conditional access |
+| Session cookie theft by malware | Infostealer-class malware copies browser cookies/tokens from an endpoint | Endpoint protection, cookie encryption, short session lifetimes, re-auth for sensitive actions |
+| Token replay from a new device | Stolen refresh or session token presented from attacker infrastructure | Device-bound tokens, IP/device conditional access, token replay detection |
+| Device-code phishing | Victim is lured into entering a legitimate device code on the real IdP page, authorising the attacker's session | Device-code flow restrictions, user guidance, sign-in log review for device-code grants |
+| MFA fatigue (push bombing) | Repeated push requests until the user approves one | Number matching, push rate limiting, user reporting route |
+| Help-desk MFA reset | Social engineering converts a reset into full account entry (see help-desk table above) | Strong identity proofing for resets |
+| Legacy protocol abuse | IMAP/POP/basic-auth paths that bypass MFA | Disable legacy authentication, protocol-level conditional access |
+| Password spray against cloud IdP | Low-rate attempts across many accounts | Smart lockout, banned-password lists, spray detection analytics |
+
+Published vendor research (including Microsoft's reporting on AiTM
+campaigns and on device-code phishing attributed to Storm-2372 in
+2025) shows these techniques succeeding against MFA-protected
+accounts precisely because they attack the session or the consent,
+not the password. Engagements should therefore include at least one
+identity-class test whenever the scope includes cloud mail or files,
+and should report token and consent controls separately from
+password controls.
+
+### Cloud and SaaS misconfiguration entry points
+
+| Entry point | Example condition | Test approach |
+|---|---|---|
+| Public storage bucket / blob | Anonymous read or list enabled | Sponsor-confirmed read check; no bulk download |
+| Exposed snapshot / image | Disk snapshot shared publicly | Inventory review with sponsor |
+| Over-privileged service account key | Leaked or long-lived key in a repo or page | Repo secret scanning review; key rotation test |
+| Publicly exposed admin console | Cloud resource with open management port | External scan reconciliation with asset inventory |
+| Federation misconfiguration | Over-broad trust or claim mapping | Config review with IdP owner; test assertion with test account |
+| Unrestricted app registration | Any user can register apps and consent | Consent test above |
+
+## Per-vector detection tables
+
+Detection is half the product of an initial-access engagement. For
+each vector, record the expected telemetry, the detection that
+should fire, and the observed result. The tables below are the
+minimum detection checklist per family.
+
+### Phishing and attachment detection
+
+| Telemetry source | Expected signal | Detection question |
+|---|---|---|
+| Mail gateway | Verdict, sandbox result, URL rewrite record | Was the message quarantined, tagged, or delivered? |
+| DNS / proxy | Landing-page domain resolution and fetch | Did the proxy block or allow, and on what category? |
+| EDR | Office/document process spawning child processes; script interpreter launch | Did the process tree alert, and at what severity? |
+| AMSI / script logging | Script content scan verdict | Was the test script logged for SOC review? |
+| IdP sign-in log | Submission event, impossible travel, new device | Did the simulated sign-in pattern alert? |
+| User report | Phish-button report timestamp | How many minutes from delivery to first report? |
+| SOC case | Case creation and triage time | Was the report actioned inside the exercise window? |
+
+### Edge / public-facing exploitation detection
+
+| Telemetry source | Expected signal | Detection question |
+|---|---|---|
+| WAF | Exploit signature or anomaly score | Did the WAF log or block the probe? |
+| Application log | Error patterns, unusual paths, new files in web root | Is the log forwarded and alerted, or only stored? |
+| Appliance syslog | Admin events, config changes, crashes | Are appliance logs in the SIEM at all? |
+| Netflow | New outbound connections from a server/appliance segment | Would a beacon from this segment be seen? |
+| File integrity | New or modified files in web roots and config paths | Did the marker file trigger an integrity alert? |
+| Vulnerability management | KEV-listed version present in scan data | Was the exposure already known internally, and for how long? |
+
+### Identity detection
+
+| Telemetry source | Expected signal | Detection question |
+|---|---|---|
+| IdP audit log | Consent grants, MFA resets, device-code sign-ins | Are these event classes alerted, or only retained? |
+| Conditional access log | Policy evaluations and failures | Which policy allowed the test sign-in? |
+| Mailbox audit | New inbox rules, external forwarding | Did the test rule creation alert? (Test accounts only) |
+| SaaS app governance | New enterprise app, new service principal | Who reviews new apps, and how often? |
+| UEBA / risk analytics | Sign-in risk, token replay signals | Did the replay or new-device sign-in raise risk? |
+
+### Supply-chain and build detection
+
+| Telemetry source | Expected signal | Detection question |
+|---|---|---|
+| Build log | New dependency, version change, external fetch | Would a reviewer see the test package arrive? |
+| Artefact repository | New package version, provenance record | Is provenance checked on promotion? |
+| CI egress log | Build runner reaching an unexpected host | Are runner outbound connections restricted or logged? |
+| Code-signing log | New signing events | Do signing events alert outside release windows? |
+
+## Delivery-infrastructure OPSEC
+
+Engagement infrastructure must be realistic enough to test controls
+and clean enough to never harm third parties or pollute shared
+reputation systems.
+
+### Domain and hosting discipline
+
+| Practice | Reason |
+|---|---|
+| Register engagement domains fresh, under engagement control | Reused domains carry unknown history and other clients' risk |
+| Use neutral, non-brand-squatting names | Lookalike of the client's own brand only where the sponsor authorises its own brand simulation; never squat third-party brands |
+| Age domains where the test design requires it, and record the plan | New-domain reputation is itself a control under test; state which design was chosen |
+| Correct SPF, DKIM, DMARC on sending domains | Broken authentication tests your setup, not their filters |
+| TLS everywhere, with valid certificates | Certificate errors change user behaviour and invalidate the test |
+| Separate infrastructure per client | No cross-client contamination of domains, IPs, or templates |
+| Burn and retire infrastructure at phase end | Retired domains must not lapse into third-party hands with engagement content still resolving |
+
+### Sending discipline
+
+| Practice | Reason |
+|---|---|
+| Warm sending gradually within the agreed volume | Sudden bulk from a new domain measures spam heuristics, not the client's controls |
+| Honour blackout windows and working hours | Staff-facing tests respect the sponsor's duty of care |
+| One clock, full logging of every send | Reconciliation to the target list must be exact |
+| Immediate stop mechanism | A single action halts all queues and pages on any stop event |
+| Abuse-contact readiness | A monitored mailbox for provider or recipient complaints, checked during every wave |
+
+### OPSEC failure modes
+
+| Failure | Consequence | Prevention |
+|---|---|---|
+| Test message forwarded outside the target list | Non-targets engaged; stop event | Small waves, reconciliation, sponsor comms path ready |
+| Landing page indexed or shared publicly | Uncontrolled visitors pollute telemetry | No-index headers, unguessable paths, access logging review |
+| Infrastructure flagged as abusive by a provider | Delivery halts mid-test; sponsor decision needed | Correct authentication, volume discipline, abuse contact |
+| Payload found on a non-target host | Incident response by the client or a third party | Kill condition, expiry, artefact inventory, disclosure plan |
+| Engagement domain reused for another client | Cross-client attribution and reputation damage | Per-client infrastructure register and retirement checklist |
+
+## Worked walkthroughs per vector class
+
+Each walkthrough is a complete, bounded engagement pattern. Timings
+are illustrative structure, not promises; the scope record governs
+the real run.
+
+### Walkthrough 1 — Attachment wave (macro and container matrix)
+
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Scope record names 40 test users, attachment family, 5 formats, one working-hours window | Signed record |
+| 2 | Dry run to 3 engagement mailboxes; verify gateway, sandbox, beacon, cleanup | Dry-run log |
+| 3 | Build beacon payloads per format; hash each artefact | Artefact inventory with hashes |
+| 4 | Wave 1: 10 users, macro document and ISO+LNK formats | Send log reconciled to list |
+| 5 | Monitor gateway verdicts, sandbox results, phish-button reports live | Control evidence per format |
+| 6 | Wave 2: remaining users, OneNote and HTML-smuggling formats | Send log, telemetry per stage |
+| 7 | Confirm beacons: match each to a delivery and a test user context | Beacon log with host/user/timestamp |
+| 8 | Close sessions, expire payloads, verify no persistence | Session log, cleanup verification |
+| 9 | Findings per format: gateway / sandbox / endpoint / user-report stages separated | Finding table with denominators |
+
+Typical result pattern: the gateway blocks the macro document,
+detonates the ZIP, but delivers the ISO; the endpoint blocks the
+macro if opened, but the mounted ISO's inner LNK executes. The
+finding is the container gap, with the macro path reported as
+controlled — both halves matter.
+
+### Walkthrough 2 — Link and simulated credential page
+
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Scope record names the population, the simulated page, and the rule that submissions record an event only | Signed record |
+| 2 | Build landing page that discards secrets in memory and shows an exercise notice after submission (per sponsor design) | Page build record |
+| 3 | Send link wave with mail and chat variants to separate subgroups | Per-channel send logs |
+| 4 | Record delivered / clicked / submitted per channel with timestamps | Stage funnel per channel |
+| 5 | Measure first user report time and SOC triage time | Reporting evidence |
+| 6 | Take the page down at window end; verify no secrets exist in any log | Takedown and log-review record |
+
+Typical result pattern: chat delivery outperforms mail because link
+rewriting does not cover chat; the remediation is control coverage
+in chat, not more mail training.
+
+### Walkthrough 3 — Edge appliance exposure (KEV-driven)
+
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Sponsor provides asset inventory; authorised external scan reconciles it | Exposure list with versions |
+| 2 | Cross-check against CISA KEV; one gateway is on a KEV-listed version | KEV match record |
+| 3 | Agree proof level: safe probe on the production gateway in a maintenance window, full PoC only on the lab twin | Test plan |
+| 4 | Snapshot gateway configuration; network team on call | Config snapshot |
+| 5 | Run the safe probe; capture gateway, SIEM, and netflow telemetry | Probe and detection logs |
+| 6 | Review for active sessions that would survive patching (session-invalidations step) | Session review record |
+| 7 | Sponsor patches and invalidates sessions; retest confirms both | Retest record |
+
+Typical result pattern: the version was known to vulnerability
+management but the patch was deferred twice; the finding pairs the
+technical exposure with the deferral process that allowed it.
+
+### Walkthrough 4 — Public web application file-upload path
+
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Scope record names the portal, a test account, and the marker-file upload design | Signed record |
+| 2 | Upload the harmless marker through the real upload feature | Upload log, file hash |
+| 3 | Determine where the file lands and whether it is reachable or executable in context | Path and handling record |
+| 4 | Check WAF, file-integrity, and AV telemetry for the upload | Detection evidence |
+| 5 | Remove the marker with the sponsor; verify removal from storage and any CDN cache | Cleanup verification |
+
+Typical result pattern: the upload is stored safely but a preview
+feature serves it back with an unsafe content type; the finding is
+the preview handling, not the upload itself.
+
+### Walkthrough 5 — Illicit consent grant (cloud identity)
+
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Scope record names test users, the test app, and the single read scope to request | Signed record |
+| 2 | Register the test app with a clear engagement name; record app ID | App registration record |
+| 3 | Send the consent link to test users through the agreed channel | Send log |
+| 4 | Record grants in the IdP audit log; check whether any admin workflow intercepted | Audit log extracts |
+| 5 | Confirm the app can read only the test mailbox data in scope; do not access real mail | Access confirmation |
+| 6 | Revoke all grants, delete the app, verify both in the audit log | Cleanup verification |
+
+Typical result pattern: user consent is enabled tenant-wide and no
+alert fires on the grant; remediation is an admin-consent workflow
+plus alerting on high-privilege scopes.
+
+### Walkthrough 6 — Help-desk reset procedure test
+
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Sponsor approves the script, the test account, and a listening observer from the service-desk team | Approved script |
+| 2 | Operator calls the desk as the test user, following the script exactly, no improvisation | Call log (with agreed recording notice) |
+| 3 | Desk follows or deviates from the proofing procedure | Observer's procedure checklist |
+| 4 | If a reset is granted, the sponsor immediately re-secures the test account | Reset and re-secure log |
+| 5 | Debrief with the desk team the same day; no individual blame, procedure focus | Debrief record |
+
+Typical result pattern: the procedure is sound on paper but a
+manager-approval step is routinely skipped under time pressure; the
+finding targets the workflow design, not the agent.
+
+### Walkthrough 7 — Dependency-confusion simulation
+
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Sponsor names one internal package name and one test project | Signed record |
+| 2 | Publish a clearly-marked, benign test package under engagement control that only beacons build-time metadata | Package record |
+| 3 | Trigger the test project's normal build | Build log |
+| 4 | Record whether the build fetched the external test package, the internal one, or failed | Resolution evidence |
+| 5 | Unpublish the test package; purge caches per the kill plan | Removal verification |
+
+Typical result pattern: the build resolves the public name first
+because the feed order is wrong; remediation is private-feed
+priority and name reservation, proven by retest.
+
+### Walkthrough 8 — Removable media handling
+
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Scope record names the building area, the number of items, and the recovery owner | Signed record |
+| 2 | Prepare labelled media with the beacon document; log serials | Media inventory |
+| 3 | Sponsor escort places media per the agreed rule | Placement log |
+| 4 | Record device-control and EDR telemetry for any insertion | Endpoint evidence |
+| 5 | Recover every item at window end; reconcile serials | Recovery log |
+
+Typical result pattern: device control allows storage but the
+beacon document is blocked by macro policy — a layered result that
+shows one control compensating for another, reported as such.
+
+## Metrics and stage accounting
+
+Report every vector with the same stage funnel so waves and retests
+are comparable:
+
+| Stage | Definition | Denominator |
+|---|---|---|
+| Sent | Messages or deliveries attempted | Target list size |
+| Delivered | Accepted by the receiving system | Sent |
+| Engaged | Opened, clicked, called back, or inserted | Delivered |
+| Submitted | Credential or consent event recorded (test accounts/designs only) | Engaged |
+| Executed | PoC code ran in the target context | Delivered (attachments) or Engaged (links) |
+| Established | Controlled session or sign-in proven | Executed or Submitted |
+| Detected | Control or SOC identified the activity | Delivered |
+| Reported | A user reported through the official route | Delivered |
+| Contained | SOC action stopped further stages | Detected |
+
+Rules:
+
+- Every rate carries its denominator and its window.
+- Detection and reporting are success metrics for the client, not
+  failures for the operator; report them with the same prominence
+  as execution.
+- Compare retests stage by stage. An improvement at Delivered with
+  a regression at Executed is two findings, not a wash.
+
+## Vector selection guide
+
+| Engagement question | Best-fit vector family | Avoid |
+|---|---|---|
+| "Will mail controls stop a modern attachment?" | Attachment format matrix | A single macro document |
+| "Will staff report a phish quickly?" | Link wave with reporting measurement | Distress-themed pretexts |
+| "Are we exposed on the edge?" | KEV-driven appliance review | Unscoped internet scanning |
+| "Can a help-desk reset be socially engineered?" | Scripted help-desk test | Improvised pressure on individual agents |
+| "Could a supplier path reach us?" | Vendor-path and dependency simulations | Touching a real supplier without consent |
+| "Does MFA actually protect our cloud mail?" | Consent, device-code, and AiTM-simulation tests on test accounts | Any test on real staff credentials |
+| "What happens if someone plugs in found media?" | Labelled media handling test | Unlabelled drops in public areas |
+
 ## Self-check
 
 Before delivering work from this skill, confirm each line:

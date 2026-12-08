@@ -462,6 +462,531 @@ For the client and for retest planning:
 - Forgetting caching: a cached benign response can look
   like a bypass, and a cached block can hide a real one.
 
+## How modern WAFs actually inspect a request
+
+Understanding the inspection pipeline is what turns bypass
+work from guessing payloads into testing specific stages.
+Every bypass in this skill maps to a disagreement between
+one of these stages and the equivalent backend stage.
+
+### The inspection pipeline, stage by stage
+
+| Stage | What the WAF does | What can go wrong (the bypass surface) |
+|---|---|---|
+| 1. Connection / TLS termination | Terminates or passes through TLS, negotiates HTTP version | Version-specific parsing (HTTP/1.1 vs HTTP/2 vs HTTP/3) handled by different code paths |
+| 2. Request-line and header parsing | Splits method, target, version; parses headers into a map | Duplicate headers, obs-fold, whitespace variants, and oversized headers parsed differently downstream |
+| 3. Body buffering | Buffers some or all of the body before inspection | Documented body-size inspection limits; content past the limit may be forwarded uninspected |
+| 4. Decoding / normalisation | Percent-decodes, decodes entities, lowercases, collapses slashes, removes nulls | Decode count, decode order, and which transforms run at all differ from the backend's |
+| 5. Parsing into fields | Splits query string, form fields, JSON, XML, multipart parts into named arguments | The WAF's parser and the framework's parser disagree on duplicates, nesting, arrays, and malformed input |
+| 6. Rule evaluation | Matches fields against signatures, allow-lists, scores, or learned models | Rules see the WAF's normalised form, never the raw bytes and never the backend's final form |
+| 7. Verdict and action | Block, allow, log, challenge, rate-limit, or tag | Monitor mode, per-path exceptions, and sampling can pass traffic the rules would have blocked |
+| 8. Forwarding | Re-serialises or passes through the request to the next layer | Re-serialisation can re-encode, reorder, or drop elements the backend would have seen differently |
+
+Key consequences of the pipeline model:
+
+- The WAF never inspects "the attack". It inspects its
+  own parsed, normalised representation of the request.
+  Any difference between that representation and the
+  backend's is a candidate bypass, by construction.
+- Normalisation is lossy and ordered. If the WAF decodes
+  percent-encoding before collapsing path segments, an
+  encoded dot-segment survives normalisation and is only
+  resolved later, by the backend or the filesystem.
+- Buffering limits are architectural, not bugs. Vendors
+  publish body and header inspection limits because full
+  buffering costs latency and memory. The tester's job
+  is to find the documented limit and check what happens
+  one byte past it, at modest scale, with approval.
+- Fail-open vs fail-closed is a configuration fact.
+  Under load, on parse errors, or on oversized input,
+  some deployments pass the request rather than block
+  it. Record which behaviour the target shows; do not
+  assume either.
+
+### Normalisation pipelines in detail
+
+A typical WAF normalisation chain applies some subset of
+the following transforms, in a vendor-specific order.
+The OWASP ModSecurity Core Rule Set (CRS) ecosystem made
+this model explicit: transformation pipelines attached to
+rules (lowercase conversion, URL decoding, HTML entity
+decoding, whitespace compression, comment removal, and
+similar functions) run before the rule pattern is matched.
+
+| Transform | Purpose | Backend mismatch to test |
+|---|---|---|
+| Percent-decode (once) | Reveal encoded characters | Backend or framework decodes a second time |
+| Percent-decode (repeated / full) | Reveal multiply-encoded input | Backend stops after one decode, so over-encoded input is inert — a negative result worth recording |
+| Lowercase conversion | Make keyword matching case-insensitive | Locale-sensitive case folding (the classic Turkish dotted/dotless I problem) differs between engines |
+| HTML entity decode | Reveal entity-encoded markup | Only some downstream contexts entity-decode; a match here can cause false positives, not bypasses |
+| Unicode / UTF-8 normalisation | Fold compatibility characters to ASCII forms | Backend uses a different Unicode version or no normalisation at all |
+| Path canonicalisation | Collapse `//`, resolve `.` and `..`, decode separators | Web server, framework router, and filesystem each canonicalise again, in a different order |
+| Whitespace compression | Collapse runs of whitespace to one space | SQL and JS engines accept whitespace forms (form feed, vertical tab, non-breaking characters in some engines) the compressor may not treat as whitespace |
+| Comment removal | Strip SQL/HTML comments before matching | The database may strip a different comment syntax, or treat a versioned comment as executable code |
+| Null-byte removal | Neutralise string-termination tricks | A layer that does not remove nulls may truncate; a layer that does may join text the backend keeps apart |
+| Backslash handling | Normalise Windows-style separators | Unix backends treat backslash as a literal character; Windows backends treat it as a separator |
+
+Testing method for normalisation: change exactly one
+input property, observe both the WAF verdict and the
+value the application actually received (via a benign
+echo, a stored value, an error message, or a log the
+client shares). A transform is only mapped when both
+sides of the comparison are known.
+
+### Rule engines and security models
+
+| Model | How it decides | Strength | Structural weakness a tester probes |
+|---|---|---|---|
+| Negative security (blocklist / signatures) | Block when input matches known-bad patterns | Fast to deploy, good against commodity attacks | Anything the pattern author did not anticipate: new spellings, parser quirks, novel syntax |
+| Positive security (allowlist) | Allow only input matching a learned or declared model of valid traffic (field lengths, types, character sets, structure) | Far harder to evade with spelling tricks | Model gaps: unmodelled parameters, new endpoints, optional fields, and content types the model was never built for |
+| Virtual patching | A narrow rule written for one specific known vulnerability | Quick mitigation without a code change | Usually keyed to one parameter, one spelling family, or one exploit shape; adjacent variants and alternate encodings are the test surface |
+| Anomaly scoring (CRS-style) | Each rule match adds to a score; block when the cumulative score crosses a threshold | Tolerates weak individual matches, reduces single-rule false positives | A payload engineered to trigger only low-scoring matches can stay under the threshold; conversely many benign oddities can accumulate |
+| Paranoia / strictness levels | CRS deployments choose a paranoia level (PL1–PL4 in CRS terminology); higher levels add stricter, more false-positive-prone rules | Lets operators trade coverage against breakage | Real deployments often run lower levels in production than in the vendor demo; test what is actually configured, not what the ruleset can do |
+| Reputation / behavioural layers | Score the client by IP history, request rate, header order, TLS and HTTP fingerprints, bot signals | Catches scanners and bulk abuse signatures miss | Low-and-slow, browser-realistic, single-request proof traffic looks like ordinary users — which is why PoC bypass testing stays low-rate by design |
+| Machine-learned / managed cloud rules | Vendor-trained models over large traffic corpora, shipped as opaque managed rulesets | Broad coverage, vendor-maintained | Opaque to the operator too: exclusions are coarse, and novel parser differentials are outside the training distribution |
+| Rate limiting and challenges | Throttle, CAPTCHA, or JS challenge instead of a hard block | Stops volume abuse | Not an inspection control at all; a single well-formed request is unaffected — do not report a challenge pass as an inspection bypass |
+
+Positive-model WAFs deserve a different test plan than
+signature WAFs. Against a positive model, spelling
+mutations mostly fail, because the input is rejected for
+not matching the valid shape at all. The productive
+surface is coverage: parameters the model does not know,
+endpoints added after the model was built, content types
+the model does not parse, and methods or representations
+the application accepts but the model never learned.
+
+Anomaly-scoring deployments deserve a scoring test plan:
+establish which individual rule families fire (from logs
+or reference IDs the client provides), then check whether
+the representative payload can be reduced to a form that
+fires only low-severity rules. Never claim this from the
+outside alone; without log access, a pass may simply mean
+a different rule set than expected.
+
+## Detecting WAF presence and fingerprinting the product
+
+You cannot plan transforms until you know something is
+inspecting traffic, roughly what it is, and where it sits.
+Fingerprinting is inference from behaviour, not certainty
+from one header.
+
+### Passive signals (no attack traffic needed)
+
+| Signal | Where it appears | What it suggests | Reliability |
+|---|---|---|---|
+| Vendor cookies | `Set-Cookie` on ordinary responses | Several WAF/CDN products set distinctive session or tracking cookies | Moderate; cookies can be renamed or stripped |
+| Response headers | CDN identifiers, request-ID formats, security-product headers | Identifies the edge platform family | Moderate; headers are configurable |
+| Error and block page templates | Default block pages carry vendor wording, layout, and reference-ID formats | Strong product hint when a default template is in use | High when uncustomised, useless when customised |
+| DNS and IP ownership | CNAME chains, anycast ranges, certificate transparency records | Whether traffic terminates at a CDN/WAF edge or a plain origin | High for architecture, low for product detail |
+| TLS / HTTP behaviour | ALPN offers, HTTP/2 settings, header ordering on responses | Edge platform class | Low to moderate; corroborate only |
+| Robots, well-known paths, docs artefacts | Vendor-specific verification or health paths | Occasional product hints | Low; never rely on one artefact |
+
+### Active signals (benign-to-mild probes only)
+
+| Probe | Observation that indicates a WAF | What it distinguishes |
+|---|---|---|
+| One classic, harmless injection marker in one parameter | Generic 403/406 instead of an application response | Inspection exists somewhere on the path |
+| Same marker in a header or cookie instead of a parameter | Block follows the marker | Which request components are inspected at all |
+| Marker on different hostnames for the same app | Block on one host, application error on another | Per-host policy differences |
+| Marker over HTTP/1.1 vs HTTP/2 | Different verdicts | Version-specific inspection paths |
+| Slightly malformed request (bad header syntax, invalid method token) | Edge rejects before the application would | Which layer parses first |
+| Benign oversized parameter or body, modestly over common limits | Pass where a marker at the same size blocks, or vice versa | Approximate inspection-size boundary |
+| A path that certainly does not exist, with and without a marker | Different errors for routing vs inspection | Whether inspection runs before or after routing |
+
+Fingerprinting discipline:
+
+- Treat automated WAF-identification tools (the best
+  known open-source example is wafw00f) as hypothesis
+  generators. They match known cookies, headers, and
+  block-page behaviours; confirm any identification with
+  at least one independent signal before planning around
+  a specific product.
+- Record confidence honestly: "a WAF is present" can be
+  certain while "it is product X" is only probable.
+  Custom block pages and stripped headers are common in
+  mature deployments precisely to defeat fingerprinting.
+- Absence of signals is not absence of a WAF. A silent,
+  log-only, or tightly customised deployment may show
+  nothing until a rule fires — and monitor mode shows
+  nothing at all.
+- Fingerprint the position, not just the product: edge
+  (CDN-integrated), reverse-proxy in front of origin,
+  embedded module in the web server, library/SDK inside
+  the application, or cloud-native service in front of a
+  load balancer. Position predicts which framing and
+  routing differentials are plausible.
+
+### Where the WAF sits changes what "bypass" means
+
+| Position | Typical examples of the class | Bypass implication |
+|---|---|---|
+| CDN edge | WAF rules evaluated at points of presence, before caching/routing completes | Cache interactions, origin-routing headers, and per-PoP rule propagation delays all matter |
+| Cloud load-balancer attached | Rules evaluated at a managed load balancer / application gateway tier | Direct origin or alternate listener access may skip the tier entirely — an architecture finding |
+| Reverse proxy / appliance at origin | Dedicated proxy in the client's own network | Full body inspection is more common; framing gaps between proxy and app server are the classic surface |
+| In-server module | Module inside Apache/nginx/IIS-class servers (ModSecurity is the canonical open example) | Shares the web server's parser for some stages, the app framework's for none; phase timing (header phase vs body phase) matters |
+| In-application (RASP-style / library) | Agent inside the runtime sees post-framework parsed data | Encoding tricks mostly fail because inspection happens after decoding; the surface shifts to semantic and business-logic gaps |
+
+## Bypass classes per layer, in depth
+
+The Techniques section catalogues transforms. This
+section organises the same ground by the layer whose
+parser is being exploited, because that is how a
+systematic search is actually run: one layer at a time.
+
+### Layer 1 — Character encoding and charset tricks
+
+| Trick class | Mechanism | Classic backend condition |
+|---|---|---|
+| Double / triple percent-encoding | Each decode pass reveals one more layer | Framework plus template/proxy chain decodes more than once in total |
+| Mixed-case hex digits in escapes | `%2f` vs `%2F` style variation | A matcher written case-sensitively against escape sequences (rare in modern engines; a quick negative test) |
+| Invalid / partial escapes | `%2`, `%uXXXX`-style legacy forms, trailing `%` | Legacy Microsoft-era parsers accepted `%u` encoding; modern stacks reject it — record as historical unless proven |
+| UTF-8 overlong sequences | Non-shortest multi-byte forms of ASCII characters | Old decoders accepted them; maintained decoders reject invalid UTF-8 — test, expect a negative |
+| Charset confusion via declared charset | Body labelled with a legacy multibyte charset (for example Shift_JIS, GBK, Big5, EUC-JP) or UTF-7 in very old contexts | Application honours the declared charset while the WAF decoded as UTF-8/Latin-1, so byte sequences mean different characters to each |
+| Multibyte escape-eating | In some multibyte encodings, a trailing byte of a two-byte character can be the backslash byte (0x5C), so an escaping backslash is "absorbed" into a multibyte character | The historically documented GBK/Big5-class SQL injection condition: an escaped quote becomes unescaped after charset conversion in affected database configurations |
+| BOM and zero-width characters | Byte-order marks or zero-width Unicode inside values | One parser strips them, another preserves them, changing token boundaries |
+| Charset mismatch in JSON | JSON must be Unicode, but a lenient parser honours an odd declared charset | WAF JSON parser and application JSON parser derive different strings from the same bytes |
+
+Rule for this layer: never stack charset tricks blind.
+First establish, with benign input, which charset each
+side actually used to decode a stored or echoed value.
+
+### Layer 2 — Transfer and framing tricks
+
+Covered mechanically in the framing table above; the
+layer view adds the search order:
+
+1. Confirm the WAF buffers the whole body at normal size
+   (baseline marker in the last field still blocks).
+2. Move the marker progressively later in a larger body
+   to find the inspection boundary, in modest increments.
+3. Test chunked delivery of the same body; note whether
+   the boundary moves.
+4. Test content-type and method combinations that might
+   route the body around the body-inspection path.
+5. Stop before any test whose purpose would be to make
+   two layers disagree about total request length in a
+   way that affects other users' requests on a shared
+   proxy. That is request-smuggling territory: separate
+   finding, separate authorisation, separate handling.
+
+### Layer 3 — Content-type confusion
+
+| Declared type | Actual content | Parser disagreement exploited |
+|---|---|---|
+| `text/plain` or no content type | Form-style `a=b` body | WAF skips body rules for unlisted types; framework binds parameters regardless of the declared type (some frameworks parse the body by route or by sniffing) |
+| `application/x-www-form-urlencoded` | JSON body | WAF parses fields that do not exist; the application's JSON parser reads the real structure |
+| `application/json` | Form-style body | Inverse of the above; also changes which error path runs |
+| `multipart/form-data` with odd boundaries | Ordinary fields | WAF multipart parser drops a part (bad boundary, missing headers in the part) that the framework's more lenient parser accepts |
+| `application/xml` | Entity-bearing XML | Whether external entities / DTD constructs are resolved differs between the WAF's XML parser, the framework's, and any downstream XML consumer (XXE surface) |
+| JSON with duplicate keys | Two values for one key | First-wins vs last-wins disagreement (see parameter section) |
+| JSON with deep nesting or duplicate-case keys | Structure near parser limits | Depth/size limits truncate inspection while the application still binds the value |
+| Charset parameter appended to a familiar type | Same body, `; charset=...` parameter added | Exact-string content-type matching in rules vs the framework's parameter-aware parsing |
+
+### Layer 4 — Parameter pollution interplay
+
+Parameter pollution is only a WAF bypass when the two
+parsers resolve the duplicates differently. Establish
+each side's rule independently before combining:
+
+| Question | How to establish it with benign values |
+|---|---|
+| Which duplicate does the application use? | Send `x=AAA&x=BBB` to an echo/search/store flow and observe which value takes effect |
+| Which duplicate does the WAF inspect? | Put a blocked marker in the first position only, then in the second position only, and compare verdicts |
+| Does either side join duplicates? | Some stacks join with commas, some build arrays, some error; a joined value can reconstruct a keyword split across two parameters |
+| Do separators inside one value split it? | Comma- or semicolon-joined values are split by some binders (notably some Java/.NET-style binding) and kept whole by others |
+| Does array syntax rename the parameter? | `x[]`, `x[0]`, `x.y` forms may bypass a rule keyed to the exact name `x` while the binder still populates `x` |
+| Do name mutations normalise back? | Dots, spaces, and underscores in parameter names are normalised by some runtimes (historical PHP behaviour is the textbook case) |
+
+Worked logic: if the application uses the last value and
+the WAF inspects only the first, the bypass is
+`x=benign&x=<payload>`. If the WAF inspects all values,
+that form fails and the productive direction is joining
+or separator behaviour instead. Test in that order.
+
+### Layer 5 — Case, whitespace, and comment mutation per parser
+
+Mutation only works when you know which grammar will
+consume the value. The same trick is real in one grammar
+and nonsense in another.
+
+SQL grammars (the most mutation-tolerant):
+
+| Mutation | MySQL-family behaviour | Other engines / notes |
+|---|---|---|
+| Inline comment as whitespace (`/**/` between tokens) | Accepted wherever whitespace is allowed | Broadly accepted across major SQL engines |
+| Versioned comments (`/*! ... */`, with optional version number) | Content is executed by MySQL-family engines when the version condition is met, and treated as a plain comment elsewhere | The textbook WAF-vs-database differential: a signature engine sees a comment, MySQL executes the contents |
+| `#` line comments | Comment to end of line in MySQL-family | Not a comment character in standard SQL generally |
+| `--` comments | Require following whitespace/control in MySQL-family | Other engines vary; a mutation that works in a lab of one engine proves nothing about another |
+| Alternate whitespace (tab, newline, form feed, vertical tab) | Accepted as token separators | Test which byte values the WAF's whitespace compression treats as whitespace vs which the database accepts |
+| Parenthesised expressions instead of spaces | Grammar positions that accept `(` need no preceding space | Applies to function calls and subquery starts |
+| Keyword case mixing | SQL keywords are case-insensitive in the engines themselves | Only defeats case-sensitive matchers; expect modern engines to be immune — quick negative test |
+| Equivalent operators / functions | Different spellings of the same comparison or string function | Defeats keyword-anchored rules while preserving semantics; enumerate equivalents for the specific engine in the lab |
+
+HTML / browser grammars (for XSS-class proof):
+
+| Mutation | Browser behaviour | WAF-side gap it probes |
+|---|---|---|
+| Mixed-case tags and attribute names | HTML parsing is ASCII case-insensitive for tag/attribute names | Rules anchored to lowercase spellings |
+| Whitespace and `/` inside tags | Browsers accept tabs, newlines, form feeds, and stray slashes in tag syntax | Rules expecting a single space before an attribute name |
+| Unquoted / differently quoted attribute values | Browsers accept unquoted, single-quoted, and backtick-adjacent legacy forms inconsistently | Rules that pattern-match one quoting style |
+| Entity and character-reference forms in attributes | Browsers decode references in attribute values in defined contexts | WAF that inspects the raw attribute text only |
+| Nulls and control characters in markup | Parser error-recovery discards or ignores some of them | Error-recovery differences are the browser equivalent of a normalisation gap |
+| Alternate executable contexts | Same data reflected into HTML, attribute, script-string, URL, and JSON-in-HTML contexts needs different proof payloads per context | A rule tuned for one context's spelling misses another context entirely |
+
+JSON / XML / framework parsers:
+
+| Mutation | Parser behaviour | Note |
+|---|---|---|
+| Duplicate keys with different case | Some parsers fold key case, most do not; frameworks binding case-insensitively may merge them | Combines the case and pollution differentials in one test |
+| Unicode escapes inside strings | JSON parsers must decode `\uXXXX` escapes | A WAF matching raw JSON text sees the escape, the application receives the decoded character |
+| Trailing commas, comments in JSON | Strict parsers reject; lenient parsers (and some config-style parsers) accept | Acceptance difference can move a value between "unparseable, skipped" and "parsed, bound" |
+| XML comments and CDATA around values | XML consumers extract text content through comments/CDATA boundaries differently | Signature text split by a comment/CDATA boundary may be reassembled by the consumer |
+| Number formats (`1e0`, `+1`, hex in lenient parsers) | Binders coerce numeric spellings to the same value | Relevant when a rule inspects the lexical form of an ID or amount |
+
+## Per-vendor behaviour differences, at class level
+
+Vendors differ less in which attacks they know about
+than in deployment shape, default posture, tuning model,
+and documented limits. Plan tests from those class-level
+facts, and verify every specific against the target's
+own documentation and observed behaviour — versions and
+defaults change, and marketing pages are not evidence.
+
+| Product class | Deployment shape | Rule / tuning model | Class-level traits a tester plans around |
+|---|---|---|---|
+| ModSecurity + OWASP CRS (open source) | Module in Apache/nginx-class servers, or in reverse proxies and ingress controllers built on it | Open ruleset, anomaly scoring, paranoia levels, per-rule/per-argument exclusions in local config | The most transparent target class: rules and transformations are public, so lab replication is exact; production differences come from paranoia level, exclusions, and local edits |
+| AWS WAF (managed cloud) | Attached to CloudFront, an application load balancer, API Gateway, and similar AWS entry points | Managed rule groups plus operator-written rules; rule-group capacity and per-rule actions (allow/block/count) | Managed groups are opaque and versioned by the vendor; body/header inspection size limits are documented and have changed over time — check the current documented limit for the attached resource type; "count" mode rules are a common source of accidental non-blocking |
+| Cloudflare WAF (managed cloud/CDN) | Evaluated at the CDN edge as part of the request pipeline | Vendor managed rulesets (including a CRS-derived set), plus operator firewall rules in an expression language | Edge evaluation means cache, page rules / configuration rules, and per-zone settings interact; rule actions include managed challenges as well as block, so a "pass" may be a challenge decision, not an inspection miss |
+| Azure WAF (managed cloud) | On Application Gateway or Front Door | CRS-based managed rulesets (and a Microsoft bot/threat-intelligence set on some tiers), per-policy exclusions | Two hosting shapes (gateway vs global edge) behave differently in logging, limits, and defaults; policy can be per-listener/per-site on gateways, so coverage can vary by hostname on the same backend |
+| F5 BIG-IP ASM / Advanced WAF and NGINX App Protect (appliance / software) | Dedicated appliance or software module, often in positive-security deployments | Learned or declared application security policies, signatures plus parameter/value models, file-type and URL models | Positive-model behaviour dominates: spelling mutations underperform, unmodelled parameters/flows overperform; policy learning mode and "staging" states for new signatures are recurring sources of gaps |
+| Imperva (managed cloud / appliance) | Cloud reverse proxy or on-premises gateway | Vendor signatures plus site-specific policy, strong default block pages historically | Long-standing product with distinctive default artefacts that fingerprinting tools know well; customised deployments remove most of them |
+| Akamai (managed CDN security, Kona/App & API Protector class) | Evaluated at the CDN edge under a versioned security configuration | Vendor rule groups with activation staged through configuration versions | Versioned activation means different edges can briefly run different rule versions; match groups and API-focused protections are configured per property, so per-host variance is expected |
+| Google Cloud Armor (managed cloud) | Attached to global load balancers | Preconfigured (CRS-derived) rules, custom expressions, adaptive protection / rate limiting tiers | Rule sensitivity levels on preconfigured rules mirror the paranoia-level trade-off; preview mode is the monitor-mode equivalent to rule out |
+| Fastly / other edge-compute WAFs | Rules or custom logic executed in edge compute (VCL/Wasm-style) in front of origin | Vendor managed rules plus customer edge code | Customer-written edge logic is itself part of the inspection surface: ordering between edge code, caching, and WAF rules is deployment-specific |
+| Generic ingress / service-mesh WAFs | Sidecar or gateway filter in Kubernetes-class environments (often ModSecurity-derived or expression-based) | Helm/config-map driven rules and exclusions | Configuration drift between replicas and environments is the dominant gap class; staging and production policies frequently diverge |
+
+How to use this table without abusing it:
+
+- Use it to choose which test families to run first
+  (positive model → coverage tests; CRS → lab-exact
+  replication; edge → per-host and cache tests). Never
+  use it as the finding: the finding is what the target
+  actually did, evidenced by requests and responses.
+- Do not quote specific rule IDs, default thresholds, or
+  size limits for a vendor unless you verified them in
+  the vendor's current documentation during the
+  engagement or observed them on the target. Defaults
+  change between versions and tiers.
+- Expect hybrid stacks: a CDN WAF in front of an origin
+  ModSecurity instance in front of an application-level
+  filter is common. A bypass of the outer layer that the
+  inner layer catches is a partial result; report the
+  layers separately.
+- Managed-rule updates roll out on the vendor's schedule.
+  A bypass confirmed last quarter may be closed by a
+  ruleset update with no client action — one more reason
+  retests must re-establish the baseline from scratch.
+
+## False-positive-driven tuning abuse
+
+The most durable real-world bypasses are rarely exotic
+encodings. They are the exclusions and relaxations an
+operator added to stop false positives from breaking the
+business. Testing this surface means testing the tuning
+history, not the engine.
+
+### How tuning debt is created
+
+| Operational pressure | Typical tuning response | Residual gap it creates |
+|---|---|---|
+| A rich-text editor, CMS, or support tool legitimately submits markup/code-like text | Exclude XSS/SQLi rules for that parameter, path, or the whole endpoint | The excluded parameter is now an uninspected channel into the same backend code — test whether user-controlled data beyond the editor's field reaches it |
+| A file-upload flow trips body-size or content rules | Raise limits or exempt the upload path | Oversized-body and multipart differentials concentrate exactly on the exempted path |
+| A third-party integration sends unusual headers/encodings | Allow-list the partner's path, source, or user agent | Spoofable discriminators (user agent, a static header) extend the exemption to anyone |
+| An API client breaks under a positive-model policy | Put new endpoints/parameters into learning or log-only mode | Permanently unmodelled surface if nobody promotes the policy back to blocking |
+| Seasonal traffic / a launch breaks under anomaly thresholds | Raise the anomaly threshold or lower the paranoia level globally | Every payload's budget grows; previously blocked mid-severity chains now pass |
+| A scanner-heavy week floods the team with alerts | Switch noisy rules to count/log, intending to revisit | "Temporarily" non-blocking rules are a standing bypass for the classes they covered |
+| A managed-rule update breaks a flow | Pin the old ruleset version or disable the new rule group | The deployment freezes at a known, publicly documented rule state |
+
+### How to test tuning gaps (with authorisation)
+
+1. Ask first. Exclusion lists, policy change history,
+   and WAF logs (client-provided) reveal most tuning
+   gaps faster and more safely than blind probing.
+   Document review is a legitimate bypass-discovery
+   method; record it as such.
+2. Map exempted surface from behaviour: endpoints where
+   the blocked baseline unexpectedly passes are
+   candidates. Confirm with a benign control on the same
+   endpoint before treating a pass as an exemption.
+3. Test whether an exemption is scoped the way the
+   operator believes: parameter-level vs endpoint-level
+   vs content-type-level. An exclusion written for one
+   field frequently applies to the whole request in
+   engines whose exclusion granularity is coarse.
+4. Test discriminator spoofing only where the
+   discriminator is client-controlled (user agent, a
+   custom header, a cookie). Source-IP allow-lists are
+   not spoofable in the same way; do not claim they are.
+5. Report tuning findings as configuration findings with
+   the business reason attached: "this exclusion exists
+   because the editor needs markup; the fix is a scoped
+   exclusion plus server-side sanitisation, not removing
+   the exclusion and breaking the editor."
+
+### The defensive mirror
+
+- Every exclusion should name an owner, a reason, and a
+  review date. Indefinite, unowned exclusions are the
+  finding, even before any payload is sent.
+- Prefer the narrowest exclusion the engine supports
+  (rule + argument + path), and re-test the excluded
+  flow at application level after tuning.
+- Alert on traffic through exclusions, rather than
+  treating excluded traffic as invisible.
+
+## Systematic bypass search: methodology
+
+Ad-hoc payload lists fail because the search space is a
+product of layers × transforms × positions. The method
+below keeps the search small by eliminating whole
+families with single experiments.
+
+### Step 1 — Fix the oracle before mutating anything
+
+| Oracle type | Use when | Strength | Weakness |
+|---|---|---|---|
+| Reflected marker | The app echoes input | Proves the exact decoded value the app received | Only exists on some flows |
+| Stored value review | Input is saved and viewable (profile fields, comments, admin views) | Proves decode + storage semantics | Slower; needs a second request/account |
+| Error differential | Payload forms trigger distinct backend errors | Proves the backend parsed the construct | Error pages may be generic behind the same stack |
+| Timing (short, bounded delay) | Blind contexts | Works without any output | Noisy; use small delays, repeat, and compare against a control median |
+| Single controlled callback | Blind execution/SSRF-adjacent proof | Unambiguous when it fires | Needs tester-owned infrastructure; one callback suffices |
+| WAF log / reference ID (client-shared) | Always, when available | Identifies the exact rule and transform state | Depends on client cooperation and log retention |
+
+No oracle, no bypass claim. If none of the above can be
+established for an endpoint, the correct deliverable is
+"inspection behaviour characterised, backend effect
+undeterminable on this surface" — not a guessed bypass.
+
+### Step 2 — Build the elimination matrix
+
+Run one benign experiment per family first. Each result
+deletes a branch of the search tree:
+
+| # | Experiment (benign) | If observed | Eliminates / directs |
+|---|---|---|---|
+| 1 | Echo a percent-encoded benign value | App shows decoded form | Confirms one decode; test double encoding next |
+| 2 | Echo a double-encoded benign value | App shows single-encoded form | A second decode exists somewhere; encoding family is live |
+| 3 | Echo a double-encoded benign value | App shows the double-encoded form literally | No second decode; encoding family is dead for this flow — stop spending requests there |
+| 4 | Send duplicate benign parameters | App uses last value | Pollution tests target the first position for WAF-only inspection |
+| 5 | Send the same body under two content types | App binds fields under both | Content-type family is live |
+| 6 | Send the marker in the last field of a growing body | Block disappears past a size point | Buffer-limit family is live; find the boundary precisely |
+| 7 | Send path variants (`//`, dot segments, encoded slash) to a known route | Route resolves under variants | Path-normalisation family is live |
+| 8 | Send keyword-case and comment variants in a lab replica of the backend | Backend grammar accepts the variant | Mutation family is grammatically valid; only then test it against the WAF |
+
+### Step 3 — Mutate on a ladder, one axis at a time
+
+Axes, in the order that is cheapest to test and most
+often decisive:
+
+1. Position (parameter → header → cookie → path → body
+   field → later duplicate).
+2. Encoding depth (raw → single → double).
+3. Content type / representation (form → JSON → XML →
+   multipart).
+4. Lexical mutation (case → whitespace → comments →
+   equivalent operators, per the target grammar).
+5. Framing (chunking, size, method, HTTP version).
+6. Combinations of the single-axis winners only.
+
+After every request, record four fields: request ID in
+your log, axis changed, WAF verdict, backend verdict
+(from the oracle). A variant with WAF-pass and no backend
+effect is discarded immediately — it is a spelling the
+backend also ignores.
+
+### Step 4 — Minimise and stabilise
+
+- Remove transforms from the winning variant one at a
+  time; the bypass is the smallest set that still works.
+- Re-run the minimised variant three times, and the
+  baseline once more in the same session, to exclude
+  caching, node drift, and rule-update races.
+- If results differ between runs, investigate before
+  reporting: multiple edge nodes on different rule
+  versions, a cache serving the benign control, or
+  rate-based behaviour are the usual explanations.
+
+### Worked example 1 — SQL injection class, double decode + versioned comment
+
+Scenario (lab-verified semantics, then production test):
+a search parameter reaches a MySQL-family database; the
+application framework decodes percent-encoding twice in
+its request handling (confirmed by oracle experiment 2).
+
+| Step | Request variant (conceptual) | WAF verdict | Backend verdict | Conclusion |
+|---|---|---|---|---|
+| Baseline | Plain keyword payload with spaces | Blocked (403 + reference ID) | Not reached | Baseline established |
+| Control | Benign text, same length/structure | Passes | Normal results | Block is content-based, not size/route |
+| A | Single percent-encoding of spaces | Blocked | Not reached | WAF decodes once before matching |
+| B | Double percent-encoding of the whole payload | Passes | App receives single-encoded text; query unaffected | Decode counts differ but the database never sees decoded SQL — not yet a bypass |
+| C | Double encoding + payload arranged so the framework's second decode produces valid SQL using a versioned comment as a separator | Passes | Controlled error / bounded timing proof from the database | Bypass pair proven: WAF saw inert text, framework + database executed the construct |
+| Minimised | Only the characters the second decode must produce are double-encoded; the rest plain | Passes | Same proof | Final evidence form |
+
+Lesson: step B is the classic false success. The bypass
+existed only when the decode chain was traced all the
+way to the database grammar, not just past the WAF.
+
+### Worked example 2 — XSS class, content-type confusion
+
+Scenario: a profile field is reflected in HTML; JSON API
+and form posts reach the same update handler.
+
+| Step | Variant | WAF verdict | Backend verdict | Conclusion |
+|---|---|---|---|---|
+| Baseline | Markup payload via form post | Blocked | Not reached | Form path is inspected |
+| Control | Benign markup-like text (legitimate angle brackets in a name field) | Blocked | Not reached | Rule is broad on this path; note false-positive pressure as context |
+| A | Same payload, mixed-case tags, form post | Blocked | Not reached | Engine is case-insensitive here; case family dead |
+| B | Same update as a JSON body to the API route | Passes | Value stored literally, renders inert (output-encoded in the API's own views) | Pass without effect on this view — not a bypass |
+| C | Same JSON update, value then viewed in the legacy HTML profile page that reflects without encoding | Passes | Payload executes in the test browser | Bypass is a pair: uninspected representation in, unsafe rendering context out; report both halves |
+
+Lesson: the vulnerability was the rendering context;
+the WAF gap was representation coverage. Fixing only the
+rule leaves the next representation open.
+
+### Worked example 3 — Path traversal class, path normalisation order
+
+Scenario: a download endpoint takes a file name; the
+edge inspects the raw path, the origin resolves dot
+segments after decoding.
+
+| Step | Variant | WAF verdict | Backend verdict | Conclusion |
+|---|---|---|---|---|
+| Baseline | Plain `../` sequence in the parameter | Blocked | Not reached | Signature present |
+| A | Single-encoded slashes | Blocked | Not reached | WAF decodes before matching |
+| B | Encoded dot characters with plain slashes | Passes | Application rejects: its router already normalised and the value fails validation | Pass, no effect — discard |
+| C | Double slash + encoded dot-segment combination that the edge collapses differently from the origin | Passes | Benign marker file (tester's own file placed for the test, outside the download root) is returned | Normalisation-order gap proven with a harmless target file |
+| Retest | Same variant after the client aligns edge normalisation with the origin | Blocked | Not reached | Fix verified; close with the pair recorded |
+
+Lesson: only a tester-planted marker file is an ethical
+proof target for traversal. Never prove traversal by
+reading real system files or other users' data.
+
+### Recording template for a bypass search
+
+| Field | Content |
+|---|---|
+| Endpoint / parameter | Exact path, method, parameter, account role |
+| Vulnerability class + lab proof | Where the semantics were verified without the WAF |
+| Oracle | Which oracle, and the control result |
+| Baseline | Request/response IDs, WAF verdict, reference ID |
+| Experiments run | Elimination-matrix rows attempted, with outcomes (including negatives) |
+| Winning variant | Minimal transform set, in order |
+| Backend proof | Marker / error / timing / callback evidence with timestamps |
+| Stability | Repetitions, nodes/hosts observed, cache state |
+| Layer diagnosis | Which pipeline stage disagrees with which backend stage |
+| Fix suggestion | Application fix first, normalisation/rule fix second |
+| Retest result | Date, baseline re-established, variant verdict |
+
 ## Self-check
 
 - [ ] Target, scope, permission, and WAF mode recorded before any active step

@@ -494,6 +494,290 @@ campaign to strengthen the controls that make real phishing fail:
 - Testing only the click and ignoring the report path, then concluding people "failed" when reporting was broken.
 - Announcing the programme as a gotcha contest, which teaches people to hide mistakes instead of reporting real mail.
 
+## Lure taxonomy by pretext class
+
+MITRE ATT&CK groups most phishing under Phishing (T1566), with
+sub-techniques for Spearphishing Attachment (T1566.001),
+Spearphishing Link (T1566.002), Spearphishing via Service
+(T1566.003), and Spearphishing Voice (T1566.004). A pretext class
+is narrower than a sub-technique: it is the story the message
+tells. Classify every template by class before approval, because
+the class decides which controls should have stopped it, which
+detection signals are realistic, and whether the theme is even
+permitted in a simulation.
+
+| Pretext class | Typical delivery | Attacker goal in real attacks | Simulation status |
+|---|---|---|---|
+| Credential harvest (fake sign-in) | Link to a cloned login page | Password, then reuse or resale | Conditional: discard-only page only |
+| Session capture (AiTM lure) | Link to a reverse-proxy login clone | Authenticated session cookie, MFA already satisfied | Teach and simulate the lure only; never proxy a real IdP |
+| Document-share notification | Link or attachment mimicking a share notice | Click, sign-in, or file download | Approved when generic and low pressure |
+| Invoice / payment process | Attachment or link, finance pretext | Payment diversion, loader delivery, credential entry | Conditional: internal process topic, no real supplier impersonation |
+| IT helpdesk / account notice | Mail, chat, or voice | Password reset, MFA approval, remote-tool install | Conditional: no tight fabricated deadline |
+| MFA fatigue setup | Repeated real push prompts plus a follow-up message | One approved push (ATT&CK T1621, MFA Request Generation) | Explain in training; do not generate real push floods |
+| Executive request (BEC style) | Short mail or chat from a spoofed or compromised account | Urgent payment, gift-card purchase, sensitive data reply | Conditional: sparing use, sponsor approval, no pay or family pressure |
+| Meeting / calendar invite | Invite with a link or attached invite file | Click, credential entry, malware delivery | Approved when no urgency is fabricated |
+| Delivery / logistics notice | Mail or message with a tracking link | Credential entry, payment detail entry, download | Approved as a neutral operational pretext |
+| Software update / IT tooling | Mail, chat, or fake update prompt | Installer or remote-access tool execution | Conditional: never deliver a real executable |
+| OAuth consent request | Link to a real consent screen for a malicious app | Granted app permissions and mailbox or file access (related: T1528, Steal Application Access Token) | Conditional: use a mock consent screen, never a live malicious app grant |
+| Reply-chain hijack | Reply inside a real, previously legitimate thread | Trust transfer to a malicious link or attachment | Design discussion and tabletop use; do not hijack real threads in simulation |
+| QR-code lure (quishing) | QR image in the body or in a PDF attachment | Scan on a personal phone, then credential entry | Conditional: landing must be discard-only and mobile-safe |
+| Callback lure (TOAD) | Benign-looking mail or notice with only a phone number | Victim calls the attacker, who talks them into access or payment | Conditional: agreed number only, staffed by the test team |
+| Collaboration-platform lure | Teams or Slack message, invite, or file share | Click, download, consent, or chat-based social engineering | Conditional: only inside the agreed test tenant or workspace |
+| Attachment loader | Malicious document, archive, or shortcut file | Code execution and follow-on intrusion | Out of scope for this skill's simulations beyond inert test files |
+
+Taxonomy rules:
+
+- One template, one primary class. A lure that is both a document
+  share and a credential harvest is recorded as the class of its
+  final payload step, with the entry step noted separately.
+- The class, not the subject line, drives the expected-control
+  column in the report: a consent lure should be judged against
+  app-consent policy, not against link rewriting.
+- Banned themes override class approval. An invoice lure that
+  threatens pay stoppage is a banned payroll-emergency lure,
+  whatever its class label says.
+- Record difficulty per class, not per campaign in aggregate, so
+  a later comparison never mixes an easy delivery notice with a
+  hard reply-chain scenario.
+
+## Adversary-in-the-middle phishing
+
+Adversary-in-the-middle (AiTM) phishing replaces the static clone
+page with a live reverse proxy between the victim and the real
+identity provider. It matters because it defeats several widely
+deployed second factors, and any modern simulation programme must
+teach it accurately instead of pretending a password page is the
+whole threat.
+
+How a modern AiTM session capture works, step by step:
+
+| Step | What happens |
+|---|---|
+| 1. Lure delivery | The victim receives a link to an attacker-controlled domain that visually matches the target service |
+| 2. Proxy connection | The kit fetches the genuine sign-in pages from the real provider in real time and relays them to the victim |
+| 3. Credential relay | The victim types their password into the genuine-looking flow; the kit forwards it to the real provider and logs it |
+| 4. MFA relay | A one-time code, push approval, or other interactive challenge is relayed the same way, in real time |
+| 5. Session issuance | Because authentication genuinely succeeded, the real provider issues normal session cookies or tokens |
+| 6. Cookie harvest | The kit copies the session cookies as they pass through the proxy |
+| 7. Session replay | The attacker imports the stolen cookies into their own browser session and resumes the authenticated session without repeating MFA |
+| 8. Post-compromise use | The hijacked session is used for mailbox rules, data access, payment fraud, or further internal phishing |
+
+Kit classes seen in published research and vendor reporting:
+
+| Kit class | Examples documented publicly | Characteristics |
+|---|---|---|
+| Open-source reverse-proxy frameworks | Evilginx, Modlishka, Muraena | Configurable phishlets or templates per target service; operator-hosted |
+| Phishing-as-a-service (PhaaS) platforms | EvilProxy, Tycoon 2FA, Rockstar 2FA | Subscription access, hosted infrastructure, built-in lure templates and session capture |
+| Static clone kits (pre-AiTM) | Countless credential-harvest page packs | Copy the page only; cannot relay a live MFA challenge or capture a valid session |
+| Hybrid kits | Clone front end plus real-time operator chat | A human operator talks the victim through MFA or consent steps the automation cannot handle |
+
+Resistance facts, stated precisely:
+
+| Authentication method | AiTM outcome | Why |
+|---|---|---|
+| Password only | Captured and replayed | The proxy sees and forwards the secret |
+| SMS or voice code | Captured and relayed in real time | The code is entered into the proxied genuine flow |
+| TOTP authenticator code | Captured and relayed in real time | Same relay property; the short validity window is enough for a live proxy |
+| Push approval (approve / number matching) | Can be relayed or socially engineered in the live session | The victim is completing a real sign-in, just through the wrong origin |
+| FIDO2 security key / passkey (WebAuthn) | Resists AiTM relay | The authenticator signs a challenge bound to the legitimate relying-party ID and origin; on the phishing domain the origin does not match, so no usable assertion for the real service is produced |
+| Certificate-based / device-bound credentials | Resists casual replay | The credential is tied to a device or key the proxy does not hold |
+
+Two qualifications keep the FIDO2 statement honest. First, the
+protection is origin binding: a passkey registered for the real
+service is simply not offered, or produces an assertion the real
+service will reject, when the ceremony runs on the attacker's
+domain. Second, AiTM resistance at sign-in does not fix a session
+stolen by other means (endpoint malware, token theft from a
+device), which is why token binding, device compliance checks,
+and Continuous Access Evaluation remain complementary controls.
+
+Detection signals defenders actually use against AiTM:
+
+| Signal | Where it is observed | Notes |
+|---|---|---|
+| Newly registered or lookalike sign-in domain | DNS, certificate transparency, gateway | AiTM needs a plausible domain with valid TLS |
+| Sign-in from an unfamiliar ASN, geography, or device | Identity provider sign-in logs | The victim's session and the replayed session rarely match |
+| Impossible or improbable travel between sign-in and use | IdP risk detection | Cookie replay often happens from a different network entirely |
+| Session used without a corresponding fresh sign-in pattern | IdP and application logs | Imported cookies skip the expected authentication telemetry |
+| TLS and HTTP fingerprint mismatch for the claimed client | Proxy and application logs | The kit's relay stack differs from a real browser |
+| Token replay flagged by risk engines | IdP (for example, Microsoft Entra ID Protection token-theft signals) | Detection quality varies by licence and configuration |
+| Sudden mailbox-rule creation or unusual app consent after sign-in | Mailbox and audit logs | Common first post-hijack actions in BEC cases |
+
+Simulation boundary for AiTM: an authorized programme teaches the
+mechanics above, may show a clearly controlled demonstration
+against a test tenant and test accounts owned by the programme,
+and may send AiTM-style lures that land on discard-only mock
+pages. It must never proxy a production identity provider, never
+relay a real person's authentication, and never capture, import,
+or replay a real session cookie.
+
+## QR-code phishing (quishing)
+
+In quishing, the malicious URL is encoded in a QR image instead
+of written as a clickable link. Published gateway-vendor research
+through 2023-2024 documented this as a fast-growing delivery
+class precisely because it moves the click off the managed
+device and around controls built for visible URLs.
+
+| Property | Why it helps a real attacker | Defensive consequence |
+|---|---|---|
+| URL hidden inside an image | Classic URL extraction and rewriting never see the destination | Gateways need QR decoding and image analysis, not only link scanning |
+| QR placed in a PDF attachment | Body-text and link inspection both miss it | Attachment rendering must include image-content inspection |
+| Victim scans with a personal phone | The landing page opens outside corporate proxy, EDR, and browser controls | Mobile and unmanaged-device policy becomes part of mail defence |
+| Small, plausible pretexts | Parking, MFA enrolment, document access, and HR notices suit a "scan to continue" story | Training must name the scan itself as the click-equivalent |
+| Destination can chain through redirects | First hop looks benign to scanners that do decode it | Detonation must follow the full redirect chain |
+
+Detection and control notes:
+
+- Gateways that decode QR images can extract, rewrite, and
+  detonate the destination like any other URL; verify this
+  capability in a campaign instead of assuming it.
+- A QR code in external mail is itself a reportable cue worth
+  teaching: legitimate internal processes rarely require scanning
+  a code from an email to reach a sign-in page.
+- Landing telemetry for a quishing simulation must record the
+  scan event separately from a click, because the device, client,
+  and network are usually different.
+- Report-rate measurement stays valid: the recipient can report
+  the mail from the inbox without ever scanning the code, and
+  that report is the behaviour the programme wants.
+
+## Collaboration-platform phishing
+
+Phishing has followed users into chat platforms. ATT&CK covers
+much of this under Spearphishing via Service (T1566.003), and
+vendor reporting has documented state-linked and criminal
+campaigns abusing Teams external access and chat invites.
+
+Microsoft Teams classes:
+
+| Class | Mechanism | Primary control |
+|---|---|---|
+| External-tenant chat lure | A message or meeting invite arrives from an external tenant with a convincing display name | External access policy, tenant allow-listing, external sender labelling |
+| Malicious file via chat or channel | A file is shared directly or via a SharePoint or OneDrive link | File detonation, sharing-link policy, download controls |
+| Meeting-invite lure | A calendar or meeting invite carries the malicious link or dial-in story | Invite link scanning, lobby and join policies |
+| Helpdesk impersonation in chat | An attacker posing as IT asks for MFA approval, a reset, or a remote tool | Verified internal helpdesk process, no-approval-by-chat rule |
+| Guest-invite lure | A guest invitation pulls the victim into an attacker tenant where content is staged | Guest access review, tenant restrictions |
+
+Slack classes:
+
+| Class | Mechanism | Primary control |
+|---|---|---|
+| Slack Connect lure | A shared-channel invitation from an external workspace carries the pretext | Slack Connect approval settings, external workspace review |
+| Malicious app / consent lure | A victim is asked to install or authorize a workspace app | App installation approval, OAuth scope review |
+| Webhook or bot impersonation | A message appears to come from a trusted internal bot or integration | Webhook secret hygiene, app identity verification |
+| File-share lure | A malicious file or link is posted in a channel the victim trusts | File scanning, link expansion, channel membership review |
+| Direct-message social engineering | A spoofed executive or IT persona chats in real time | Display-name caution training, out-of-band verification habit |
+
+Simulation notes for both platforms: run the exercise only
+inside the agreed tenant or workspace, with test accounts where
+the platform allows it; record message delivery, click, and
+report events from the platform's own audit tooling; and agree
+in advance how a recipient reports a suspicious chat message,
+because many organizations have a mail report button but no
+equivalent chat reporting path — finding that gap is a legitimate
+campaign finding in itself.
+
+## Callback phishing
+
+Callback phishing, also called telephone-oriented attack delivery
+(TOAD) in vendor reporting, removes the link and the attachment
+entirely. The message — often an invoice, subscription renewal,
+or order notice — gives only a phone number and a reason to call
+it. The social engineering happens in the voice call, where a
+fake agent talks the victim into installing remote-access
+software, visiting a page, or making a payment. Campaigns in
+this pattern were widely reported from 2021 onward, including
+operations that later handed victims off to ransomware affiliates.
+
+| Property | Consequence for defence |
+|---|---|
+| No URL and no attachment | Link rewriting, detonation, and attachment sandboxing have nothing to evaluate |
+| Benign message content | Content filters see a short, clean notice; the malice is in the phone call |
+| Victim initiates the call | The victim arrives pre-persuaded that the number is legitimate |
+| Voice channel pressure | Real-time conversation defeats the pause-and-inspect habit taught for mail |
+
+Simulation boundaries: use only a number controlled by the test
+team, staffed during the sending window; script the call to the
+same banned-theme rules as any template (no pay, health, family,
+or legal threats); record call volume and time-to-report as the
+metrics, never the caller's identity in the headline report; and
+end every call with the same kind debrief as a landing page.
+
+## Email authentication interplay by class
+
+SPF, DKIM, and DMARC answer one narrow question: is this message
+authorized to use the domain in its visible From header? They do
+not judge whether the message is honest. The per-class realities
+below are the ones a campaign report must state correctly.
+
+Mechanics, briefly:
+
+| Mechanism | What it checks | Alignment requirement |
+|---|---|---|
+| SPF | Whether the sending IP is authorized for the envelope sender (MAIL FROM) domain | DMARC passes if the authenticated domain aligns with the From domain |
+| DKIM | A cryptographic signature over headers and body, keyed by the signing domain (d=) | DMARC passes if the signing domain aligns with the From domain |
+| DMARC | Policy for the From domain when neither aligned SPF nor aligned DKIM passes | Policy is none, quarantine, or reject; subdomain and organizational-domain rules apply |
+
+Per-class interplay:
+
+| Attack or lure class | SPF / DKIM / DMARC reality |
+|---|---|
+| Direct spoof of a protected domain | Fails alignment and is rejected or quarantined where the receiver enforces the published policy |
+| Lookalike (cousin) domain | Passes all three for its own domain, because the attacker controls that domain's DNS; authentication proves domain control, not legitimacy |
+| Compromised legitimate account | Passes all three; the mail genuinely comes from the real account and infrastructure |
+| Legitimate third-party service abused | Often passes, because the service is an authorized sender for its own or the customer's domain |
+| Reply-chain hijack | Passes; it is sent from the real account inside a real thread |
+| Display-name impersonation (real address differs) | Authentication may fully pass for the actual sending domain; only the display name carries the impersonation |
+| Forwarded legitimate mail | SPF commonly breaks on forwarding; DKIM usually survives if the message is unmodified — a false-failure reality, not an attack signal by itself |
+| Mailing-list mail | SPF breaks and DKIM may break when the list rewrites the body or subject; ARC was designed to carry the original results through such handling |
+| QR, callback, and collaboration lures | Authentication is often fully passing or simply not applicable to the channel; the lure's danger sits outside what these protocols evaluate |
+
+Report wording rule: never write that a message "passed DMARC,
+so it looked legitimate" as if that were a control failure.
+State which class applied — for a lookalike domain or a
+compromised account, passing authentication is the expected
+result, and the failed control, if any, is elsewhere: lookalike
+detection, banner coverage, account protection, or reporting.
+
+## Per-class detection and reporting metrics
+
+For an authorized simulation programme, measure detection and
+reporting per lure class, not only in aggregate. Aggregate-only
+numbers hide exactly the classes the organization is worst at
+catching.
+
+| Class | Technical detection to validate | User-reporting metric to track |
+|---|---|---|
+| Credential harvest | Gateway verdict, link rewriting, landing-page block | Report rate and time to first report for the template |
+| AiTM lure | Lookalike-domain detection, IdP impossible-travel and token-replay signals on test accounts | Report rate; whether any reporter named the wrong-domain cue |
+| Document share | Share-link detonation, attachment sandbox verdict | Report rate, split by link clickers versus non-clickers |
+| Invoice / payment | Attachment verdict, payment-process verification control | Report rate plus finance-team escalation rate |
+| OAuth consent | App-consent policy prompt, admin approval workflow, audit alert on new grant | Rate of decline-and-report versus silent abandonment on the mock consent screen |
+| QR code | QR decoding in gateway, decoded-URL detonation, mobile landing block | Report rate without scanning; scan rate recorded separately |
+| Callback | Gateway note that no scannable payload exists; call-centre report path | Rate of reports about the message; calls placed to the test number |
+| Collaboration platform | Platform audit log, external-sender labelling, file detonation | Chat-report rate via the agreed path; time to first chat report |
+| MFA fatigue (training scenario) | IdP push-flood detection, number-matching enforcement | Rate of deny-and-report behaviour in the tabletop or drill |
+| Reply-chain scenario | Thread-anomaly detection, if any is deployed | Out-of-band verification rate in the tabletop exercise |
+
+Cross-class metric rules:
+
+- Report click-to-report and report-to-click ratios per class: a
+  class can show a low click rate and still be a failure if
+  almost nobody reported it.
+- Track time to first report per class, and time from first
+  report to defensive action; both are system metrics, not
+  individual scores.
+- Record control outcomes beside human outcomes for every class,
+  so a class that the gateway blocked outright is not credited
+  to user vigilance.
+- Compare classes only within the same campaign and population;
+  difficulty and context differ too much across classes for
+  league-table reporting.
+- State explicitly where a class was taught or tabletop-tested
+  rather than live-simulated (AiTM, MFA fatigue, reply-chain),
+  so nobody mistakes a discussion result for a measured rate.
+
 ## Self-check
 
 - [ ] Scope record complete and approved before any active step.

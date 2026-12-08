@@ -766,6 +766,181 @@ Also include remediation direction in the finding: allowlist destinations by res
 - Reporting potential impact (full cloud takeover) as demonstrated impact when only instance identity was read.
 - Losing the link between payload and callback by reusing one token across many tests.
 
+### Cloud metadata enforcement realities — IMDSv1 vs IMDSv2, Azure, and GCP compared
+
+The header and token gates described earlier are not equivalent controls. They differ in what the fetcher must be able to do, in how the platform enforces them, and in which SSRF shapes they actually stop. Test the enforcement state, not the provider's marketing label.
+
+AWS — IMDSv1 versus IMDSv2 enforcement:
+
+| Property | IMDSv1 | IMDSv2 |
+|---|---|---|
+| Request shape | Plain `GET` to `http://169.254.169.254/latest/meta-data/<path>` | `PUT` to `http://169.254.169.254/latest/api/token`, then `GET` with the returned token |
+| Required header | None | `X-aws-ec2-metadata-token-ttl-seconds` on the PUT (value 1 to 21600 seconds); `X-aws-ec2-metadata-token: <token>` on subsequent GETs |
+| Response to a missing token when tokens are required | Not applicable | `401 Unauthorized` |
+| Enforcement setting | Instance metadata options: `HttpTokens=optional` allows both v1 and v2 | `HttpTokens=required` rejects token-less requests; `HttpEndpoint=disabled` turns the service off entirely |
+| Default posture | Still reachable wherever `HttpTokens=optional` is set, regardless of what the application team believes | Newer Amazon Linux 2023 images and several current console launch paths default toward v2-required, but existing instances keep the setting they were launched or modified with — verify per instance |
+| Forwarding behaviour | A request forwarded through a proxy on the host can still reach it | Documented AWS behaviour: token PUTs carrying an `X-Forwarded-For` header are rejected, and the configurable response hop limit (default 1) drops metadata responses that would travel beyond the host, which is aimed at forwarded and container-proxied requests |
+| What stops it as an SSRF target | Nothing at the protocol level; only network or application filtering | Any fetcher that cannot change method to PUT or cannot set a custom header — which is most URL-only SSRF, and no guarantee at all against header-capable fetchers, webhook header editors, or CRLF-style header injection |
+| IPv6 form | Also exposed at `fd00:ec2::254` on IPv6-enabled Nitro instances where that endpoint is enabled | Same token flow over the IPv6 address; an IPv4-only blocklist does not cover it |
+
+Practical consequences for testing:
+
+- Record the actual instance metadata options when the client can supply them. "Runs on EC2" says nothing about whether v1 is live.
+- A failed IMDSv2 token PUT through an SSRF proves only that this fetcher, in this configuration, could not complete the flow. Log the method and headers the fetcher was able to send before concluding the control held.
+- Raising the hop limit to 2 is a documented requirement for many container workloads on EC2. Where that has been done, the container-path protection the default provides is intentionally traded away, and pod- or container-level SSRF must be retested rather than assumed blocked.
+- ECS task metadata at `169.254.170.2` (reached through the relative URI in `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`) and the EKS pod identity paths are separate surfaces from EC2 IMDS. Hardening one does not harden the others.
+
+Azure and GCP — how their gates differ from AWS and from each other:
+
+| Property | AWS IMDSv2 | GCP metadata server | Azure IMDS |
+|---|---|---|---|
+| Base address | `169.254.169.254` | `metadata.google.internal` (resolves to `169.254.169.254`) | `169.254.169.254` |
+| Gate mechanism | Session token obtained by PUT | Single static header check | Single static header check |
+| Required header | `X-aws-ec2-metadata-token` after the token PUT | `Metadata-Flavor: Google` on the request; the server returns the same header on responses so callers can confirm they reached the real metadata server and not a proxy | `Metadata: true` on the request |
+| Versioning in the request | Path-based (`/latest/`) | Path-based (`/computeMetadata/v1/`) | Mandatory `api-version` query parameter (for example `api-version=2021-02-01`); requests without a valid version are rejected |
+| Effect of a missing gate | `401` when v2 is required; silent success when v1 is still allowed | Request rejected; the documented purpose of the header is that a plain URL fetch, which cannot set it, fails | `400` class rejection when the `Metadata: true` header is absent |
+| Credential path shape | `iam/security-credentials/<role-name>` returns temporary credentials directly | `instance/service-accounts/default/token` returns an OAuth2 access token for the attached service account | `/metadata/identity/oauth2/token?api-version=2018-02-01&resource=<resource>` returns an access token for the managed identity; the `resource` parameter is required |
+| Identity proof paths | `instance-id`, `placement/region`, `iam/info` | `instance/id`, `instance/zone`, `project/project-id` | The `compute` object under `/metadata/instance` (name, location, resource group) |
+| Forwarding posture | Hop limit and `X-Forwarded-For` PUT rejection, as above | The metadata server is reachable only from the instance itself; on GKE, the GKE metadata server intercepts metadata requests from pods, serves workload-identity tokens, and blocks access to a documented set of sensitive node metadata paths | Azure documentation states IMDS is only available from within the VM, is not routable, and does not honour requests forwarded from another host; Azure also documents per-VM throttling of IMDS requests |
+| SSRF shapes that defeat the gate | Header-capable fetchers, fetchers that can be made to issue the PUT, header injection in a fetch parameter | Header-capable fetchers, and any library or proxy that adds the flavor header automatically for this hostname | Header-capable fetchers; the gate is one well-known static header value, so any header control at all defeats it |
+
+Tester notes on the differences:
+
+- AWS is the only one of the three whose gate is a session flow. A fetcher that can set headers but is locked to `GET` still fails IMDSv2, while it passes the GCP and Azure gates. Report these as different control strengths, not as one "header-gated" bucket.
+- On GCP, check both the instance tree and the project tree, and distinguish the numeric instance ID from identity claims. On GKE, record whether the response came from the GKE metadata server rather than the node metadata server; the blocked-path behaviour differs and is itself evidence.
+- On Azure, always include a valid `api-version`. A rejection caused by a missing or expired `api-version` value is a versioning error, not evidence that the header gate or a network control held.
+- On all three providers, user-data / custom metadata and credential paths are sensitive paths under this skill's data limits. Identity fields are the proof; token and credential bodies are recorded by presence, type, and expiry only.
+
+### DNS rebinding — mechanics, TTL behaviour, and why attempts fail
+
+Rebinding is a sequence, not a payload. The test only means something when every step is logged.
+
+| Step | What happens | What to log |
+|---|---|---|
+| 1 | The tester registers a domain and runs its authoritative name server | Domain, authoritative server, and the answer policy (which query count or elapsed time flips the answer) |
+| 2 | The application validates the URL: its validator resolves the name and receives a public address | The query as seen at the authoritative server: timestamp, resolver source address, query type (A or AAAA) |
+| 3 | The public answer passes the validator's address checks | The exact answer and TTL served |
+| 4 | The fetcher resolves the same name again to connect | The second query at the authoritative server, and the gap in milliseconds from the first |
+| 5 | The authoritative server now answers with a loopback, RFC 1918, or link-local address and a very low TTL | The exact second answer and TTL served |
+| 6 | The fetcher connects to the second answer without re-checking it | The internal effect: callback-side evidence, oracle change, or provider-side log the client supplies |
+
+TTL and caching behaviour that decides whether the sequence can work:
+
+| Layer | Documented / observed behaviour | Effect on a rebinding test |
+|---|---|---|
+| TTL 0 answers | Intended to mean "do not cache", but not every resolver or stub honours it literally; some enforce a minimum cache lifetime | The fetcher may reuse the first (public) answer and never issue the second query — the attack fails at the cache, not at a validation control |
+| Low TTL (1–5 seconds) | More widely honoured than 0, but the flip must still land between validation and connection, which are often milliseconds apart | Answer-flipping by query count is more reliable in a lab than flipping by elapsed time |
+| Recursive resolver cache (VPC resolver, corporate resolver, public resolvers such as the cloud VPC DNS at the VPC base address plus two, or `169.254.169.253` on AWS) | Serves the cached first answer to both the validator and the fetcher if they share the resolver | Shared-resolver architectures are the most common accidental defence; two queries at the authoritative server may never occur |
+| Operating-system stub resolver and `nsswitch` order | Hosts-file entries, search domains, and local caches can answer before or instead of DNS | A name may never reach the authoritative server at all; check for a query before claiming the design resisted rebinding |
+| Language-runtime caching | The JVM caches DNS answers according to `networkaddress.cache.ttl` (historically cache-forever under a security manager, otherwise a short default); Go's pure resolver does not cache, but cgo resolution defers to the OS; Python defers to the OS resolver | The same application behaves differently per runtime and per deployment flag — record the runtime before generalising a result |
+| HTTP client behaviour | Clients that resolve once and dial the validated address close the gap entirely; clients that re-resolve per request or per redirect hop reopen it at each hop | Test rebinding separately on the direct fetch and on each redirect hop |
+| Multiple-address answers | Returning the public and internal addresses together in one answer is a different technique from rebinding: selection order, not timing, decides the target | Do not report round-robin or multi-answer steering as rebinding; name the mechanism that actually occurred |
+| Resolver rebinding protection | `dnsmasq`, Unbound, and several enterprise resolvers can strip private addresses from answers to public names | A stripped answer proves resolver-side protection, which is a real control — record which layer provided it |
+
+Failure discipline:
+
+- No second query at the authoritative server means the rebinding was never tested, whatever the application returned. Say so.
+- A second query that received the internal answer, followed by no internal effect, points at connection-time revalidation or egress filtering — a genuine control success worth naming precisely.
+- Rebinding tests use tester-owned domains and authoritative servers only. Third-party rebinding services mix other parties' infrastructure into the evidence and are not a substitute for query logs.
+
+### Redirect-based filter bypass — mechanics by status code and fetcher policy
+
+Input validation sees the first URL only. Everything after a redirect is the fetcher's policy decision, which is why redirect handling is tested as its own family.
+
+| Status | Documented semantics | SSRF relevance |
+|---|---|---|
+| `301 Moved Permanently` | Permanent redirect; clients historically change a `POST` to a `GET` on the follow-up request | A webhook `POST` may arrive at the internal target as a bodyless `GET`; the internal effect, not the original method, is what to record |
+| `302 Found` | Temporary redirect; the same historical `POST`-to-`GET` rewriting applies in browsers and many libraries | Same as 301 for method rewriting; do not assume the internal service saw the original body |
+| `303 See Other` | Explicitly converts the follow-up request to `GET` (except for `HEAD`) | Useful to prove the fetcher follows into an internal `GET`-only endpoint cleanly |
+| `307 Temporary Redirect` | Method and body must be preserved | The strongest webhook pivot: a signed or token-carrying `POST` body is re-sent to the redirect target |
+| `308 Permanent Redirect` | Method and body must be preserved, permanent form of 307 | Same preservation as 307; support is less universal in older libraries, so a failure here is a library fact, not a control success |
+
+Redirect bypass variants to test individually:
+
+| Variant | Mechanism | What it defeats | Evidence required |
+|---|---|---|---|
+| Direct redirect to a literal internal address | Tester listener answers `30x` with `Location: http://169.254.169.254/...` or a loopback URL | Validate-first-URL-only designs | First-hop callback log plus the internal effect (oracle change, returned content, or client-side log) |
+| Redirect to an internal hostname | `Location` names an internal host that was never in the user input | Both literal-IP blocklists and input host allowlists | Resolution evidence or internal effect naming the host |
+| Open redirect on an allowlisted host | A trusted, allowlisted application endpoint redirects to an attacker-chosen target, and the fetcher follows it | Allowlist-on-input, because every hop starts from a trusted host | The allowlisted redirector URL and the final internal effect, shown as a chain |
+| Chained redirects | Two or more hops, mixing an external hop with a final internal hop | Filters that revalidate only the first redirect, or that cap revalidation depth below the chain length | Per-hop logs with distinct tokens per hop |
+| Scheme downgrade or change on redirect | `https` input redirects to `http`, or to a non-HTTP scheme | Scheme checks applied only to the initial URL | Fetcher behaviour on the second scheme, recorded without weaponising non-HTTP schemes beyond acceptance |
+| Cross-host redirect with header carry-over | Some clients forward custom or authorization headers to the redirect target, others strip them on host change — behaviour is library-specific (for example, Go's client strips sensitive headers on some redirects, Python `requests` strips `Authorization` on host change) | Assumptions that internal services will not receive the fetcher's ambient headers — or the reverse assumption | The headers actually observed at a tester-controlled second hop; never assume carry-over in either direction |
+| Relative and scheme-relative `Location` values | `Location: /path`, `Location: //other-host/path` | Hand-rolled redirect handlers that concatenate or mis-parse the target | The exact `Location` bytes and the URL the fetcher actually requested next |
+| Redirect loop and hop-limit behaviour | Libraries cap hops differently (Go's default client stops after 10 redirects; WHATWG fetch specifies a 20-redirect limit; curl follows only with `-L` / `CURLOPT_FOLLOWLOCATION` and its own cap) | Nothing directly — but hop behaviour fingerprints the library and bounds how long a chain can be | The hop at which the fetcher stopped, used as fetcher fingerprint evidence |
+
+Retest rule: after a fix, replay every status code that previously worked. A fetcher upgrade can change method-rewriting and header behaviour without any application code changing, so the redirect matrix belongs in regression evidence.
+
+### Parser differentials — filter parser versus fetcher parser
+
+A parser differential exists whenever the component that decides "is this URL allowed" and the component that opens the connection disagree about any component of the same string. The classes below are disagreements documented in the WHATWG URL Standard, in RFC 3986, or in the public behaviour of widely used libraries. Each must be proven against the target's actual pair of parsers; none is universal.
+
+| Class | Filter-side reading | Fetcher-side reading | Notes on where the disagreement lives |
+|---|---|---|---|
+| Multiple `@` signs in the authority | Splits on the first `@`, treats everything after it as host | WHATWG parsing treats the last `@` as the userinfo delimiter; earlier `@` characters become part of the (percent-encoded) userinfo | The single most reliable userinfo differential family; log which host each side connected to or approved |
+| No-slash and extra-slash forms (`http:host`, `http:///host`, `////host`) | RFC 3986-strict validators reject or normalise differently from lenient parsers | WHATWG parsers for special schemes accept missing or extra slashes and still extract a host | A validator that rejects the form outright is safe against it; a validator that "fixes it up" may fix it toward a different host than the fetcher reaches |
+| Backslash before the authority end (`http://allowed\ @internal/` shapes and `http://allowed\@internal/`) | Treats `\` as an ordinary path or data character | WHATWG parsers treat `\` as a path separator equivalent to `/` for special schemes, which moves where the authority ends | Browser-grade fetchers and WHATWG-based validators usually agree; the gap opens when one side is a regex or a non-WHATWG library |
+| Embedded tab, newline, and carriage return | String-matches the raw value, or rejects it | WHATWG parsers remove all ASCII tab and newline characters from the URL before parsing | Removal can join a split hostname back together after the filter has inspected the split form |
+| Leading and trailing C0 controls and spaces | Compares the untrimmed string against the allowlist | WHATWG parsers strip leading and trailing C0 controls and spaces | A host that fails an exact-match allowlist in raw form can pass the fetcher as a clean internal host after trimming, and the reverse mismatch breaks naive blocklists |
+| Percent-encoded host characters | Compares the encoded string literally | Some parsers percent-decode the host before resolution; WHATWG parsing rejects or normalises several encoded forms instead | Behaviour genuinely diverges by library version; record the exact bytes and the resolved address rather than naming a generic "encoding bypass" |
+| Non-decimal IPv4 forms (`2130706433`, `0x7f000001`, `0177.0.0.1`, `127.1`) | Dotted-quad decimal regex only | WHATWG host parsing accepts and normalises decimal, hexadecimal, octal, and shortened IPv4 forms to a canonical address; `inet_aton`-family parsers do the same | Both sides may accept the form while only one side normalises it before comparison — the comparison must happen after normalisation to be sound |
+| Out-of-range and overflowing components (ports above 65535, IPv4 parts above 255) | Accepts the string as a harmless name or number | Parsers differ: WHATWG parsing fails on a port above 65535 and on invalid IPv4, while other stacks wrap, truncate, or fall back to treating the host as a DNS name | A "failed parse" on one side and a "treat as hostname" fallback on the other is a differential even when no exotic encoding is involved |
+| Fragment and query placement (`#` and `?` inside the authority region) | Includes the fragment in the host string it checks, or splits on `#` first | Fragments are never sent to a server and terminate components differently across parsers | Hand-rolled validators are the usual source; framework parsers rarely disagree here |
+| Unicode number and letter forms in IPv4 (for example full-width or circled digits) | Compares the Unicode string | WHATWG IPv4 parsing accepts several non-ASCII digit forms after IDNA/Unicode processing in some implementations | Highly implementation-specific; include the exact code points in evidence when this class is claimed |
+| IDNA / punycode asymmetry | Validates the Unicode form of a hostname | Resolves the punycode form, or the reverse | The validated string and the resolved string are different objects; allowlist entries must be stored in the same form the resolver uses |
+| Scheme case and whitespace (`HtTp:`, leading spaces before the scheme) | Case-sensitive scheme allowlist on the raw string | Schemes are ASCII case-insensitive per RFC 3986, and lenient parsers trim before reading the scheme | A scheme check that can be stepped around by case alone indicates string matching, not parsing |
+| URL stored and re-parsed downstream | Validates the field once, as a string, at write time | A different component (worker, renderer, another service) parses it later with a different library | This is the second-order form of the same flaw; the differential is between two parsers separated in time, not two parsers in one request |
+
+Evidence discipline for this family: capture the raw input bytes, the validator's decision, and the address the fetcher actually connected to (from callback logs, egress logs, or the client). A differential claim without the connected address is a hypothesis.
+
+### SSRF-to-internal-service chaining catalogue
+
+A chain is a sequence where the SSRF is the first hop, not the whole finding. Each row states what the first hop proves, what a second hop would require, and where this skill's proof limit stops the chain.
+
+| Chain | First hop (SSRF proves) | Second hop it enables | Proof-limit stop point |
+|---|---|---|---|
+| Metadata → workload identity | Read of identity paths on the metadata service | Use of the attached role / service account / managed identity against the provider API | Role or identity name and token presence, type, and expiry; credential use only under explicit written scope |
+| SSRF → loopback admin panel of the same application | The application answers on loopback-only routes (debug, actuator-style, or internal admin) that the perimeter never exposes | Configuration disclosure, and on some stacks configuration change, through routes that trust loopback callers | Read of a non-sensitive internal route that proves the trust assumption; no configuration change |
+| SSRF → unauthenticated search / datastore HTTP APIs (Elasticsearch/OpenSearch on 9200, Solr, CouchDB-class services) | Service answers HTTP on an internal port with no authentication | Index or document reads over plain HTTP, because these services speak HTTP natively and need no protocol smuggling | Service root or version response and index names; no document extraction beyond the agreed proof |
+| SSRF → Docker API on 2375 | Daemon answers unauthenticated HTTP (the TLS-authenticated 2376 form is not this chain) | Container and image enumeration; container creation is the documented escalation | Container list or version response only; no container creation |
+| SSRF → Kubernetes kubelet (10250, or the deprecated read-only 10255 where still present) | Kubelet answers on `/pods` or its health endpoints | Pod enumeration, which exposes namespaces, images, and mounted service-account names | Pod list or version evidence; no log or exec endpoints |
+| SSRF → service registry / configuration store (Consul on 8500, etcd on 2379, Eureka-class registries) | Registry HTTP API answers without authentication | Service catalogue reads that map the internal estate, and configuration values that may include secrets | Catalogue or version response; configuration values recorded by key name, not by secret value |
+| SSRF → internal CI server (Jenkins-class on 8080) | CI web UI or API answers from an internal address | Job and build metadata exposure; script-console style execution is the documented escalation on unauthenticated installs | Version or login-page evidence; no job creation or console use |
+| SSRF → internal message or cache services via a smuggling-capable fetcher only (Redis on 6379, memcached on 11211) | Only reachable as a chain when the fetcher speaks a scheme that can shape raw TCP (see the gopher/dict treatment) or an HTTP-speaking proxy fronts the service | Protocol-level interaction that plain HTTP SSRF cannot perform | Scheme acceptance and a harmless banner-class interaction; with a plain HTTP fetcher, record reachability by oracle only and do not claim protocol access |
+| SSRF → internal SMTP relay on 25 | Only via a smuggling-capable fetcher or an HTTP-to-mail gateway; plain HTTP cannot hold an SMTP conversation | Mail submission from a trusted internal source | Banner evidence only; no message submission without explicit scope |
+| SSRF → cloud-internal neighbours beyond metadata | Other link-local or provider-internal addresses answer from the instance's position | Provider-specific internal services whose trust model assumes only the workload can reach them | One benign reachability proof per service, named individually in the report |
+| SSRF → second internal application via stored value | A stored URL is fetched by a worker in a different, more privileged segment | The chain restarts from the worker's network position, with its own metadata and internal surface | Callback attribution to the worker (source address, User-Agent, timing) before any second-segment claim |
+| SSRF → OIDC/JWKS or SAML metadata chain | The identity document at a controlled issuer URL is fetched | The endpoints named inside that document are fetched in turn, carrying the chain to addresses that never appeared in user input | The controlled document's fetch and one controlled second-hop fetch, both on tester infrastructure |
+
+Chaining rules:
+
+- Every hop is evidenced separately. A proven first hop plus a plausible second hop is a first-hop finding with labelled potential, not a chain.
+- The stop point is set by the scope record before the chain is walked, not improvised at the interesting step.
+- Where the second hop requires a different primitive (protocol smuggling, credential use, a write), that primitive needs its own authorization line.
+
+### Blind SSRF — confirmation channels ranked by what they actually prove
+
+Blind does not mean unprovable. It means the proof travels on a channel other than the application's response. Choose the channel by the claim it can support, and watch for the false positives each channel attracts.
+
+| Channel | What a hit proves | What it does not prove | Common false positives / noise |
+|---|---|---|---|
+| DNS callback to a unique subdomain | Something in the target's resolution path looked up the name | That an HTTP fetch happened, or that the target server itself (rather than its recursive resolver) issued the query | Link scanners, mail and chat prefetchers, and security appliances that resolve URLs on sight; resolver prefetching |
+| HTTP callback to a unique URL | A full server-side HTTP request: method, headers, User-Agent, egress source address, and any body shape | Anything about internal targets — this proves outbound fetching only | Corporate egress proxies and TLS-inspection devices can be the apparent source; the source address identifies the egress point, not necessarily the vulnerable host |
+| HTTPS callback | The fetch plus TLS behaviour: SNI sent, certificate validation posture observable from handshake completion or failure | Content access on any other target | Middleboxes terminating TLS on the server's behalf |
+| Per-hop redirect callbacks (distinct token per hop) | That the fetcher followed the redirect, and how many hops it took | The content of the final internal response | None significant, provided tokens are unique per hop and per test |
+| DNS query log on a tester authoritative server (rebinding setup) | The number, order, timing, and answers of the target's resolutions | By itself, that the fetcher connected to the second answer | Shared recursive resolvers answering from cache, so the authoritative server sees fewer queries than the application made |
+| Canary-token style URLs (unique generated tokens whose use alerts) | That the exact token URL was dereferenced by something | Which component dereferenced it, without corroborating source data | Token URLs pasted into scanners or shared documents firing outside the test |
+| Timing oracle | A repeatable statistical difference between target states | Service identity or content | Network jitter, shared-host load, internal services that tarpit; mitigate with baselines and medians, and report indeterminate states |
+| Error-message oracle | Whatever distinction the application's own error vocabulary encodes (refused versus timeout versus TLS failure) | Anything once a deploy normalises error text — revalidate mid-engagement | Framework error pages changing between environments (staging versus production) |
+| Second-order visible effect (stored preview, title, thumbnail, or fetched-content field that later renders) | That the fetch happened and that at least the rendered fragment of the content was processed | Full content access; the render may be a lossy summary | Cache hits from another user's identical URL; correlate with unique tokens in the fetched content |
+| Provider-side logs supplied by the client (VPC flow logs, metadata access logging, egress proxy logs) | The strongest available corroboration that a specific internal or metadata destination was contacted from the workload | Nothing about application intent — pair with the triggering request | Log delay and sampling; confirm the retention window before relying on absence of a log line |
+| Internal canary endpoint (a client-planted internal URL that alerts on any access) | That something inside the network requested the canary, attributable by the unique token to the test | Reachability of any other internal service | Legitimate monitoring that polls the canary; plant canaries per-test, not permanently |
+
+Confirmation discipline:
+
+- Two independent channels agreeing (for example, an HTTP callback plus a provider-side egress log line with the same timestamp and token) support a confirmed blind finding. One channel supports a finding stated at that channel's strength.
+- Absence of a callback is not absence of SSRF until lazy triggers, scheduled jobs, and alternate egress paths (DNS-only, proxy-only) have been exercised.
+- Every channel's evidence is recorded with its unique token, timestamp in the stated timezone, and source address, so channels can be cross-correlated rather than merely collected.
+
 ## Self-check
 
 Every named technique in this file is real and sourceable; nothing is invented for length.

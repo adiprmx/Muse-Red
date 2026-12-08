@@ -429,6 +429,409 @@ Defences that address the root cause, for the report:
 - Stopping at detection and never classifying the variant, which leaves remediation advice generic and unactionable.
 - Repeating aggressive probes after the client reports impact, instead of stopping and escalating.
 
+## Full desync taxonomy
+
+The variant names follow a simple convention: the letters before the dot describe how the first-named side frames the message, and the letters after the dot describe the other side. `CL` means the side relies on `Content-Length`, `TE` means it relies on `Transfer-Encoding: chunked`, and `0` means it effectively reads no body at all. The full class list below is the reference taxonomy for classification in Phase 5.
+
+| Variant | Front-end behaviour | Back-end behaviour | Root cause class |
+|---|---|---|---|
+| CL.TE | Uses CL, ignores TE | Uses TE, ignores CL | Both headers present; precedence differs |
+| TE.CL | Uses TE, ignores CL | Uses CL, ignores TE | Both headers present; precedence differs |
+| CL.TE (obfuscated TE) | Ignores malformed TE, falls back to CL | Accepts malformed TE as chunked | TE parsing strictness differs |
+| TE.CL (obfuscated TE) | Accepts malformed TE as chunked | Ignores malformed TE, uses CL | TE parsing strictness differs |
+| TE.TE | Both nominally use TE | Both nominally use TE | Obfuscation accepted by exactly one side, so the other behaves as CL or 0 |
+| CL.CL | Uses first CL value | Uses last CL value (or vice versa) | Duplicate CL handling differs |
+| CL.0 | Forwards CL body | Ignores body entirely on the endpoint | Endpoint does not consume the body |
+| TE.0 | Forwards chunked body | Ignores body entirely on the endpoint | Endpoint does not consume the body |
+| H2.CL | HTTP/2 front-end synthesises CL on downgrade | HTTP/1.1 origin trusts that CL | Length data in H2 headers vs DATA frames diverge |
+| H2.TE | HTTP/2 front-end passes a TE header through | HTTP/1.1 origin honours TE | TE is invalid in H2 but reappears after downgrade |
+| H2.0 | HTTP/2 front-end forwards a body | Origin endpoint ignores the body | CL.0 condition reached over an H2 entry point |
+| Response queue poisoning | Any request-side desync | Responses pair with the wrong requests | Consequence class, not a framing class |
+| Client-side desync | Browser is induced to send a crafted request | Server connection handling desyncs | Attacker never touches the target directly |
+
+Taxonomy notes:
+
+- RFC 9112 states that a server receiving both `Content-Length` and `Transfer-Encoding` should treat the message as having an error, or replace the CL with the TE-derived length. Real stacks deviate from this in both directions, which is exactly where CL.TE and TE.CL live.
+- TE.TE is listed separately because neither side is "wrong" in isolation: both claim to speak chunked encoding, but an obfuscation makes one of them silently drop to a different interpretation. The observable effect is identical to CL.TE or TE.CL.
+- A single target can host several variants at once. Different virtual hosts, paths, or methods may route to different back-end pools with different parsers, so classification is per entry point, not per domain.
+- Variants compose. A CL.TE primitive plus a shared cache becomes cache poisoning; the same primitive plus response splitting becomes response queue poisoning. Classify the framing flaw first, then the consequence.
+
+### How the two framing mechanisms actually work
+
+Understanding the byte-level mechanics prevents misclassification:
+
+| Mechanism | How the end of the body is determined | Failure mode |
+|---|---|---|
+| `Content-Length: N` | Exactly N bytes after the blank line are the body; the next byte starts a new request | If N is wrong, surplus bytes become a new request prefix, or the parser eats into the next request |
+| Chunked encoding | Repeated `<hex size>\r\n<data>\r\n` blocks; a `0` size chunk ends the body, followed by optional trailers and a final blank line | If one side does not see the chunk structure, it falls back to CL or to zero length |
+| Neither header | Requests such as GET conventionally have no body; the request ends at the blank line | A body that is present anyway is either ignored (the `.0` condition) or misread |
+
+Chunk-size parsing is itself a disagreement surface. Parsers differ on whether they accept leading whitespace before the size, chunk extensions after a semicolon, sizes with leading zeros, and extremely large sizes. Each difference is a candidate trigger when the plain variants fail.
+
+## Transfer-Encoding obfuscation in depth
+
+RFC 9112 defines the TE header strictly, but deployed parsers were written against earlier specifications (RFC 2616, RFC 7230) and against each other's behaviour. The obfuscation families below are the documented, repeatedly observed divergence points in real servers and proxies. Test each family in isolation; combining two obfuscations in one probe destroys attribution.
+
+| # | Obfuscation | Byte-level description | Parser behaviour that creates the gap |
+|---|---|---|---|
+| 1 | Space before colon | `Transfer-Encoding : chunked` | RFC 9112 forbids whitespace before the colon; lenient parsers still accept the header, strict ones treat the line as an unknown header |
+| 2 | Tab before colon | Tab byte in place of the space above | Same divergence, different byte; some parsers handle one and not the other |
+| 3 | Leading space in value | Value begins with a space before `chunked` | One side trims optional whitespace, the other compares the raw string and fails to match |
+| 4 | Trailing space in value | `chunked` followed by a space | String-equality parsers miss it; tokenising parsers accept it |
+| 5 | Tab inside value | Tab used as the separator whitespace | HTTP historically allows horizontal tab as whitespace; not all tokenisers agree |
+| 6 | Vertical tab (0x0B) | VT byte inside the value | Some legacy stacks treat VT as whitespace, most modern ones do not |
+| 7 | Form feed (0x0C) | FF byte inside the value | Same legacy-whitespace divergence as VT |
+| 8 | Underscore in name | `Transfer_Encoding` | Certain application servers and CGI-style environments map underscores and hyphens inconsistently |
+| 9 | Missing hyphen | `TransferEncoding` | Name normalisers may still match; strict parsers see an unknown header |
+| 10 | Doubled hyphen or extra character | `Transfer--Encoding`, `Transfer-Encodingg` | Typo-tolerant matching in some proxies versus exact matching elsewhere |
+| 11 | Case variation in value | `Chunked`, `CHUNKED` | Header names are case-insensitive by spec and values usually are too, but a hand-rolled value comparison can be case-sensitive |
+| 12 | Duplicate TE headers | Two TE lines with different values | First-wins, last-wins, join-with-comma, and reject behaviours all exist in the wild |
+| 13 | TE repeated in one line | `Transfer-Encoding: chunked, chunked` | List parsing differs from single-token parsing |
+| 14 | TE with another coding first | `Transfer-Encoding: identity, chunked` | A parser that checks only the first token misses chunked; one that checks the last token finds it |
+| 15 | TE with another coding last | `Transfer-Encoding: chunked, identity` | Per RFC the final coding governs framing; parsers that scan for the word `chunked` anywhere diverge from parsers that check the final token |
+| 16 | Chunked not final | `Transfer-Encoding: gzip` combined with a separate chunked line | Ordering rules across multiple header lines are inconsistently implemented |
+| 17 | Null byte in header | 0x00 inside the name or value | C-based parsers may truncate at the null, seeing a different header than a parser that rejects or ignores the byte |
+| 18 | Line folding (obs-fold) | Header value continued on the next line starting with whitespace | Removed from the spec in RFC 7230 and forbidden in RFC 9112, but legacy parsers still unfold; modern ones reject or treat the continuation as a new line |
+| 19 | TE in a second header block position | TE header placed after headers the other side stops scanning at | Header-count or header-size limits cause one side to stop parsing before it sees TE |
+| 20 | Chunk extensions | `5; ext=value` style chunk sizes | Extensions are legal; parsers differ on accepting them, and a rejected extension can flip a side out of chunked mode |
+
+Practical rules for obfuscation testing:
+
+- Send one obfuscation per probe, with a matched clean control.
+- Record which side rejected, ignored, or accepted — the 400's origin (edge error page versus origin error page) usually tells you which parser objected.
+- A front-end that returns 400 for an obfuscation has closed that family at the edge; do not keep pushing variants of it.
+- Some obfuscations only matter in one direction. An obfuscation the back-end accepts but the front-end ignores is a CL.TE trigger; the mirror image is a TE.CL trigger. The same byte pattern can therefore be evidence for either variant depending on which side blinked.
+- Keep a results matrix (obfuscation × direction × outcome). Patterns in the matrix reveal the parsers' identities faster than individual probes do.
+
+## HTTP/2 downgrade desync in depth
+
+HTTP/2 (RFC 9113) has no chunked transfer encoding. Message length in HTTP/2 comes from the DATA frames themselves, and an optional `content-length` header is supposed to match the actual DATA total. When a front-end terminates HTTP/2 and re-originates the request as HTTP/1.1, it must synthesise HTTP/1.1 framing. Every synthesis decision is a desync opportunity.
+
+### H2.CL
+
+The attacker declares a `content-length` in the HTTP/2 headers that does not match the amount of DATA actually sent.
+
+| Sub-case | Attacker sends | Front-end forwards | Origin behaviour |
+|---|---|---|---|
+| CL smaller than DATA | CL says 0 or small; DATA carries a full second request | Downgrade writes the declared CL | Origin reads only CL bytes; the surplus DATA content, re-serialised as body bytes, becomes the next request |
+| CL larger than DATA | CL exceeds the DATA sent | Downgrade writes the declared CL | Origin waits for bytes that arrive as the next request on the reused connection, absorbing its start as body |
+
+Front-ends are supposed to reject a mismatch between declared CL and DATA length, and many do. The vulnerable ones either trust the header, trust the frames, or check only in one direction.
+
+### H2.TE
+
+`transfer-encoding` is explicitly forbidden in HTTP/2; endpoints must treat its presence as a stream error. Some downgrade paths nevertheless copy the header through into the synthesised HTTP/1.1 request. If the origin then honours `Transfer-Encoding: chunked`, the attacker controls chunk framing that the front-end never saw, because the front-end framed the message purely by DATA frames. The result is a TE.CL-style desync reached over an HTTP/2 entry point.
+
+### Pseudo-header and header injection on downgrade
+
+| Technique | Mechanism | Downgrade effect |
+|---|---|---|
+| CRLF in a header value | HTTP/2 header values are length-prefixed binary data, so a value can carry CR and LF bytes that are illegal in HTTP/1.1 text | If the downgrade serialises the value verbatim, the CRLF splits headers or injects a whole new request line |
+| CRLF in a header name | Same binary tolerance applied to the field name | Can inject header lines or terminate the header block early |
+| Pseudo-header abuse | `:method`, `:path`, `:authority` values containing spaces or CRLF | A `:path` containing request-line material can become a second request after serialisation |
+| Duplicate pseudo-headers | Repeated `:path` or `:method` fields | Front-end and downgrade layer pick different instances |
+| `content-length` duplication | Two CL headers with different values in H2 | The synthesised H1 request may carry both, recreating a CL.CL condition at the origin |
+| CONNECT without `:scheme`/`:path` | Extended CONNECT and classic CONNECT have different pseudo-header sets | Downgrade may synthesise an unexpected request line or route |
+
+### HTTP/2-specific testing notes
+
+- Verify ALPN actually negotiates `h2` from your test client; some tooling silently falls back to HTTP/1.1 and invalidates the whole test family.
+- Verify the downgrade. If the origin itself speaks HTTP/2, framing is frame-based end to end and H2.CL/H2.TE do not apply; test HTTP/2-native issues (such as CONTINUATION handling) separately.
+- HTTP/2 rapid-reset and stream-multiplexing behaviour is a denial-of-service class, not a desync class; do not conflate the two in a report.
+- Because HTTP/2 multiplexes many streams over one connection, a downgrade desync can affect the pooled HTTP/1.1 connection behind the front-end rather than the attacker's own stream — severity reasoning must account for that shared pool.
+
+## Request tunnelling versus request smuggling
+
+These two terms are frequently confused in reports. They use similar byte tricks but have different preconditions and different impact, and a report that mixes them up misleads remediation.
+
+| Property | Request smuggling (desync) | Request tunnelling |
+|---|---|---|
+| Core flaw | Two parsers disagree about one request's boundary | A proxy is induced to forward a request it would normally block or inspect |
+| Victim | The next user on the shared back-end connection | No second user required; the attacker talks to the origin through the proxy |
+| Needs connection reuse across users | Yes, for the classic impact | No |
+| Needs a parser disagreement | Yes, always | Not necessarily; may rely on the front-end normalising or not inspecting a tunnelled request |
+| Typical goal | Poison another request, poison a cache, hijack responses | Reach internal or restricted endpoints, bypass front-end routing and ACLs as a direct client |
+| Example shape | Smuggled prefix prepended to a victim's request | A request whose body contains a complete second request that the front-end treats as opaque data and the back-end executes for the attacker |
+| Detection evidence | Differential or timing effect on a follow-up request | Attacker's own request reaches a back-end-only resource |
+| Remediation emphasis | Consistent framing, reject ambiguity, drain bodies | Inspect and validate the full forwarded request, restrict tunnel destinations, authenticate proxy use |
+
+Tunnelling matters to a desync assessment for two reasons. First, some CL.0 conditions are more useful as tunnels than as socket poisoning: the attacker reuses their own connection deliberately rather than waiting for a victim. Second, a finding that only demonstrates tunnelling should not be reported with smuggling impact (victim poisoning, credential capture from other users) — report the impact actually proven.
+
+## Consequences in depth
+
+A desync primitive is rarely the end goal. The consequence classes below are how the primitive converts into impact; assess each one explicitly and label proven versus inferred.
+
+### Web cache poisoning via desync
+
+Mechanics: the attacker smuggles a request for URL A. The next request on that back-end connection is a victim's request for URL B, but because of the poisoned socket the back-end effectively answers the smuggled request, and the cache stores that response under B's key. Every later visitor to B receives the attacker's response until the entry expires.
+
+| Factor | Raises impact | Lowers impact |
+|---|---|---|
+| Cache key | Key excludes headers the smuggled response depends on | Key includes all varying inputs |
+| TTL | Long TTL or heuristic caching | Short TTL, `no-store` on sensitive routes |
+| Traffic | Popular victim URL | Obscure URL nobody visits |
+| Response type | HTML/JS stored and executed in victim origin context | Non-executable or attachment responses |
+| Vary behaviour | Missing or wrong `Vary` | Correct `Vary` partitioning |
+
+The stored response can carry a redirect to an attacker site, a script include, or defaced content. In the worst documented pattern, a poisoned JavaScript file URL turns a transient desync into stored cross-site scripting for every visitor.
+
+### Credential and request capture
+
+Mechanics: the smuggled request targets an endpoint that reflects or stores what follows it — for example a comment form, a feedback handler, a search logger, or an endpoint that redirects with the following bytes in a parameter. The victim's real request, including its `Cookie` and `Authorization` headers, is appended as the body or suffix of the attacker's request and lands somewhere the attacker can later read.
+
+| Requirement | Why |
+|---|---|
+| A capture endpoint the attacker can read back | Without read-back, captured data is lost |
+| Victim traffic on the same back-end pool | Capture is probabilistic; volume decides yield |
+| Endpoint stores or reflects full request data | Partial reflection may truncate the headers of interest |
+
+This is a real-user impact. In an authorized assessment, demonstrate the mechanism only with your own second session as the "victim" — never harvest a genuine user's credentials, and treat any accidentally captured third-party data as an incident to report and delete under the client's direction.
+
+### Response queue poisoning
+
+When the desync shifts the request stream, the response stream shifts with it: the front-end pairs response N with request N, but the back-end produced response N for a different request. Consequences include a victim receiving a response containing another user's data, or an attacker deliberately queuing a request whose (sensitive) response is delivered to a request the attacker controls. The second pattern — sometimes called response queue hijacking — is how desync can expose data without any cache being involved.
+
+### Access-control and WAF bypass
+
+Front-end enforcement assumes one request in produces one request inspected. A smuggled second request is never inspected by the edge at all, so path ACLs, geo rules, bot checks, authentication injected at the edge, and per-request rate limits all silently fail to apply to it. The bypass is total for that request, not a filter evasion — there is nothing to evade, because the request was never seen.
+
+### Denial of service
+
+A desynced connection typically starts returning errors or mismatched responses until it is recycled, and an attacker can desync pooled connections repeatedly. Even where no data impact is proven, reliable desync of a small origin pool is an availability finding. Report it as such rather than inflating it into an unproven data-theft claim.
+
+## Detection methodology in depth
+
+### Building timing probes
+
+A timing probe exploits the back-end's wait state. The construction logic, for the CL.TE direction:
+
+1. The front-end is given a `Content-Length` that covers the whole byte stream, so it forwards everything promptly and waits for a response.
+2. The body is written as the start of a chunked stream whose chunks never terminate — for example a chunk-size line announcing data, followed by less data than the chunk requires, and no terminating zero chunk.
+3. If the back-end honours TE, it sits waiting for the rest of the chunk until its read timeout fires; the response (often a timeout error or a delayed 400) arrives measurably late.
+4. If the back-end honours CL instead, it consumes exactly CL bytes as a complete body and answers immediately.
+
+The TE.CL probe mirrors this: the front-end is satisfied by a complete chunked stream, while the declared CL tells a CL-honouring back-end to expect far more body than the chunked stream contains, so the back-end waits.
+
+| Design decision | Guidance |
+|---|---|
+| Probe body size | Keep it small; the delay comes from the wait state, not from volume |
+| Timeout expectation | Know each layer's typical timeout from the baseline phase; the signal is a delay near the back-end timeout, not an arbitrary slowness |
+| Repetitions | Minimum of several probe/control pairs; desync timing is usually bimodal (fast versus full-timeout), which makes the pattern obvious once repeated |
+| Connection handling | Use a fresh connection per probe where possible; a probe that desyncs leaves the connection in an unknown state |
+| Safety | Timing probes are designed to be non-poisoning: the incomplete body is consumed or the connection is dropped when the timeout fires. Verify this assumption on your own follow-up request before scaling up repetitions |
+
+### Differential (confirmation) probes
+
+The classic confirmation smuggles a prefix that changes how your own follow-up request is handled. Reliable oracle designs:
+
+| Oracle design | Smuggled prefix effect | Clean follow-up | Poisoned follow-up |
+|---|---|---|---|
+| Method corruption | Prefix turns the follow-up's start into an unknown method | 200 | 405 or 400 from the origin |
+| Path prefix | Follow-up path is prepended with a known-nonexistent segment | 200 | 404 whose error page matches the origin, not the edge |
+| Redirect capture | Smuggled request is a complete request for a redirecting endpoint | Normal page | Follow-up returns the smuggled request's 302 and `Location` |
+| Header echo | Smuggled bytes add a distinctive header to the follow-up | Header absent | Header value reflected in the response |
+| Store-and-reflect | Smuggled request writes a marker into a page the follow-up reads | Marker absent | Marker present (proves cross-request influence on your own data only) |
+
+Confirmation discipline:
+
+- Always run the three-sequence pattern: normal-then-follow-up (baseline), attack-then-follow-up (test), normal-then-follow-up again (recovery check). The anomaly must appear only in the middle sequence.
+- If the recovery check also shows the anomaly, the connection pool is still poisoned or the effect is not desync at all — stop and reassess before sending more probes.
+- Use unique markers per run so cached or logged responses from earlier runs cannot masquerade as fresh evidence.
+
+### Error-based and status-based signals
+
+Not every stack reveals desync through timing. Secondary signals worth logging during detection:
+
+| Signal | Possible meaning |
+|---|---|
+| Intermittent 400s in normal browsing of the target | Other traffic (or earlier probes) is already desyncing connections |
+| 400 error page style differs between identical malformed requests | Two different parsers are rejecting on different requests — the chain is heterogeneous |
+| Occasional responses that clearly belong to a different URL | Response queue offset occurring naturally |
+| `Connection: close` appearing inconsistently | One layer gives up on framing it cannot reconcile |
+| Behaviour changes when HTTP/2 is disabled in the client | The flaw lives in the downgrade path |
+
+### Tool-assisted detection
+
+Dedicated desync tooling (for example Burp Suite's built-in desync checks in its scanner, and the HTTP Request Smuggler extension) automates probe generation across the obfuscation families and both directions, and is the practical way to cover the full matrix. Rules for tool-assisted work:
+
+- Run automated detection only after the manual baseline exists; otherwise you cannot interpret its timings.
+- Treat a tool's "probable" verdict as a lead, not a finding — confirm manually with the differential pattern before reporting.
+- Log the tool's exact probe bytes; a finding that cannot be reproduced by hand cannot be retested after a fix.
+- Watch the tool's request rate against the agreed limits; automated matrices are the easiest way to accidentally exceed them.
+
+## Per-architecture risk notes
+
+Desync risk is a property of the chain, not of any single product. The notes below summarise where each common architecture concentrates risk; they are assessment heuristics, not claims that a named product is vulnerable — parser behaviour changes between versions and configurations, and only probing settles the question.
+
+| Architecture | Where the disagreement usually lives | Assessment focus |
+|---|---|---|
+| CDN in front of a separate origin | Edge terminates client HTTP/2 and TLS, re-originates HTTP/1.1 over a shared pool to the origin | Downgrade variants (H2.CL, H2.TE), pool sharing across many customers' traffic patterns, cache interaction |
+| Cloud load balancer in front of app servers | LB parses for routing, then forwards to heterogeneous app servers behind one listener | TE obfuscation divergence between the LB parser and each app framework's parser; per-target-group differences |
+| Reverse proxy (nginx, Apache httpd, HAProxy style) in front of an app server | Proxy and application runtime are different codebases with different header tolerance | Duplicate-header handling, whitespace-before-colon, chunk extension acceptance, CL.0 on proxied static or redirect locations |
+| Apache httpd in front of Tomcat-style back-ends (AJP or HTTP) | Two mature parsers with long, different histories of edge-case handling | Header normalisation differences, obs-fold and control-byte handling |
+| API gateway in front of microservices | Gateway rewrites and re-emits requests; each service framework parses again | Whether the gateway validates framing or trusts it; services that ignore bodies on GET-like routes (CL.0 hunting ground) |
+| WAF in front of an origin it does not proxy for framing | WAF inspects but the origin connection is managed by another layer | WAF sees one request stream, origin sees another; inspection bypass rather than pool poisoning may be the primary impact |
+| Service mesh / sidecar proxies | Every hop re-parses; configuration is generated and changes frequently | Config drift between sidecar versions, downgrade between mesh-internal protocol and edge protocol |
+| Serverless / platform routers | Opaque managed front-end with a function runtime behind it | Limited probe surface; rely on timing and vendor documentation, and report the managed layer as a scope dependency |
+| Single-server stack (no intermediary) | No second parser, no shared pool | Classic smuggling does not apply; redirect effort to other classes |
+
+Cross-cutting architecture factors:
+
+- **Pool size and sharing.** A small, busy origin pool means a poisoned connection is reused by another user quickly (high impact, and high chance your own probes affect others — extra care). A large pool dilutes both impact and detectability.
+- **Keep-alive timeouts.** Long idle timeouts keep poisoned connections alive longer; short timeouts and aggressive recycling shrink the exploitation window.
+- **Health checks.** Load-balancer health checks share the pool on some configurations and can themselves become the "next request" that a smuggled prefix corrupts — a useful, low-risk oracle when the health-check response is observable.
+- **Retries.** A front-end that automatically retries failed requests can mask desync symptoms or, conversely, amplify them by replaying requests onto a poisoned connection.
+
+## Client-side desync
+
+Client-side desync (also called browser-powered desync) moves the vulnerable connection from a server-side pool to the victim's own browser connection. The attacker cannot open a raw socket to the target from the victim's browser — browsers forbid the byte-level control smuggling normally needs — but the attacker may not need to: if the attacker can make the victim's browser issue a crafted request to the target (for example by exploiting how a particular browser and server pair handle a request with a body on a redirect, or a pause in a streamed body), the leftover bytes sit on the browser's reused connection to the target, and the browser's next request to that target — made by a legitimate page — gets poisoned.
+
+Key distinctions from server-side desync:
+
+| Aspect | Server-side desync | Client-side desync |
+|---|---|---|
+| Poisoned connection belongs to | The front-end's pool to the origin | The victim's browser |
+| Attacker delivers the trigger via | Their own raw requests | A page the victim visits |
+| Victims affected | Whoever is next on the pool | The specific visiting user |
+| Requires | Parser disagreement in the chain | A browser/server interaction quirk plus a server that leaves bytes unread |
+| Typical impact | Cache poisoning, mass credential capture | Targeted session hijack, poisoning of the victim's next request |
+
+Assessment posture: client-side desync depends on specific browser behaviour that changes between releases, so treat it as a specialist follow-on investigation when a server shows body-handling quirks (especially CL.0-style ignored bodies) but no pool-level desync can be confirmed. Proof requires a controlled browser and your own test accounts on both sides; never deploy a live browser-delivered proof against real visitors.
+
+## Worked walkthroughs
+
+The walkthroughs below use placeholder hosts and harmless oracles. Byte layouts are described structurally; reproduce them with raw tooling, not a browser.
+
+### Walkthrough 1 — Confirming a suspected CL.TE
+
+Preconditions: Phase 1 mapped a CDN in front of a separate origin; Phase 2 baseline shows ordinary POSTs answer in roughly 40–80 ms and the origin's read timeout appears to be about 10 seconds.
+
+1. Send the CL.TE timing probe: a POST whose `Content-Length` covers the full stream, with a body that begins a chunked transfer — a chunk-size line, a short partial chunk — and never sends the terminating zero chunk.
+2. Observe: the response arrives after roughly 10 seconds with an origin-style timeout error. The matched control (same request with a correctly terminated chunked body) answers in 60 ms.
+3. Repeat the probe/control pair four more times, interleaved. Result: 5/5 probes slow, 5/5 controls fast. Timing signal established.
+4. Switch to differential confirmation. Send an attack request whose surplus bytes form the start of a request with a deliberately invalid method, then immediately send your own normal GET.
+5. Observe: the follow-up GET returns an origin 400/405 page instead of its baseline 200. Run normal-then-GET and the follow-up returns 200. Run attack-then-GET again and the 400 returns.
+6. Conclude: confirmed CL.TE socket poisoning, self-directed only. Classify, record the minimal bytes, and stop active confirmation — impact reasoning (shared pool confirmed in Phase 1) goes in the report as inference.
+
+### Walkthrough 2 — TE.CL behind a TE obfuscation
+
+Preconditions: plain TE.CL timing probes were fast, suggesting the front-end and back-end agree on the plain headers. The chain map shows the edge is a different vendor from the origin framework.
+
+1. Build the obfuscation matrix: for each family in the obfuscation table, send a TE.CL timing probe using that obfuscation, plus a control.
+2. Most rows are fast. One row — the value carrying a leading tab before `chunked` — times out on 4/4 repetitions while its control stays fast.
+3. Deduce the parsers: the front-end's tokeniser accepts the tabbed value as chunked; the back-end's value comparison does not, so the back-end falls back to `Content-Length` and waits for body bytes the chunk stream never supplies in CL terms.
+4. Confirm differentially with a harmless smuggled path prefix and your own follow-up request, using the same tabbed TE form.
+5. Report as TE.CL with the specific obfuscation named; remediation must call out strict value parsing at the back-end, not generic "fix smuggling" advice.
+
+### Walkthrough 3 — H2.TE through a downgrading edge
+
+Preconditions: the site negotiates HTTP/2; response headers and error styles indicate an HTTP/1.1-only origin.
+
+1. Verify downgrade first: send a benign HTTP/2 request containing a header the origin echoes, and confirm the origin's behaviour matches HTTP/1.1 handling.
+2. Send an HTTP/2 request that includes a `transfer-encoding: chunked` header (a spec violation the edge should reject) with DATA frames whose content is a chunked stream encoding a harmless marker request followed by padding.
+3. If the edge passes the TE header through on downgrade and the origin honours it, the origin parses the chunk stream, executes the marker request as a separate request, and the response pattern shifts — observable with your own follow-up stream or a marker stored on your own test resource.
+4. Control: the identical request without the TE header produces a single normal response.
+5. Report as H2.TE, noting the dual fault: the edge failed to reject a forbidden HTTP/2 header, and the downgrade path forwarded it.
+
+### Walkthrough 4 — CL.0 on a redirect endpoint
+
+Preconditions: a legacy endpoint is known to answer POSTs with a 302 redirect to a landing page.
+
+1. Baseline: POST with a small body to the endpoint returns 302 quickly; a following GET on a fresh workflow returns 200.
+2. Test: POST to the endpoint with a body that is itself a complete, harmless GET request for a marker URL you control, with `Content-Length` set to cover the body.
+3. If the origin's redirect handler never reads the body and the front-end returns the connection to the pool, your next ordinary request may instead return the marker URL's response — the stored body was parsed as a request.
+4. Confirm with the three-sequence pattern (baseline, test, recovery) and unique markers per run.
+5. Report as CL.0 scoped to that endpoint; note that the fix is endpoint-specific (drain or close) even if the wider stack is sound.
+
+## Defence and mitigation in depth
+
+The Defence notes section lists the headline controls. This section expands them into an implementable programme, ordered by how completely each measure removes the class.
+
+### Eliminate ambiguity at the edge
+
+| Measure | Implementation detail |
+|---|---|
+| Reject dual framing | Any request carrying both CL and TE is rejected with 400 and the connection is closed, per the spirit of RFC 9112 — never "prefer one and continue" |
+| Reject malformed TE | TE values other than a well-formed token list ending in `chunked` (where chunked is expected) are rejected; no trimming, unfolding, or guessing |
+| Reject duplicate CL | Multiple CL headers, or a CL with a comma-joined value, are rejected unless every value is byte-identical — and safest is to reject outright |
+| Reject whitespace anomalies | Space or tab before a header colon, control bytes in header lines, and obs-fold continuations are all hard rejects |
+| Validate on downgrade | The synthesised HTTP/1.1 request from HTTP/2 is validated with the same rules as an external HTTP/1.1 request; TE headers arriving over HTTP/2 are stripped or rejected, and CL is regenerated from the actual DATA length or the stream is rejected on mismatch |
+
+### Make every hop parse identically
+
+- Prefer a single vendor/parser family across edge and origin where the architecture allows it; where it does not, place a normalising layer at the front-end that fully parses the request and re-emits it in exactly one canonical framing before forwarding.
+- Keep parser-bearing components patched together; a desync is often a fixed bug on one side and an unpatched instance on the other.
+- Pin and review configuration: many proxies have compatibility toggles that relax header parsing for legacy clients. Each such toggle re-opens obfuscation families and must be treated as a security decision.
+
+### Contain the blast radius
+
+| Measure | Effect |
+|---|---|
+| Close connections on any framing error | A poisoned or suspect connection never returns to the pool |
+| Do not reuse connections after timeouts or partial bodies | Removes the main vehicle for socket poisoning |
+| Drain or close on body-ignoring endpoints | Removes CL.0 conditions route by route |
+| Avoid sharing origin pools across trust boundaries | Limits cross-tenant impact where one edge serves many sites |
+| Cache hardening | `no-store` for authenticated responses, correct `Vary`, and cache keys that include inputs the response depends on reduce desync-to-poisoning conversion |
+| Disable HTTP/1.1 where feasible | HTTP/2 or HTTP/3 end to end removes CL/TE framing entirely; where the origin cannot, isolate the downgrade behind the strict validation above |
+
+### Detect and regress
+
+- Log and alert on framing anomalies: rejected dual-framing requests, TE parse failures, and 400 spikes per connection. A sudden rise is either an attack or a mis-deployed parser change — both need attention.
+- Add desync probes (timing and differential, against a staging clone) to the regression suite that runs on every proxy, CDN configuration, or origin upgrade.
+- After any fix, retest with the exact byte sequences from the original finding plus the full obfuscation matrix, because a fix that special-cases the reported bytes while leaving the parser divergence in place will fail the neighbouring rows of the matrix.
+
+### Severity and remediation priority guidance
+
+| Situation | Suggested priority |
+|---|---|
+| Confirmed desync + shared cache + public high-traffic URLs | Critical path: fix or mitigate before other work |
+| Confirmed desync + shared pool, no cache | High: credential-capture and bypass potential |
+| Confirmed desync, tunnelling only (no cross-user effect proven) | Medium-high: real flaw, bounded proven impact |
+| Timing-only probable desync, unconfirmable within scope | Medium: schedule a controlled confirmation window |
+| Obfuscation accepted but no desync achieved | Low/informational: parser hardening recommendation |
+
+## Research landmarks and references
+
+The technique class has a documented public history. Knowing it helps an assessor judge which variants a given stack generation is likely to exhibit and defend a finding's plausibility in review.
+
+| Year | Landmark | Why it matters to this skill |
+|---|---|---|
+| 2005 | HTTP request smuggling first publicly documented (Watchfire whitepaper, Klein, Linhart, Heled, Orrin) | The original CL/TE disagreement class against the proxy and server combinations of the era |
+| 2016–2019 | Regilero and others revive interest with modern proxy/server pairings | Showed the class had survived in contemporary stacks, not just legacy ones |
+| 2019 | James Kettle, "HTTP Desync Attacks: Request Smuggling Reborn" (PortSwigger Research) | Systematised CL.TE/TE.CL detection, TE obfuscation hunting, and large-scale real-world confirmation; the modern taxonomy in this skill descends from it |
+| 2020 | Follow-on desync research into response queue poisoning and cache poisoning at scale | Established consequence classes as first-class assessment targets |
+| 2021 | Kettle, "HTTP/2: The Sequel is Always Worse" | Documented downgrade desync: H2.CL, H2.TE, pseudo-header and CRLF injection through translation layers |
+| 2022 | Kettle, "Browser-Powered Desync Attacks" | Introduced client-side desync, moving the poisoned connection into the victim's browser |
+| 2022 | RFC 9112 (HTTP/1.1) and RFC 9113 (HTTP/2) published | Current normative references: RFC 9112 tightens framing rules and error handling; RFC 9113 forbids TE in HTTP/2 |
+
+Primary references for further study:
+
+| Source | Use it for |
+|---|---|
+| RFC 9112, especially the message framing and robustness sections | What conforming HTTP/1.1 parsers must accept, reject, and do on error |
+| RFC 9113, field validity and the HTTP/1.1 translation guidance | HTTP/2 field rules and what a downgrade must not emit |
+| RFC 9110 (HTTP Semantics) | Header field definitions, `Content-Length` semantics |
+| PortSwigger Research desync publications and Web Security Academy request-smuggling labs | Worked examples, probe shapes, and safe lab practice |
+| Vendor release notes for the specific edge and origin in scope | Parser behaviour changes between versions; a variant may exist only in a version window |
+
+## Probe recording template
+
+Record every probe, including negatives, in a table like this. A complete probe log is what makes a finding reproducible, a negative result defensible, and a retest mechanical.
+
+| Field | Content |
+|---|---|
+| Probe ID | Sequential ID referenced from the report |
+| Date / time / timezone | When the probe was sent |
+| Target | Hostname, port, entry protocol (H1 or H2), path, method |
+| Hypothesis | The variant and obfuscation under test |
+| Request bytes | Pointer to the preserved raw request |
+| Control pairing | Probe ID of the matched control |
+| Result | Status, length, timing, and error-page origin for probe and control |
+| Repetitions | Count of probe/control pairs and how many matched the hypothesis |
+| Follow-up effect | Differential result, if a confirmation step was run |
+| Verdict | Confirmed, probable (timing only), negative, or inconclusive — with the reason |
+| Safety note | Any sign of pool or cache impact on others, and the action taken |
+
 ## Self-check
 
 Before closing the assessment, confirm each item:
