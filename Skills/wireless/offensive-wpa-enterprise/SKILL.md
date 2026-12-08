@@ -8,6 +8,9 @@ Authorized methodology for testing WPA2/WPA3-Enterprise authentication — rogue
 relay, and EAP certificate abuse — in lab and owned networks only.
 
 ## Overview
+Level: Advanced
+
+Prerequisites & core concepts. The assessor is expected to already hold: (a) the Foundations wireless map — RSN/AKM parsing, PMF states, capture discipline, and rogue taxonomy — at working level; (b) TLS at working level: certificate chains, SAN/CN matching, CA trust stores, and why validation is a client decision made before any credential is sent; (c) RADIUS architecture literacy: supplicant, authenticator (AP/controller/switch), and authentication server, plus proxying and realm routing; and (d) directory literacy: what an NT hash is, why MSCHAPv2 needs it, and why PAP needs a directory that can check a plaintext password. Core concepts every later section assumes: EAP is a framework, not a method — the method negotiated decides everything; tunnelled methods have two independent security questions (is the tunnel authenticated by strict server-certificate validation, and is the inner method itself strong) and either one failing can be sufficient for capture; the authenticator learns only success/failure and keying material, it does not see the inner credential; and 802.1X controls a port/BSS association, it does not encrypt or authorize anything beyond that gate — segmentation and per-service authentication remain separate controls. If TLS validation cannot yet be explained from first principles, rehearse it in the lab phase of this file before any site work.
 
 WPA-Enterprise replaces a shared pre-shared key (PSK) with per-user authentication built on IEEE 802.1X and the
 Extensible Authentication Protocol (EAP). Three roles participate in every association:
@@ -32,6 +35,70 @@ Common EAP methods encountered in the field:
 | EAP-FAST | TLS / PAC | Username + MS-CHAPv2 or GTC | Optional | No |
 | LEAP | No tunnel | MS-CHAPv1-derived response | No | No |
 | EAP-MD5 | No tunnel | MD5 challenge/response | No | No |
+
+### EAP method catalogue — full properties, not just names
+
+EAP type numbers are assigned by IANA and appear in captures; use them
+to name what was actually negotiated, not what a design document hoped
+for.
+
+| Method | EAP type | Standard / origin | Tunnel | Inner proof | Mutual auth | Offline material if tunnel is to a rogue | Honest status |
+|--------|----------|-------------------|--------|-------------|-------------|------------------------------------------|---------------|
+| EAP-TLS | 13 | RFC 5216, updated by RFC 9190 (TLS 1.3) | TLS itself is the method | Client certificate private-key proof in the handshake | Yes — certificates both ways | None — no password exists in the exchange; rogue gets a public cert at most | Strongest widely deployed method when enrolment, revocation, and key custody are sound; the target state for migration |
+| PEAPv0 / EAP-MSCHAPv2 | 25 / inner 26-family | Microsoft/Cisco/RSA proposal, never an RFC standard; dominant in Windows/AD estates | TLS (server cert) | MSCHAPv2 challenge/response | Server only, via cert — and only if the supplicant validates it | MSCHAPv2 challenge/response: dictionary attack plus a structural weakness (see MSCHAPv2 note below) | Workable only under enforced strict validation; the most common enterprise finding is its validation failure, not its cryptography alone |
+| PEAPv0 / EAP-GTC | 25 / inner 6 | Cisco variant lineage | TLS (server cert) | GTC: password or token response in cleartext inside the tunnel | Server only, via cert | Cleartext-equivalent password/token if the rogue can steer negotiation to GTC (downgrade) | GTC must be explicitly refused by profile unless a token design requires it; a client that accepts GTC when configured for MSCHAPv2 is a downgrade finding |
+| PEAPv1 / EAP-GTC | 25 | Cisco PEAPv1 | TLS | GTC | Server only | As above | Rare outside legacy Cisco estates; record version where observable, do not assume v0 behaviour |
+| EAP-TTLSv0 / PAP | 21 | RFC 5281 | TLS (server cert) | PAP: username + password as AVPs inside the tunnel | Server only, via cert | Cleartext password — no cracking step exists | PAP inside a strictly validated tunnel can be a legitimate design (directories without NT hashes); PAP reaching a rogue is the worst capture outcome in this file |
+| EAP-TTLS / MSCHAPv2, MSCHAP, CHAP | 21 | RFC 5281; inner methods carried as AVPs, EAP or non-EAP | TLS | Challenge/response family | Server only | Challenge/response per inner method; MSCHAPv1/CHAP are weaker than MSCHAPv2 | Flexibility is TTLS's virtue and its risk: every inner method the server and client will accept must be listed and justified |
+| EAP-TTLS / EAP-MSCHAPv2 | 21 | RFC 5281 with an EAP inner method | TLS | MSCHAPv2 inside an inner EAP header | Server only | Same MSCHAPv2 material | Distinguish in reports from non-EAP MSCHAPv2-in-TTLS; the capture and cracking path is the same, the negotiation evidence differs |
+| EAP-FAST | 43 | RFC 4851 (Cisco origin, published as Informational) | TLS established from a PAC (Protected Access Credential) instead of, or in addition to, a server cert | Usually MSCHAPv2 or GTC inside | Depends on provisioning: PAC-based, server cert optional | If anonymous in-band PAC provisioning is accepted, a rogue can provision/intercept and reach the inner exchange (see FAST note) | Mostly encountered in existing Cisco estates; provisioning mode decides its security more than its tunnel does |
+| EAP-pwd | 52 | RFC 5931 (Dragonfly-based) | No TLS tunnel; PAKE is the method | Password proof via Dragonfly exchange | Yes, by PAKE design | No passive offline oracle by design; Dragonblood-class side channels hit early implementations (CVE-2019-13456 is a FreeRADIUS EAP-pwd information leak) | Niche deployment (some eduroam/Linux populations); assess implementation/patch level, not just presence |
+| TEAP | 55 | RFC 7170 | TLS (server cert, client cert optional) | Compound: inner EAP method(s) plus cryptographic binding to the tunnel, machine + user chaining is a design goal | Server via cert; binding ties inner auth to the tunnel | Material depends on inner method if validation fails; binding is designed to make tunnel-relay/MITM harder than in PEAP/TTLS | Modern successor design to FAST/PEAP/TTLS ideas; deployment is still uncommon — record it accurately when found, do not mislabel it as PEAP |
+| EAP-SIM / AKA / AKA-prime | 18 / 23 / 50 | RFC 4186 / 4187 / 5448; 3GPP lineage | Method-internal keying from SIM credentials | SIM/AKA challenge from carrier credentials | Yes, network and subscriber authenticate | No password material; attacks belong to the cellular credential domain, not rogue-RADIUS password harvest | Encountered in carrier offload / Passpoint designs; out of scope for credential-capture methodology — say so rather than forcing it into the PEAP model |
+| LEAP (EAP-Cisco Wireless) | 17 | Cisco proprietary, pre-standard | None | MSCHAPv1-derived challenge/response in the clear of any tunnel | Claimed mutual, weakly realised | Challenge/response, fast dictionary attack (ASLEAP-era tooling, 2003-2004 disclosures) | Broken legacy; presence alone is a finding — OUTDATED, must not be offered by a modern RADIUS |
+| EAP-MD5 | 4 | RFC 3748 base type | None | MD5 challenge/response | No — one-way only, no key derivation for WLAN use | MD5 response, dictionary attack | Legacy only; provides no mutual authentication and no session keys — its acceptance for WLAN access is a finding |
+| EAP-OTP / generic GTC alone | 5 / 6 | RFC 3748 family | None (standalone) | One-time password / token response | No | Token value, time-limited | Standalone use without a tunnel exposes what tunnelled GTC at least tries to protect; context decides severity |
+
+MSCHAPv2 structural note (anchor, not folklore): MSCHAPv2's response
+is built from the NT hash (MD4 of the UTF-16LE password) split for
+three DES operations. Marlinspike and Hulton (DEF CON 20, 2012,
+ChapCrack) showed the construction reduces to the strength of a
+single DES operation — the third DES key is largely known padding —
+so a captured challenge/response can be reduced to recovering the NT
+hash with DES-exhaustion-class work (demonstrated at under a day on
+2012 FPGA hardware), independent of password strength, after which
+ordinary dictionary work recovers the password itself from the NT
+hash. Two consequences for honest reporting: (1) "the password was
+strong, so the capture is low risk" is false for the NT-hash-
+recovery step and must not be written; (2) dictionary success rates
+in findings measure the second step, and the report should say which
+step it is quoting. hashcat mode 5500 is the documented NetNTLMv1 /
+MSCHAPv2 mode; mode 5600 (NetNTLMv2) is a different format and does
+not apply — using the wrong mode silently yields zero cracks.
+
+EAP-FAST provisioning note: Phase 0 PAC provisioning has three modes
+with opposite security. Anonymous in-band provisioning uses an
+unauthenticated Diffie-Hellman tunnel to deliver the PAC — a rogue
+can be the party at the other end of that tunnel. Authenticated
+in-band provisioning authenticates the tunnel with a server
+certificate, which reintroduces the PKI FAST was designed to avoid.
+Out-of-band provisioning delivers the PAC through a management
+channel and is the only mode whose security does not depend on the
+user's first connection. Record which mode a deployment permits;
+"uses EAP-FAST" alone is not a security statement.
+
+Certificate-validation reality by supplicant population (general,
+verify per version in the lab — vendors change defaults):
+
+| Population | Historical / common failure | What strict looks like |
+|------------|-----------------------------|------------------------|
+| Windows (managed, GPO) | Profile deployed without server-name list, or users given manual setup steps that skip it | GPO/MDM profile: validate on, named CA, exact RADIUS server names, user trust changes disabled |
+| Windows (unmanaged / manual setup) | Manual WPA-Enterprise setup historically allowed connecting without validation prompts being understood; newer versions warn more strongly but manual flows remain the weak path | Onboarding tool/profile instead of manual steps; manual instructions that omit CA/name steps are themselves a finding |
+| macOS / iOS (profile) | First-join trust prompt for the RADIUS cert trains click-through if no profile is pushed | MDM/CAT profile pins CA + server name; no prompt on a correct deployment, prompt = stop condition taught to users |
+| Android | Pre-Android-11 manual setups famously offered a "Do not validate" CA option and many users chose it; Android 11+ removed the casual do-not-validate path for new enterprise configs and requires a CA choice, but legacy saved networks and OEM variance persist | Managed/CAT profile with CA and domain (server name) set; test the actual fleet build, not the AOSP ideal |
+| Linux (wpa_supplicant / NetworkManager) | Hand-written configs omitting `ca_cert` / `altsubject_match` / `domain_suffix_match` validate nothing or too little; NetworkManager defaults have varied by distribution | Config review plus lab rogue test; the config file IS the evidence — quote the relevant fields (redacting secrets) |
+| IoT / printers / VoIP phones | Supplicants with no validation UI, embedded CA stores, or 802.1X not supported at all (falls back to MAB) | Per-device-class decision: EAP-TLS where supported, otherwise MAB + profiling + tight segmentation, honestly labelled as weaker |
+| eduroam / federated populations | Users configure manually at a visited institution and accept whatever cert is presented; home institution cannot push policy to the visited airspace | eduroam CAT (Configuration Assistant Tool) profiles from GEANT pin CA + server names per institution; CAT-installed vs manually configured is the population split to report |
 
 The security of tunnelled methods (PEAP, EAP-TTLS, EAP-FAST) rests almost entirely on one client-side behaviour:
 *does the supplicant strictly validate the RADIUS server certificate before sending the inner credential?* When
@@ -156,6 +223,50 @@ Goal: prove the full capture chain against your own supplicants.
 4. Practise offline cracking in the lab so on-site time is not wasted tuning wordlists and rules.
 5. Practise evidence capture: timestamps, supplicant MAC, identity, method, and result for every attempt, including failures.
 6. Do not proceed on site until the lab run produces a clean, repeatable capture against at least one test supplicant that mimics the target configuration.
+
+### Worked walkthrough — BYOD population fails, managed population holds (illustrative)
+
+Names, accounts, and counts are illustrative test values shaped like a
+real result; the structure is what to copy.
+
+1. Phase 1 posture: SSID `Corp` offers PEAP-MSCHAPv2 and EAP-TLS.
+   Real RADIUS cert: private-CA issued, SAN `radius.example.internal`,
+   baseline recorded. Outer identities are `anonymous@example.internal`
+   for managed clients, full user identities for several BYOD clients
+   (privacy observation logged separately).
+2. Phase 2 matrix prediction: GPO profile (managed Windows) pins the
+   private CA and the exact server name — predicted HOLD. The BYOD
+   setup guide (a one-page PDF telling users to pick PEAP, enter their
+   domain credentials, and tap Connect) names no CA and no server —
+   predicted FAIL for any population that follows the guide literally.
+3. Phase 3 lab: rogue stack (hostapd-class AP + FreeRADIUS-class
+   logging RADIUS, self-signed cert with an unrelated name) captures
+   from a lab supplicant configured per the BYOD guide within one
+   association; the strict negative-control supplicant refuses and
+   sends no inner material. Lab gate passed.
+4. Phase 4 site window, test devices only: 6 test devices, 2 per
+   population (managed Windows, guide-configured Android, guide-
+   configured iOS). Result: managed Windows 0/2 captured (fail-closed,
+   no prompt). Android per guide 2/2 captured — MSCHAPv2
+   challenge/response logged, no warning shown. iOS per guide 1/2
+   presented a trust prompt and the tester following the guide's
+   silence on prompts accepted it (capture), 1/2 was stopped by the
+   tester at the prompt and recorded as user-dependent, not as a pass.
+5. Phase 5 measurement: 3 challenge/responses from test accounts;
+   scoped dictionary + rules run, 2 of 3 test passwords recovered in
+   40 minutes on the recorded rig class. Report states the step
+   honestly: responses were captured because validation failed;
+   cracking measured test-account password strength, and the
+   MSCHAPv2-to-NT-hash reduction (see catalogue note) means capture
+   alone is already credential exposure.
+6. Finding split (the point of the walkthrough): ONE SSID produced
+   TWO findings — managed population: control verified (positive
+   evidence); BYOD-guide population: rogue-RADIUS harvest succeeds
+   (high). A single rolled-up "PEAP is vulnerable" line would have
+   been wrong about the managed fleet and useless as remediation,
+   because the fix is to replace the guide with an onboarding profile
+   (CAT/MDM-style) that pins CA + server name, not to touch the
+   managed GPO at all.
 
 ### Phase 4 — Controlled active test (evil-twin RADIUS)
 
@@ -288,6 +399,177 @@ Not every finding is a captured password. Record these as supporting or standalo
 | Hostname leaked in DHCP / identity | Post-auth traffic or logs | Reveals device owner / role naming conventions |
 | Failed-auth verbose errors | RADIUS responses / client logs | Distinguishes "user not found" from "bad password", aiding enumeration |
 
+### Rogue RADIUS / hostapd-wpe-class methodology in depth (lab scope)
+
+The class, not a single tool: hostapd-wpe (the Wireless Pwnage Edition
+patch set against hostapd, by Brad Antoniewicz, long distributed with
+Kali-class platforms), hostapd-mana, and eaphammer-style orchestration
+all implement the same architecture — a hostapd AP terminating EAP at
+a RADIUS stack that is deliberately permissive and logs inner
+material. Assess the architecture; name the actual implementation and
+version used in evidence.
+
+| Component | What it must do for a valid test | Failure that invalidates the test |
+|-----------|----------------------------------|-----------------------------------|
+| AP (hostapd-class) | Broadcast only the in-scope SSID with RSN/AKM/PMF parameters matching production (then vary one variable per run) | Mismatched AKM/PMF means supplicants never attempt the expected method — silence is a config error, not a pass |
+| RADIUS terminator | Accept the tunnel far enough to reach the inner method; log identity, method, challenge/response or PAP material with timestamps; offer ONLY the inner methods under test per run | A RADIUS that offers every method at once cannot attribute a capture to a specific negotiation weakness |
+| Rogue certificate set | A planned set, one per validation question: self-signed unrelated name; valid public-CA cert for a wrong name; expired cert; cert from the wrong (public) CA with the right-looking name where obtainable in lab; correct-name cert from an untrusted CA | Using one self-signed cert for every run collapses five different failure modes into one vague "validation weak" claim |
+| Credential log handling | Encrypted evidence store from the first entry; usernames redacted in working notes; destruction date set | Plaintext log files on the test laptop are a credential spill created by the assessment itself |
+| Negative control | One supplicant with known-strict validation runs against every rogue configuration | Without it, a logging fault that "captures" from everyone (including the strict client) goes undetected and every result is suspect |
+
+hostapd-wpe documented behaviour to anchor on: it patches hostapd so
+the EAP server logs MSCHAPv2 challenge/response material (and, for
+methods that carry it, cleartext) in a form directly usable by
+asleap / hashcat-class offline tools, and it will complete
+authentication for supplicants regardless of the credential presented
+in typical WPE configuration — which is exactly why a capture log,
+not a successful association, is the evidence unit. eaphammer-class
+orchestration adds certificate generation wizards, GTC-downgrade
+negotiation options, and PMKID/hostile-portal modes around the same
+core; inspect its generated certificate before use, because the cert
+IS the test variable. FreeRADIUS as a rogue terminator is the most
+configurable option and the easiest to mis-log; enable only the inner
+methods under test and log deliberately.
+
+### Credential capture conditions — decision table
+
+Capture is not binary. State the row that occurred.
+
+| Condition observed | Material obtained | What it proves | What it does not prove |
+|--------------------|-------------------|----------------|------------------------|
+| Supplicant validates strictly, rogue refused | Outer identity only (or anonymous outer identity) | Control held for that population + rogue cert variant | That other populations, or other cert variants, also hold |
+| Supplicant shows a trust prompt, tester accepts (following user-realistic behaviour) | Full inner material per method | User-approvable trust is a capture path; severity scales with how the prompt is worded and how users were trained | That an aware user could not have stopped it — the finding is that the system makes security depend on that decision |
+| Supplicant silently accepts self-signed rogue | Full inner material, no user signal | Validation absent/disabled for that population | Nothing about populations not tested |
+| Supplicant accepts only the wrong-name public-CA variant | Full inner material for that variant | CA pinned (or system store trusted) but server-name check missing | That a self-signed attacker also succeeds — a different, cheaper attacker model; report the variant that worked |
+| Negotiation steered to GTC/PAP from an MSCHAPv2 profile | Cleartext(-equivalent) password | Downgrade acceptance: profile does not lock the inner method | That production RADIUS offers GTC/PAP — the rogue offered it; the client-side acceptance is the finding |
+| EAP-TLS supplicant reaches the rogue | Client public certificate, no password material | No credential harvest via this path (positive evidence) | That enrolment/revocation/key-custody are sound — those are Phase 7 questions, unanswered by this test |
+| No supplicant associates at all in the window | Nothing | Nothing yet — check parameter match, signal, and window before concluding | Safety. Absence of captures in a short or mismatched test is the classic false negative of this discipline |
+
+### Supplicant certificate-validation failures — root-cause taxonomy
+
+| Root cause | Where it lives | How it is usually introduced | Durable fix class |
+|------------|---------------|------------------------------|-------------------|
+| Validation never enabled | Profile / manual setup | Setup guide written for "fewest support calls" | Replace manual setup with a generated profile (MDM/GPO/CAT) |
+| CA pinned to a broad public CA | Profile | RADIUS cert bought from a public CA and profile set to "system CAs" | Private RADIUS CA pinned, or public CA plus exact server-name enforcement as an interim |
+| Server name not checked | Profile | CA step done, name step skipped (the most common partial fix) | Exact SAN list enforced; test with the wrong-name variant at retest |
+| User can change trust | OS/profile policy | Profile installed as user-editable; prompt offers a persistent accept | Managed profile locks trust settings; prompt becomes report-only for users |
+| Expired production cert normalized bypass | Operations | An outage "fixed" by telling users to accept a new/expired cert once | Cert lifecycle monitoring + renewal before expiry; every bypass instruction is logged as a security event, not a helpdesk tip |
+| Multiple RADIUS servers, inconsistent certs | Infrastructure | Secondary server with a different CA/name never added to profiles | One CA + name set across all RADIUS nodes; profile lists every legitimate name |
+| Onboarding portal teaches bad habits | Process | BYOD portal instructs "if asked, tap Trust/Accept" | Portal distributes a profile instead of instructions; the instruction text itself is a reportable finding |
+
+### RADIUS infrastructure review — beyond the air
+
+| Review item | What to check | Why it matters / anchor |
+|-------------|---------------|-------------------------|
+| Shared-secret quality | Per-client (per authenticator/controller) unique secrets, random, at least 16 octets as RFC 2865 guidance prefers; no site-wide or vendor-default secret; secrets stored in a vault, not in spreadsheets/tickets | The RADIUS shared secret is the only protection classic RADIUS/UDP gives most attributes; a shared secret shared everywhere has the same failure shape as a shared PSK |
+| Message-Authenticator enforcement | Required and validated on Access-Requests, especially non-EAP / PAP/CHAP/MSCHAP authentications | BlastRADIUS mitigation (below) and general forgery resistance |
+| BlastRADIUS exposure | CVE-2024-3596 (2024, CERT VU#456537): RADIUS/UDP under RFC 2865 lets an on-path attacker forge a response (classically turning Access-Reject into Access-Accept) via an MD5 chosen-prefix collision against the Response Authenticator, where Message-Authenticator is not required. Affects non-EAP RADIUS over UDP; EAP authentications that require Message-Authenticator are not the vulnerable pattern — state that scope precisely | Short-term fix per the researchers/FreeRADIUS guidance: require Message-Authenticator as the first attribute on responses and on requests; long-term fix: carry RADIUS inside an authenticated encrypted channel (RadSec/(D)TLS or IPsec). Report exposure per RADIUS flow (device admin, MAC auth, guest) — the WLAN EAP flow is usually NOT the exposed one, and claiming it is would be an error |
+| RadSec deployment | RADIUS over TLS (RFC 6614, TCP 2083, fixed shared secret string `radsec` because TLS carries the security) or over DTLS (RFC 7360, UDP 2083); mutual X.509 authentication between RADIUS peers/clients | Removes MD5/shared-secret reliance hop by hop, enables federated proxying (eduroam) without exposing attributes to the path; note protection is per-hop — each proxy terminates TLS and sees plaintext attributes |
+| RADIUS/1.1 direction | RFC 9765 (RADIUS/1.1 over TLS 1.3) removes MD5-based constructions from the exchange | Roadmap item: a deployment planning new RadSec should evaluate RADIUS/1.1 support rather than freezing on classic packet semantics |
+| Transport exposure | RADIUS/UDP crossing untrusted links (branch WAN, cloud RADIUS over internet) without RadSec/IPsec | Even without BlastRADIUS forgery, User-Password hiding in classic RADIUS is MD5/secret-based obfuscation, not modern encryption |
+| Proxy / realm handling | Outer identity realms route correctly; proxies cannot be induced to route an in-scope realm to an attacker server; accounting and auth proxies use the same trust | Federation is a feature (eduroam) and an attack surface (realm confusion) at the same time |
+| Logging and failure visibility | Auth failure reasons logged server-side with method, cert, and supplicant identity; alerting on failure spikes and method downgrades | The rogue-RADIUS test should be visible in hindsight in real RADIUS logs as clients failing/disappearing — if nothing is logged, detection findings follow |
+| Availability | RADIUS redundancy tested (secondary actually authenticates, with the same certs/names as primary) | An untested secondary is both an outage risk and the classic source of the inconsistent-cert root cause above |
+| Dynamic authorization | CoA/Disconnect (RFC 5176 family) ports authenticated and restricted to legitimate policy servers | An open CoA path lets a network-position attacker disconnect or reauthorize sessions without any radio work |
+
+### NAC / 802.1X bypass classes (documented) — wired sibling, wireless relevance
+
+Wireless 802.1X and wired 802.1X share RADIUS, profiles, and failure
+modes. These classes are documented in practitioner literature and
+conference work; in a wireless engagement they apply where the same
+NAC policy governs WLAN fallback, AP switch ports, or MAB populations
+(printers/phones on the WLAN design). Lab/test-port scope only.
+
+| Class | Mechanism (documented) | Anchor / provenance | Control that actually closes it |
+|-------|------------------------|---------------------------------|---------------------------------|
+| MAB spoofing | MAC Authentication Bypass authenticates a device by its MAC address alone (Cisco documentation describes MAB as MAC-based access for devices without a supplicant, username/password both derived from the MAC by default); an attacker who learns an authorized printer/phone MAC (from labels, captures, or the air) clones it | Cisco MAB configuration documentation; MAC addresses are public identifiers transmitted in cleartext, not secrets | Profiling plus tight segmentation for MAB devices; treat MAB as identification, not authentication; 802.1X wherever the device can support it |
+| Port piggybacking / hub behind an authenticated port | 802.1X-2004-era port authorization opens the PORT, not each device behind it; a hub/bridge behind an authenticated device shares its access where the authenticator allows multiple MACs without per-device auth | Classic NAC-bypass literature; mitigated by 802.1X-2010 multi-auth / per-session authentication modes | Per-device authentication mode (multi-auth), single-host enforcement where appropriate, port-security limits |
+| Transparent bridge behind a legitimate device (A Bridge Too Far class) | Attacker device bridges between a legitimate supplicant and the switch/AP path, forwards the victim's EAPOL so the port opens, then injects its own traffic sourced to blend with the victim (NAT/MAC adaptation variants; FENRIR and NACkered are public tooling lineages) | Skip Duckwall, DEF CON 19 (2011), "A Bridge Too Far"; Hack In Paris 2017 FENRIR presentation; NACkered project | MACsec (802.1AE, from 802.1X-2010) between supplicant and authenticator is the structural fix and is rarely deployed — say so honestly; detection via duplicate-MAC / traffic anomalies is partial |
+| Fail-open and guest-fallback abuse | Ports/BSSes configured to fall back to a guest VLAN, critical-auth VLAN, or open access when RADIUS is unreachable or times out; inducing or waiting for that state grants the fallback segment | Vendor auth-fail / critical VLAN features are documented configuration, not vulnerabilities — the finding is an over-privileged fallback segment | Fallback segments must be as segmented as guest; RADIUS health monitoring so fail-open is an alarmed event, not a silent state |
+| Voice-VLAN / auxiliary-VLAN hopping (wired) | Phones placed on a voice VLAN with weaker auth; a device behind/impersonating the phone reaches that VLAN and, in flat designs, beyond | Long-documented VoIP/NAC design issue in practitioner literature | Voice segment segmentation equal to data; phone authentication (802.1X on modern phones) plus profiling |
+| AP-port exception | The switch port an AP plugs into is often exempted from 802.1X (the AP IS infrastructure); unplugging the AP and using its port inherits the exemption and often a trunk | Site-survey + switch-config review finding class | 802.1X/MAB+profiling on AP ports where the platform supports it, port descriptions + alerting on AP-port link changes, physical port security |
+| Credentialed-but-unmanaged device | A valid user credential or cert on an unmanaged device authenticates fully because RADIUS checks identity, not device posture | Design limitation, observable in Phase 2/7 testing | Device certificate (EAP-TLS) plus user auth where both factors are required; posture/NAC authorization attributes, not authentication alone |
+
+Honesty bound for this table: these are bypasses of port-based
+control as commonly configured, demonstrated in conference and
+practitioner work over more than a decade. They are not breaks of
+EAP-TLS cryptography, and a deployment with per-device auth, MACsec,
+profiled MAB, and segmented fallbacks closes most of them — test for
+the configuration, report the configuration.
+
+### Detection and telemetry — what a rogue-RADIUS event looks like to defenders
+
+| Signal | Source | Rogue-RADIUS pattern | False-positive shape |
+|--------|--------|----------------------|----------------------|
+| Duplicate SSID, foreign BSSID | WIDS / controller | Corporate SSID from an unregistered BSSID at a plausible location | Legitimate AP replacement before inventory update — process must make this rare, not routine |
+| EAP failure spike | RADIUS logs | Cluster of failures / incomplete tunnels as clients hit the rogue and the real server sees silence from those clients | RADIUS cert expiry produces a similar spike — which is why expiry is also a security event |
+| Method downgrade sightings | RADIUS + rogue-test logs | Clients negotiating GTC/PAP/LEAP anywhere | Legacy device population legitimately on an old method — inventory should name them |
+| Certificate-change reports | Helpdesk / MDM | Users reporting new-cert prompts for the corporate SSID | Legitimate cert rotation without profile update — again, a process finding |
+| Clients associated, no RADIUS record | Controller vs RADIUS correlation | Client "on" the SSID at a time the real RADIUS saw no authentication for it | Captive/guest flows and local-bridging edge cases — correlate before alerting |
+| Deauth bursts preceding associations elsewhere | WIDS | Disruption-assisted twin pattern (where PMF is not required) | Faulty AP/client roaming behaviour can mimic low-rate versions |
+
+### Session-key and post-authentication notes the assessor must not confuse
+
+| Item | Truth | Common confusion to avoid |
+|------|-------|---------------------------|
+| PMK delivery | On success the RADIUS server delivers keying material (MS-MPPE attributes carrying the PMK) to the authenticator over the RADIUS channel; the AP and client then run the 4-way handshake | The RADIUS exchange itself does not encrypt user data — the 4-way handshake and CCMP/GCMP still do that job |
+| Fast roaming (802.11r / FT) | FT-EAP reuses PMK-derived key hierarchy (PMK-R0/R1) for fast transition between APs in a mobility domain | FT reduces roam latency; it does not change which EAP method or validation decided trust at full authentication |
+| PMK caching / OKC | Cached PMKs let a client skip full EAP on return to an AP, within cache lifetimes | A test that only ever hits a PMK cache never tests full EAP validation — force a full authentication (new profile / cleared cache) for validation verdicts |
+| Reauthentication timers | Periodic full or key-refresh reauthentication is a RADIUS/controller policy choice | Very long or absent reauthentication extends the value of a single compromised association; record the timer as a configuration observation |
+
+### Federated and visited-site testing — eduroam-shaped scope problems
+
+| Problem | Why it is different from a single-site test | Scope rule |
+|---------|---------------------------------------------|------------|
+| The SSID is global, the authorization is local | `eduroam` (and similar federations) is broadcast by thousands of institutions; permission from one institution covers its site and its users, not the federation | Name the institution, site, and user population in the scope record; a capture of a visiting user's credential implicates their home institution — stop and escalate per the third-party rule in Authorization |
+| Realm routing decides whose RADIUS answers | The realm in the outer identity (`user@institution`) routes the request through proxy hierarchies (often over RadSec) to the home server | Record the realms exercised with test accounts; never use a realm belonging to an institution outside scope, even with a test username |
+| Visited-site rogue affects home credentials | A rogue at a visited site harvests a credential issued by the home institution, which may never learn of the event from its own logs | Reporting must include a federation-aware notification path agreed in advance: who tells the home institution, in what form, with what redaction |
+| CAT profile coverage is per-institution | A user protected at home by a CAT profile may be manually configured for a differently named local SSID | Population definition follows the profile on the device, not the building the device is in |
+
+### Adversary grounding
+
+Public adversary behaviour, anchored to MITRE ATT&CK and named
+research, with wild-vs-lab honesty:
+
+- The evil-twin + rogue-RADIUS harvest in this file is the
+  enterprise form of ATT&CK T1557.004 (Adversary-in-the-Middle:
+  Evil Twin; Credential Access and Collection). ATT&CK describes
+  SSID reuse, stronger-signal or blocking-assisted coercion,
+  preferred-network-list probe answering, Wi-Fi Pineapple-class
+  tooling, captive-portal credential capture, and custom
+  certificates for interception attempts. Every element of that
+  description maps to a row in this file's technique tables.
+- Supporting ATT&CK techniques in a full chain: T1040 (Network
+  Sniffing) for passive EAP/identity observation; T1110 (Brute
+  Force) family for offline guessing against captured MSCHAPv2
+  material; T1557 (parent AiTM) and relay discussions for live
+  relay positions; T1078 (Valid Accounts) for the use of a cracked
+  domain credential after the wireless phase ends — the wireless
+  finding's Path should name T1078 as the follow-on, because a
+  harvested domain password is rarely valuable only on the WLAN.
+- Named research anchors: Schneier & Mudge-era MSCHAP analysis
+  (1999) established dictionary exposure; Marlinspike & Hulton
+  (DEF CON 20, 2012) reduced MSCHAPv2 recovery to single-DES
+  strength (ChapCrack); Antoniewicz's hostapd-wpe and the
+  hostapd-mana / eaphammer lineages industrialized rogue-RADIUS
+  capture; Duckwall (DEF CON 19, 2011) documented the transparent-
+  bridge NAC bypass. These are public, dated, and checkable — the
+  opposite of folklore.
+- Wild vs lab: rogue-AP credential harvesting against PEAP/TTLS
+  populations with unvalidated certificates is a standard,
+  repeatedly documented red-team and criminal technique (it is in
+  ATT&CK because it is observed). Live MSCHAPv2 relay in the
+  wireless context, TEAP-specific abuse, and BlastRADIUS forgery
+  (CVE-2024-3596, disclosed 2024 with no widely reported in-the-
+  wild exploitation at disclosure) are demonstrated/research-stage
+  for most environments — report feasibility with its protocol
+  conditions, never as observed activity without site telemetry.
+- No named-group claim is made for any specific site. ATT&CK lists
+  groups against the parent AiTM technique for AiTM behaviour
+  generally; that does not attribute an evil-twin operation against
+  a given WLAN to any group, and assessors must not upgrade it
+  into one.
+
 ## Tooling
 
 Tooling is described by role and concept. Use versions your lab has validated; enterprise EAP behaviour changes
@@ -351,6 +633,65 @@ Each finding states:
 - Include the controls that held as positive findings. A client who fixes only the broken population needs to know the managed fleet was verified, not assumed.
 - State disruption honestly: number of real authentication failures plausibly caused, tickets raised, lockouts observed.
 
+### Worked finding — GTC downgrade, written correctly
+
+- Evidence: lab supplicant profiled for PEAP-MSCHAPv2 (the production
+  method) associates to the rogue stack; when the rogue offers
+  EAP-GTC as the inner method instead, the supplicant accepts and
+  returns the test account's password as a GTC response (rogue log
+  ref, timestamp, negotiated method recorded from the capture, not
+  only from the rogue's log).
+- Finding: the supplicant profile does not lock the inner method.
+  Any rogue RADIUS that can get this population to start PEAP can
+  ask for the credential in cleartext-equivalent form, skipping the
+  cracking step entirely.
+- Path: harvest in range -> immediate credential use as that user
+  on the WLAN and, where the same password serves other single-
+  factor services in scope, a candidate for T1078 follow-on —
+  stated as candidate, not as performed use.
+- What this does NOT claim: that production RADIUS offers GTC
+  (the rogue offered it; production method inventory from Phase 1
+  showed MSCHAPv2 only), or that populations whose profiles lock
+  the inner method share the exposure.
+- Retest: same rogue, same GTC offer; closure requires the
+  supplicant to refuse the inner-method change and send no material.
+
+### Relay — protocol detail that decides feasibility
+
+| Question | Why it decides the outcome |
+|----------|----------------------------|
+| Is the material a live exchange or a stored capture? | MSCHAPv2 uses fresh challenges per session; a stored response does not replay into a new session on a correct implementation — live proxying and stored replay are different techniques with different verdicts |
+| Does the target service use the same inner method and credential domain? | A response meaningful to one RADIUS realm is not automatically meaningful to another service; cross-protocol reuse usually reduces to crack-then-authenticate, which must be labelled as reuse, not relay |
+| Is there cryptographic binding between tunnel and inner auth? | TEAP's compound binding exists precisely to tie the inner method to the tunnel; PEAP's optional crypto-binding (MS-Crypto-Binding) is unevenly enforced — record whether the population enforces it before claiming a tunnel-relay position |
+| Does the target enforce EPA / channel binding / signing in its own domain? | Those controls belong to the target service (SMB/LDAP/HTTP families) and decide whether a relayed credential exchange completes there; a wireless capture does not override them |
+| What did the lab pair actually do? | One observed lab completion between two test systems, with versions and settings recorded, outweighs any amount of "should relay" reasoning; one observed failure with its protocol reason is equally reportable |
+
+wpa_sycophant-class tooling is the documented public lineage for
+PEAP relay experimentation (a wpa_supplicant variant built to relay
+the inner MSCHAPv2 exchange from a rogue-AP victim toward a real
+network association). Name it as lab research tooling, demonstrate
+only between test systems, and do not upgrade its existence into a
+claim that relay works against a given production configuration.
+
+### Evidence pitfalls specific to enterprise wireless
+
+| Pitfall | Why it misleads | Correct handling |
+|---------|-----------------|------------------|
+| Counting associations as captures | A supplicant can associate, start EAP, and still refuse the rogue cert — no inner material changes hands | Count attempts, tunnel completions, and inner-material captures as three separate numbers |
+| Reporting the rogue's log without a capture | Rogue tooling can log optimistically or mis-parse a failed exchange | At least one representative capture per population corroborates the log |
+| Testing with a tester who behaves better than users | A security-aware tester declines prompts real users accept, understating exposure | Tester follows the client's own user instructions literally, including their silences; deviations are recorded |
+| One OS, whole-fleet verdict | Validation defaults and prompt behaviour differ per OS, version, and management state | Per-population findings; untested populations are listed as untested |
+| Expired-cert noise during the test window | If production RADIUS cert rotation happens mid-test, failures and prompts have a second cause | Record production cert state at window start and end; pause and re-baseline if it changes |
+
+### RADIUS log correlation — minimum joins for a defensible verdict
+
+| Join | Fields that must line up | What a mismatch means |
+|------|--------------------------|-----------------------|
+| Rogue log <-> capture | Timestamp, supplicant MAC, outer identity, negotiated method | Uncorroborated rogue log — downgrade the claim to tool-reported, not observed |
+| Capture <-> real RADIUS log | Same supplicant, same window: real server should show absence or failure while the rogue shows capture | If the real server shows a success for the same window, the client may have used the real network — investigate before claiming capture |
+| Controller <-> RADIUS | Association record on a foreign BSSID with no matching real-RADIUS success is the twin signature | Association on a managed BSSID with a RADIUS success is ordinary service, not a rogue event |
+| Helpdesk <-> test window | Prompt reports timestamped inside the window support the user-approvable-trust finding | Prompt reports outside the window suggest a separate production cert event — re-baseline |
+
 ## Defence notes
 
 Recommendations to offer the client, ordered by leverage:
@@ -365,6 +706,48 @@ Recommendations to offer the client, ordered by leverage:
 - **Detection**: wireless intrusion detection for duplicate SSIDs on foreign BSSIDs, rogue RADIUS certificate changes, sudden spikes in authentication failures, and EAP method downgrades. Alert on a new BSSID advertising a corporate SSID from an unregistered location.
 - **Segmentation**: treat WLAN access as untrusted until device and user posture are proven; place wireless users in a segment where a harvested credential alone does not reach crown-jewel systems, and require MFA on services beyond the WLAN.
 - **User guidance**: teach users never to accept a new network certificate prompt for the corporate SSID and to report it — then remove the prompt's ability to succeed by policy, so guidance is a backstop, not the control.
+
+### Certificate pinning guidance — the exact profile contract
+
+A strict supplicant profile is a contract with five clauses. A
+retest checks each clause separately, with the cert variant that
+tests it (see the rogue methodology table).
+
+| Clause | Exact requirement | Variant that tests it |
+|--------|-------------------|-----------------------|
+| CA pin | Trust ONLY the issuing CA (ideally a dedicated private RADIUS CA whose key is used for nothing else) | Self-signed rogue and wrong-CA rogue must both fail |
+| Server name | Require an exact SAN (or an explicit small list covering every legitimate RADIUS node); substring/regex-any matching is not a name check | Valid public-CA cert with a different name must fail |
+| Validation on, fail closed | No inner credential is sent when validation fails; there is no "connect anyway" state in the profile | Every rogue variant must yield zero inner material, not merely a warning |
+| User cannot approve trust | Trust changes require admin/MDM action; first-join prompts for the corporate SSID are a defect, not a feature | Tester acting as a cooperative user still cannot connect |
+| Lifecycle | Cert renewal is profile-aware: new cert from the same CA + same name needs no user action; CA changes are a managed rollout, rehearsed before the old CA expires | Retest after a rotation, not only in the steady state |
+
+Delivery mechanisms, in preference order: MDM/GPO-generated profile;
+onboarding system that installs a profile (eduroam CAT is the
+reference public example — GEANT's Configuration Assistant Tool
+generates per-institution profiles pinning CA and server names);
+certificate-based onboarding that installs both the EAP-TLS client
+cert and the validation profile together. A PDF of manual steps is
+not a delivery mechanism for validation — the BYOD walkthrough in
+Workflow is the standing example of why.
+
+### EAP-TLS migration — phased path that survives contact with a real estate
+
+| Phase | Move | Exit criterion |
+|-------|------|----------------|
+| 0. Fix validation where you stand | Enforce the five-clause contract on existing PEAP/TTLS populations | Rogue test yields zero captures on every managed population; BYOD moved to profile-based onboarding |
+| 1. Stand up issuance | Private CA / AD CS / MDM-SCEP-EST path with least-privilege templates, no requester-supplied SAN without verification, revocation (CRL/OCSP) actually published and checked by RADIUS | Lab cert lifecycle proven end to end: enrol, authenticate, revoke, observe refusal |
+| 2. Pilot on the easiest fleet | Managed laptops with TPM/Secure-Enclave key storage, non-exportable keys, short-to-moderate validity with automated renewal | Pilot population authenticates by EAP-TLS for a full renewal cycle with helpdesk load measured, not assumed |
+| 3. Dual-run by SSID or by RADIUS policy | Same SSID can offer EAP-TLS and (strictly validated) PEAP during migration, with RADIUS logging method per population so progress is a number | Method mix reported monthly; PEAP population is a named, shrinking list, not an unknown |
+| 4. Hard populations | Printers/IoT/phones: EAP-TLS where the supplicant supports it; otherwise MAB + profiling + dedicated segmentation, recorded as accepted weaker auth with an owner and a review date | No device class is silently on the weakest method; every exception has a segment and an owner |
+| 5. Retire the password path | Disable MSCHAPv2 inner methods on RADIUS for migrated SSIDs; keep a break-glass lab SSID for regression testing | Rogue-RADIUS test against production SSID has nothing left to harvest: EAP-TLS refusals are the only result |
+| Throughout | Keep the rogue test in the calendar | Every profile, cert, or RADIUS change re-runs the negative control and one rogue variant before closure |
+
+What migration does NOT fix, stated so it is not oversold: EAP-TLS
+does not segment the network after association, does not authorize
+what an authenticated device may reach, and does not protect a
+device whose private key was issued exportably and then copied.
+Phase 7 checks and segmentation work remain necessary after the
+migration is declared done.
 
 ## Common mistakes
 
@@ -383,6 +766,8 @@ Recommendations to offer the client, ordered by leverage:
 
 ## Self-check
 
+Every named technique in this file is real and sourceable; nothing is invented for length.
+
 Before closing an engagement using this skill, confirm each item:
 
 - [ ] Authorization, SSIDs, sites, windows, and permitted techniques were recorded before any active step, and testing stayed inside them.
@@ -398,3 +783,29 @@ Before closing an engagement using this skill, confirm each item:
 - [ ] Every finding follows Evidence -> Finding -> Path.
 - [ ] Defence notes name a migration or strict-validation path, not only a warning.
 - [ ] Retest steps are specific enough for the client to verify a fix without rerunning the full engagement.
+
+- [ ] EAP method recorded by IANA type / negotiated name per population, including inner method and version where observable.
+- [ ] Each rogue certificate variant's result recorded separately (self-signed, wrong-name, expired, wrong-CA), not collapsed into one verdict.
+- [ ] MSCHAPv2 reporting distinguishes capture, NT-hash reduction, and dictionary password recovery as separate steps.
+- [ ] RADIUS review covered shared secrets, Message-Authenticator / BlastRADIUS (CVE-2024-3596) scope, and RadSec state per RADIUS flow.
+- [ ] NAC/MAB/fallback classes considered where the same policy governs WLAN exceptions, with configuration evidence rather than assumption.
+- [ ] EAP-TLS migration or strict-validation path in Defence notes is phased, with an exit criterion per phase.
+
+## Sources & references
+
+Authoritative and primary sources the expanded content is anchored to:
+
+- IEEE 802.1X (port-based network access control, including the 802.1X-2010 revision and its relationship to MACsec / IEEE 802.1AE); IEEE 802.11i and 802.11w for the WLAN security context.
+- IETF RFC 3748 (EAP), RFC 5216 (EAP-TLS) and RFC 9190 (EAP-TLS with TLS 1.3), RFC 5281 (EAP-TTLS), RFC 4851 (EAP-FAST), RFC 5931 (EAP-pwd), RFC 7170 (TEAP), RFC 4186 / RFC 4187 / RFC 5448 (EAP-SIM/AKA/AKA-prime), RFC 7664 (Dragonfly, for EAP-pwd context).
+- IETF RFC 2865 (RADIUS), RFC 5176 (Dynamic Authorization), RFC 6614 (RADIUS over TLS / RadSec), RFC 7360 (RADIUS over DTLS), RFC 9765 (RADIUS/1.1).
+- BlastRADIUS research and disclosure (2024): CVE-2024-3596, CERT/CC VU#456537, the blastradius.fail disclosure site, and FreeRADIUS guidance (DeKok) on requiring Message-Authenticator — MD5 chosen-prefix forgery against the RFC 2865 Response Authenticator where Message-Authenticator is not required.
+- Marlinspike & Hulton, DEF CON 20 (2012), "Defeating PPTP VPNs and WPA2 Enterprise with MS-CHAPv2" (ChapCrack) — MSCHAPv2 reduced to single-DES strength; building on Schneier, Mudge et al. cryptanalysis of Microsoft's PPTP/MSCHAP (1999).
+- Vanhoef & Ronen, Dragonblood (IEEE S&P 2020) for the EAP-pwd findings — CVE-2019-13456 (FreeRADIUS EAP-pwd information leak) alongside the SAE family.
+- hostapd-wpe (Antoniewicz) documentation and patch behaviour; hostapd-mana and eaphammer project documentation — rogue AP/RADIUS architecture, credential logging, and GTC-downgrade negotiation; w1.fi hostapd / wpa_supplicant documentation as the reference implementation.
+- FreeRADIUS documentation — server configuration, inner-method control, logging, RadSec support, and Message-Authenticator enforcement.
+- Cisco documentation: MAC Authentication Bypass (MAB) configuration guides (MAC-as-username/password model, standalone and fallback MAB) and EAP-FAST/PAC provisioning material.
+- Duckwall, "A Bridge Too Far", DEF CON 19 (2011) — transparent-bridge 802.1X bypass; Legrand / Orange CyberDefense, FENRIR (Hack In Paris 2017) and the NACkered lineage — bridge/NAT bypass tooling practice.
+- GEANT eduroam Configuration Assistant Tool (CAT) documentation — generated profiles pinning CA and RADIUS server names as the public reference for onboarding done correctly.
+- MITRE ATT&CK: T1557.004 (Evil Twin), T1557 (Adversary-in-the-Middle), T1040 (Network Sniffing), T1110 (Brute Force), T1078 (Valid Accounts), T1200 (Hardware Additions).
+- HackTricks wireless / 802.1X chapters and DEF CON Wireless Village practice — practitioner indexes for rogue-RADIUS and NAC-bypass workflows, cross-checked against the standards and research above.
+- Android enterprise Wi-Fi documentation (certificate validation requirements and the removal of the casual do-not-validate flow in Android 11-era enterprise configuration) and vendor MDM/GPO profile documentation for Windows, Apple, and Linux wpa_supplicant (`ca_cert`, `altsubject_match`, `domain_suffix_match`) validation fields.

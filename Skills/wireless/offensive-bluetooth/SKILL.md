@@ -7,6 +7,10 @@ description: Authorized Bluetooth Classic and BLE security testing for devices y
 Probe the short-range trust decisions of Bluetooth Classic and BLE devices — discovery, pairing, bonding, and GATT access — and prove what an attacker within radio range can read, write, or impersonate.
 
 ## Overview
+Level: Operator
+
+Prerequisites & core concepts. The operator is expected to already hold: (a) a working mental model of the 2.4 GHz ISM band and frequency hopping, (b) the ability to read a packet capture at the link-layer, ATT, and SMP level, (c) basic elliptic-curve and symmetric-key vocabulary (ECDH, AES-CCM, HMAC-SHA256), and (d) hands-on familiarity with at least one BLE central and one sniffer before touching a client target. Core concepts that every later section assumes: the Bluetooth stack splits into Controller (PHY, Link Layer) and Host (L2CAP, ATT, GATT, SMP, GAP) joined by HCI; BLE uses 40 channels of 2 MHz spacing (37 data channels plus advertising channels 37 at 2402 MHz, 38 at 2426 MHz, 39 at 2480 MHz) while Bluetooth Classic (BR/EDR) uses 79 channels of 1 MHz spacing hopping at 1600 hops/second; security is negotiated per link and per characteristic, never inherited from the product label; and a version number (for example Core 4.2, 5.0, 5.2, 5.3, 5.4) describes which optional features exist, not which features a given firmware actually enables. If any of those four prerequisites is missing, rehearse on owned development boards first — the workflow below assumes them and does not re-teach them.
+
 Bluetooth security fails quietly. A device advertises to anyone in range, pairs with whoever asks the right way, and then exposes a GATT database whose permissions were often decided by a firmware deadline, not a threat model. The user sees a friendly name and a connected icon; the attacker sees services, characteristics, handles, and a pairing negotiation that may be downgradable to no security at all.
 
 This skill is the authorized-testing methodology for that surface, across both transports:
@@ -32,6 +36,58 @@ Four proof families structure most engagements:
 Everything here is short-range by physics and by design of the test. Work in a lab or a controlled space, on devices you own or are explicitly contracted to test, with tester-owned centrals (phones, laptops, dongles) and test accounts in any companion app. Never pair with, connect to, sniff with intent to decode, or interfere with a stranger's device in a public place. Discovery of the fact that many devices exist around you is ambient; interacting with them is not.
 
 Bluetooth findings age differently from web findings. A GATT permission error ships in firmware, updates slowly, and may never update at all on abandoned products. Reports should therefore state firmware versions precisely and treat "fixed in the app" claims with suspicion until the peripheral itself is retested.
+
+### Architecture for assessors: BLE
+
+Read the stack bottom-up; each layer is a distinct test surface with distinct evidence.
+
+| Layer / protocol | Role | Assessor relevance | Typical failure |
+|---|---|---|---|
+| PHY (1M, 2M, Coded S=2 / S=8) | Radio modulation in 2.4 GHz ISM | PHY choice sets realistic attacker range; Coded PHY trades throughput for range | Range claims tested only on 1M PHY while product ships Coded |
+| Link Layer (LL) | Advertising, scanning, connection control, channel map, encryption start/stop | Connection parameters, channel map, and LL control procedures are visible to a sniffer before any host security applies | LL length / control-procedure mishandling is the SweynTooth and BrakTooth bug class (see case studies) |
+| HCI | Host-Controller boundary | Host logs vs over-the-air truth diverge here; label which side a log came from | Treating host-side logs as proof of over-the-air behaviour |
+| L2CAP | Multiplexing; fixed channels for ATT (0x0004), LE signalling (0x0005), SMP (0x0006) | Fragmentation and credit-based channels carry GATT and, on newer stacks, LE Audio / EATT | Truncated or mis-fragmented L2CAP is a proven crash vector |
+| ATT | Attribute reads, writes, notifications, indications by handle | Error codes (0x05 Insufficient Authentication, 0x08 Insufficient Authorization, 0x0F Insufficient Encryption) are the ground truth of the permission model | Properties confused with permissions; silent write-without-response drops misread as acceptance |
+| GATT | Services, characteristics, descriptors built on ATT | The enumeration target: primary/secondary services, included services, CCCD (0x2902), user description (0x2901) | Debug / DFU / UART services left in production builds |
+| SMP | Pairing, key generation and distribution | Association model, IO capability, AuthReq flags, and max key size are negotiated here | Downgrade lives here: IO-capability steering changes the model without either user noticing |
+| GAP | Roles (broadcaster, observer, peripheral, central), discoverability, address types | Decides who may connect, when advertising is connectable, and which address type is exposed | Always-connectable peripheral role on a sensitive device |
+
+Key version facts to anchor findings (Bluetooth SIG Core Specification history):
+
+| Core version | Security-relevant change | Assessment consequence |
+|---|---|---|
+| 4.0 (2010) | BLE introduced with LE Legacy Pairing only | Legacy Just Works uses Temporary Key TK = 0; passive capture of pairing can expose the Short Term Key exchange |
+| 4.1 (2013) | Simultaneous dual-mode topologies; still Legacy Pairing for LE | Cross-transport scenarios begin; no LE Secure Connections yet |
+| 4.2 (2014) | LE Secure Connections: ECDH P-256 key agreement, LTK derived directly; Numeric Comparison added for LE | First LE pairing mode with passive-eavesdropping resistance; still optional, so negotiation must be tested, not assumed |
+| 5.0 (2016) | 2M PHY, Coded PHY (long range), extended advertising | Longer range widens the realistic proximity claim in reports; extended advertising changes fingerprinting |
+| 5.1 (2019) | Direction Finding (AoA / AoD), GATT caching | Location features add a new privacy surface; cached GATT can hide enumeration changes |
+| 5.2 (2020) | LE Audio groundwork, Enhanced ATT (EATT), LE Power Control; isochronous channels | Multiple concurrent ATT bearers complicate a single-map claim; state bearer in evidence |
+| 5.3 (2021) | Encryption Key Size Control enhancements, channel classification | Key-size negotiation history (KNOB class) is directly relevant; record negotiated size |
+| 5.4 (2023) | Periodic Advertising with Responses (PAwR), Encrypted Advertising Data | Encrypted advertisements change passive fingerprinting; verify whether payload or only selected fields are encrypted |
+| 6.0 (2024) | Channel Sounding for secure ranging | Ranging claims need their own test plan; do not fold into a GATT verdict |
+
+### Architecture for assessors: Bluetooth Classic (BR/EDR)
+
+| Element | Role | Assessor relevance |
+|---|---|---|
+| Baseband / LMP | Link Manager Protocol: feature exchange, authentication, encryption-mode and key-size negotiation | KNOB (CVE-2019-9506) and BIAS (CVE-2020-10135) both live at this layer, below every profile |
+| SDP | Service Discovery Protocol: service records, channels, profile versions | Unauthenticated SDP disclosure was part of BlueBorne (CVE-2017-1000250, BlueZ SDP information leak) |
+| RFCOMM / SPP | Serial emulation | Legacy serial bridges frequently accept unauthenticated connections and expose AT-style or proprietary command sets |
+| A2DP / AVRCP | Audio distribution and remote control | Rogue audio-peer acceptance is a social and privacy finding, not only a media bug |
+| HFP / HSP | Hands-free / headset | Microphone path access is the impact; test only with tester handsets |
+| HID / HOGP | Human interface, Classic HID and HID over GATT | HID acceptance equals keystroke injection capability; scoping rules for this class are in Techniques |
+| OBEX / PBAP / MAP | Object and phonebook / message access | Data-access profiles historically expose contacts and messages when authorization is lax |
+| Pairing history | Legacy PIN pairing (pre-2.1), Secure Simple Pairing (2.1+), Secure Connections (4.1+ for BR/EDR) | A device supporting both legacy and secure flows must be tested for forced fallback to the weaker flow |
+
+Security modes and levels the report must name precisely (LE):
+
+| Mode / level | Meaning | Report wording |
+|---|---|---|
+| Security Mode 1, Level 1 | No security (no authentication, no encryption) | "No link security was requested or applied" |
+| Security Mode 1, Level 2 | Unauthenticated encryption (Just Works pairing) | "Encrypted but unauthenticated; MITM not resisted" |
+| Security Mode 1, Level 3 | Authenticated encryption (Passkey / Numeric Comparison / OOB with MITM protection) | "Authenticated pairing was required and observed" |
+| Security Mode 1, Level 4 | Authenticated LE Secure Connections encryption, 128-bit strength | "LE Secure Connections with an authenticated association model was enforced" |
+| Secure Connections Only mode | Legacy pairing refused entirely | Record as a positive control when observed; its absence on a 4.2+ device is a testable gap |
 
 ## When to use
 Use this skill when a device, product, or fleet in scope speaks Bluetooth Classic or BLE and the engagement includes its local radio trust boundary.
@@ -146,6 +202,33 @@ Work in numbered phases, passive before active, read before write, single-device
 4. Confirm no tester equipment is left advertising a clone of the target or relaying anything.
 5. Close the window with the authorizer, including any device whose behaviour during testing suggested a safety-relevant defect.
 
+### Worked walkthrough: BLE smart lock, lab unit, full pass
+
+A complete single-device pass, condensed. All identifiers are lab values; the sequence is the deliverable, not the specific handle numbers, which differ per firmware.
+
+| Step | Action | Observation recorded | Decision it drove |
+|---|---|---|---|
+| 1 | Passive scan, 30 minutes | Connectable advertisements every 300 ms, public address, Device Name and a vendor service UUID in the advertisement; no rotation observed | Always-connectable + static address logged as two candidate findings before any connection |
+| 2 | Connect without pairing; full discovery | 6 services: GAP, GATT, Device Information, Battery, a vendor control service (5 characteristics), and an undocumented UART-style service (2 characteristics) | UART service flagged as the priority surface; DIS serial read pre-auth logged for privacy |
+| 3 | Unauthenticated read / subscribe sweep | Battery and DIS readable; control service returns ATT 0x05 (Insufficient Authentication) on read; UART notify subscribes with no error and streams debug text | Control service passes the pre-auth gate; UART fails it — debug stream becomes Finding 1 candidate |
+| 4 | Benign write probes (pre-agreed LED / state values only) | Control writes rejected pre-pairing; one UART write accepted and echoed in the debug stream | Write acceptance on UART confirmed by readback behaviour, not assumed from the write response |
+| 5 | Pair with IO capabilities DisplayYesNo on both sides | Device negotiated Just Works despite both sides offering Numeric Comparison capability | Association-model mismatch logged; pairing matrix entry created |
+| 6 | Post-pairing diff | Same GATT map; no new handles appeared after pairing | Authorization boundary is effectively the UART service alone; pairing adds encryption but no authorization |
+| 7 | Downgrade matrix, one variable at a time | (a) NoInputNoOutput central: Just Works accepted. (b) Pairing refused: UART still reachable. (c) Second central bond attempt while first bond exists: accepted with no on-device prompt | Bond overwrite confirmed as the highest-impact result; LED-only impact keeps the UART write at a lower rating than the overwrite |
+| 8 | Pairing capture review | LE Legacy Pairing observed (not LE Secure Connections) on a device whose datasheet claims Core 5.0 | Datasheet-vs-observed gap recorded verbatim; no key-recovery claim made because the capture was incomplete on one retry — claim limited to "Legacy Pairing in use" |
+| 9 | Rogue peripheral clone vs tester app | App connected to the clone by name + service UUID and sent a provisioning payload containing tester Wi-Fi credentials | App-side identity failure confirmed; credentials were tester-owned and deleted after capture |
+| 10 | Teardown | Bonds removed on both centrals and the lock; factory reset; clone advertiser stopped; captures hashed and filed by target ID | Retest recipe written from steps 2, 5, and 7 only — the three steps that produced findings |
+
+Lessons the walkthrough is meant to teach: the headline finding (bond overwrite, step 7) was invisible until a second central existed; the most sensitive bytes (step 9) left through the app, not the peripheral; and the honest capture limit in step 8 narrowed a claim instead of inflating it. Reproduce that discipline, not the specific results.
+
+### Worked walkthrough: Classic headset, abbreviated pass
+
+1. Inquiry shows the unit discoverable 12 minutes after its pairing window should have closed — record timestamps, not impressions.
+2. SDP enumeration lists HFP, A2DP, AVRCP, and an SPP record with no documented purpose in the product manual.
+3. Legacy pairing fallback test: a central offering only legacy pairing is accepted; Secure Connections is not required.
+4. A tester handset (never a third-party phone) confirms the SPP channel accepts a connection without authentication and answers a benign status query.
+5. Verdict shape: three separate findings (discoverability window, legacy fallback, unauthenticated SPP), each with its own layer tag, rather than one merged "Classic is weak" claim.
+
 ## Techniques
 The tables below organize the work by surface. Conditions are what must be true for the technique to apply; signals are what success or failure looks like in tooling and captures.
 
@@ -245,6 +328,306 @@ Record these for every captured session. They rarely make findings alone, but th
 | Transmit power behaviour | Advertisements and connection RSSI trend | A device that shouts is sniffable and connectable from further away than the product story assumes |
 | MTU and data length | ATT exchange after connection | Oversized application messages fragment here; fragmentation is where replay and reassembly mistakes live |
 
+
+### Pairing association models: real security, not labels
+
+The association model is selected from the IO capabilities and AuthReq flags exchanged in SMP Phase 1. The same product name can yield different models against different centrals — always report the negotiated model, the IO capabilities both sides declared, and whether LE Secure Connections or LE Legacy Pairing ran.
+
+| Model | How it works | Passive eavesdropping resistance | Active MITM resistance | Honest limits |
+|---|---|---|---|---|
+| Just Works (Legacy) | TK is fixed at 0; STK derivation is observable from the pairing exchange | None in Legacy: a complete pairing capture can expose the key material derivation | None | Encryption after pairing still occurs, which is why padlock icons mislead; protection is against casual later listeners only, not the pairing-time observer |
+| Just Works (LE Secure Connections) | ECDH P-256 exchange with no user verification of the public keys | Yes: ECDH prevents passive recovery from a capture alone | None: an active relay can substitute its own public keys undetected | Must be reported as "LESC, unauthenticated" — materially better than Legacy Just Works against passive capture, identical against active MITM |
+| Passkey Entry (Legacy) | 6-digit passkey (about 20 bits of entropy) contributes the TK | Weak: legacy passkey exchange is structured so a captured exchange supports offline guessing of the low-entropy passkey | Present only if the user enters the value on the genuine peer; a relay that learns the passkey in real time defeats it | One variable at a time: state Legacy vs LESC explicitly; conflating them overstates or understates by an order of magnitude |
+| Passkey Entry (LE Secure Connections) | Passkey authenticates the ECDH exchange bit-by-bit with commitments | Yes | Yes, when honestly performed: each bit commitment prevents a relay from adapting after seeing the peer value | Usability failure mode is real: fixed / printed passkeys (for example 000000 or a label value that never changes) collapse the model to a known secret |
+| Numeric Comparison (LE Secure Connections only) | Both sides display a 6-digit value derived from both public keys and nonces; user confirms equality | Yes | Yes, when the user actually compares and rejects a mismatch | Fails in practice when firmware auto-confirms, when the user is trained to tap through, or when one side has no display and silently falls back |
+| Out of Band (OOB) | Pairing data (address, cryptographic confirm / random values) transferred over NFC, QR, wired setup, or another channel | Depends on the OOB channel: strong if the channel is confidential and authenticated | Strongest of the four when the OOB channel itself resists observation and substitution | Legacy OOB with a static ticket, or OOB data sent in clear over the BLE link itself, voids the benefit; verify the channel, not the checkbox |
+| No pairing (open GATT) | No SMP exchange at all; ATT runs in the clear | None | None | Sometimes correct for genuinely public data; a finding only when sensitive handles share the same open posture |
+
+IO-capability steering, step by step (the mechanism behind most downgrade findings):
+
+1. The central declares its IO capability in the Pairing Request; the peripheral answers in the Pairing Response. The pairing method table in the Core Specification maps the pair of capabilities to a model.
+2. A central declaring NoInputNoOutput forces Just Works against most peripherals, regardless of what the peripheral could have supported with a richer peer.
+3. The AuthReq flags matter independently: if neither side requires MITM protection, an authenticated model may never be selected even when capabilities allow it.
+4. Therefore the test is two-dimensional: vary declared IO capability and vary the MITM-protection requirement separately, and log all four combinations. A device that selects Numeric Comparison only when the central demands MITM protection is differently flawed from one that never selects it.
+5. Fixed-passkey check: if the product uses Passkey Entry, determine whether the passkey is random per attempt, per device, or a published constant. Only the first preserves the model.
+
+### GATT enumeration methodology in depth
+
+Enumeration is a procedure, not a tool run. Execute in this order and preserve the artefacts each step names.
+
+| Step | Procedure | Artefact | Common miss |
+|---|---|---|---|
+| 1 | Discover all primary services by UUID, then by range, to catch services hidden from UUID-filtered discovery | Full handle range map | Tools that query by known UUIDs only and never walk the handle space |
+| 2 | For each service, discover characteristics and all descriptors, including secondary services and included services | Service / characteristic / descriptor table with declarations | Stopping at the first vendor service and missing DFU or factory services later in the handle space |
+| 3 | Read the characteristic value and, where present, the user description, presentation format, and aggregate format descriptors | Descriptor transcript | Descriptors naming internal firmware modules or test modes, never reviewed |
+| 4 | Classify every characteristic on two axes: properties (what ATT allows) and observed permissions (what the stack enforces per security state) | Two-axis matrix: unauthenticated / encrypted-unauthenticated / authenticated | Single-axis reporting from properties alone |
+| 5 | Probe notifications and indications separately; write the CCCD both ways and observe behaviour on disconnect / reconnect | Subscription transcript per state | Assuming a CCCD write that returned success means data will flow, or vice versa |
+| 6 | Exercise long reads, long writes, and prepare / execute write queues where the application protocol fragments messages | Fragmentation notes | Reassembly flaws live only above one MTU; single-packet testing never reaches them |
+| 7 | Repeat the entire map after pairing, after bonding + reconnection, and after an app-driven session | Three diffed maps, not one | App sessions sometimes unlock handles via an application-layer login; that gate must be distinguished from link-layer gating |
+| 8 | Record ATT error codes verbatim per failed probe | Error-code column in the map | Paraphrasing errors destroys the evidence that distinguishes authentication from authorization failures |
+
+ATT error codes worth naming in reports:
+
+| Code | Name | What it proves |
+|---|---|---|
+| 0x05 | Insufficient Authentication | The handle requires an authenticated pairing; the control exists at this handle |
+| 0x06 | Request Not Supported | The stack does not implement the procedure; not a security verdict by itself |
+| 0x08 | Insufficient Authorization | Application-level authorization (beyond pairing) is being checked |
+| 0x0E | Unlikely Error | Generic failure; investigate before claiming either a pass or a fail |
+| 0x0F | Insufficient Encryption | Encryption is required but authentication is not; a weaker gate than 0x05 |
+| 0x10 / 0x11 | Attribute Not Found / Not Long | Enumeration artefacts, not security controls |
+
+### Published vulnerability families as case studies
+
+These are specification- and implementation-class lessons, not exploit recipes. Each row states the published mechanism, the affected scope as disclosed, what an assessor tests today, and whether the issue is proven in the wild or lab-demonstrated. Lab-demonstrated must never be reported as in-the-wild exploitation.
+
+| Family | Anchor | Mechanism in one line | Status / scope as published | What to test today |
+|---|---|---|---|---|
+| BlueBorne (2017) | CVE-2017-1000251 (Linux kernel L2CAP RCE), CVE-2017-1000250 (BlueZ SDP info leak), CVE-2017-0781 / CVE-2017-0782 (Android RCE), CVE-2017-14315 (Apple LEAP RCE), CVE-2017-8628 (Windows spoofing) | Pre-pairing implementation flaws in major OS Bluetooth stacks allowed code execution or disclosure with no user interaction (Armis disclosure, September 2017) | Proven by the disclosing researchers on then-current Android, Linux, Windows, and iOS versions; patches shipped in 2017 OS updates. Historical on patched systems; still relevant to unpatched embedded Linux / BlueZ fleets | Record OS / stack version precisely; a BlueBorne claim against a modern patched stack without version evidence is not credible |
+| KNOB — Key Negotiation of Bluetooth (2019) | CVE-2019-9506; USENIX Security 2019 (Antonioli, Tippenhauer, Rasmussen) | BR/EDR encryption-key negotiation allowed an in-range attacker to force the negotiated entropy down to as little as 1 byte, then brute-force the session key | Specification-level flaw affecting BR/EDR broadly; Bluetooth SIG issued guidance and an erratum process; host-side enforcement of a minimum key size (at least 7 bytes per SIG update) is the fix pattern. A parallel BLE key-size negotiation study was published by the same authors (ACM TOPS 2020) | Where tooling exposes it, record negotiated key size; test whether the target enforces a minimum and disconnects on a low proposal |
+| BIAS — Bluetooth Impersonation AttackS (2020) | CVE-2020-10135; IEEE S&P 2020; CERT/CC VU#647177 | BR/EDR legacy authentication was unilateral in the relevant flow, so an attacker could impersonate a previously bonded device and complete authentication without the link key, including by downgrading from Secure Connections and switching roles | Researchers reported all 30 tested devices (28 chip families) vulnerable at disclosure; fixes require host / firmware updates and Secure Connections Only mode where feasible. Lab-proven; chaining BIAS + KNOB was demonstrated by the authors | Test impersonation resistance only between tester-owned bonded pairs; record whether Secure Connections Only mode exists and whether legacy authentication is refused |
+| BLURtooth (2020) | CVE-2020-9770 family reporting; CERT/CC VU#589825 | Cross-Transport Key Derivation (CTKD) abuse: pairing on one transport could overwrite keys on the other, enabling bonding-state manipulation on dual-mode devices (Bluetooth SIG statement, September 2020) | Affects dual-mode devices supporting CTKD in Core 4.2–5.0 era implementations as described by CERT/CC; mitigations restrict CTKD overwriting | On dual-mode targets, test whether a BLE pairing can alter Classic bonding state and vice versa; report transport pair explicitly |
+| BLESA — BLE Spoofing Attack (2020) | CVE-2020-9770 (Apple assignment noted by Purdue researchers) | Reconnection authentication was optional or bypassable in several BLE stacks, so a client reconnecting to a known server could be fed spoofed data by a cloned server (Purdue University research) | Demonstrated against Linux BlueZ, Android, and iOS stacks at disclosure; Windows stack reported unaffected by the researchers; Apple shipped a fix in 2020 | Rogue-peripheral testing on reconnection (not only first pairing) is the modern form of this test; include a disconnect / reconnect cycle in every clone test |
+| SweynTooth (2020) | Initial batch of 12 CVEs including CVE-2019-16336, CVE-2019-17519, CVE-2019-17517, CVE-2019-17518, CVE-2019-17520, CVE-2019-19194 (ASSET Group, Singapore University of Technology and Design) | BLE SDK implementation flaws across seven SoC vendors: link-layer length overflows, truncated L2CAP, public-key crash, and a Zero LTK Installation security bypass (CVE-2019-19194, Telink) | About 480 products identified by the researchers at disclosure; crash / deadlock classes dominate, with one clear security-bypass class. Lab-proven; the lesson is SDK provenance, not a single chip | Record SoC and SDK version in the fingerprint; a finding that names only the product brand misses the fleet implication |
+| BrakTooth (2021) | 16 issue classes, 20+ CVE assignments including CVE-2021-28139 (ASSET Group, SUTD) | Bluetooth Classic LMP / baseband implementation flaws across multiple SoC vendors, ranging from deadlock and crash to arbitrary code execution in the worst class | Lab-proven against commercial Classic stacks; patch availability varied by vendor, and some end-of-life chips received no fix | Treat Classic stack provenance like BLE SDK provenance; crash-class testing only under explicit robustness scope with a reset plan |
+| BLUFFS (2023) | CVE-2023-24023 and related session-key derivation research (Antonioli, EURECOM) | Attacks on BR/EDR session-key derivation forward / future secrecy, forcing known weak session keys across sessions against devices in the affected specification range | Academic disclosure with Bluetooth SIG engagement; reinforces that patched-on-paper and patched-in-fleet are different states | Do not claim BLUFFS against a target without stack-version evidence; use it to justify recording derivation-relevant version data |
+| Airoha audio SDK flaws (2025) | CVE-2025-20700, CVE-2025-20701, CVE-2025-20702 (ERNW disclosure) | Missing authentication on a vendor GATT-based protocol in Airoha-based audio products allowed a proximate attacker to reach sensitive functions, including microphone-path abuse on affected headphone models | Vendor SDK class issue disclosed in 2025 with named affected product families; check current vendor advisories for patch state before reporting | The transferable lesson: vendor-proprietary GATT services beside the standard audio profiles are part of the Classic / dual-mode surface and must be enumerated too |
+
+How to use case studies without overstating them:
+
+- A case study justifies a test and a version question. It never substitutes for the test result on the actual target firmware.
+- Distinguish three states in every report: specification flaw (affects conforming implementations), implementation flaw (affects a stack / SDK version), and configuration flaw (affects this product's choices). KNOB is primarily the first; SweynTooth and BrakTooth are the second; Just Works on a lock is the third.
+- Outdated-technique flag: pre-4.2 passive key-recovery reasoning about BLE pairing applies to LE Legacy Pairing only. Repeating it against a target that demonstrably negotiates LE Secure Connections is an outdated claim and must be flagged as such in review.
+- Outdated-technique flag: fixed-PIN reasoning about Classic applies to legacy PIN pairing. A Secure Connections Classic target is not assessed by trying 0000 and stopping; the fallback question is whether legacy pairing can be forced at all.
+
+### Sniffing realities
+
+Sniffing is the most over-claimed Bluetooth technique. The constraints below are physical and procedural, not tool preferences.
+
+| Reality | Detail | Planning consequence |
+|---|---|---|
+| One connection, one follower | A low-cost BLE sniffer follows a single connection after locking onto its access address and channel map from the connection request | N simultaneous connections need N sniffers or an accepted gap; state which connections were witnessed |
+| Miss the setup, miss the session | Without the CONNECT_IND exchange, the hop parameters and channel map are unknown and later data channels cannot be followed reliably | Start capture before initiating any connection; a capture begun mid-session supports metadata claims only |
+| Advertising is easy, data is earned | Advertisements on channels 37 / 38 / 39 are receivable by any scanner; connected data hops across up to 37 data channels | Never present advertisement visibility as evidence that connected traffic was captured |
+| Classic capture is harder | BR/EDR hops at 1600 hops/second across 79 channels and needs the clock / address of a piconet participant or wideband capture | Host-side logs from a tester central are often the honest substitute; label them as host-side, never as over-the-air capture |
+| Encrypted payloads stay encrypted | Without the session keys, a sniffer shows link-layer headers, lengths, timing, and channel behaviour, not ATT payloads | Classify captures as metadata-only unless keys were legitimately available (tester-owned link, debug key export from a tester stack) |
+| Coded PHY and 2M PHY change capture | Sniffer hardware and firmware must support the PHY in use; a 1M-only sniffer silently misses a 2M or Coded session | Record PHY per session and verify sniffer support before the window, in the lab |
+| Range is a setup property | RSSI, antenna, and building materials decide what was receivable; a missed packet may be RF, not device silence | Correlate sniffer loss with a second observer (host log) before reporting a gap as device behaviour |
+| Ubertooth-class and dongle-class hardware differ | Wideband Classic-capable capture hardware and low-cost BLE dongle sniffers solve different problems and fail differently | Name the capture hardware class in evidence; do not let a dongle result carry a Classic claim |
+
+### Key negotiation and entropy assessment
+
+| Check | Procedure | Pass signal | Fail signal |
+|---|---|---|---|
+| Negotiated key size (BR/EDR) | Read the negotiated encryption key size from host / controller logs for tester links | Size at the product's documented maximum (commonly 16 bytes) | Reduced size accepted silently — the KNOB condition |
+| Minimum-size enforcement | From a tester central, propose a reduced key size where tooling allows | Target refuses or disconnects | Link encrypts at the reduced size |
+| LE max key size in SMP | Record the maximum encryption key size exchanged in Pairing Request / Response (spec range 7–16 bytes) | 16 bytes negotiated | A smaller ceiling with no product justification |
+| Session-key freshness | Compare behaviour across reconnections: does each session derive fresh keys from stored long-term material? | Fresh session keys per connection | Identical observable session behaviour suggesting key reuse — escalate to stack-version review (BLUFFS class) |
+| Randomness provenance | No black-box test proves RNG quality; record SoC / SDK identity and check it against published RNG advisories | No known advisory for the recorded version | Version appears in a published weak-RNG advisory — report as provenance risk, not as a proven break |
+
+### Privacy assessment: addresses and resolvability
+
+Address types (Core Specification taxonomy): public address; random static address; random private non-resolvable address; random private resolvable address (RPA). Only the last two rotate, and only RPA can be resolved by a bonded peer holding the Identity Resolving Key (IRK).
+
+| Test | Procedure | Evidence | Verdict logic |
+|---|---|---|---|
+| Address-type identification | Classify the address from advertisement header bits and behaviour across power cycles | Type + timestamps | A public or static address on a personal device is a standing tracking identifier |
+| Rotation interval measurement | Log advertisements continuously; timestamp each address change | Interval distribution, not a single interval | Very long intervals, or rotation only on reboot, weaken the privacy claim proportionally |
+| RPA resolution check (tester bond) | Bond a tester central, then verify it can resolve the target's rotating addresses from the distributed IRK while a non-bonded scanner cannot link them | Resolution succeeds for the bonded peer only | If a non-bonded observer can still link rotations, the linkage is coming from the payload — go to the next row |
+| Payload linkage audit | Diff advertisement payloads across rotations field by field | Field-by-field stability table | Any stable unique field (serial, fixed manufacturer ID per unit, monotonic counter with a known start) defeats rotation |
+| IRK distribution review | During bonding, record whether the IRK is distributed and to whom; review how many peers accumulate resolving capability over the product's life | Key-distribution transcript | Every bonded peer gains permanent re-identification capability; a large bond list is a privacy exposure, not only a security one |
+| Classic discoverability window | Measure how long a Classic target stays discoverable after a pairing action | Window duration | A permanent or long discoverable window is the Classic equivalent of a static BLE address |
+
+### HID injection class: scoping only
+
+HID acceptance is high impact because an accepted HID peer is a keyboard: it does not need a further vulnerability to type. Scope it narrowly and prove it benignly.
+
+| Rule | Detail |
+|---|---|
+| In-scope proof | Pair a tester HID device to a tester-owned host (tester laptop / phone) and type a benign, pre-agreed string into a tester document. That is the complete proof. |
+| Never in scope | Typing into a third-party host, a shared workstation, or any system not listed as a tester central in the authorization record |
+| What to record | Whether HID pairing required an authenticated model, whether a previously bonded HID identity is trusted on reconnection, and whether the host distinguishes a new HID peer from a returning one |
+| BLE variant | HID over GATT (HOGP) inherits the BLE pairing verdict: a Just Works HOGP bond is a Just Works keyboard |
+| Classic variant | Classic HID with legacy pairing and a fixed PIN is the weakest observed combination; record pairing mode alongside profile acceptance |
+| Rating guidance | Rate the pairing + acceptance combination, not the profile alone: authenticated pairing plus presence confirmation is a control; unauthenticated acceptance is the finding |
+
+### Detection and hardening verification hooks
+
+Use these during Phase 7 retests; each hook names the observable that proves the control, not the setting that claims it.
+
+| Control claimed | Observable proof | Not proof |
+|---|---|---|
+| "Pairing now requires authentication" | Unauthenticated enumeration returns ATT 0x05 / 0x0F on the previously open handles, and Just Works steering is refused | A settings screenshot or a datasheet line |
+| "Bond overwrite is fixed" | Second-central attempt triggers an on-device prompt or is refused while a bond exists; legitimate owner re-pairing still succeeds | Deleting all bonds in the test and reporting the empty state |
+| "Privacy is fixed" | Fresh longitudinal capture shows rotation at the documented interval with no stable unique payload field | A five-minute scan showing one address change |
+| "Legacy pairing is disabled" | Legacy-only central is refused on both transports the product supports | A successful Secure Connections pairing (which proves only that the strong path works) |
+| "Debug service is removed" | Full handle-range walk on production firmware shows no UART / factory service in either security state | Absence from the app UI or from a UUID-filtered discovery |
+
+### Adversary grounding
+
+Public-source grounding only. Bluetooth proximity work is dominated in public reporting by researchers, red teams, and criminal proximity abuse (for example relay and impersonation against consumer devices), not by a rich named-APT Bluetooth corpus — say so plainly rather than inventing actor attributions.
+
+| Public source class | What it actually documents | How it grounds this skill |
+|---|---|---|
+| MITRE ATT&CK, Exfiltration Over Bluetooth (T1011.001) | Adversaries exfiltrating data over a Bluetooth medium once a foothold exists | Grounds the rogue-central / data-exposure path: GATT exposure is an exfiltration channel, not only a local curiosity |
+| MITRE ATT&CK, Adversary-in-the-Middle (T1557) | Interception and relay as a named adversary behaviour class | Grounds the relay-MITM phase: the test mirrors a catalogued behaviour, with Numeric Comparison / Passkey as the controls that break it |
+| MITRE ATT&CK, Hardware Additions (T1200) | Introduced hardware (including keystroke-injection class devices) as an initial-access vector; public references note red-team use more than APT use | Grounds HID scoping: the HID test exists because the behaviour class is catalogued, and its proof stays on tester hosts |
+| MITRE ATT&CK, Network Sniffing (T1040) | Passive collection from a network medium | Grounds the sniffing phase and its metadata claims; also bounds them — sniffing is collection, not automatic decryption |
+| Peer-reviewed disclosure corpus (USENIX Security, IEEE S&P) | KNOB (2019), BIAS (2020), BLUFFS (2023): specification-level flaws proven on commercial devices by academic teams | Grounds downgrade and impersonation testing as proven-in-lab classes with vendor-confirmed specification impact |
+| Vendor / SIG security notices and CERT/CC notes (VU#647177 for BIAS, VU#589825 for BLURtooth, VU#304763-era BlueBorne coordination) | Coordinated scope, affected versions, and fix guidance | Grounds version-anchored reporting: the notice, not the blog summary, is the citation of record |
+| Practitioner knowledge bases (for example HackTricks Bluetooth methodology pages) | Consolidated enumeration and tooling practice from the assessment community | Grounds procedure ordering (enumerate unauthenticated first) as community-standard practice; never cited as proof of a vulnerability |
+| Proven-in-the-wild vs lab-only line | BlueBorne received mass patching under active concern in 2017; KNOB / BIAS / BLUFFS are lab-proven with no comparably documented mass in-the-wild campaign in public sources | Reports must carry this distinction per finding family; importing a lab class into a "being exploited" sentence without a source is a fabrication |
+
+### Extended advertising, periodic advertising, and LE Audio surfaces (Core 5.0–5.4)
+
+Newer features are not automatically safer features; each adds a surface that older test plans never enumerate.
+
+| Feature | Version anchor | What to enumerate | Failure mode to test |
+|---|---|---|---|
+| Extended advertising | Core 5.0 | Secondary advertising channels, chained advertising data, larger payloads split across PDUs | Fingerprinting data that moved out of the primary advertisement but is still public; inconsistent payload between primary and extended data |
+| Periodic advertising | Core 5.0, enhanced 5.4 (PAwR) | Sync behaviour, response slots, whether periodic payloads carry state | State leakage at scale: periodic payloads are built for many listeners, so any sensitive field in them is broadcast by design |
+| Encrypted Advertising Data | Core 5.4 | Which fields are encrypted, key distribution for decrypting peers | Partial encryption that leaves the identifying field in clear while encrypting the innocuous one |
+| LE Audio / isochronous channels | Core 5.2 | Broadcast audio (Auracast-style) vs unicast groups, broadcast code handling | Broadcast audio is intentionally receivable; the finding is sensitive content on a broadcast stream, or a weak / default broadcast code treated as a secret |
+| Enhanced ATT (EATT) | Core 5.2 | Multiple concurrent ATT bearers, per-bearer security | A permission enforced on the legacy bearer but not re-checked identically on an enhanced bearer |
+| GATT caching / database hash | Core 5.1 | Service Changed indications, database hash characteristic behaviour | Stale client caches hiding a firmware change during retest; always force a fresh discovery for verdict captures |
+| Channel Sounding | Core 6.0 | Ranging configuration, whether distance is used as an authorization input | Distance-as-security claims without a ranging test plan; record as untested rather than assumed |
+
+### Classic Bluetooth deep checks
+
+| Check | Procedure | Evidence | Notes |
+|---|---|---|---|
+| LMP feature-mask review | From tester link setup, record which features the target advertises (Secure Connections support, extended features pages) | Feature transcript | BIAS preconditions include Secure Connections support claims that can be manipulated; the mask is the starting evidence |
+| Role-switch behaviour | Observe whether the target accepts a role switch during authentication on tester links | Link transcript | Role switching is a step in the published BIAS flow; acceptance alone is not a vulnerability, but belongs in the transcript |
+| Encryption-mode negotiation | Record the encryption mode negotiated on tester links (legacy vs Secure Connections) | Mode per session | A session that silently lands on the weaker mode is a downgrade observation |
+| SDP record completeness | Walk all SDP records, including vendor records with no public profile | Full record dump | Records reveal RFCOMM channels and profile versions that inquiry alone never shows |
+| eSCO / SCO voice paths | Note whether synchronous voice links can be established by a tester peer | Session result | Voice-path acceptance on an audio target is a microphone / speaker trust decision |
+| Classic + BLE simultaneous (dual-mode) | Enumerate both transports in the same session and compare identity, name, and bonding state | Paired-transport map | Inconsistent identity across transports is a clone-detection failure waiting to be used |
+| Legacy pairing PIN entropy | On lab units only, determine whether the PIN is fixed, derived, or user-set | Pairing transcript + product documentation | A derived PIN (from address or serial) is the Classic analogue of a default WPS PIN |
+| Unauthenticated RFCOMM data | Connect to each SPP channel from a tester central and send only the pre-agreed benign probe | Response transcript per channel | Command interpreters behind SPP (AT-style, proprietary binary) must be inventoried, not fuzzed, under this skill |
+
+### Robustness and fuzzing scoping (separate authorization)
+
+Stack-crash classes (SweynTooth, BrakTooth) tempt testers into ad-hoc malformed-packet work. Keep it bounded:
+
+| Rule | Detail |
+|---|---|
+| Separate scope line | Malformed LMP / LL / L2CAP / ATT work is authorized separately from enumeration and pairing work, with its own target list of resettable lab units |
+| One malformed variable at a time | A crash claim must name the field, the value class, and the exact resulting state (crash, deadlock, reboot, silent disconnect) |
+| Stop at first instability per class | Reproducing a known CVE class once is evidence; repeated crashing is disruption, not rigour |
+| Recovery proof required | Every robustness run ends with the unit recovered to baseline or recorded as unrecovered with the owner notified |
+| No third-party exposure | Robustness work never runs in a shared RF environment where a malformed exchange could reach a non-target device |
+| CVE-matching discipline | Matching a target's behaviour to a published CVE requires SoC + SDK / stack version evidence; behaviour alone suggests, it does not assign |
+
+### Detection engineering notes for Bluetooth findings
+
+Bluetooth detection is thin in most environments; give the client observables they can actually collect.
+
+| Observable | Source | What it suggests |
+|---|---|---|
+| Pairing events outside a setup window | Host stack logs on managed centrals (phones / laptops under management) | Unexpected bonding activity against managed assets |
+| New bond records for known peripherals | OS bond-store inventory diffs | Bond overwrite or rogue pairing against a managed central |
+| Repeated connection / disconnect cycles from one address | Gateway or companion-app telemetry where present | Downgrade probing or MITM rehearsal behaviour |
+| Advertisement clones (same name / services, different address behaviour) | Periodic RF surveys in sensitive sites | Rogue-peripheral preparation; compare against the authorized device inventory |
+| GATT writes from unrecognized centrals | Peripheral-side logging where firmware supports it | The strongest signal and the rarest: most peripherals log nothing. State that gap as a detection finding when it matters |
+
+### Cross-checks that prevent the classic false findings
+
+| Tempting claim | Required cross-check | Correct claim if the check fails |
+|---|---|---|
+| "Traffic is encrypted, therefore secure" | Identify pairing type and association model from the SMP transcript | "Traffic is encrypted under an unauthenticated pairing" (or the model actually proven) |
+| "Device uses Secure Connections" | Confirm LESC in the pairing exchange, not the datasheet or the Core version on the box | "Device supports a Core version that includes LESC; the observed pairing was Legacy" |
+| "Address rotation prevents tracking" | Run the payload-linkage audit across at least two rotations | "Addresses rotate; tracking resistance was not established because the payload still links rotations" |
+| "Sniffing recovered the key" | Show the complete pairing capture, the pairing type, and the derivation inputs | Downgrade the claim to metadata / plaintext exposure, whichever the capture actually shows |
+| "Firmware X is vulnerable to SweynTooth" | Match SoC and SDK version to the disclosure's affected list | "Firmware X uses an SoC family named in the disclosure; affected-version status is unconfirmed" |
+| "HID is supported, therefore injection is possible" | Complete the scoped tester-host proof (pairing model + acceptance) | "HID profile is present; injection was not proven under the scoped proof" |
+
+### Bonding and key-storage depth
+
+Pairing creates keys; bonding stores them. Most durable-access findings live in storage behaviour, not in the pairing ceremony itself.
+
+| Key / record | Created when | Stored where | Test that exposes its handling |
+|---|---|---|---|
+| LTK (Long Term Key) | LE Legacy distribution or LESC derivation | Both peers' bond stores | Delete on one side only and observe reconnection behaviour (Phase 3, step 7) |
+| IRK (Identity Resolving Key) | Distributed during bonding when RPA privacy is used | Every bonded peer | Count how many peers accumulate resolving capability over the product's life |
+| CSRK (Connection Signature Resolving Key) | Distributed where signed writes are used | Bond store | Signed-write acceptance from a peer whose CSRK should have been revoked |
+| BR/EDR link key | Classic pairing | Host bond store | Cross-transport test: whether CTKD lets a BLE event disturb this record (BLURtooth class) |
+| Bond record metadata | Bonding | Peripheral flash / host database | Factory-reset test: whether reset actually clears records or only hides them from the UI |
+
+Bond-store edge cases to probe on lab units:
+
+| Edge case | Probe | Finding shape |
+|---|---|---|
+| Bond-list exhaustion | Fill the bond list with tester centrals to the documented cap | Whether the device evicts the oldest bond silently, refuses new bonds, or corrupts its store |
+| Duplicate-identity bonds | Bond the same identity address twice via different RPAs | Whether the store deduplicates by identity or accumulates phantom entries toward exhaustion |
+| Corrupted-store recovery | Only where the lab plan explicitly includes it and the unit is resettable | Whether a damaged store fails open (unauthenticated access) or closed (re-pairing required) |
+| Reset asymmetry | Factory-reset the peripheral, then reconnect a previously bonded central | Whether the central's stale keys produce a clean re-pairing demand or a confusing half-trusted state |
+
+### Companion-app trust depth
+
+The app is half the system. Extend Phase 6 with these checks whenever an app is in scope:
+
+| Check | Procedure | Pass signal | Fail signal |
+|---|---|---|---|
+| Peripheral identity binding | Clone test from Phase 5, then inspect what the app used to decide trust | A cryptographic identity or an authenticated first bond gates trust | Name, advertised UUID, or RSSI proximity alone gates trust |
+| First-bond ceremony | Observe the very first pairing from a fresh app install | User is told what is being trusted, with a verification step matching the association model | Silent background bonding on first sight of a matching advertisement |
+| Token and secret handling | Observe (tester accounts only) what the app sends a clone: account tokens, Wi-Fi credentials, unlock commands | Secrets sent only over an authenticated, encrypted link to a verified peripheral | Any secret sent to an unverified clone, in any link state |
+| Debug and logging hygiene | Review app-visible logs and exported diagnostics for GATT payloads and keys | Payloads and key material absent from logs | Link keys, passkeys, or credential payloads present in shareable logs |
+| Update and downgrade prompts | Observe how the app offers peripheral firmware updates | Signed-image flow with version display | App pushes an image fetched over an unauthenticated channel or accepts a lower version silently |
+| Account-to-device binding | Sign the tester account out, use a second tester account, and observe device access | Device access follows an explicit ownership model | Any signed-in account (or none) gains full device control via BLE proximity alone |
+| Offline behaviour | Use the app with the phone offline against the bonded peripheral | Behaviour matches the documented offline model | Offline mode silently drops an authentication step that online mode enforces |
+
+### Proximity and range honesty
+
+| Claim form | Required support | Forbidden shortcut |
+|---|---|---|
+| "Reachable from outside the building" | A measured test from the named position, with PHY, transmit power, and building materials noted | Extrapolating from an in-room RSSI reading |
+| "Long-range Coded PHY extends exposure" | A capture or connection on Coded PHY at the stated distance class | Citing the specification's theoretical range as the product's range |
+| "Relay extends range arbitrarily" | A relay proof between tester endpoints, with latency noted | Asserting internet-relay feasibility from a same-room relay alone |
+| "Attacker needs to be nearby" | State the tested distance and the untested remainder | Using "nearby" as an unquantified severity discount |
+
+### Session transcript template
+
+Every active session in the evidence pack follows this shape, so a second tester can replay the reasoning without the first tester's memory.
+
+| Field | Content |
+|---|---|
+| Session ID / target ID | The Phase 0 identifier, used in the capture filename |
+| Date, start / end (with timezone) | Wall-clock bounds of the session |
+| Tester central | Hardware, OS / stack version, address and address type used |
+| Target state at start | Firmware, bond state, battery / power state, physical controls in place |
+| Security state progression | Unauthenticated, then each pairing state, in the order actually visited |
+| Actions in order | Numbered, one variable changed per downgrade step |
+| Artefacts produced | Capture files, GATT maps, transcripts, with hashes where the pack requires them |
+| Anomalies | Anything unexpected, including suspected RF artefacts, marked as unexplained rather than explained away |
+| State at end | Bonds present, values written, teardown actions taken |
+
+### Finding-to-layer tagging reference
+
+Tag every finding with exactly one primary layer so remediation lands with the right owner.
+
+| Layer tag | Owner who can fix it | Example finding |
+|---|---|---|
+| Discovery | Firmware / product configuration | Always-connectable advertising with a static address |
+| Pairing | Stack configuration / firmware | Just Works negotiated despite Numeric Comparison capability on both sides |
+| Bonding | Firmware | Bond overwrite without presence proof |
+| GATT | Firmware | Sensitive characteristic writable unauthenticated |
+| Application | Firmware + app teams jointly | Replayable unlock command with no counter or message authentication |
+| Privacy | Product / firmware | Stable serial in advertisements defeating RPA rotation |
+| Stack / SDK | Vendor + product jointly | SoC SDK version matching a published SweynTooth-class advisory |
+| App | App team | Companion app sends account tokens to an unverified clone |
+
+### Quick decision table: which test family answers which client question
+
+| Client question | Test family that answers it | Phase |
+|---|---|---|
+| "Can a stranger read our sensor data?" | Unauthenticated GATT enumeration and subscription sweep | Phase 2 |
+| "Can a stranger control the device?" | Benign write probes in both security states, plus rogue-central replay | Phases 2 and 5 |
+| "Is our pairing actually secure?" | Association-model matrix with IO-capability and MITM-requirement variation | Phase 3 |
+| "Can someone get in once and stay in?" | Bond persistence and bond-overwrite tests with a second central | Phase 3 |
+| "Can our traffic be listened to?" | Pairing-type-aware sniffing with honest capture classification | Phase 4 |
+| "Can our product be tracked?" | Longitudinal privacy capture with payload-linkage audit | Phases 1 and 4 |
+| "Can our app be fooled by a fake device?" | Rogue-peripheral clone test, including a reconnection cycle (BLESA lesson) | Phase 5 |
+| "Did the firmware update fix it?" | Handle-by-handle retest diff plus the full downgrade matrix, on the named new firmware | Phase 7 |
 
 ## Tooling
 Tooling is described by role and concept. Use maintained, well-known Bluetooth tooling from your platform; verify radio compatibility before the engagement, because chipset and firmware support decides what is possible far more than software choice does.
@@ -395,3 +778,26 @@ Before closing the engagement, confirm every line honestly.
 - [ ] Teardown complete: tester bonds removed, test values reverted, clones and relays shut down, devices back at baseline.
 - [ ] Every report claim traces Evidence -> Finding -> Path to a labelled capture, log, or GATT map with device and firmware named.
 - [ ] Defence notes give a firmware- or design-level fix for each finding, plus a concrete retest method.
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+
+Credibility order used for this file: (1) Bluetooth SIG Core Specification and SIG security notices, (2) CERT/CC vulnerability notes and NVD CVE records, (3) peer-reviewed disclosure papers, (4) vendor stack documentation, (5) practitioner knowledge bases as procedure indexes only.
+
+- Bluetooth SIG, Bluetooth Core Specification versions 4.2, 5.0, 5.2, 5.3, 5.4, and 6.0 — architecture, SMP association models, address types, and version feature history.
+- Bluetooth SIG security statements on KNOB, BIAS, and BLURtooth (2019–2020) — specification impact and erratum / guidance direction.
+- Antonioli, Tippenhauer, Rasmussen, "The KNOB is Broken", USENIX Security 2019; CVE-2019-9506.
+- Antonioli, Tippenhauer, Rasmussen, "BIAS: Bluetooth Impersonation AttackS", IEEE Symposium on Security and Privacy 2020; CVE-2020-10135; CERT/CC VU#647177.
+- Antonioli et al., "Key Negotiation Downgrade Attacks on Bluetooth and Bluetooth Low Energy", ACM Transactions on Privacy and Security 2020.
+- Antonioli, "BLUFFS" research disclosure (EURECOM, 2023); CVE-2023-24023.
+- Armis, BlueBorne disclosure (2017): CVE-2017-1000251, CVE-2017-1000250, CVE-2017-0781, CVE-2017-0782, CVE-2017-0785, CVE-2017-14315, CVE-2017-8628.
+- CERT/CC VU#589825 (BLURtooth / CTKD); Bluetooth SIG statement, September 2020.
+- Wu et al. (Purdue University), BLESA disclosure (2020); CVE-2020-9770.
+- ASSET Group, Singapore University of Technology and Design, SweynTooth disclosure (2020) and BrakTooth disclosure (2021), including CVE-2019-19194 and CVE-2021-28139.
+- ERNW, Airoha Bluetooth Audio SDK disclosure (2025): CVE-2025-20700, CVE-2025-20701, CVE-2025-20702.
+- MITRE ATT&CK: T1011.001 (Exfiltration Over Bluetooth), T1557 (Adversary-in-the-Middle), T1200 (Hardware Additions), T1040 (Network Sniffing).
+- Texas Instruments BLE-Stack / BLE5-Stack privacy documentation (Core 5.0–5.3 references) — RPA, IRK, resolving list, and controller- vs host-based privacy concepts.
+- HackTricks, Bluetooth methodology pages — practitioner procedure index only; no vulnerability claim in this file rests on it.
+- Bluetooth SIG, Core Specification Supplement and adopted GATT service specifications (Device Information, Battery, HID over GATT) — characteristic-level reference for enumeration verdicts.
+- NVD CVE records for every CVE ID cited in the case-study table — cross-check source for affected-version and scoring details.
+- Vendor stack documentation classes consulted: BlueZ (Linux), and major mobile OS Bluetooth release notes for the 2017–2025 patch history.

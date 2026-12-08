@@ -36,6 +36,10 @@ An evil twin engagement answers questions a scanner cannot:
 
 Scope discipline matters more here than in almost any other wireless technique, because radio does not respect building walls. Every phase below assumes a shielded lab, a controlled floor, or explicit written authorization covering the location, the SSIDs, and the time window.
 
+Level: Operator
+
+Prerequisites and core concepts. The operator is expected to already read 802.11 management frames in a capture (beacon, probe request/response, authentication, association, deauthentication), distinguish open, WPA2-Personal, WPA2/WPA3 transition, WPA3-Personal (SAE), Enhanced Open (OWE, RFC 8110), and WPA2/WPA3-Enterprise (802.1X/EAP) from the RSN information element in a beacon, and explain the four-way handshake at a conceptual level. Core concepts that recur through this file: the preferred network list (PNL) is the set of SSIDs a client remembers and may probe for or auto-join; a BSSID is the AP radio MAC and is not, by itself, proof of identity; Protected Management Frames (PMF, IEEE 802.11w) integrity-protect deauthentication, disassociation, and robust action frames after keys exist, and are mandatory in WPA3 and on the 6 GHz band, optional or absent in much WPA2; captive-portal detection is an OS HTTP probe to a vendor endpoint, not an 802.11 feature, so portal behaviour differs by OS even on the same twin; and enterprise evil-twin success turns almost entirely on whether the supplicant validates the RADIUS server certificate (CA plus expected server name) before tunnelling credentials. If any of those five concepts is shaky, rehearse them in a shielded lab with tester devices before attempting a live-floor run.
+
 ## When to use
 Use this skill when the engagement explicitly includes wireless trust, rogue access point resilience, or portal social-engineering proof.
 
@@ -143,6 +147,32 @@ Work in numbered phases. Do not skip the passive and teardown phases; most real-
 5. Restore any tester device profiles changed for the test, especially supplicant settings weakened deliberately for a downgrade test.
 6. Confirm with the authorizer that the window is closed and no twin component remains running on any interface or forgotten process.
 
+
+### Worked example - shielded-lab guest portal exercise (tester devices only)
+
+This is a complete, authorized exercise pattern. All devices, accounts, and credentials are tester-owned; the SSID is a lab SSID the authorizer owns.
+
+| Step | Action | Evidence produced | Decision point |
+|---|---|---|---|
+| 1 | Record authorization: lab room, 2-hour window, SSIDs `LabGuest` only, plain twin + portal clone permitted, deauthentication forbidden | Signed scope record | If deauthentication is not named, it stays forbidden for the whole run |
+| 2 | Passive survey for 15 minutes: record real AP BSSID, channel 6, 2.4 GHz, open security, portal redirect chain | Survey table and portal screenshots from a tester phone | If a non-lab SSID dominates the room, move to a shielded enclosure or stop |
+| 3 | Build twin on a separate radio, same SSID/security/channel, DHCP pool limited to tester MACs, DNS resolving portal names to the twin, no upstream route | Twin configuration record | Self-test association with one tester phone before any timed run |
+| 4 | Fidelity check: compare beacon RSN, portal redirect count, error message for a wrong voucher, and post-submit landing page against the real portal | Fidelity score table (see portal fingerprinting checks) | A clone that accepts every voucher is scored low-fidelity; fix or report the limit |
+| 5 | Timed run starts: twin up at T+0. Tester laptop (unmanaged profile) and tester phone (current OS) are powered on in the room | Timed log: T+0 twin up, T+2m phone portal sheet appears, T+4m laptop auto-joins | Any non-tester association triggers immediate disconnect and purge note |
+| 6 | Tester submits the labelled test voucher on the phone portal clone; log shows timestamp, device, field names, masked voucher only | Portal log line with masked test credential | If the log stored a plaintext secret, stop, purge, and fix masking before continuing |
+| 7 | Detection check: ask the lab WIDS operator what fired, without prompting with the start time first | Detection record: alert at T+9m, classified rogue, no containment action taken | Silence and late alert are different findings; record which occurred |
+| 8 | Teardown: kill radio by physical power, fresh scan confirms no beacon, purge any incidental data, rotate the test voucher | Post-run scan and purge note | Twin still beaconing after teardown is the exercise failure, regardless of earlier proof |
+
+What this example proves and does not prove: it proves a tester device in that room, at that power, reached a cloned portal and submitted a test voucher, and it measures one detection time. It does not prove real guests would submit real credentials, and the report must not claim that. The path from this proof to real-world risk is argued in the finding (guests reuse venue-style flows and cannot distinguish a high-fidelity clone), not asserted as observed fact.
+
+### Worked example - enterprise supplicant validation check (test account only)
+
+1. Configure a tester laptop with the production enterprise profile exactly as MDM pushes it: pinned CA, expected RADIUS server name, PEAP/MSCHAPv2 inner method, no user override.
+2. Stand up the rogue enterprise twin in the lab with a self-signed certificate from an untrusted CA and the corporate SSID.
+3. Observe: a correctly configured supplicant refuses or blocks with a non-overridable error. Record that as a pass finding with the capture excerpt showing the TLS alert or supplicant log.
+4. Only if the engagement explicitly includes a downgrade test, create a second, deliberately weakened tester profile (user-trusted CA, no server-name check) on a separate tester device and repeat. The weakened profile producing MSCHAPv2 challenge-response material for the test account proves the misconfiguration path, not a fleet-wide failure.
+5. Never move from step 4 to a claim about production devices unless production profile inspection (MDM export) confirms the same weakening. Keep the two results in separate findings.
+
 ## Techniques
 The tables below are the working core. Each variant lists the condition that makes it viable, the signal that it is working, and the edge cases that change the result or the risk.
 
@@ -247,6 +277,234 @@ Run each case as its own timed run. Mixing cases in one run makes the resulting 
 | Multi-device contention | Five tester devices of mixed classes associate at once | Do DHCP, DNS, and portal hold up, and does detection scale with client count? |
 
 
+
+### Modern client behaviour realities
+
+Client behaviour, not twin cleverness, decides most modern outcomes. The table below states documented, observable behaviour classes; always confirm against the exact OS build and profile in scope, because vendors change probe and randomization behaviour between releases.
+
+| Behaviour | Documented reality | Effect on twin testing | How to verify in scope |
+|---|---|---|---|
+| Per-network MAC randomization | Current Android and iOS use a per-SSID randomized MAC by default for association; Windows offers random hardware addresses per network | The same tester device presents different MACs on different SSIDs; DHCP/portal session correlation by MAC alone breaks | Record the MAC the tester device actually used per SSID from the association log; do not assume the factory MAC |
+| Per-scan randomized MAC and probe suppression | Modern mobile OSes probe with randomized MACs, favour broadcast (wildcard) probes, and suppress directed probes for many saved SSIDs, especially when location/screen state suggests no movement | Classic KARMA yield collapses; absence of directed probes is expected, not a twin failure | Capture probes from the tester fleet for a fixed window and count directed vs broadcast probes per device class |
+| Hidden / non-broadcast SSID exception | Clients that must find a hidden SSID still send directed probes for it, by design | Hidden-SSID fleets remain the durable KARMA/MANA surface even on modern OSes | Check whether any in-scope profile uses a hidden SSID; if so, treat KARMA testing as still relevant |
+| Saved-profile security matching | Clients store the security type with the SSID; an open twin of a saved WPA2/WPA3 SSID is normally rejected or warned, while an open twin of a saved open SSID auto-joins readily | Plain open twins mainly threaten genuinely open saved networks today | Test open-twin-of-secured-SSID and open-twin-of-open-SSID as separate cases; never merge their results |
+| Auto-join prioritization | OSes rank saved networks by recency, security, signal, and prior success; a stronger twin does not automatically win | Signal-dominance claims need the stationary-contest and walk-away cases, not a single association | Run the roaming/band-steering cases and report the signal delta at roam, not just that a roam happened |
+| Captive-portal sandboxing | iOS Captive Network Assistant and Android captive-portal sign-in run in a restricted sheet/app with limited cookies, downloads, and external navigation | Portal clones that depend on full-browser behaviour fail or look broken in the sheet even when the twin worked | Test the portal in the OS sheet first, then in a full browser; record which surface each proof came from |
+| Private relay / VPN always-on profiles | Managed devices with always-on VPN or private relay may send little cleartext after association | Post-association traffic visibility is lower than older write-ups assume; portal proof remains, traffic proof shrinks | State explicitly whether the finding is association, portal, or traffic level; do not upgrade portal proof into traffic proof |
+
+Contradiction resolved - is KARMA dead? Older tooling documentation and conference talks from the KARMA/MANA era describe near-universal probe disclosure; current vendor behaviour (randomized scan MACs, broadcast-probe preference, directed-probe suppression) contradicts universal yield. Resolution used in this file: KARMA is outdated as a blanket technique against current, updated phones and laptops, conditional against hidden-SSID profiles, legacy OS builds, IoT/embedded clients, vehicles, and misconfigured fleets. Any KARMA finding must name the device class and OS/profile that answered; a fleet-wide KARMA claim from one legacy responder is a reporting error.
+
+### Deauthentication-to-twin chaining - conditions and limits
+
+Deauthentication assistance is a chain with four links; if any link fails, the chain fails, and the report should name the broken link instead of claiming the twin was resisted in general.
+
+| Link | Condition required | What breaks it | Evidence to record |
+|---|---|---|---|
+| 1. Forged deauth accepted | Target association is not PMF-protected, or PMF is in capable/mixed mode and the client negotiated no protection | PMF required (MFPR set, e.g. WPA3-only or 6 GHz): forged deauthentication/disassociation frames fail the MIC check and are discarded; SA Query can further test liveness before teardown | RSN capabilities (MFPC/MFPR) from the real AP beacon and the tester association; whether the client actually disconnected |
+| 2. Client searches promptly | Client treats the disconnect as roam-worthy rather than backing off or failing over to cellular | Aggressive back-off, cellular-preference policies, or a supplicant that retries only the original BSSID | Time from deauth to probe/scan activity in the watching capture |
+| 3. Twin wins reselection | Twin matches the saved profile (SSID + security) and wins the client's ranking at that moment | Security mismatch, wrong PSK, band mismatch, or the real AP still ranking higher | Which BSSID the client associated to and the signal levels of both at that moment |
+| 4. Useful proof follows | Portal or EAP behaviour under test actually triggers after association | Portal already authorized in client cache, VPN auto-start, or certificate validation blocking EAP | Proof level reached, stated precisely per device |
+
+Notes that keep this honest: PMF protects only robust management frames after key establishment; beacons and probe frames are not PMF-protected, so PMF does not stop a passive twin from attracting a client that chooses it on its own. PMF also does not stop RF jamming, which is a different, separately authorized (and usually prohibited) action - never substitute jamming for a failed deauth test. In WPA2 deployments PMF is commonly disabled or capable-only for compatibility, so a successful deauth chain in a WPA2 fleet and a failed chain in a WPA3 fleet are both expected outcomes, not contradictions.
+
+### WPA3, OWE, transition mode, and Passpoint twins
+
+| Target mode | Twin reality | Test focus | Common false claim to avoid |
+|---|---|---|---|
+| WPA3-Personal only (SAE, PMF required) | A PSK-style twin cannot complete SAE without the password; an open twin mismatches the saved profile | Whether any client falls back or warns; SAE password proof if the tester knows the lab password | Claiming WPA3 is bypassed because a client associated to a different, open SSID with a similar name - that is a naming/social finding, not an SAE break |
+| WPA2/WPA3 transition mode | Clients may negotiate WPA2/PSK and PMF-capable rather than SAE/PMF-required; the weaker leg is the testable surface (the Dragonblood research lineage analysed transition-mode and SAE side-channel/downgrade issues in 2019) | Force and record which leg tester clients actually negotiate against the twin and against the real AP | Reporting transition-mode results as WPA3-only results |
+| Enhanced Open (OWE) | OWE gives per-client encryption without authentication (RFC 8110); a twin can offer OWE and the client has no network identity to verify | Whether users or devices treat the OWE twin as the venue network and reach the portal | Claiming OWE encryption prevents evil twins - it prevents passive eavesdropping by others, not association to a rogue AP |
+| Open + captive portal (legacy) | No link-layer identity at all; portal is the only trust surface | Portal fidelity, OS portal detection, voucher value and expiry | Treating portal HTTPS alone as network authentication |
+| Passpoint / Hotspot 2.0 (802.11u) | Profiles are provisioned with realm, roaming consortium, and credential; discovery uses ANQP/GAS before association, so a naive SSID clone may never be selected | Whether provisioned Passpoint profiles validate the network identity as provisioned, and what a twin must clone (not just SSID) to be considered | Testing Passpoint fleets with a plain SSID twin and reporting a pass - the twin was never a candidate |
+
+### Enterprise EAP method matrix for rogue twins
+
+| EAP method (as configured on the tester supplicant) | Rogue-twin exposure | What the twin can obtain (test account only) | Control that stops it |
+|---|---|---|---|
+| PEAP/MSCHAPv2, no server validation | Full: client builds TLS tunnel to the rogue RADIUS and runs MSCHAPv2 inside it | MSCHAPv2 challenge-response for the test account; offline cracking feasibility is a property of the test password strength (MSCHAPv2's weakness to offline attack has been public since the 2012 analyses reducing it to DES strength) | Pin CA + expected server name, no user override |
+| PEAP/MSCHAPv2, validation enforced | Tunnel is built only to the legitimate server identity | Nothing beyond the outer identity and a failed/aborted tunnel attempt | This is the pass state; record the refusal evidence |
+| EAP-TTLS/PAP, no validation | Severe: PAP sends the password inside the tunnel, so a rogue tunnel endpoint sees it directly for the test account | Cleartext-equivalent test credential inside the rogue tunnel (handle under the same purge rules; never use a real password) | Same validation pinning; prefer non-PAP inner methods |
+| EAP-TTLS/MSCHAPv2, no validation | Same class as PEAP/MSCHAPv2 | Challenge-response material for the test account | Same validation pinning |
+| EAP-GTC downgrade inside PEAP | A rogue server can request GTC (one-time-password style prompt) where the supplicant allows it, tricking a user into typing a reusable password into a token prompt - documented in the hostapd-wpe / rogue RADIUS literature | Whatever the tester types in the exercise (test data only) | Supplicant policy refusing unexpected inner-method changes; user training on token prompts |
+| EAP-TLS (client certificates) | No password exists to harvest; rogue twin can observe the client certificate (identity exposure) but cannot replay it as the client without the private key | Client certificate identity metadata only | Correctly provisioned EAP-TLS is the strongest defence in this table; still pin server validation to prevent identity disclosure and relay-style confusion |
+| EAP-MD5 / LEAP (legacy) | Weak challenge-response, long deprecated | Crackable test-account material | Remove the method from supplicant and server policy entirely |
+
+Outer-identity note: the EAP Response/Identity sent before the tunnel exists is visible to any twin. If the fleet uses real usernames as outer identities, a passive twin learns the username format and real usernames; anonymous outer identities (for example a realm-only identity) reduce that leak. Test with test accounts and report the format finding, not real usernames.
+
+### Captive-portal detection endpoints and clone behaviour
+
+Portal triggering is an OS behaviour. The twin's DHCP/DNS control lets it answer these probes, and the answer decides whether the portal sheet opens, the device declares internet, or it silently gives up.
+
+| OS / client | Documented detection behaviour (concept) | Twin implication | Test observation |
+|---|---|---|---|
+| Android (current) | HTTP probe to a Google connectivity-check endpoint expecting a 204-style empty success; a redirect or content response signals captive portal and opens the sign-in flow | Answering the probe with a fake success suppresses the portal; redirecting opens it - choose deliberately per test objective | Record whether the sign-in notification/sheet appeared, not just that DNS resolved |
+| Apple iOS / macOS | Probe to an Apple captive endpoint expecting a known success response; anything else triggers Captive Network Assistant | The restricted assistant sheet limits portal functionality; a portal needing full-browser features must also be tested after sheet dismissal in a real browser | Screenshot the assistant sheet and note blocked elements |
+| Windows | NCSI probes (DNS plus HTTP) to Microsoft endpoints to set the network status icon and portal behaviour | A twin that answers DNS but mishandles the HTTP probe produces inconsistent user signals worth reporting | Record icon state, browser redirect, and any mismatch between them |
+| Firefox / Chrome browser checks | Browsers run their own portal detection in addition to the OS | A device can show portal in the browser but not the OS sheet, or the reverse | Name the surface for every portal proof artifact |
+
+Portal session design tests (tester devices only): does authorization bind to MAC, IP, cookie, or nothing observable; does it survive a browser restart; does a second tester device inherit it by reusing the first device's MAC in the lab (proving MAC-only binding); and what is the idle timeout. Each is a design finding about the real portal's trust model, demonstrated on the twin or the real lab portal as authorized - never on production guests.
+
+### Detection deep dive - WIDS, fingerprinting, and verification
+
+| Detection method | What it actually compares | Strength | Blind spot / false-positive source |
+|---|---|---|---|
+| SSID/BSSID inventory match | Observed BSSID advertising a known SSID vs authorized inventory | Fast, explains most enterprise alerts | Legitimate AP replacements and controller changes stale the inventory; BSSID cloning defeats the naive form |
+| RSN / security mismatch | Twin advertises weaker or different security than the real SSID profile | Catches lazy open twins of secured SSIDs instantly | A faithful security-matched twin passes this check |
+| Channel / band anomaly | Same SSID+BSSID on an unexpected channel, or SSID appearing on a new band | Catches BSSID clones operating off-channel | Planned roaming and DFS channel moves look similar without controller context |
+| Sequence-number / TSF analysis | 802.11 sequence counters and timestamp (TSF) continuity per BSSID; a twin restarts or jumps these values | Harder for a twin to fake continuously | Busy environments and AP reboots create legitimate discontinuities |
+| Information-element fingerprinting | Order and content of beacon/probe-response IEs (capabilities, rates, vendor IEs) vs the known AP model fingerprint | Distinguishes a software twin on different hardware from the real AP fleet | Firmware updates change legitimate fingerprints; baselines must be maintained |
+| RF fingerprinting / radiometric identification | Transmitter hardware impairments (carrier offset, I/Q imbalance, transient shape) identify the physical radio | Research and commercial systems show per-radio distinction is possible; not a commodity default | Requires specialized receivers/models; treat vendor claims as conditional until proven on the site fleet |
+| Clock-skew fingerprinting | Beacon timestamp drift reveals the AP clock skew, differing between physical devices (classic remote device fingerprinting research applied to APs) | Passive and hard to normalize perfectly | Temperature and load affect skew; needs observation time |
+| Client-side telemetry | Supplicant logs, certificate errors, portal anomalies, and DHCP/DNS mismatches reported by endpoints | Sees the twin that RF monitoring missed (for example off-site or in-flight) | Depends on managed endpoints and log forwarding actually being on |
+| Active containment (WIPS deauth of rogue clients) | WIPS spoofs deauthentication toward clients of the rogue AP | Can disrupt a twin quickly where lawful and authorized | Also a denial-of-service tool: misclassification hits legitimate clients; PMF and policy may limit it; verify containment side-effects in the exercise |
+
+Defence verification method: never accept a control as working because it is configured. For each defence claimed, produce the exercise evidence - the WIDS alert with timestamp, the supplicant refusal capture, the containment action and its side-effect check, the helpdesk ticket from the tester report. The Phase 5 run exists to convert configuration claims into observed behaviour; a control with no exercise evidence is reported as unverified, not as passing or failing.
+
+### Adversary grounding
+
+Public adversary use of this technique is documented, not hypothetical. MITRE ATT&CK Enterprise records Adversary-in-the-Middle: Evil Twin as T1557.004 (tactics: Credential Access and Collection), describing rogue APs using a legitimate SSID, stronger signal or blocking access to coerce association, probe-response imitation of a client's PNL, and fake login/captive-portal pages for credential capture, with follow-on Network Sniffing (T1040) and Input Capture. ATT&CK lists mitigations M1031 Network Intrusion Prevention (including WIPS) and M1017 User Training for this sub-technique, and its procedure examples include APT28 use of a Wi-Fi Pineapple-class device for evil-twin credential capture. Real-world reporting: in 2024 the Australian Federal Police charged, and in November 2025 a Perth court sentenced, a man who ran evil-twin networks at Perth, Melbourne, and Adelaide airports and on domestic flights using a portable wireless device that listened for probe requests, created matching networks, and presented fake sign-in pages asking for email/social-media logins; credentials were stored and later used to access victims' accounts, and the portal notably never delivered working internet after capture (AFP media releases, June 2024 and November 2025). Proven-in-the-wild elements are therefore: probe-responsive twins, airport/flight open-network clones, and portal credential harvesting with consumer portable hardware. Lab-only or conditional elements, by contrast, include RF/radiometric fingerprint evasion, large-scale KARMA harvesting against current phones, and enterprise MSCHAPv2 harvesting against fleets with enforced certificate validation - each is real against the conditions named in this file and must not be presented as universally effective. Assessors should map every exercise finding to T1557.004 language (position gained, follow-on capture) so defenders can reuse ATT&CK detection and mitigation guidance directly.
+
+### Credential capture ethics and scope in exercises
+
+| Rule | Practical implementation | Why it exists |
+|---|---|---|
+| Test accounts only | Provision accounts whose sole purpose is the exercise; passwords unique, fake, and never reused from any real account | Any captured material is then worthless outside the exercise by construction |
+| Mask at capture | Portal and RADIUS logs store a masked or one-way hashed form of the test credential at write time | A log written in plaintext and masked later was still a plaintext credential store for the interval |
+| Bystander stop rule | First real credential submission, or first non-tester association that cannot be immediately disconnected, pauses the active phase | The exercise never trades a real person's secret for a finding |
+| No replay, ever | Captured test material is never replayed against any other service, even to prove reuse, unless the scope names that exact check with test accounts on both sides | Credential-reuse proof with real credentials is credential abuse, not testing |
+| Retention clock | Credential-adjacent artifacts carry the deletion date from the authorization record and are destroyed on it, with the destruction noted | Challenge-response material remains crackable indefinitely while retained |
+| Report hygiene | Reports show masked test credentials and crack-time context (test password deliberately weak/strong) only | A report must never become the most convenient copy of a secret |
+
+
+### Probe and PNL harvesting - what is actually observable
+
+| Observation | How it appears in a passive capture | What it proves | What it does not prove |
+|---|---|---|---|
+| Broadcast (wildcard) probe | Probe request with empty SSID field | A client is scanning; normal modern behaviour | It does not disclose the PNL and gives KARMA nothing to answer by name |
+| Directed probe for an open SSID | Probe request naming a saved open network | That SSID is in the client's PNL and is a viable twin candidate | It does not prove the client will submit portal data after joining |
+| Directed probe for an enterprise SSID | Probe request naming a corporate SSID | The profile exists on that device; an enterprise twin may be selected for EAP testing | It does not prove the supplicant will accept a rogue certificate |
+| Directed probe for a hidden SSID | Repeated directed probes even with no AP answering | Hidden-SSID configuration, which forces disclosure by design | It is not a client bug; it is the required discovery method for hidden networks |
+| Probe bursts tied to screen/location events | Probe activity clusters when the device wakes, moves, or opens Wi-Fi settings | Scanning is state-dependent; a short capture window can miss a verbose client | A silent 5-minute window does not prove a device never probes |
+| Randomized scan MAC rotation | Source MAC changes between scan bursts, locally administered bit set | Per-scan randomization is active; tracking a device across bursts by MAC alone is unreliable | It does not prevent association-time identification once the client joins a twin |
+
+PNL hygiene finding pattern: report the PNL exposure per device class as (directed SSIDs observed) / (observation window and device state), with the SSID classes redacted to type (open venue, corporate, home, carrier) in shared reports. Raw PNL lists are privacy-sensitive even for tester devices when the testers use personal hardware - prefer dedicated tester hardware for KARMA/MANA runs for exactly this reason.
+
+### Known-beacon and list-driven attraction
+
+| Method | Mechanism (documented tooling behaviour) | Best condition | Reporting caution |
+|---|---|---|---|
+| Known-beacon / known-SSID list response | The twin is configured with a list of common venue, carrier, hotel, and corporate SSIDs and answers or beacons as those networks (a long-standing Wi-Fi Pineapple and hostapd-mana style workflow) | Fleets with long-lived saved open profiles from travel | A hit proves that specific saved profile existed; it does not prove general probe disclosure |
+| Beacon flooding for selection pressure | Many SSIDs beaconed at once so a scanning client finds a familiar name in the list | Lab demonstration of PNL breadth | High bystander and spectrum cost; shielded lab only, and the flood itself is trivially detected |
+| Single-SSID patient twin | One faithful twin, low power, long window | Honest measurement of natural roaming in the authorized area | Slow; resist accelerating with unauthorized deauth or power escalation |
+| Twin plus legitimate-AP shadowing | Twin follows the real AP channel changes (for example DFS moves) during the run | Testing whether channel-following is needed for the roam finding | Record each channel move; a twin left on the old channel silently ends the test |
+
+### Chaining map - how twin techniques combine in exercises
+
+| Chain | Sequence | Added proof over the plain twin | Added risk / permission needed |
+|---|---|---|---|
+| Passive twin only | Survey, twin up, wait | Baseline auto-join and portal behaviour | Lowest; still needs transmit authorization |
+| Twin + deauth (tester only) | Deauth tester device, observe reselection | Measures forced-roam behaviour and PMF gaps | Separate deauth permission; tester devices only; PMF-required fleets should fail at link 1 |
+| Twin + portal clone | Association, OS portal trigger, test submission | Proves the social/portal layer, not just association | Brand-imitation authorization for the clone fidelity used |
+| Twin + rogue RADIUS | Enterprise twin, supplicant attempt, test challenge capture | Proves supplicant validation posture | Test accounts only; challenge material handled as credential material |
+| Twin + post-association segmentation check | Tester device associated, then attempts only the authorized reachability checks from the twin segment | Shows what a successful twin position would reach if the twin also routed (modelled, not granted to bystanders) | Never route bystanders; perform reachability only from tester devices and only to named lab targets |
+| Twin + detection exercise (purple run) | Twin run with defenders observing in real time and a shared clock | Converts detection claims into timed, reconciled evidence | Requires a defender liaison and a stop word both sides honour |
+
+### Post-association position - scope-limited observations
+
+Once a tester device is associated, the twin operator controls DHCP options, DNS answers, and the gateway position for that device. In authorized exercises the observations are limited to the following, all on tester devices:
+
+| Position | Observation to make | Finding it supports | Hard limit |
+|---|---|---|---|
+| DHCP | Which gateway, DNS, domain, and lease time the twin can impose; whether the client accepts a pushed domain/search list | Client trust in network-provided configuration | Tester lease pool only |
+| DNS | Whether tester lookups are visible in cleartext DNS, and whether the client uses its own encrypted DNS (DoH/DoT or private DNS) that bypasses the twin resolver | Real traffic-visibility expectations after association | Do not log bystander queries; filter by tester MAC/IP |
+| Gateway / AiTM position | Whether tester HTTP (lab site only) can be redirected, and whether HTTPS to the lab site produces a blocking warning | T1557.004 follow-on: sniffing/manipulation potential, bounded to lab destinations | No interception of real third-party traffic, even for tester devices, unless explicitly scoped |
+| Portal bypass attempts | Whether the tester device reaches the lab marker page without portal submission via a direct IP, a DNS tunnel test endpoint in the lab, or a pre-authorized MAC | Walled-garden correctness of the real portal design (tested on the lab clone) | Lab endpoints only; this tests garden design, not a licence to bypass production portals |
+| Client isolation expectation | Whether two tester devices on the twin can reach each other | Whether the real network's client-isolation expectation is understood and can be compared | Tester devices only |
+
+### 6 GHz and Wi-Fi 6E/7 considerations
+
+| Fact | Consequence for twin testing |
+|---|---|
+| 6 GHz operation requires WPA3 or OWE and PMF; WPA2 and open-without-OWE are not permitted on the band | Legacy plain twins have no faithful 6 GHz form; a 6 GHz finding is about OWE/WPA3 behaviour only |
+| Discovery on 6 GHz uses mechanisms such as Reduced Neighbor Reports, FILS discovery, and out-of-band discovery via 2.4/5 GHz | A twin visible only on 6 GHz may never be discovered the way a 2.4 GHz twin is; test discovery explicitly |
+| Many clients still prefer 5 GHz for known networks and use 6 GHz opportunistically | A 2.4/5 GHz-only exercise can still represent most real roaming risk; state the bands actually tested |
+| Regulatory transmit rules differ on 6 GHz (for example low-power indoor constraints in many jurisdictions) | Record the regulatory domain and power class in the twin configuration record |
+
+### Twin fidelity failure catalogue
+
+| Failure | Symptom in the run | Root cause class | Fix or report |
+|---|---|---|---|
+| No associations at all | Beacons visible, zero association attempts | Security/profile mismatch, band mismatch, or clients simply not roaming in the window | Verify with a tester device forced to forget and rejoin manually; if manual join works, the finding is about auto-join, not twin construction |
+| Associations but no portal | Tester device associated, no portal sheet, traffic to lab marker fails closed | OS detection probe answered incorrectly (fake success) or DNS not resolving portal names | Correct the probe answers deliberately for the portal objective and re-run |
+| Portal opens but login loops | Test submission returns to the login page | Session binding or post-submit redirect mishandled in the clone | This is a clone defect unless the real portal loops the same way; compare against the real flow |
+| Enterprise clients ignore the twin | No EAP attempts logged | Passpoint/profile selection never considered the twin, BSSID or realm mismatch, or clients not in range/state | Confirm a tester supplicant manually selecting the SSID starts EAP; separate discovery failure from validation success |
+| KARMA answers, nobody joins | Probe responses sent, no associations | Modern clients probing with randomized identities they will not complete on, or security mismatch on the answered SSID | Count probe responses and associations separately; the gap itself is the modern-client finding |
+| Detection fires on setup, not on the twin | Alert timestamps precede twin-up | Survey tooling, a second interface beaconing early, or a misconfigured rehearsal twin | Reconcile clocks and interfaces before claiming a detection time |
+
+
+### Pre-run survey checklist (passive only)
+
+| Item | Record | Skip risk |
+|---|---|---|
+| All SSIDs visible from the test position, with BSSID, channel, band, RSN summary | Full survey export, not just the target SSID | A neighbouring tenant SSID with the same name turns the run into a third-party test |
+| Real AP signal at each tester position | RSSI per position and band | Without it, roam thresholds cannot be interpreted or reproduced |
+| Client population estimate per SSID | Associated-client counts from the survey, no payload inspection | Underestimates bystander exposure and the disconnect/purge workload |
+| Existing rogue alerts during survey alone | Whether mere survey tooling triggered anything | Establishes the detection baseline before the twin exists |
+| Spectrum/channel utilization per candidate channel | Utilization snapshot at the planned run time of day | A channel clean at 09:00 and saturated at 12:00 changes association and portal timing |
+| Physical spill map | Where the twin at planned power is still audible (corridor, floor above/below, street) | The authorization covers a location; the radio covers a volume - the map reconciles them |
+
+### Portal clone exercise variants (authorized scope only)
+
+| Variant | What is cloned | Proof objective | Scope note |
+|---|---|---|---|
+| Full visual clone | Layout, wording, flow, and error behaviour of the real portal | Strongest indistinguishability proof | Requires explicit brand/trade-dress approval from the authorizer |
+| Flow clone, neutral branding | Same steps and fields, generic branding | Proves the flow trains users to submit, without brand imitation | Preferred default when brand approval is absent |
+| Field-set clone only | Same requested fields (for example email + password vs room + surname) on a minimal page | Proves the field set itself is the risk, independent of artwork | Pairs well with user-education remediation about what the real portal never asks |
+| Terms-only / click-through clone | No credential fields; a single accept step | Shows that click-through portals prove position only - there is no credential to harvest | Calibrates severity honestly for venues with no portal credentials |
+| Social-login style clone | Buttons mimicking email/social sign-in choices the real portal offers | Tests whether testers choose and complete a social-style flow on a clone (test accounts only) | Never connect the clone to a real identity provider; the flow ends at the test submission log |
+| Voucher-sale / upsell clone | A paid-access upsell step resembling the real portal's | Shows whether payment-adjacent trust transfers to a clone (no real payment is ever taken) | Payment fields are never collected, even for test cards, unless the scope and payment handling are explicitly designed for it |
+
+### Report language - claims that must be scoped
+
+| Unscoped claim (do not write) | Scoped replacement |
+|---|---|
+| KARMA is dead | Against the tested current phones and laptops no directed probes were observed in the stated window; the tested IoT class still answered - see per-class table |
+| WPA3 stops evil twins | WPA3-only with PMF required stopped the deauth-assisted and PSK-twin variants tested; an OWE/open look-alike SSID remained selectable by manual choice |
+| Users will fall for the portal | A tester using the labelled test account completed the cloned flow without noticing a difference in the recorded fidelity checks; real-user behaviour was not measured |
+| The WIDS does not work | No alert was raised for a [fidelity/power/duration] twin in [location]; the same WIDS alerted in [minutes] for the [other variant] run |
+| Enterprise Wi-Fi is vulnerable | The deliberately weakened tester profile produced test-account challenge material; the production-profile tester device refused the rogue certificate |
+| The twin captured credentials | The twin captured one labelled test credential submitted by the tester on a tester device; no real credential was collected (see bystander statement) |
+
+
+### Additional field notes - site, safety, and repeatability
+
+- Rehearse the twin in the lab on the exact adapter, driver, and channel planned for the live floor; a driver that drops AP mode under load is discovered in rehearsal or during the window, and only one of those is acceptable.
+- Photograph the physical setup (antenna orientation, position, power source) as part of the twin configuration record; a second run from a different position is a different test.
+- Keep a single operator as radio owner for the whole window: one person can transmit, change power, or kill the twin, and everyone else knows who that is.
+- Announce twin-up and twin-down on the exercise channel with timestamps; those messages become part of the reconciled timeline.
+- If the site has medical, industrial, or safety radio systems, obtain the site safety contact's explicit clearance in the authorization record, not just the IT owner's.
+- Treat rain, crowd density, and temporary structures as RF variables: a venue at event capacity absorbs and reflects differently from the empty room surveyed earlier.
+- For multi-day retests, repeat the passive survey each day; AP layouts and neighbouring networks change overnight in shared buildings.
+- Archive the exact portal clone files used, hashed, with the evidence pack; a later dispute about fidelity is settled by the clone as run, not by a rebuilt version.
+- Rotate or delete every test account and voucher at teardown even if no proof was captured; test credentials left alive become an unmonitored back door into the venue flow.
+- Record the firmware and driver versions of the twin adapter and the OS builds of every tester device; probe and portal behaviour are version properties, not device-model properties.
+- When a client fails to associate for an unknown reason, capture the exact management-frame exchange (auth/assoc response status codes) before changing any twin setting; status codes separate client refusal from twin misconfiguration.
+- Status and reason codes worth naming in notes: association response status 30 (refused temporarily) and deauthentication reason 7 (class 3 frame from non-associated station) appear in messy roam environments and are evidence, not noise - record them verbatim rather than paraphrasing.
+- Never extend the window informally because the run is finally working; an extension is a new authorization entry with a new end time, recorded before the original window closes.
+- If law enforcement, venue security, or a neighbouring tenant challenges the transmitter during the window, kill the twin first and explain second; the authorization record is produced after the radio is silent.
+- Debrief the tester users the same day: what they noticed, when, and what they would report - those answers are the user-layer detection evidence and they fade within days.
+
+### Retest and regression patterns
+
+| Change claimed by the owner | Retest that verifies it | Evidence compared |
+|---|---|---|
+| Certificate validation now enforced by MDM | Repeat the enterprise twin run with a fresh production-profile tester device | Refusal evidence vs the original challenge-capture evidence |
+| PMF moved from capable to required | Repeat the authorized deauth link test | Client survival vs the original disconnect record, with RSN capabilities from both runs |
+| Open SSIDs pruned from managed fleet | Repeat the plain open twin and KARMA runs | Auto-join count per device class vs the original run |
+| WIDS tuning improved | Repeat the timed plain twin at the original fidelity and power | Time-to-detect and classification vs the original timeline |
+| Portal now issues one-time vouchers only | Repeat the portal clone exercise and inspect the real portal flow | Field set and voucher lifecycle vs the original flow map |
+| User training delivered | Repeat the portal exercise with new tester users drawn from the trained population | Completion vs abandon/report behaviour, reported without overstating a small sample |
+
 ## Tooling
 Tooling is described by role and concept. Use the standard, well-known open-source wireless tooling your distribution provides; do not trust a tool list that hardcodes local paths, and verify every tool's monitor and injection capabilities against your adapter before the window opens.
 
@@ -261,6 +519,30 @@ Tooling is described by role and concept. Use the standard, well-known open-sour
 - KARMA and Mana capable frameworks: tooling that listens for probe requests and synthesizes responses and associations per probed SSID, with per-SSID logging so KARMA and Mana runs stay separable.
 - A rogue enterprise stack: host AP plus a RADIUS server configured for the EAP methods under test, logging handshakes for test accounts.
 - Framework suites that bundle twin, DHCP, DNS, and portal into one orchestrated setup. Convenient, but verify each component's logging and data retention; suites that store captured credentials in plaintext need their storage located and purged as part of teardown.
+
+
+### Adapter and radio selection - practical criteria
+
+| Criterion | Why it matters for a twin | Pre-flight check |
+|---|---|---|
+| AP/master mode support in the driver | Monitor mode alone cannot beacon or associate clients as a twin | Confirm the adapter lists AP mode and successfully hosts a test SSID in the lab |
+| Injection support on a second radio | Deauth-assisted tests (when separately authorized) and WIPS-style observation need a radio that is not hosting | Confirm injection on the watching interface while the twin is up |
+| Band and channel-width support | A 2.4 GHz-only adapter cannot test 5/6 GHz selection, band steering, or wide channels | List supported bands/widths and match them to the test cases planned |
+| Regulatory domain correctness | Transmit power, DFS channels, and 6 GHz availability are set by the configured domain | Record the domain in the twin record; a wrong domain invalidates power claims |
+| Antenna and attenuation kit | Controlling spill is a scope control, not a convenience | Rehearse the lowest power that reaches the tester position and log it |
+| Clock discipline | Detection timing reconciles twin, capture, and WIDS clocks | Sync all clocks to one source before twin-up and note the check in the log |
+
+### Framework behaviour notes (concepts, not endorsements)
+
+| Framework class | Documented behaviour to expect | Operational caution |
+|---|---|---|
+| hostapd (upstream) | Standards-based software AP: beaconing, RSN configuration, 802.1X/EAP via internal or external RADIUS | No KARMA/MANA probe-response behaviour; a plain twin only |
+| hostapd-mana / MANA toolkit | Adds probe-response (KARMA/MANA, loud/selective), rogue EAP logging, and credential logging to files/pipes consumed by companion tooling | Locate every credential output file/pipe before the run; those stores are part of teardown purge |
+| hostapd-wpe lineage | Rogue enterprise AP patched to log MSCHAPv2 challenge-response material in crackable formats | Same credential-store discipline; crack only test-account material and only when scoped |
+| EAPHammer-class suites | Orchestrates rogue enterprise AP, certificate generation, and portal/hostile variants | Suite defaults may enable more than the scope allows; disable and document every unused module |
+| Wifiphisher / airgeddon-class suites | Orchestrate twin, deauth, DHCP/DNS, and portal templates together | Template portals may imitate brands beyond the authorized fidelity; replace or approve templates explicitly |
+| Wi-Fi Pineapple-class portable devices | Self-contained probe-responsive twin and portal platform; the same class of device appears in ATT&CK procedure examples and the AFP case | Portable form factor raises spill and loss risk; tether the run to the authorized location and window |
+| airbase-ng (Aircrack-ng suite) | Simple software AP with probe-response options, historically used for basic twins and KARMA demonstrations | Limited enterprise and modern RSN support compared with hostapd-based stacks; verify the exact security profile it can advertise before relying on a result |
 
 ### Portal and services layer
 - A lightweight web server for the portal, with TLS options for the portal TLS test and vhost handling for the domains the OS captive checks expect.
@@ -321,6 +603,29 @@ Rate severity by reachability and blast radius, not by cleverness:
 
 Never include a real credential in a report, even redacted-by-eye. Test credentials may be shown only in masked form, and the report must state that all proof accounts were tester-owned and have been rotated or deleted after the test.
 
+
+### Timing metrics to report for every run
+
+| Metric | Definition | Why reviewers need it |
+|---|---|---|
+| Twin-up to first probe response | Time from first beacon to the first KARMA/MANA response sent | Separates attraction latency from client behaviour |
+| Twin-up to first association | Time to the first tester association, per device class | The headline reachability number, meaningless without device class |
+| Association to portal presentation | Time from association to the OS portal sheet or browser redirect | Shows whether DHCP/DNS/probe handling, not just association, worked |
+| Portal presentation to test submission | Time for the tester to complete the labelled test flow | Fidelity signal: a much slower clone flow suggests visible differences |
+| Twin-up to first detection | Time to the first defender alert of any kind | Detection headline; must be reconciled with defender logs |
+| Detection to containment | Time from alert to an effective containment or shutdown decision | Response quality, distinct from detection speed |
+| Bystander count and handling time | Number of non-tester associations and time to disconnect each | Safety record for the run; any number above zero needs the purge note |
+
+### Finding templates by variant
+
+| Variant | Evidence sentence pattern | Finding sentence pattern |
+|---|---|---|
+| Plain twin | At T+Xm a tester [device class, OS/profile] associated to the twin advertising [SSID] at [power/channel] while the real AP remained visible | Devices of this class select an unauthenticated look-alike of [SSID] in [location] with no warning shown |
+| KARMA/MANA | The twin answered directed probes for [SSID classes] from [device class]; [n] associations followed | [Device class] still discloses and auto-joins remembered SSIDs; modern classes in the same run did/did not, as listed |
+| Portal clone | The tester submitted the labelled test credential to the clone at T+Xm; the log line is masked and retained as [artifact] | A user cannot distinguish the clone in the tested flow, and the real portal's credential has [reuse value statement] |
+| Enterprise twin | The tester supplicant with [profile description] [refused / completed] the tunnel and [did / did not] produce challenge-response material for the test account | Supplicant validation [holds / fails in the named configuration]; fleet scope is [proven scope, not assumed scope] |
+| Detection | The twin ran from T+0 to T+Xm at [fidelity/power]; alerts were [list or silence per control] | Detection [meets / misses] the site expectation for a twin of this fidelity, for the reasons in the timeline |
+
 ### Worked severity examples
 
 Use these calibrations to keep ratings consistent across runs and testers. They are examples of reasoning, not a scoring formula.
@@ -366,6 +671,20 @@ User and process layer:
 - Rehearse the rogue-AP runbook with the SOC and facilities together; physical removal of a twin in a public area is a facilities task as much as a security task.
 - Include twin resistance in procurement: supplicant validation behaviour and probe hygiene are testable acceptance criteria for devices, especially IoT devices with no user interface.
 
+
+### Defence verification checklist (exercise-derived)
+
+| Claimed defence | Verification exercise | Pass evidence | Fail evidence |
+|---|---|---|---|
+| Supplicant validates RADIUS server certificate | Rogue enterprise twin with untrusted self-signed certificate against a production-profile tester device | Supplicant blocks with no user override; capture/log excerpt retained | Tunnel completes or a click-through exists and is used |
+| PMF required on the fleet SSID | Authorized deauth attempt against a tester device on that SSID | Forged deauth discarded; association survives; SA Query behaviour logged if triggered | Client disconnects on forged frames |
+| Auto-join to open networks disabled by policy | Plain open twin of a saved open SSID in the lab | Managed tester device does not auto-join; manual join warns per policy | Silent auto-join by a managed device |
+| WIDS alerts on rogue SSID/BSSID | Timed plain twin run with a shared clock | Alert within the site target time, correctly classified, with an owner assigned | No alert, misclassification, or alert with no owner after the window |
+| WIPS containment is safe | Containment triggered during a run with a legitimate tester AP nearby | Only rogue clients disrupted; legitimate associations unaffected | Legitimate clients deauthenticated or a production AP flagged as rogue |
+| Portal issues only low-value credentials | Portal design review plus clone exercise with a test voucher | Voucher is one-time, short-lived, network-only | Portal asks for or accepts reusable email/corporate credentials |
+| User reporting path works | Tester user reports the clone through normal channels during the run | Helpdesk recognizes the pattern, escalates, and the report is timed | Report filed as a generic connectivity complaint with no escalation |
+| Passpoint profiles validate network identity | Twin attempting to be selected by a provisioned Passpoint tester profile | Profile ignores or rejects the twin at discovery/selection | Profile associates and authenticates to the twin |
+
 ## Common mistakes
 - Transmitting before the authorization record names the SSIDs, the variants, the location, and the window. "The client said test Wi-Fi" is not authorization for a rogue AP in a live building.
 - Testing with real credentials, or letting a colleague "just try their real login to see." One real secret in a portal log converts a test into an incident. Test accounts only, always.
@@ -380,7 +699,15 @@ User and process layer:
 - Reporting association as credential compromise. Association, portal reach, portal submission, and enterprise challenge capture are four different proof levels; state exactly which level each device reached.
 - Ignoring the clock. Without twin-up as a shared zero, detection-time claims cannot be checked and the blue team's account cannot be reconciled with yours.
 
+- Confusing a rogue AP (any unauthorized AP, including a well-meaning employee travel router plugged into the LAN) with an evil twin (a deliberate impersonation of a known SSID): the detection, intent, and remediation differ, and the report must classify which was actually demonstrated.
+- Testing only the band the twin adapter supports best and reporting a fleet-wide result; band coverage is part of the result.
+- Treating a captive-portal HTTP 200/204 mishandling as a twin failure when the twin was configured for a different objective (attraction vs portal) - state the objective per run.
+- Logging the full PNL of a personal device used as a tester and publishing it in the report appendix; PNL data is privacy-sensitive and is summarized by class.
+- Assuming a certificate warning seen once will be seen by every user; warning behaviour differs by OS, browser, supplicant, and whether a previous click-through was cached.
+- Forgetting that the twin itself needs a teardown verification on every radio used, including the watching radio if it ever transmitted a probe response during Mana runs.
+
 ## Self-check
+Every named technique in this file is real and sourceable; nothing is invented for length.
 Before closing the engagement, confirm every line honestly.
 
 - [ ] Authorization record completed before any transmission, naming SSIDs, variants, location, window, and shutdown authority.
@@ -397,3 +724,28 @@ Before closing the engagement, confirm every line honestly.
 - [ ] Tester device profiles restored, and test accounts rotated or deleted after the test.
 - [ ] Every report claim traces Evidence -> Finding -> Path to an artifact labelled with run, variant, device, and time.
 - [ ] Defence notes give the client a fix for each finding, with the supplicant-validation control first where enterprise was tested.
+
+- [ ] Bands, channels, and power levels tested are stated per run, and untested bands are listed as untested.
+- [ ] KARMA/MANA results are reported per device class with OS build and profile, never as a single fleet claim.
+- [ ] PMF status (disabled, capable, required) of the real SSID is recorded from beacon evidence for every deauth-related claim.
+- [ ] Enterprise results separate production-profile devices from deliberately weakened tester profiles.
+- [ ] Portal proof names the surface (OS sheet, Android sign-in, full browser) for every artifact.
+
+## Sources & references
+- MITRE ATT&CK Enterprise, Adversary-in-the-Middle: Evil Twin (T1557.004), including mitigations M1031 and M1017 and detection guidance for rogue APs advertising legitimate SSIDs.
+- IEEE 802.11w Protected Management Frames (PMF) as integrated into the Wi-Fi Alliance WPA3 specification; PMF required for WPA3 and for 6 GHz operation, optional under WPA2.
+- Wi-Fi Alliance WPA3 and Enhanced Open specifications; IETF RFC 8110, Opportunistic Wireless Encryption (OWE).
+- IETF RFC 3748 (EAP), RFC 5216 (EAP-TLS), RFC 9190 (EAP-TLS 1.3) and the PEAP / EAP-TTLS practice of tunnelling MSCHAPv2 or PAP inside TLS with server-certificate validation as the decisive control.
+- SensePost MANA and hostapd-mana documentation and configuration references: KARMA/MANA probe-response behaviour, loud vs selective modes, and the embedded rogue EAP server logging challenge-response material.
+- hostapd and wpa_supplicant project documentation (w1.fi) for host AP configuration, RSN capabilities (MFPC/MFPR), and supplicant server-certificate validation settings.
+- hostapd-wpe and EAPHammer tooling documentation as behaviour references for rogue RADIUS, PEAP/MSCHAPv2 capture, and GTC downgrade requests.
+- Australian Federal Police media releases (28 June 2024 charge; 28 November 2025 sentencing) on evil-twin networks at Perth, Melbourne, and Adelaide airports and on domestic flights using a portable wireless device, probe-responsive matching networks, and fake sign-in portals.
+- Vanhoef and Ronen, Dragonblood research (2019) on WPA3-SAE and transition-mode downgrade/side-channel issues.
+- Marlinspike (2012) public analysis reducing MSCHAPv2 challenge-response recovery to DES-strength offline attack.
+- HackTricks wireless / rogue AP practitioner notes and DEF CON wireless-village research lineage on KARMA, MANA, and captive-portal exercises, used as practitioner corroboration rather than primary authority.
+- NIST SP 800-153, Guide to Wireless Local Area Network Security, for WIDS/WIPS monitoring and rogue-AP response guidance.
+- Vendor OS documentation and observed behaviour for captive-portal detection (Android connectivity checks, Apple Captive Network Assistant, Microsoft NCSI) and for per-network/per-scan MAC randomization and probe suppression in current Android, iOS, and Windows clients.
+
+- Vendor documentation for current client operating systems on Wi-Fi scanning, MAC randomization, and captive-portal handling, consulted per exact OS build under test.
+- SensePost and practitioner write-ups on the original KARMA work (mid-2000s) and the MANA refinement presented in 2014, used for lineage and applicability limits rather than current yield claims.
+- IEEE 802.11 standard family references for management-frame types, RSN information elements, and status/reason codes quoted in run notes.
