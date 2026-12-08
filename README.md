@@ -26,7 +26,7 @@
 > **Authorized use only.** Everything in this library is built for systems you own or are explicitly authorized to test. Every skill opens with an authorization gate, and that gate is not decoration. Read [SECURITY.md](SECURITY.md) before you run anything.
 
 > [!IMPORTANT]
-> **Status: PRIVATE. Build complete. Head-to-head audit passed.** This repository opens when its owner says so, and not one commit earlier.
+> **Status: PUBLIC — v1.0.0, released 2026-12-08.** Build complete, head-to-head audit passed. This repository is the canonical original.
 
 ## This is not a starter pack
 
@@ -165,7 +165,7 @@ Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagsh
 2. ✓ Deep-skill production in category batches, validated per batch
 3. ✓ Installer tested end-to-end, CI validation on every push
 4. ✓ Head-to-head anti-lose audit vs comparable libraries: **passed**
-5. → Public release: **the owner's call, and only the owner's**
+5. ✓ Public release: **v1.0.0, 2026-12-08**
 
 ## License
 

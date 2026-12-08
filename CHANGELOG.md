@@ -1,10 +1,15 @@
 # Changelog
 
-All notable changes to `muse-red` are documented here. The library is
-pre-release and private; versions will follow Semantic Versioning from the
-first public release.
+All notable changes to `muse-red` are documented here. Versions follow
+Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 ## [Unreleased]
+
+Nothing yet.
+
+## [1.0.0] — 2026-12-08
+
+First public release. Everything below landed on day one.
 
 ### Added — the library (2026-12-08)
 

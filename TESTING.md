@@ -51,6 +51,15 @@ quality to the source tree.
 Every skill link in the root `SKILL.md` index was resolved against the file
 system: **127 links, 0 missing targets.**
 
+## 4. Release-day verification (2026-12-08)
+
+Before the v1.0.0 public flip, the release tree was cloned fresh, installed
+with `install.sh --target` into a clean directory, and validated there:
+**128 files installed (127 skills + master router), validator 127/127 pass**
+on the installed copy. The head-to-head benchmark was re-checked the same
+day: Claude-Red is unchanged since 2026-11-17 (79 skills, 23 categories),
+so the audit verdict in force at release is current.
+
 ## What is not claimed
 
 No live-agent run log is published yet: trigger behaviour in a fresh Muse
