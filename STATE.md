@@ -60,3 +60,5 @@ Live state file. Updated at the end of every batch, so any interruption resumes 
 - 2026-12-08 — Banner format fix (owner found the mascot invisible): the SVG-embedded raster was dropped by renderers, so the banner is now a single rendered PNG (assets/banner.png, 2560×1280) with the red-eyed Muse medallion composited directly at the router hub on a dark seal; README points at the PNG; banner.svg removed. Verified by viewing the rendered PNG itself before commit.
 
 - 2026-12-08: Banner final tanpa maskot (permintaan adip): teks + konstelasi router saja, avatar Muse dicabut dari banner — commit pengganti banner PNG bermaskot.
+
+- 2026-12-08: Banner dirombak ke standar profesional (vonis adip: banner Claude-Red terasa lebih profesional): font Space Grotesk asli, emblem router versi ringkas sebagai logo, statistik tanpa pill (angka + label + pemisah), ruang negatif lega, tekstur dot-grid simpul. Tanpa maskot.
