@@ -2,53 +2,82 @@
 
 <div align="center">
 
-# Muse-Red
+# MUSE-RED
 
-**Offensive, defensive, and reverse-engineering security skills for Muse — drop-in `SKILL.md` files that turn Muse (Meta's personal AI agent) into a context-aware security operator.**
+### 127 security skills. 35 categories. Zero filler.
 
-[Overview](#overview) &bull; [Quickstart](#quickstart) &bull; [Categories](#categories) &bull; [Roadmap](#roadmap) &bull; [Contributing](CONTRIBUTING.md) &bull; [License](#license)
+**The full-spectrum security arsenal for Muse: offensive, reverse-engineering, and defensive `SKILL.md` files that turn an AI agent into an operator who has done this before.**
+
+[![Skills](https://img.shields.io/badge/SKILLS-127-b91c1c?style=for-the-badge)](SKILL.md)
+[![Categories](https://img.shields.io/badge/CATEGORIES-35-d97706?style=for-the-badge)](SKILL.md)
+[![Lines](https://img.shields.io/badge/METHODOLOGY-104K%2B%20LINES-111827?style=for-the-badge)](TESTING.md)
+[![License](https://img.shields.io/badge/LICENSE-MUSE--RED%20(MRL)-2563eb?style=for-the-badge)](LICENSE)
+
+[![Quickstart](https://img.shields.io/badge/QUICKSTART-0f766e?style=flat-square)](#quickstart)
+[![Categories](https://img.shields.io/badge/CATEGORIES-0f766e?style=flat-square)](#categories)
+[![Learning Path](https://img.shields.io/badge/LEARNING_PATH-0f766e?style=flat-square)](LEARNING-PATH.md)
+[![Testing](https://img.shields.io/badge/TESTING-0f766e?style=flat-square)](TESTING.md)
+[![Contributing](https://img.shields.io/badge/CONTRIBUTING-0f766e?style=flat-square)](CONTRIBUTING.md)
+[![Bahasa Indonesia](https://img.shields.io/badge/README-BAHASA_INDONESIA-0f766e?style=flat-square)](README.id.md)
 
 </div>
 
-[🇮🇩 Bahasa Indonesia](README.id.md)
+> [!CAUTION]
+> **Authorized use only.** Everything in this library is built for systems you own or are explicitly authorized to test. Every skill opens with an authorization gate, and that gate is not decoration. Read [SECURITY.md](SECURITY.md) before you run anything.
 
-![License: Muse-Red License (MRL)](https://img.shields.io/badge/license-Muse--Red%20License%20(MRL)-blue.svg)
-![Skills](https://img.shields.io/badge/skills-127-red.svg)
-![Categories](https://img.shields.io/badge/categories-35-orange.svg)
+> [!IMPORTANT]
+> **Status: PRIVATE. Build complete. Head-to-head audit passed.** This repository opens when its owner says so, and not one commit earlier.
 
-> **Status: private, build complete.** The full catalogue below is written and validated. The repository stays private until the owner decides on public release; release preparation (including relocating internal project records out of this repo) is a separate, later step.
+## This is not a starter pack
 
-## Overview
+Most AI security packs hand you a handful of shallow checklists and call it coverage. Muse-Red was built under the opposite doctrine:
 
-`muse-red` is a curated library of security skills for the Muse skills system. Each skill is one structured, self-contained `SKILL.md` file that primes Muse with expert methodology for a specific surface — from SQL injection to shellcode, EDR evasion to AD CS abuse, Ghidra-driven reverse engineering to threat hunting.
+> <mark>**No skill ships thin. No topic ships missing. No number on this page is a claim: every one is a measurement.**</mark>
 
-Skills load on demand based on conversational triggers. One master `SKILL.md` at the repository root maps and routes the whole library, so an agent always knows where everything lives, while each specialist file stands completely on its own.
+One master `SKILL.md` at the root maps and routes the entire library. Each specialist skill is a single self-contained file: authorization gate first, numbered workflow, technique tables instead of prose walls, adversary grounding from real actor behaviour, worked walkthroughs, and a closing self-check. Skills load on demand, so the agent carries exactly the expertise the task needs and nothing else.
 
-## Who this library is for (in priority order)
+## The scoreboard
 
-1. **Muse (Meta's personal AI agent) — the primary audience.** Install paths, trigger descriptions, and tooling references are written for Muse first; the root `SKILL.md` is a Muse entrypoint and router.
-2. **Other AI agents.** Every skill is portable plain Markdown with standard `name`/`description` frontmatter (the open Agent Skills format) and no Muse-proprietary syntax, so Claude and other agents can load the same files.
-3. **Real humans learning.** The library doubles as a study text: see [LEARNING-PATH.md](LEARNING-PATH.md) for ordered routes through the material.
+Measured head-to-head against the largest comparable library, **Claude-Red** (census of every file, December 2026):
 
-## Using with other AI agents
+| Metric | **Muse-Red** | Claude-Red |
+|---|---:|---:|
+| Skills | **127** | 79 |
+| Categories | **35** | 23 |
+| Total methodology lines | **104,509** | 95,808 |
+| Median skill depth | **803 lines** | 519 lines |
+| Files at 1,000+ lines | **29** | 11 |
+| Files below the 350-line depth floor | **0** | 19 |
 
-Point the agent at the root `SKILL.md` index first, then let it open the one specialist skill that matches the task. Skills are self-contained on purpose — no skill requires reading another file first. Tooling sections name the capability first and example tools second, so any agent can map them to its own tools.
+```diff
++ 127 skills across 35 categories: web, API, AD, wireless, cloud, exploit dev,
++   a 15-skill reverse-engineering block, malware, forensics, threat hunting,
++   purple team, blockchain, physical, automotive, telecom, game security
++ Every Claude-Red topic is covered, then the map keeps going where theirs stops
+- 0 filler skills
+- 0 files below the depth floor
+- 0 invented techniques: every claim is anchored to a public, checkable source
+```
 
-## For human readers
+The Muse-native pack that existed before this one ships 31 skills. **This ships 127.**
 
-Copy it and learn from it — that is what it is for. The library is released under its own Muse-Red License (MRL) (see [LICENSE](LICENSE)), which permits use, copying, modification, learning, and redistribution — including in paid work — with attribution, and protects the Muse-Red name for the original. [LEARNING-PATH.md](LEARNING-PATH.md) orders every category into start-here -> next -> advanced routes with a difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a flat file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources & references list that doubles as further reading.
+## Who gets to use it (in priority order)
 
-## The hat spectrum
+1. **Muse (Meta's personal AI agent): the primary audience.** Install paths, trigger descriptions, and tooling references are written for Muse first. The root `SKILL.md` is a Muse entrypoint and router.
+2. **Other AI agents.** Every skill is portable plain Markdown with standard `name`/`description` frontmatter (the open Agent Skills format) and zero Muse-proprietary syntax. Point any agent at the root `SKILL.md` index; it opens the one specialist file the task needs. Tooling sections name the capability first and example tools second, so any agent can map them to its own hands.
+3. **Real humans.** Copy it and learn from it; that is what it is for. [LEARNING-PATH.md](LEARNING-PATH.md) orders all 35 categories into start-here, next, advanced routes with an honest difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources list that doubles as further reading.
 
-Muse-Red teaches the **black-hat technique surface** — how real adversaries actually operate, grounded in MITRE ATT&CK Groups/Software and public vendor threat-intelligence reporting — strictly for **white-hat purposes**: authorized testing, adversary emulation, and defence. The library also treats **gray-hat territory** explicitly rather than pretending it does not exist: independent research, responsible disclosure, and scope edge cases get concrete methodology and clear legal/ethical boundary guidance (see the responsible-disclosure material in the Utility & Reporting category). [SECURITY.md](SECURITY.md)'s authorized-use stance is the binding rule for everything in this repository.
+## Black hat surface. White hat hands. Gray hat honesty.
 
-**Use cases:** authorized red team engagements, bug bounty triage, security research, CTF preparation, operator training, and methodical attack-surface exploration — on systems you own or are explicitly authorized to test. See [SECURITY.md](SECURITY.md).
+Muse-Red teaches the **black-hat technique surface**: how real adversaries actually operate, grounded in MITRE ATT&CK Groups/Software and public vendor threat-intelligence reporting. It teaches it strictly for **white-hat purposes**: authorized testing, adversary emulation, and defence. And it treats **gray-hat territory** head-on instead of pretending it does not exist: independent research, responsible disclosure, and scope edge cases get concrete methodology and clear legal/ethical boundaries (see the responsible-disclosure material in Utility & Reporting). [SECURITY.md](SECURITY.md) is the binding rule for everything here.
+
+**Use cases:** authorized red team engagements, bug bounty triage, security research, CTF preparation, operator training, and methodical attack-surface exploration.
 
 ## Quickstart
 
 ### In Muse.ai (recommended)
 
-Ask your Muse to install the pack from this repository, then describe your authorized target and scope. Muse fetches the skills it needs; the master router does the rest.
+Ask your Muse to install the pack from this repository, then state your authorized target and scope. Muse pulls the skills it needs; the master router handles the rest.
 
 ### Local / VM install
 
@@ -56,20 +85,23 @@ Ask your Muse to install the pack from this repository, then describe your autho
 git clone https://github.com/adiprmx/Muse-Red ~/workspace/custom-skills/muse-red
 ```
 
-### Single category
+### Install script
+
+Press <kbd>./install.sh</kbd> and pick your mode:
+
+```bash
+./install.sh                            # interactive, full install
+./install.sh --target ~/workspace/custom-skills
+./install.sh --category web             # one category only
+./install.sh --dry-run                  # show what would land, write nothing
+./install.sh --list                     # list categories and counts
+```
+
+### Single category, raw git
 
 ```bash
 git clone --filter=blob:none --sparse https://github.com/adiprmx/Muse-Red
 cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
-```
-
-### Install script
-
-```bash
-./install.sh                            # full install (default target)
-./install.sh --target ~/workspace/custom-skills
-./install.sh --category web
-./install.sh --list
 ```
 
 ## Categories
@@ -112,22 +144,35 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 | Game Security | 1 | Game Security & Anti-Cheat |
 | Purple Team | 2 | Purple Team Operations, Adversary Emulation & Detection Testing |
 
+Full map: [MINDMAP.md](MINDMAP.md). Every link in the master index is machine-verified; see [TESTING.md](TESTING.md) for the evidence and the exact commands to re-run every check yourself.
+
 ## How a skill is built
 
-Every skill follows one uniform standard (see [CONTRIBUTING.md](CONTRIBUTING.md)): an authorization gate first, a numbered workflow, technique tables instead of prose walls, realistic Muse tooling, an Evidence -> Finding -> Path reporting format, and a closing self-check. Depth standard: minimum 350 substantive lines per single-topic file, no ceiling — flagship files exceed 1,000–2,000 lines, sized by the topic's real technique surface.
+One standard, no exceptions (see [CONTRIBUTING.md](CONTRIBUTING.md)):
+
+✓ Authorization gate before any active step
+✓ Numbered workflow, technique tables, real tooling
+✓ Adversary grounding: who uses this in the wild, and how
+✓ Evidence → Finding → Path reporting
+✓ Sources & references anchoring every specific claim
+✓ Closing self-check, including one line that matters: *every named technique in this file is real and sourceable; nothing is invented for length*
+
+Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run 1,000 to 2,000+ lines, sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **127/127 passing, zero below the floor**.
 
 ## Roadmap
 
-1. Catalogue and scaffold (done)
-2. Deep-skill production in category batches, validated per batch
-3. Fresh-install and trigger testing in a clean Muse context
-4. Head-to-head anti-lose audit vs comparable libraries
-5. Public release — only after step 4 passes on every side
+1. ✓ Catalogue and scaffold
+2. ✓ Deep-skill production in category batches, validated per batch
+3. ✓ Installer tested end-to-end, CI validation on every push
+4. ✓ Head-to-head anti-lose audit vs comparable libraries: **passed**
+5. → Public release: **the owner's call, and only the owner's**
 
 ## License
 
-Muse-Red License (MRL) v1.0 — this project's own license. Use, copy, modify, learn from, and redistribute the library (including in paid services and engagements) with attribution; derivative packs stay under the same license; the Muse-Red name itself is not licensed. See [LICENSE](LICENSE). Authorship and priority are recorded in [NOTICE.md](NOTICE.md): Muse-Red is an original library by adip (adiprmx), created 2026-12-08, and this repository is the canonical original.
+**Muse-Red License (MRL) v1.0**: this project's own license, written for this library. Use, copy, modify, learn from, and redistribute it (including in paid services and engagements) with attribution; derivative packs stay under the same license; the Muse-Red name itself is not licensed to anyone. See [LICENSE](LICENSE).
+
+Authorship and priority are recorded in [NOTICE.md](NOTICE.md): Muse-Red is an original library by **adip (adiprmx)**, created 2026-12-08. This repository is the canonical original; anything elsewhere is a copy.
 
 ## Disclaimer
 
-Muse-Red is an independent project. It is not affiliated with, endorsed by, or sponsored by Meta or Anthropic. "Muse" and "Claude" are referenced only to describe the platforms these skills are written for / compared against.
+Muse-Red is an independent project. It is not affiliated with, endorsed by, or sponsored by Meta or Anthropic. "Muse" and "Claude" are referenced only to describe the platforms these skills are written for and compared against.
