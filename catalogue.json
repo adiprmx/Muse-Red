@@ -109,19 +109,19 @@
         "slug": "api-discovery-recon",
         "title": "API Discovery & Recon",
         "focus": "Endpoint discovery, OpenAPI/GraphQL SDL recovery",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "api-authn-authz",
         "title": "API Authentication & Authorization",
         "focus": "BOLA/BFLA, token handling, role matrices",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "api-abuse-rate-limit",
         "title": "API Abuse & Rate Limiting",
         "focus": "Rate-limit bypass, batching abuse, DoS surfaces",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -133,25 +133,25 @@
         "slug": "offensive-jwt",
         "title": "JWT Attacks",
         "focus": "alg:none, key confusion, secret cracking, claim tampering",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-oauth",
         "title": "OAuth / OIDC Abuse",
         "focus": "Redirect URI abuse, token leakage, PKCE bypass",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "identity-federation",
         "title": "SAML / SSO Federation",
         "focus": "SAML/OIDC federation flows and misconfigurations",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "session-cookie-security",
         "title": "Session & Cookie Security",
         "focus": "Session fixation, cookie flags, token storage",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -163,19 +163,19 @@
         "slug": "offensive-active-directory",
         "title": "Active Directory Methodology",
         "focus": "Kerberoast, ACL abuse, delegation, hybrid Entra ID",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "adcs-abuse",
         "title": "AD CS Abuse",
         "focus": "ESC1-ESC15 certificate template attacks",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "kerberos-attacks",
         "title": "Kerberos Attacks",
         "focus": "AS-REP roasting, ticket forgery, delegation abuse",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -187,13 +187,13 @@
         "slug": "offensive-osint",
         "title": "OSINT Tooling",
         "focus": "recon-ng, theHarvester, Maltego, SpiderFoot",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-osint-methodology",
         "title": "OSINT Methodology",
         "focus": "Structured intelligence collection and analysis",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -205,13 +205,13 @@
         "slug": "offensive-network-attacks",
         "title": "Layer 2/3 Network Attacks",
         "focus": "ARP, VLAN, routing and protocol poisoning",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "network-mitm",
         "title": "Man-in-the-Middle",
         "focus": "Interception, credential relay, downgrade attacks",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },

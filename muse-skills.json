@@ -2,8 +2,8 @@
   "name": "Muse-Red",
   "total_skills": 122,
   "categories": 34,
-  "written": 16,
-  "validated": 16,
+  "written": 30,
+  "validated": 30,
   "categories_detail": [
     {
       "category": "web",
@@ -132,21 +132,21 @@
           "title": "API Discovery & Recon",
           "focus": "Endpoint discovery, OpenAPI/GraphQL SDL recovery",
           "path": "Skills/api/api-discovery-recon/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "api-authn-authz",
           "title": "API Authentication & Authorization",
           "focus": "BOLA/BFLA, token handling, role matrices",
           "path": "Skills/api/api-authn-authz/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "api-abuse-rate-limit",
           "title": "API Abuse & Rate Limiting",
           "focus": "Rate-limit bypass, batching abuse, DoS surfaces",
           "path": "Skills/api/api-abuse-rate-limit/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -159,28 +159,28 @@
           "title": "JWT Attacks",
           "focus": "alg:none, key confusion, secret cracking, claim tampering",
           "path": "Skills/auth/offensive-jwt/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-oauth",
           "title": "OAuth / OIDC Abuse",
           "focus": "Redirect URI abuse, token leakage, PKCE bypass",
           "path": "Skills/auth/offensive-oauth/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "identity-federation",
           "title": "SAML / SSO Federation",
           "focus": "SAML/OIDC federation flows and misconfigurations",
           "path": "Skills/auth/identity-federation/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "session-cookie-security",
           "title": "Session & Cookie Security",
           "focus": "Session fixation, cookie flags, token storage",
           "path": "Skills/auth/session-cookie-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -193,21 +193,21 @@
           "title": "Active Directory Methodology",
           "focus": "Kerberoast, ACL abuse, delegation, hybrid Entra ID",
           "path": "Skills/active-directory/offensive-active-directory/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "adcs-abuse",
           "title": "AD CS Abuse",
           "focus": "ESC1-ESC15 certificate template attacks",
           "path": "Skills/active-directory/adcs-abuse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "kerberos-attacks",
           "title": "Kerberos Attacks",
           "focus": "AS-REP roasting, ticket forgery, delegation abuse",
           "path": "Skills/active-directory/kerberos-attacks/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -220,14 +220,14 @@
           "title": "OSINT Tooling",
           "focus": "recon-ng, theHarvester, Maltego, SpiderFoot",
           "path": "Skills/recon/offensive-osint/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-osint-methodology",
           "title": "OSINT Methodology",
           "focus": "Structured intelligence collection and analysis",
           "path": "Skills/recon/offensive-osint-methodology/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -240,14 +240,14 @@
           "title": "Layer 2/3 Network Attacks",
           "focus": "ARP, VLAN, routing and protocol poisoning",
           "path": "Skills/network/offensive-network-attacks/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "network-mitm",
           "title": "Man-in-the-Middle",
           "focus": "Interception, credential relay, downgrade attacks",
           "path": "Skills/network/network-mitm/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
