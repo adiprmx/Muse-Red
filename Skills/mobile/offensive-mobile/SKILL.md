@@ -7,6 +7,10 @@ description: Authorized Android and iOS application penetration testing using OW
 Android and iOS application testing, structured by OWASP MASTG, for apps you own or are explicitly authorized to assess.
 
 ## Overview
+Level: Operator
+
+Prerequisites and core concepts. The operator is expected to already: read a decoded AndroidManifest and an Info.plist without guidance; decompile an APK to Java-like code and read smali when the decompiler fails; read a Mach-O binary's strings, classes, and linked libraries; attach a runtime instrumentation session to a process on a rooted or jailbroken test device; and read an HTTP request/response pair in an interception proxy. Core concepts the rest of this file builds on: the app sandbox and its per-platform storage classes; the component/IPC model (intents and Binder on Android, URL schemes and app extensions on iOS); the platform key stores (Android Keystore, iOS Keychain and Secure Enclave) and their access-control semantics; transport defaults that depend on the app's target API level or its ATS configuration rather than on the device alone; and server-side attestation (Play Integrity on Android, App Attest on iOS) as the only integrity verdict a client cannot simply lie about. An operator who cannot yet do one of the above pairs with someone who can for that phase; the phases are ordered so static work, which needs no device, comes first.
+
 A mobile application is not a small web client. It ships its code, its embedded secrets, its API contracts, and often its business logic to a device the tester fully controls. It stores data in platform sandboxes that other apps, backups, and forensic tools may reach. It talks to backends that frequently trust it far more than they should, because the request came from the official app. Mobile pentesting exists to measure the gap between what the app assumes about its environment and what a hostile device, a hostile network, or a hostile user can actually do.
 
 This skill covers Android and iOS together because most products ship both, share a backend, and fail in parallel ways: hard-coded keys, broken certificate validation, sensitive data in logs and backups, weak local authentication, exported or deeplink-reachable functionality, and server-side checks that were implemented only in the client. Platform sections separate where the mechanics differ: APK structure, manifests, intents, and keystore on Android; IPA structure, plists, URL schemes, keychain, and FairPlay encryption on iOS.
@@ -223,6 +227,267 @@ The tables below are the working reference. Verify each lead in code or at runti
 | Timestamp or nonce | Replay an old signed test request | Replay rejected as stale or duplicate | The same request succeeds twice |
 | File type or size | Upload a type or size the UI forbids, within test limits | Server validates and rejects | Server stores or processes the forbidden file |
 
+### Android attack surface map
+Read the merged manifest first: libraries contribute components, so the shipped surface is larger than the app module's own manifest suggests.
+
+| Surface | Where declared | First test | MASVS / MASTG anchor |
+|---|---|---|---|
+| Exported activities | Manifest `android:exported`, intent filters | Start each from a test app; check for auth bypass and sensitive data display | MASVS-PLATFORM-1; MASTG-TEST-0364 |
+| Exported services | Manifest, AIDL interfaces | Bind/call each; check caller validation and returned data | MASVS-PLATFORM-1; MASTG-TEST-0365 |
+| Exported broadcast receivers | Manifest and runtime registration | Send crafted broadcasts; check action handling and extras trust | MASVS-PLATFORM-1; MASTG-TEST-0366 |
+| Content providers | Manifest `android:authorities`, grant flags | Query/insert/update/delete per URI; test path traversal in file providers | MASVS-PLATFORM-1, MASVS-STORAGE-2 |
+| Deep links / App Links | `BROWSABLE` filters, `autoVerify`, assetlinks.json | Claim the scheme in a test app; send crafted verified-link parameters | MASVS-PLATFORM-1 |
+| WebViews | Code: settings, bridges, URL loading | Load tester-controlled content; enumerate bridge surface | MASVS-PLATFORM-2 |
+| FileProvider shares | XML paths config | Request every configured root; look for over-broad roots such as `/` or external storage | MASVS-STORAGE-2 |
+| Custom permissions | Manifest `<permission>` | Check protectionLevel; `normal` is requestable by any app and protects nothing | MASVS-PLATFORM-1 |
+| Backup / extraction rules | `allowBackup`, `fullBackupContent`, `dataExtractionRules` | Attempt cloud-backup and device-transfer extraction separately on Android 12+ | MASVS-STORAGE-2 |
+| Network security config | `res/xml` config referenced from manifest | Parse per-domain cleartext, trust anchors, and pin-set with expiry | MASVS-NETWORK-1/2 |
+| Firebase / cloud config | `google-services.json`, strings, assets | Test database/storage rules with test credentials only where in scope | MASVS-STORAGE, MASVS-AUTH |
+| Native libraries | `lib/` per ABI | Inventory `.so` files; check for hard-coded keys and unsafe string functions | MASVS-CODE, MASVS-RESILIENCE |
+| Accessibility / device-admin requests | Manifest, code | Treat as high-risk capability; verify a genuine feature need | MASVS-PRIVACY, MASVS-PLATFORM |
+
+### iOS attack surface map
+| Surface | Where declared | First test | MASVS / MASTG anchor |
+|---|---|---|---|
+| Custom URL schemes | Info.plist `CFBundleURLTypes` | Register the same scheme in a test app; send crafted URLs | MASVS-PLATFORM-1; MASTG-TEST-0075 (custom URL schemes) |
+| Universal links | Entitlements `applinks:`, AASA file | Verify AASA is served over HTTPS without redirects; test parameter handling per path | MASVS-PLATFORM-1 |
+| Keychain items | Code: `SecItemAdd`, access groups | Dump item classes and access groups on the test device; check sharing groups | MASVS-STORAGE-1 |
+| App groups / shared containers | Entitlements | Inspect group containers for data readable by sibling apps or extensions | MASVS-STORAGE-2 |
+| App extensions | Bundled extension bundles | Review share, keyboard, widget, and network extensions as separate binaries with their own surface | MASVS-PLATFORM-1 |
+| ATS exceptions | Info.plist `NSAppTransportSecurity` | Enumerate `NSAllowsArbitraryLoads` and per-domain exceptions incl. media-only variants | MASVS-NETWORK-1; MASTG-TEST-0322/0342 (ATS exceptions) |
+| Queried schemes | Info.plist `LSApplicationQueriesSchemes` | A long list signals inter-app probing capability; verify feature need | MASVS-PRIVACY |
+| Pasteboard use | Code: `UIPasteboard` reads/writes | Check reads on launch, sensitive writes, and expiry options on copied secrets | MASVS-STORAGE-2, MASVS-PRIVACY |
+| Background modes | Info.plist `UIBackgroundModes` | Modes without a feature need widen silent data access and exfiltration paths | MASVS-PRIVACY |
+| Privacy manifest / required-reason APIs | `PrivacyInfo.xcprivacy` | Compare declared data use against observed traffic and storage | MASVS-PRIVACY |
+| FairPlay-encrypted binary | App Store builds | Store binaries are encrypted; dynamic work needs a decrypted dump from a jailbroken test device or an owner-provided build | MASVS-RESILIENCE |
+| Entitlements overall | Embedded provisioning profile | Check `get-task-allowed` (debuggable), keychain groups, associated domains | MASTG-TEST-0261 (debuggable entitlement) |
+
+### Exported component analysis, in depth (Android)
+Work component by component. The attribute alone is not the finding; reachability plus sensitive effect is.
+
+| Step | Action | What decides the rating |
+|---|---|---|
+| 1. Enumerate | List every component with `exported=true` or an intent filter, from the merged manifest | Components contributed by SDKs count; developers often do not know they ship them |
+| 2. Classify guard | Record `android:permission` and its protectionLevel per component | No permission, or a `normal`-level custom permission, means any installed app can call it |
+| 3. Read the handler | Trace what the component does with caller-supplied extras before any authentication | Extras are attacker input: URLs, file paths, account IDs, amounts |
+| 4. Invoke | Start/bind/send/query from a separate test app and from the shell | Shell invocation proves less than a test app does; some checks distinguish callers |
+| 5. Vary the caller | Repeat as an app with a different signature and with no permissions | Signature-level guards should fail closed here |
+| 6. Follow the data | Note data returned to the caller: activity results, provider cursors, service responses | A component that only returns data is still a storage finding (MASVS-STORAGE-2) |
+| 7. Check forwarding | Test whether the component forwards a caller-supplied intent onward under its own identity | Forwarding without sanitising is intent redirection (see next table) |
+
+Provider-specific checks:
+
+| Provider behaviour | Test | Failure signal |
+|---|---|---|
+| `exported` provider without permission | Query all advertised URIs | Rows returned to the test app |
+| `grantUriPermissions=true` with broad paths | Request URIs outside the intended share set | Files outside the share set are readable |
+| FileProvider with wide XML roots | Traverse configured roots | App-private databases or tokens reachable via `content://` |
+| SQL built from caller selection args | Send crafted selection/sort strings | Injection returns rows outside the caller's scope |
+| Write access without guard | Insert/update/delete as the test app | Data modified by an app with no relationship to the owner |
+
+### Intent injection and redirection (Android)
+Anchored in MASWE-0032 (insecure intents), mapping to MASVS-PLATFORM-1 and MASVS-STORAGE-2, with CWE-927 (implicit intent for sensitive communication) and CWE-940 (improper verification of source of a communication channel).
+
+| Variant | Mechanism | Test | Secure pattern |
+|---|---|---|---|
+| Implicit intent with sensitive extras | App sends an implicit intent carrying tokens or personal data | Monitor with a test receiver registered for the action | Explicit intents for internal communication (MASTG-BEST-0056) |
+| Intent redirection | Exported component takes a nested intent extra and starts it with its own identity | Supply a nested intent aimed at a non-exported component | Never forward caller intents without rebuilding and validating them |
+| Mutable PendingIntent with empty base | `PendingIntent` created without `FLAG_IMMUTABLE` and with an implicit base intent | Test app supplies fill-in extras that change the target or payload | Immutable PendingIntents over explicit intents (MASTG-BEST-0063); mutability flag is mandatory for apps targeting Android 12 (API 31)+ |
+| Sticky / unprotected broadcasts | Sensitive data sent as a broadcast any app can receive, or spoofed broadcasts the app trusts | Receive it with a test app; spoof it back and observe trust | Permission-protected broadcasts; runtime receivers declare export state (required for apps targeting Android 14) |
+| Activity result leakage | `startActivityForResult` flow returns sensitive results to an unverified caller | Call for a result from a test app | Verify caller; return the minimum result |
+| Deep-link intent injection | A `BROWSABLE` activity passes link parameters into privileged internal intents | Craft link parameters that select internal screens or actions | Allow-list destinations; validate every parameter server-side for sensitive actions |
+
+### Deep link and URL scheme abuse catalogue
+| Property | Android custom scheme | Android App Links | iOS custom scheme | iOS universal links |
+|---|---|---|---|---|
+| Claim model | Any app can register the same scheme | Domain verified via `assetlinks.json` served from the domain | Any app can register the same scheme; conflicts resolve unpredictably | Domain verified via the AASA file served over HTTPS, no redirects |
+| Hijack test | Test app registering the scheme receives links | Hijack of a *verified* link should fail; test unverified fallback paths and scheme fallback | Test app registering the scheme may receive links meant for the target | Test paths excluded in AASA and query/fragment handling per path |
+| Parameter abuse | Crafted parameters reach the handler with no origin proof | Origin is proven for the domain, not for parameter safety | Same as Android custom scheme | Same: verification proves the app, not the parameters |
+| Sensitive-action risk | Reset, payment, and account-linking links can be intercepted or forged | Lower interception risk; CSRF-style parameter abuse remains | Highest on iOS: no verification exists for schemes | Preferred route; still require in-app confirmation and a valid session for sensitive actions |
+| Fragmentation note | Older Android versions resolve scheme conflicts with a chooser; behaviour differs by OEM | Android 15 adds dynamic App Link components in `assetlinks.json`; older versions ignore dynamic rules, and invalid dynamic rules can fall back to broader manifest scope | Behaviour is stable across recent iOS; test on the oldest supported iOS in scope | AASA path rules are evaluated per iOS version; test exclusions on each major version in scope |
+
+Test set for every link handler: missing parameters, duplicated parameters, encoded traversal in path parameters, an `http` downgrade of an `https` link, a link opened while logged out, a link opened into a different account's session, and a link whose parameter is a URL the app then loads in a WebView (link-to-WebView chaining is the classic escalation).
+
+### WebView configuration catalogue
+Anchored in MASVS-PLATFORM-2 and the MASWE weakness family behind it: MASWE-0033 (JavaScript bridges), MASWE-0034 (file access), MASWE-0035 (loading untrusted content).
+
+| Setting / API (Android) | Risky value | What it enables | Test |
+|---|---|---|---|
+| `setJavaScriptEnabled` | `true` with untrusted content | Script execution in the WebView's origin context | Load tester content; not a finding alone — combine with the rows below |
+| `addJavascriptInterface` | Bridge object exposed to untrusted origins | JavaScript calls annotated native methods; pre-API 17 builds exposed all public methods incl. reflection to code execution | Enumerate bridge methods from tester content on each origin the WebView can reach |
+| `setAllowFileAccess` | `true` | `file://` access from web content | Attempt to read an app-private test file |
+| `setAllowFileAccessFromFileURLs` | `true` | File-origin pages read other files | Load a tester `file://` page and read across files |
+| `setAllowUniversalAccessFromFileURLs` | `true` | File-origin pages read any origin incl. app files (universal access) | Same, cross-origin |
+| `setAllowContentAccess` | `true` | `content://` provider access from web content | Read a tester provider URI |
+| `setWebContentsDebuggingEnabled` | `true` in release | Remote debugging of WebView content via developer tooling | Check debuggability of the release build's WebViews |
+| Safe Browsing meta-data | Disabled (`android.webkit.WebViewEnableSafeBrowsing` false) | Known-threat URLs load without the platform warning (MASTG-TEST-0399) | Load a Safe Browsing test URL |
+| `shouldOverrideUrlLoading` | Loads every navigation in-WebView | Phishing and bridge exposure follow arbitrary redirects | Navigate tester content through redirects off the allow-list |
+| Mixed content mode | `MIXED_CONTENT_ALWAYS_ALLOW` | HTTP subresources inside HTTPS pages | Load an HTTP subresource from tester content |
+
+| Setting / API (iOS) | Risky value | What it enables | Test |
+|---|---|---|---|
+| Legacy `UIWebView` | Present at all | Deprecated engine without WKWebView process isolation | Inventory the binary for the class |
+| `WKWebView` script message handlers | Handler registered without origin/frame checks | Any frame, incl. injected iframes, can call native handlers | Post messages from a tester iframe and subresource |
+| `javaScriptEnabled` / `allowsContentJavaScript` | Enabled with untrusted content | Same combination risk as Android | Load tester content and probe handlers |
+| `WKAppBoundDomains` | Broad registrable domains listed | Domain matching is by registrable domain; a subdomain entry can admit the parent domain's scope | Review the listed domains against intent |
+| File URL access (`loadFileURL` granting scope) | Grant broader than the single file/folder needed | Web content reads app-container files | Read a neighbouring test file |
+| Custom scheme handlers (`WKURLSchemeHandler`) | Handler serves app data without origin checks | Web content reaches native data paths | Request app-data URLs from tester content |
+
+Preferred modern patterns to credit when found: origin-scoped message listeners instead of a global bridge object, `WebViewAssetLoader`-style serving of local assets over `https://` URLs, Custom Tabs / `SFSafariViewController` for untrusted content (the host app cannot inspect that content, which is the point), and navigation allow-lists enforced in the navigation delegate/client.
+
+### Storage and backup posture, in depth
+Android storage locations and their exposure:
+
+| Location | Access model | Test focus |
+|---|---|---|
+| Internal files / `SharedPreferences` | App-private on a stock device; plain XML for preferences | Plaintext tokens; `MODE_WORLD_READABLE`/`MODE_WORLD_WRITEABLE` are always wrong (deprecated but still seen in old-target apps) |
+| SQLite / Room databases | App-private files | Unencrypted sensitive tables; SQLCipher presence and where its key lives |
+| External / shared storage | Scoped storage for apps targeting Android 10 (API 29)+, enforced from Android 11 (API 30); legacy behaviour persists for low targets | Sensitive files in shared locations readable by other apps holding media permissions, or by a PC over USB |
+| Encrypted storage wrappers | Keystore-wrapped keys (e.g. encrypted preferences) | Whether the wrapping key is hardware-backed and user-authentication-bound |
+| Logs (`logcat`) | Restricted on modern Android; readable by the owning app and via debug access | Tokens or personal data in release-build logging |
+| Backup: cloud backup and device transfer | Governed separately on Android 12+ by `dataExtractionRules`; legacy `fullBackupContent` before that | Test both paths separately; `allowBackup` alone does not describe either reliably |
+
+iOS storage locations and their exposure:
+
+| Location | Access model | Test focus |
+|---|---|---|
+| `NSUserDefaults` / plist files | Plaintext in the app container | Any secret or token present is a finding; this store is not for secrets |
+| Keychain | Access controlled by accessibility class and access groups (below) | Class choice, group sharing, survival after uninstall |
+| App container files | Governed by Data Protection class | File protection class per sensitive file (below) |
+| Core Data / SQLite | Plaintext unless encrypted | Same database checks as Android |
+| Backups (Finder/iCloud) | Items marked ThisDeviceOnly and files excluded via backup-exclusion do not migrate | Restore a test backup to a second test device and inventory what arrives |
+
+Keychain accessibility classes (iOS) — the class is the finding surface for MASVS-STORAGE-1:
+
+| Class | Available when | Migrates to a new device | Verdict guide |
+|---|---|---|---|
+| `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` | Device unlocked | No | Strict default for tokens and keys |
+| `kSecAttrAccessibleWhenUnlocked` | Device unlocked | Yes, via encrypted backup | Acceptable only when migration is intended |
+| `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` | After first unlock until reboot, incl. background | No | For items background tasks genuinely need |
+| `kSecAttrAccessibleAfterFirstUnlock` | After first unlock | Yes | Common default; flag for high-value items |
+| `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` | Unlocked, passcode set; item destroyed if passcode removed | No | Strongest class; use for the highest-value keys |
+| `kSecAttrAccessibleAlways*` | Always | Varies | Deprecated since iOS 12; any use is a finding to justify |
+
+Pair the class with `SecAccessControl` where step-up matters: `.biometryCurrentSet` invalidates the item when biometric enrolment changes; a bare `LAContext` boolean result proves nothing to a server, whereas a signature from a biometry-bound Secure Enclave key does.
+
+Data Protection classes for files (iOS): `NSFileProtectionComplete` (unreadable while locked), `NSFileProtectionCompleteUnlessOpen`, `NSFileProtectionCompleteUntilFirstUserAuthentication` (the default), and `NSFileProtectionNone`. Record the class per sensitive file; the default class on a health or finance file is a reportable gap for MAS-L2-profile apps.
+
+Android Keystore properties to record per key: hardware backing (TEE or StrongBox where present), `setUserAuthenticationRequired`, validity duration per use, purpose restrictions, and whether the key is invalidated on new biometric enrolment. A software-backed key with no user-authentication requirement protecting offline data is materially weaker than the same design hardware-backed, and the report must say which was found.
+
+### IPC and inter-app surfaces beyond components
+| Surface | Platform | Test | Risk |
+|---|---|---|---|
+| Shared keychain access groups | iOS | List groups; check which sibling apps/extensions share items | A weaker sibling app becomes the extraction path |
+| App groups shared containers | iOS | Inventory group container files | Same sibling-app exposure for files |
+| Pasteboard | Both | Check launch-time reads, sensitive writes, and (iOS) paste options with expiry/local-only flags | Cross-app leakage and silent snooping; newer OS versions notify on paste access — record the OS version |
+| Android `FileProvider` + intent grants | Android | Check grant persistence and URI scope | Grants outliving the share action |
+| Document / share extensions | Both | Send crafted files and URLs into the extension | Extensions parse attacker files with app privileges and often older code |
+| Widgets / app clips / instant surfaces | Both | Inventory mini-surfaces for data display without unlock | Lock-screen data exposure |
+| Bluetooth / NFC / nearby APIs | Both | Review pairing, data exchanged, and permission gating where the app uses them | Unauthenticated nearby data exchange |
+| Custom keyboards | iOS-led | A keyboard extension with full access can see and transmit keystrokes | Verify the app does not steer users to grant full access without need |
+
+### Network security config review checklist
+| Item | Android signal | iOS signal | Pass condition |
+|---|---|---|---|
+| Cleartext | `cleartextTrafficPermitted` per domain or global; `usesCleartextTraffic` | ATS exceptions per domain; `NSAllowsArbitraryLoads` | No cleartext for any domain carrying app data; legacy media-only exceptions scoped and justified |
+| Trust anchors | Config adds user CAs to trust for the app | Enterprise/distributed cert handling in code | Release builds trust system CAs only; user-CA trust is a debug-overrides entry only |
+| Debug overrides | `<debug-overrides>` present | ATS relaxed in the release plist | Overrides absent from the shipped release configuration |
+| Pin set | Pins with expiry and no backup pin | Pins in code/config without backup | At least one backup pin and a tested rotation path; an expired pin-set must not fail open |
+| TLS floor | Custom socket factories or old protocol enablement in code | `NSExceptionMinimumTLSVersion` lowered | Platform defaults (modern TLS) with no downgrade in code |
+| Certificate error handling | `onReceivedSslError` proceeding (WebView) | Delegate accepting server trust unconditionally | Errors abort; no proceed-on-error path in release |
+| Pinning coverage | Main API pinned; analytics/support/webview hosts unpinned | Same split | Every host carrying session or personal data pinned or explicitly risk-accepted |
+
+Version anchor for interception expectations: apps targeting Android 7 (API 24)+ trust only system CAs by default, so a user-installed test CA will not intercept them without config opt-in or instrumentation; apps targeting API 23 and lower trust user CAs by default. Cleartext is blocked by default for apps targeting Android 9 (API 28)+. State the target level in every network finding, because both defaults follow it, not the device.
+
+### MASVS-mapped test catalogue (execution checklist)
+Run every row or record why it is out of scope. IDs are MASVS v2.1.0 controls; test names follow MASTG v2.
+
+| MASVS control | Test | Method | Evidence |
+|---|---|---|---|
+| STORAGE-1 | Secrets live in Keystore/Keychain, not files | Static search + storage dump | Storage inventory per secret |
+| STORAGE-2 | No leakage via backups, logs, snapshots, clipboard, shared storage | Phases 3 checks per platform above | Backup extraction listing; snapshot screenshot |
+| CRYPTO-1 | No hard-coded keys protecting sensitive data | Static search + cipher trace | Trace excerpt per protected store |
+| CRYPTO-2 | Platform crypto, authenticated modes, secure random | Code review + trace | Algorithm/mode/IV table per operation |
+| AUTH-1 | Server performs authentication; no client-only gates | Replay + verdict flipping | Request/response pairs |
+| AUTH-2 | Biometric bound to a key operation | Instrumentation of the unlock path | Key-use trace, not a boolean |
+| AUTH-3 | Session lifecycle: expiry, refresh binding, logout and password-change invalidation | Replay per event | Per-event replay results |
+| NETWORK-1 | TLS everywhere, strict validation, no cleartext | Config review + interception attempts | Config excerpts; interception result per host |
+| NETWORK-2 | Identity pinning for developer-controlled endpoints | Pin inventory + bypass attempt | Pin mechanism and failure behaviour per host |
+| PLATFORM-1 | IPC used securely: components, intents, links, providers | Tables above | Per-component result table |
+| PLATFORM-2 | WebViews hardened | Catalogue above | Per-WebView settings table |
+| PLATFORM-3 | No sensitive data in UI leakage surfaces (snapshots, autofill hints, keyboard caches) | UI exercise on sensitive screens | Screenshots; field property review |
+| CODE-1 | App is updatable and signature-checked | Build review | Update mechanism description |
+| CODE-2 | Dependencies inventoried and free of known exploitable versions in used features | Dependency inventory | Version table with usage confirmation |
+| CODE-3 | No debug/development features in release | Manifest/plist + dormant screen enumeration | Debug feature inventory |
+| RESILIENCE-1 | Platform integrity validated (root/jailbreak, attestation) | Section below | Verdict-handling evidence, esp. server side |
+| RESILIENCE-2 | Anti-tampering / repackaging resistance in proportion | Repackage test build where in scope | Modified-build behaviour |
+| RESILIENCE-3 | Anti-static-analysis: obfuscation quality | Re-locate Phase 2 logic in the shipped build | Time-to-locate notes |
+| RESILIENCE-4 | Anti-dynamic-analysis: debugger/instrumentation detection | Bypass attempt log | Detections fired and effort per bypass |
+| PRIVACY-1 | Data minimised, purposes declared | Permission and traffic inventory vs declared purposes | Purpose-vs-actual table |
+| PRIVACY-2 | Tracking/identifiers controlled, consent honoured | SDK and identifier inventory | Identifier table per SDK |
+| PRIVACY-3 | Privacy notices and choices functional | Exercise consent and deletion flows | Flow results |
+| PRIVACY-4 | No data shared with third parties beyond declarations | Traffic destination inventory | Destination table |
+
+Note on levels, resolved: MASVS v2 removed the old L1/L2/R verification levels from the standard itself. Depth is now chosen via the MAS testing profiles (MAS-L1 baseline, MAS-L2 defence-in-depth for sensitive apps, MAS-R resilience, MAS-P privacy). Reports that cite only deprecated v1 test IDs or L-levels are using a superseded scheme; name the profile used.
+
+### Root and jailbreak detection assessment
+OWASP's position, which this skill follows: resilience controls raise attacker cost; their absence does not in itself constitute a vulnerability (MASVS-RESILIENCE). Rate the bypass by what it unlocks, never as a standalone severity.
+
+| Layer | Android signals | iOS signals | Assessment method |
+|---|---|---|---|
+| Heuristic checks in app code | Known su paths, Magisk artefacts, test-keys build tags, writable system paths | Known jailbreak file paths, Cydia/Sileo presence, fork/sandbox-escape probes, URL scheme probes | Inventory statically; note that every heuristic is hookable |
+| Framework / library detection | Commercial RASP or open-source root checks | Commercial RASP or open-source jailbreak checks | Record library and version; test standard bypass effort |
+| Key attestation | Android key attestation chain from Keystore | Not applicable in this form | Verify the chain is checked server-side, incl. boot state |
+| Server-verified attestation | Play Integrity verdict verified on the server: app integrity (`PLAY_RECOGNIZED`), device integrity (`MEETS_DEVICE_INTEGRITY`; `MEETS_STRONG_INTEGRITY` adds hardware-backed proof and, on Android 13+, a security update within the last year) | App Attest: Secure Enclave key attested by Apple, assertions verified on the server per request | The decisive test: replay requests with no/invalid/replayed verdicts and confirm rejection. App Attest proves a genuine app instance; it is not by itself a jailbreak detector |
+| Response design | Hard block vs tiered response | Same | Tiered responses (allow, limit, step up, deny) with a report-only measurement period are the mature pattern; a client-side hard block alone is the weakest |
+
+Legacy note: SafetyNet Attestation is deprecated and replaced by Play Integrity; findings or fixes that still reference SafetyNet as the target design are outdated. Likewise `DeviceCheck` is an Apple framework, not an Android attestation API; do not let a report mix the two platforms' mechanisms.
+
+Effort recording standard: for each detection, record the bypass class used (public hook script, custom hook, binary patch, environment choice such as a non-rooted gadget build), wall-clock effort, and whether detection telemetry reached the server. A detection that fires silently and reports is worth more to the owner than one that only blocks locally.
+
+### Platform version fragmentation effects on findings
+The same build behaves differently across versions because many defaults key off the app's `targetSdkVersion` (Android) or the OS version (iOS). A finding is incomplete without the version matrix it was proven on.
+
+| Behaviour | Version hinge | Testing consequence |
+|---|---|---|
+| Exported by default with intent filters | Android before 12 (API 31): implicit export; from API 31 an explicit `android:exported` is mandatory when a filter exists | Old-target builds in the wild still carry implicitly exported components; check the target, not just the manifest text |
+| PendingIntent mutability | Explicit mutability flag required for apps targeting Android 12+ | Mutable-by-omission findings apply to lower targets |
+| User CA trust | Target API 24+ distrusts user CAs by default | Interception setup differs per target; a "pinning works" result on an old target may only prove the default |
+| Cleartext default | Blocked by default for target API 28+ | A cleartext finding on a low-target app is a default, not a decision; still report it |
+| Scoped storage | Introduced Android 10, enforced for target API 30+ | External-storage findings depend on target and on legacy-storage flags |
+| Runtime receiver export flags | Required for apps targeting Android 14 | Broadcast spoofing surface differs by target |
+| Foreground service types | Required for apps targeting Android 14 | Background data access paths differ; affects offline-collection findings |
+| Install floor | Devices on Android 14 cannot install apps targeting below API 23; Android 15 raises the floor to API 24 | The oldest testable configuration moves each release; record the floor of the lab |
+| Granular media permissions | Android 13 replaces broad storage reads; Android 14 adds selected-photos partial access | Photo-access findings must name the permission actually held |
+| iOS keychain `Always` classes | Deprecated since iOS 12 but still accepted by the API | Presence is a code finding even on current iOS |
+| iOS pasteboard transparency | Paste notifications and restrictions arrived progressively (iOS 14 banner, later permission prompts for programmatic paste) | A snooping result must name the iOS version; behaviour is not portable across versions |
+| Jailbreak availability | Public jailbreaks lag current iOS and cover limited chip/iOS combinations | Dynamic iOS results often come from older iOS than users run; label them and cover current iOS on a stock device for the controls that allow it |
+
+Reporting rule: every finding states device OS, app target level, and device state. Where a control's behaviour is version-gated, test the oldest and newest configurations in scope and report both results rather than averaging them.
+
+### Adversary grounding
+What real mobile adversaries do, from public sources, and the assessment behaviour it justifies. ATT&CK for Mobile is the anchor taxonomy.
+
+| Adversary behaviour (public record) | ATT&CK Mobile anchor | What it means for this assessment |
+|---|---|---|
+| Abusing Android Accessibility services to read screens, capture input, and act on behalf of the user — a staple of Android banking trojans and spyware | T1453 Abuse Accessibility Features | Inventory accessibility usage in the target app and test overlay/accessibility abuse paths against sensitive screens |
+| Collecting protected user data at scale: SMS, contacts, call logs | T1636 Protected User Data (incl. .002 Call Log, .003 Contact List, .004 SMS Messages) — among the most-used Mobile techniques in ATT&CK's dataset | Permission-to-data mapping is a primary test, not paperwork: prove what an app with each granted permission can actually read |
+| Reading notifications, including one-time codes, and dismissing them to hide arrival | T1517 Access Notifications | Test notification content on lock screens and whether sensitive notifications persist |
+| Capturing clipboard content such as passwords copied from password managers | T1414 Clipboard Data | Clipboard tests in Phase 3 mirror a documented adversary technique, not a theoretical one |
+| Audio, screen, and location collection by commodity spyware and stalkerware | T1429 Audio Capture; T1616 Call Control; location tracking techniques | Review sensor permissions and background access against declared features |
+| Exploit-led implants (publicly documented examples include Pegasus and the Operation Triangulation campaign) collecting data with no permission prompts at all | T1658 Exploitation for Client Execution; T1575 Native API | For high-risk-user apps, patch currency, platform integrity, and minimising data held on device matter more than permission hygiene; state this honestly instead of implying app-level tests stop this class |
+| Hiding logic in native code to resist Java-level analysis | T1575 Native API | Native libraries are in static scope, not an afterthought |
+| Scheduling work through platform job schedulers for persistence and timed collection | T1603 Scheduled Task/Job | Inventory WorkManager/JobScheduler and background-mode usage and what each job touches |
+
+Proven-in-the-wild vs lab-only, stated plainly: accessibility abuse, notification capture, clipboard capture, and protected-data collection are documented across large numbers of real malware samples in ATT&CK Mobile. Exploit-chain implantation is proven but rare and resourced. By contrast, many assessment techniques in this file (verdict flipping, bridge enumeration on a test build) are lab methods for measuring the app's resistance; do not report them as if adversaries need them — adversaries use the rows above.
+
+### Worked walkthrough: deep link to WebView to bridge (test build, placeholders)
+1. Static: the manifest shows a `BROWSABLE` activity accepting `app://open?url=`; code review shows the parameter passed unvalidated to a WebView that has a bridge object registered and JavaScript enabled. MASVS-PLATFORM-1 and PLATFORM-2 leads, not yet findings.
+2. Reachability: a separate test app (and a plain web page in a browser on the test device) opens the link with `url` pointing at tester-controlled content. The app loads it in the WebView with no origin check. Lead confirmed as reachable by any app and any web page.
+3. Bridge surface: the tester page enumerates the bridge and calls a read method, receiving a test-account value planted for the test. No production data is touched; the planted value proves the data path.
+4. Server check: the bridge method returns only what the local session already holds; no forged server state is accepted when the captured requests are replayed with altered identifiers. Impact is therefore local-data exposure to any link sender, rated accordingly — not inflated to account takeover.
+5. Fix verified on the retest build: the link handler allow-lists hosts, external content opens in a Custom Tab, and the bridge is replaced by an origin-scoped message listener. Steps 2-3 now fail at the allow-list.
+
 ### Worked example of a complete path
 Names below are placeholders from a test engagement, not real targets.
 
@@ -244,6 +509,151 @@ Path:
 
 Fix:
 - Decide entitlement on the server from the account record on every premium request, ignore client-declared entitlement, and invalidate tokens server-side on logout. Retest by repeating steps 2 to 5 on the fixed build: local unlock may remain cosmetically possible, but steps 4 and 5 must fail.
+
+### Cross-platform and hybrid app surfaces
+Flutter, React Native, Xamarin/.NET, and Cordova/Capacitor apps fail in their own ways on top of the platform failures above. Identify the framework in Phase 2 (bundle contents and library inventory make it obvious) and add its rows.
+
+| Framework signal | Extra surface to test | Typical failure |
+|---|---|---|
+| Flutter (`libflutter.so`, `App.framework`) | Dart code is compiled, not absent: inventory the snapshot strings; platform channels are the bridge equivalent | Secrets and endpoints in Dart strings; platform-channel methods callable beyond intent; pinning implemented in Dart while native traffic bypasses it |
+| React Native (JS bundle, Hermes bytecode) | The JS bundle ships in the package and is readable or decompilable; native modules are the bridge equivalent | Business logic and keys in the bundle; debug bridge left reachable; OTA update channel (code push) accepting unsigned updates |
+| Cordova / Capacitor (bundled `www/`) | The whole web app ships as files; plugin bridges expose device APIs | Allow-list set to `*` so any loaded content reaches every plugin; XSS in bundled content becomes native access |
+| Xamarin / .NET MAUI (assemblies) | Managed assemblies decompile cleanly | Same hard-coded secret pattern, in an artefact teams assume is opaque |
+| Unity / game engines | Engine activity exported by default in some templates; engine scripting bridge via intent extras has existed in Unity runtime surfaces | Exported engine activity accepting crafted extras; test what the engine does with attacker-supplied launch parameters |
+| Shared native libraries (both platforms) | One vulnerable `.so`/framework ships in both apps | A finding proven on Android must be retested on iOS, not assumed |
+
+Framework rule: a cross-platform finding is reported per platform with per-platform evidence. "The framework does it" is never the root cause in a report; the shipped configuration is.
+
+### Token and session deep catalogue
+| Token property | Test | Failure signal |
+|---|---|---|
+| Access token lifetime | Capture issue time; replay at intervals with a test account | Lifetime far beyond the product's stated policy |
+| Refresh token binding | Move a test refresh token to a second test device/profile | Refresh succeeds from an unbound context where the product claims device binding |
+| Refresh rotation | Refresh twice with the same test refresh token | Reuse of a rotated-out token succeeds (no reuse detection) |
+| Token storage class | Locate each token type in storage | Refresh token in a weaker store than the access token (inverted protection) |
+| Token in transit to third parties | Inventory every host receiving the session token | Token sent to analytics/support SDK endpoints |
+| Token in URLs | Review link, redirect, and WebView flows | Token in a URL means it lands in logs, history, and referrer headers |
+| Account switching residue | Log in as test account B after A on the same install | A's data, tokens, or cached content visible to B |
+| Multi-device session visibility | Check whether the product lists/revokes sessions | A stolen-token scenario has no user-visible revocation path (report against product policy) |
+
+### Emulator, simulator, and device fidelity
+| Capability | Physical device | Emulator / simulator | Rule |
+|---|---|---|---|
+| Biometric-bound key operations | Real behaviour | Simulated success paths only | Biometric findings require a physical device |
+| Hardware-backed keystore / Secure Enclave | Real behaviour | Software emulation; iOS Simulator lacks Secure Enclave behaviour | Key-backing claims require a physical device |
+| Play Integrity / App Attest verdicts | Real verdicts | Verdicts differ or are unsupported (App Attest `isSupported` is false in the Simulator) | Attestation findings require a physical device |
+| Pinning and TLS behaviour | Real | Generally faithful | Either is acceptable; record which was used |
+| Root/jailbreak-dependent results | Real compromised state | Rooted emulator images approximate Android root; no iOS equivalent approximates a jailbreak faithfully | Label the environment precisely; never present an emulator result as a device result |
+| Snapshot, clipboard sync, handoff | Real OS behaviour | Partially simulated | UI-leakage findings prefer a physical device |
+
+### Reporting per platform
+Identical weaknesses rate and read differently per platform. Split the report's findings by platform even when the root cause is shared code.
+
+| Report element | Android specifics | iOS specifics |
+|---|---|---|
+| Build identity | Package name, versionName/versionCode, target and min API levels, ABI tested | Bundle ID, marketing version/build, minimum iOS version, device chip generation where relevant (arm64e behaviour differs) |
+| Storage findings | Name the exact store: preferences file, database path, external location, backup rule set (cloud vs device transfer) | Name the store plus the Keychain accessibility class or Data Protection class — the class is part of the finding |
+| Component findings | Component name, exported value, guarding permission and its protectionLevel | Scheme or universal-link path, AASA state, handler validation |
+| Network findings | Target API level (defaults follow it), config file excerpt, pin-set expiry | ATS keys excerpted, exception domains listed individually |
+| Resilience findings | Root method family (e.g. systemless root), Play Integrity verdicts observed and server response | Jailbreak status and iOS version of the jailbroken device, App Attest server response; state plainly when current iOS could not be jailbroken and which results therefore come from older iOS |
+| Retest condition | Same package lineage, same API-level matrix | Same bundle lineage, same iOS-version matrix |
+
+Shared-code findings (one backend, one design flaw) get one root-cause narrative and two platform evidence sets. Never merge the evidence: a control can hold on one platform and fail on the other through different defaults, and the merged report would hide exactly that.
+
+### Additional worked walkthrough: backup extraction to session replay (test data only)
+1. Baseline: on the stock test device, log in with a test account, generate activity, and confirm the session works.
+2. Extraction: produce a backup through the platform path in scope (Android device-transfer rules and cloud-backup rules tested as separate runs; iOS Finder backup restored to a second test device). Inventory the app data that arrives, keyed to the storage tables above.
+3. Triage: the session token is present in a preferences file inside the Android device-transfer set because `dataExtractionRules` excluded it from cloud backup but not from device transfer — a split that `allowBackup` alone would never have revealed.
+4. Replay: restore the extracted data set onto a clean test profile and replay the token against the staging backend with the test account. The server accepts it: the token was neither device-bound nor invalidated.
+5. Rating: two findings, not one — a storage/backup finding (MASVS-STORAGE-2: token included in a transferable backup set) and an authentication finding (MASVS-AUTH-3: portable, unbound session). Each carries its own fix: exclude the file from both rule sets or store the token in the Keystore, and bind or shorten the session server-side.
+6. Retest: repeat steps 2-4 on the fixed build; both the extraction inventory and the replay must come back negative.
+
+### Push notification, offline content, and telemetry surfaces
+| Surface | Test | Failure signal |
+|---|---|---|
+| Push payload content | Send test pushes carrying realistic test content; inspect lock-screen and notification-log behaviour | Sensitive content in the payload itself instead of a fetch-on-open design |
+| Push-driven deep links | Craft push-style links with hostile parameters | Notification links bypass the validation applied to web links |
+| Offline downloaded content | Download test content for offline use; inspect storage class and licence checks | Premium/offline content stored unencrypted with a client-only licence check |
+| Media DRM configuration | Review the DRM scheme and licence flow at the level the scope allows | Licence or key handling done entirely client-side with no server verdict |
+| Analytics and crash telemetry | Inventory events leaving the device during sensitive flows | Screen names, account identifiers, or content identifiers sent to third parties beyond the privacy declaration |
+| Support / feedback uploads | Exercise the in-app support upload | Logs or databases bundled into support uploads without user visibility |
+| Error and debug endpoints | Review error-report payloads from test crashes | Tokens or request bodies included in crash reports |
+| Screenshot in notifications / widgets | Check what widgets and notifications render while locked | Account balances or messages visible without unlock |
+
+### Native and managed code review priorities
+| Priority | Where | What to look for |
+|---|---|---|
+| 1 | JNI / native bridges | Native code receiving Java-layer input without length or type checks; memory-safety issues in parsers of file or network data |
+| 2 | Bundled crypto or integrity code in native form | Keys or verdict logic moved to native code as "hiding" — assess by extraction effort, not by assumption |
+| 3 | Binary protections (iOS) | Position-independent executable, stack canaries, automatic reference counting — the MASTG binary-protection checks (MASTG-TEST-0228/0229/0230 family) |
+| 4 | Binary protections (Android native) | PIE, stack canaries, RELRO on shipped `.so` files |
+| 5 | Managed obfuscation mapping | Whether string encryption and control-flow obfuscation cover the sensitive classes found in Phase 2 or only rename them |
+| 6 | Third-party SDK versions | Match the dependency inventory against known-vulnerable versions, then confirm the vulnerable feature is used before rating (an unused vulnerable component is a hygiene note) |
+| 7 | Update mechanism | Signature verification of any self-update or code-push channel; a channel that can deliver unsigned code outranks most findings in the app |
+
+### Permission and privacy review matrix
+| Check | Method | Finding shape |
+|---|---|---|
+| Permission vs feature | Grant/deny each runtime permission and exercise the feature set | Feature works fully with a permission denied (the permission was never needed) or breaks silently (undisclosed dependency) |
+| Permission timing | Note when each permission is requested | Sensitive permissions requested at first launch before any feature context (MASVS-PRIVACY) |
+| Identifier inventory | List every identifier leaving the device: advertising ID, vendor ID, install IDs, device fingerprints | Identifiers collected beyond the privacy declaration, or collected after consent withdrawal |
+| Consent withdrawal effect | Withdraw consent and re-run the traffic capture | Collection continues unchanged — the consent UI is decorative |
+| Account deletion effect | Delete the test account; check local data, server response, and subsequent traffic | Local data persists, or the "deleted" account's identifiers keep being transmitted |
+| Third-party destination inventory | List every distinct host receiving data during a full feature walk | Destinations absent from the product's privacy disclosures |
+
+### Engagement planning: coverage by build and device matrix
+Plan the matrix before testing starts; gaps discovered at reporting time cannot be retested cheaply.
+
+| Dimension | Minimum coverage | Why |
+|---|---|---|
+| Builds | The exact store build plus, where provided, a debuggable twin | Store build proves shipped behaviour; the twin saves instrumentation time — findings are proven on the store build |
+| Device states | Stock current OS; instrumentable (rooted/jailbroken); stock oldest supported OS | Separates stock findings from compromised-device findings and exposes version-gated defaults |
+| Accounts | Unauthenticated, standard, premium/privileged, and a second standard account | Cross-account replay needs two accounts; entitlement tests need the tier pair |
+| Network states | Normal, offline, captive-portal style failure, and app-backgrounded transitions | Storage and session flaws surface at transitions, not in steady state |
+| App states | Fresh install, upgraded install (previous version's data present), logged-out, account-switched | Upgrade residue and account-switch residue are recurring finding classes |
+
+Upgrade testing deserves emphasis: install the previous release, populate it with test data, then upgrade in place. Data stored under the old version's weaker scheme frequently survives the upgrade untouched, so a fix that protects new installs may leave every existing user exposed — and only this test shows it.
+
+### Platform-specific pitfalls that produce false findings
+| Pitfall | Platform | Correction |
+|---|---|---|
+| Reporting user-CA interception failure as "pinning" | Android | For target API 24+ the platform default already distrusts user CAs; identify the actual pinning mechanism before crediting one |
+| Reporting SafetyNet failure as a current control gap | Android | SafetyNet is deprecated; assess against Play Integrity |
+| Treating a jailbroken-device result as current-iOS behaviour | iOS | The jailbroken device runs older iOS by necessity; pair it with stock current-iOS testing and label both |
+| Calling keychain persistence after uninstall a bug by itself | iOS | Keychain items can survive app deletion by platform design; the finding is failing to clear them on first launch after reinstall, where the product requires it |
+| Rating `AfterFirstUnlock` as wrong for all items | iOS | Background features legitimately need post-first-unlock access; rate per item value, not per class name |
+| Assuming ATS covers every connection | iOS | ATS governs the standard loading system; custom socket code and some SDK paths sit outside it — test the traffic, not the plist alone |
+| Assuming the network security config covers WebView traffic | Android | WebView TLS error handling is a separate path (`onReceivedSslError`); test it separately |
+| Crediting obfuscation as encryption | Both | Obfuscated keys are extracted keys with extra steps; report extraction effort honestly and rate the key by what it unlocks |
+
+### Session planning and evidence discipline per phase
+| Phase | Time sink to expect | Evidence discipline |
+|---|---|---|
+| Static (Phase 2) | Decompilation of large or obfuscated builds; merged-manifest reconstruction | Save the decoded manifest and the exact decompiler output version; later claims cite file and class, so keep the tree |
+| Storage (Phase 3) | Exercising enough features to populate every store | Snapshot the storage tree before and after each feature so writes are attributable to actions |
+| Instrumentation (Phase 4) | Anti-analysis friction on hardened builds | Keep hook scripts versioned; a result without its script is not reproducible evidence |
+| Network (Phase 5) | Pinning mechanisms that need per-library bypasses | Capture the bypass method per host; different SDKs pin differently inside one app |
+| Platform interaction (Phase 6) | Building the test-app harness for component and link tests | The harness is evidence tooling: keep it, with its own source, in the engagement folder |
+| Resilience (Phase 7) | Bypass effort varies by an order of magnitude between apps | Log wall-clock effort per control as you go; reconstructing it afterwards produces fiction |
+
+### Quick triage order for a first day on a new app
+1. Decode the manifest/plist and complete both attack surface maps above.
+2. Grep the decompiled code for the storage, crypto, WebView, and logging sinks in the catalogues above; framework API names survive obfuscation even when app class names do not.
+3. Run the app once on the stock profile with interception attempted; record which hosts accept the test CA and which refuse, per host.
+4. Dump the storage tree after a full feature walk and read it before instrumenting anything — the highest-value findings are usually already on disk.
+5. Only then start Phase 4 instrumentation, aimed at the leads the first four steps produced.
+
+### Retest delta checklist
+A retest is a diff, not a rerun of everything. For each original finding, retest the exact path; then check the neighbouring surface the fix touched.
+
+| Fix pattern | Retest must also check |
+|---|---|
+| Component un-exported | The feature still works in-app; no SDK re-exports it in the merged manifest |
+| Token moved to Keystore/Keychain | Upgrade path: tokens stored by the old version are migrated or invalidated, not orphaned in the old store |
+| Pin added or rotated | Backup pin works; expired-pin behaviour; WebView and SDK hosts were not left unpinned by the change |
+| Server-side entitlement enforcement | Sibling endpoints enforcing the same entitlement were fixed too, not only the reported one |
+| Backup exclusion added | Both Android rule paths (cloud and device transfer) and the iOS restore path retested |
+| Attestation enforced server-side | Replay and missing-verdict cases rejected; legitimate older devices in the user base are not locked out contrary to policy |
 
 ## Tooling
 Use tools on your own workstation and test devices. Record name and version for every tool whose output you cite, and never invent local paths: install locations vary, so refer to tools by name and role.
@@ -380,3 +790,12 @@ Before claiming this assessment is complete, confirm each item honestly:
 - [ ] Test accounts, modified builds, captures, and decompiled output were cleaned up per the data record.
 - [ ] Coverage against MASTG areas is stated, including anything not tested and the reason.
 - [ ] The highest-risk path was walked through with the owner, with the server-side fix named.
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+- OWASP Mobile Application Security project (mas.owasp.org): MASVS v2.1.0 control groups and IDs, MASTG v2 test catalogue (including MASTG-TEST-0364/0365/0366 exported components, MASTG-TEST-0399 WebView Safe Browsing, MASTG-TEST-0261 debuggable entitlement, MASTG-TEST-0322/0342 ATS), MASWE weakness catalogue (MASWE-0032 insecure intents, MASWE-0033/0034/0035 WebView family, MASWE-0051 root/jailbreak detection), and MASTG knowledge articles on WebViews and Android IPC.
+- MITRE ATT&CK for Mobile (attack.mitre.org): TA0035 Collection and the techniques cited in Adversary grounding (T1453, T1517, T1414, T1429, T1533, T1575, T1603, T1636 and sub-techniques, T1658).
+- Android Developers documentation: behaviour changes per API level (explicit `android:exported` and PendingIntent mutability at API 31, scoped storage at API 29/30, foreground service types and receiver export flags at API 34, install floors), network security config, App Links and `assetlinks.json`, Play Integrity verdict documentation, and Google Play target API requirements.
+- Apple Developer and Apple Platform Security documentation: Keychain accessibility classes and `SecAccessControl`, Data Protection classes, App Transport Security, universal links and the AASA file, App Attest, and required-reason APIs / privacy manifests.
+- Practitioner sources used as learning indexes only (checked against the primary sources above, never copied): published Android pentesting checklists derived from the MASTG, WebView hardening write-ups summarising MASWE-0033/0034/0035, and root/jailbreak-detection explainers summarising MASVS-RESILIENCE and server-verified attestation practice.
+- Vendor mobile threat reporting (platform security bulletins and mobile malware family write-ups) was used only to corroborate the ATT&CK Mobile behaviour rows; where a vendor claim could not be matched to ATT&CK or a platform document, it was left out.

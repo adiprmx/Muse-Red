@@ -17,6 +17,42 @@ A database security assessment answers five questions, in order:
 4. **Configuration** — which dangerous features are enabled: remote administration, file read/write from SQL, command execution, external calls, unauthenticated modes, verbose error and log leakage?
 5. **Evidence and audit** — if something went wrong tomorrow, would the logs prove what happened, and are those logs protected from the database's own administrators?
 
+Level: Operator
+Prerequisites and core concepts the assessor must already hold:
+- SQL literacy on every engine in scope: catalog and system views,
+  grant and role syntax, and how to read effective (inherited)
+  privileges rather than only direct grants.
+- Network literacy: listeners, binding, firewalls and security
+  groups, TLS handshake and certificate verification, and the
+  difference between offered, allowed and required encryption.
+- Identity literacy per engine: each engine has a different
+  authentication and authorization model (detailed under
+  Techniques). There is no universal database account model.
+- Operating-system literacy: the service account the engine runs
+  as decides the blast radius of every file and command feature.
+- Evidence discipline: settings are read back from the running
+  server, not only from files, because dynamic changes drift
+  from files and files drift from running servers.
+Core concepts that recur through every phase:
+- Capability is evidence: a dangerous privilege or feature is a
+  finding on its own; demonstrating host compromise on production
+  is never required to prove it exists.
+- Chain over checkbox: severity follows the full path from
+  reachability, through authentication, to privilege, to impact.
+- The second copy decides: backups, replicas, snapshots and
+  exports routinely carry the same data with weaker controls.
+- Edition matters: audit, encryption and authentication features
+  differ between community, enterprise and managed editions of
+  the same engine. Record the edition with every finding.
+Outdated-assumption warning: guidance written when MongoDB and
+Elasticsearch shipped with no authentication by default, when
+PostgreSQL md5 was the normal password method, or when Redis had
+only a single shared password predates current defaults
+(Elasticsearch 8 enables security by default, PostgreSQL 14 and
+later default to scram-sha-256 verifiers, Redis 6 and later add
+ACL users and TLS). Always verify the observed version defaults
+instead of assuming either the old or the new posture.
+
 The assessment covers five engines, because real environments mix them:
 
 - **MySQL and MariaDB** — the default database of the web stack, frequently exposed, frequently running with a powerful `root` account and dangerous global privileges such as `FILE`, `SUPER`, and `GRANT OPTION`.
@@ -130,6 +166,27 @@ Work the phases in order for each engine in scope. Later phases assume the inven
 3. Typical safe validations: reading the planted record with an over-privileged application account, connecting from a segment that should be blocked, or showing that a disabled audit setting records nothing for the test event.
 4. Never validate by extracting real data, executing host commands on production, or writing files outside the agreed test location.
 
+### Worked walkthrough - exposed PostgreSQL instance, end to end
+A composite walkthrough using only the phases above; values are
+illustrative and every demonstration uses planted test records.
+| Step | Action | Evidence captured |
+|---|---|---|
+| 1 | Reconcile discovery against inventory | Host and port found; instance absent from inventory |
+| 2 | Test reachability from user segment and server segment | Connect succeeds from both; labelled per vantage point |
+| 3 | Read TLS posture with a clear-text and a TLS attempt | TLS offered, not required; self-signed certificate |
+| 4 | Review host rules from the server side | Broad CIDR entry with password auth; no trust entries |
+| 5 | List roles and superuser attributes | Bootstrap superuser plus two unexpected superusers |
+| 6 | List effective privileges for the application role | Application role holds superuser: least privilege fails |
+| 7 | Check dangerous capability set | Server-side COPY and program execution reachable by that role |
+| 8 | Check logging settings and fire the test event | log_connections off; failed login leaves no record |
+| 9 | Review backups for the instance | Nightly dump in a broadly readable share, unencrypted |
+| 10 | Write the chain as Evidence, Finding, Path | User segment reachability plus superuser application role plus no audit |
+Lessons the walkthrough enforces:
+- No single step is the finding; the chain is the finding.
+- The capability (step 7) was proven by privilege listing,
+  not by executing a host command on production.
+- The audit gap (step 8) converts a bad configuration into an
+  un-investigable one, which is why it is reported separately.
 ### Phase 8 — Reporting and retest
 1. Write findings as Evidence -> Finding -> Path (see Evidence & reporting).
 2. Prioritise by chain position: an exposed, unauthenticated instance outranks a hardening nit on an unreachable one.
@@ -259,6 +316,221 @@ For every instance, record the exact version and assess it explicitly:
 | Do replicas and secondaries match the primary's version? | Version skew between cluster members is common and hides the weakest member from version-only reviews |
 | Is there a working upgrade path? | Note end-of-life engines with no in-place upgrade route; the remediation is a migration project and should be reported as one, with interim controls |
 
+### Authentication and authorization model per engine
+| Engine | Authentication model | Authorization model | Assessor focus |
+|---|---|---|---|
+| MySQL / MariaDB | Accounts are user plus host pairs; pluggable authentication plugins (native password, caching_sha2_password in MySQL 8, PAM, LDAP in enterprise builds) | Global, database, table, column and routine privileges; roles exist (MySQL 8, MariaDB 10.0.5 and later) but legacy grants are direct | Host part of every account; plugin per account; roles actually activated at login |
+| PostgreSQL | pg_hba.conf decides method per source: trust, reject, md5, scram-sha-256, peer, ident, cert, GSSAPI, LDAP, RADIUS | Roles are both users and groups (LOGIN attribute separates them); privileges on objects plus role attributes (SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS) | First matching hba line wins; role attribute sprawl; PUBLIC grants and default privileges |
+| Microsoft SQL Server | Windows authentication (integrated) versus SQL logins (mixed mode); contained database users; Entra ID principals on Azure SQL | Fixed and user-defined server roles, database roles, securable permissions; sysadmin bypasses permission checks | Mixed-mode necessity; sysadmin membership; contained users that survive instance moves |
+| MongoDB | SCRAM (SCRAM-SHA-1, SCRAM-SHA-256), X.509 certificates, LDAP and Kerberos in Enterprise and Atlas; localhost exception allows first-user creation on a fresh instance | Role-based access control: built-in and user-defined roles scoped to databases; resource and action model | Authorization actually enabled; localhost exception already consumed; role scope per application |
+| Redis | Pre-6: single requirepass password (or none). Redis 6 and later: ACL users with passwords, key patterns, command and channel rules; TLS client certificates as an additional layer | No roles in the relational sense: the ACL rule set IS the authorization; the default user historically holds all commands on all keys | Default user restrictions; per-application ACL users; dangerous-command rules |
+| Elasticsearch | 7.x and earlier: security off unless X-Pack security enabled. 8.x: security on by default, native and file realms, API keys, tokens, SAML and OIDC in licensed tiers | Role-based: cluster privileges, index privileges and document and field level security in licensed tiers | Version decides the default; anonymous access setting; API key scope and expiry |
+| Cassandra | Default AllowAllAuthenticator (no authentication) versus PasswordAuthenticator; internal or LDAP-backed authentication in DataStax variants | CassandraAuthorizer with roles and permissions per keyspace and table; superuser role concept | Authenticator and authorizer settings together; default cassandra superuser password rotated |
+
+### Privilege-escalation chains per engine (documented)
+Each chain names the documented privilege or feature that carries
+it. Verify the privilege; do not execute the end state on production.
+| Engine | Starting privilege or feature | Documented escalation path | End state |
+|---|---|---|---|
+| MySQL / MariaDB | FILE privilege | LOAD_FILE reads host files; SELECT INTO OUTFILE and LOAD DATA write host files, bounded by secure_file_priv | Host file read and write as the service account |
+| MySQL / MariaDB | SUPER plus a writable plugin directory | User-defined function (UDF) library loading executes native code in the server process | Code execution as the service account |
+| MySQL / MariaDB | GRANT OPTION or CREATE USER held broadly | Grant held privileges onward or create a new administrative account | Self-propagating administration |
+| PostgreSQL | Superuser, or membership in pg_execute_server_program | COPY TO and FROM PROGRAM executes a host command (PostgreSQL 9.3 and later); pg_read_server_files and pg_write_server_files roles widen file access | Host command execution and file access as the OS user running PostgreSQL |
+| PostgreSQL | Superuser, or an untrusted procedural language (plpythonu, plperlu class) | Untrusted languages run host-level code by design and require superuser to create functions | Host code execution from SQL |
+| PostgreSQL | CREATEROLE without SUPERUSER | Role attribute and membership management can still concentrate power (granting powerful roles, altering logins) in pre-15 behaviour; PostgreSQL 15 and later tightened CREATEROLE semantics | Privilege concentration short of formal superuser |
+| MSSQL | sysadmin | xp_cmdshell (when enabled, or enabled by sysadmin via sp_configure) runs OS commands as the service account or a configured proxy account | Host command execution |
+| MSSQL | sysadmin or ALTER SETTINGS plus feature control | CLR integration with UNSAFE assemblies, Ole Automation procedures, ad hoc distributed queries each reopen a host or network path | Code execution or external data access |
+| MSSQL | CONTROL SERVER or a privileged linked-server context | Linked servers execute queries on the remote instance under the mapped context, often a stored privileged login | Lateral movement inside the data tier |
+| MSSQL | db_owner in a database owned by a sysadmin login | Ownership chaining and TRUSTWORTHY databases can carry database-level code into server-level effect | Server-level privilege from database-level rights |
+| MongoDB | root role, or userAdminAnyDatabase | Create users and grant roles, including creating a new root-equivalent user | Full cluster administration and persistence |
+| MongoDB | readWriteAnyDatabase plus server-side JavaScript where enabled | Historical $where and related JavaScript evaluation paths; modern versions restrict or disable scripting | Data-tier code evaluation (version-dependent; verify, do not assume) |
+| Redis | Unrestricted default user (CONFIG available) | CONFIG SET dir plus CONFIG SET dbfilename plus a save command redirects persistence to an attacker-chosen file (the historically documented file-write chain) | File write as the Redis service account |
+| Redis | MODULE command available | MODULE LOAD loads a native shared library into the server process (Redis 4 and later module system) | Code execution in the server process |
+| Redis | Replication commands available to a low-trust client | Replica attachment to an attacker server can deliver module payloads in documented exploitation patterns | Code execution (version and configuration dependent) |
+| Elasticsearch | Unauthenticated access (7.x defaults) or an over-privileged API key | Full index read, write and delete over the REST API; snapshot APIs reach configured repositories | Estate-wide data access and destruction |
+| Cassandra | Default superuser cassandra unchanged, or AllowAllAuthenticator | Full CQL access, role creation and keyspace control with no exploit step | Full cluster data access and persistence |
+
+### Network exposure and TLS posture per engine
+| Engine | Listener controls | TLS posture to verify | Common failure |
+|---|---|---|---|
+| MySQL / MariaDB | bind_address, skip_networking, per-account host restrictions | require_secure_transport, per-account REQUIRE SSL and REQUIRE X509, TLS version floors | TLS available but no account requires it |
+| PostgreSQL | listen_addresses, pg_hba.conf host versus hostssl versus hostnossl lines | ssl setting on the server, sslmode on clients (prefer falls back; verify-full is the verifying mode) | host lines silently permit clear text beside hostssl lines |
+| MSSQL | Network configuration per instance, force-encryption flag, certificate selection | ForceEncryption on the server plus TrustServerCertificate off on clients | Server forces nothing and clients trust any certificate |
+| MongoDB | net.bindIp, net.bindIpAll, security.transitionToAuth during rollouts | net.tls.mode: disabled, allowTLS, preferTLS, requireTLS; cluster and client verification | allowTLS or preferTLS recorded as if it were required |
+| Redis | bind directives, protected-mode, port versus tls-port | TLS port configured (Redis 6 and later), client certificate authentication, ACL over TLS only | Protected mode relied on as a substitute for authentication |
+| Elasticsearch | network.host, http.port (9200), transport port (9300) | xpack.security.http.ssl and transport.ssl enabled with verification mode | Transport layer encrypted, HTTP layer plain (or the reverse) |
+| Cassandra | listen_address, rpc_address, native transport port 9042, inter-node 7000 and 7001, JMX 7199 | client_encryption_options and server_encryption_options (separately optional) | CQL encrypted, inter-node plain; JMX exposed without authentication |
+Exposure rules that apply to every engine:
+- Record reachability per vantage point and per interface;
+  a cluster port (transport, gossip, bus, Sentinel) is exposure
+  surface exactly as much as the client port.
+- A cloud security group or firewall rule is a second control,
+  not a substitute for the listener binding; review both.
+- Version disclosure is part of exposure: banners, error pages
+  and unauthenticated version endpoints all count.
+
+### Audit logging per engine
+| Engine | Mechanism | Default reality | What to verify |
+|---|---|---|---|
+| MySQL / MariaDB | MySQL Enterprise Audit (audit_log plugin, Enterprise Edition); MariaDB Audit Plugin; general and error logs are not audit trails | Enterprise Audit not installed by default; community builds often have no real audit trail | Plugin installed and active, policy covers connects and privileged statements, log destination protected |
+| PostgreSQL | Core logging (log_connections, log_disconnections, log_statement, log_min_duration_statement) plus the pgAudit extension | log_statement defaults to none; pgAudit logs nothing until pgaudit.log is configured; superusers cannot be reliably audited by pgAudit per its documentation | pgAudit classes configured (ROLE, DDL, READ, WRITE as policy requires), logs shipped off the host quickly |
+| MSSQL | SQL Server Audit: server audit plus server and database audit specifications from action groups; Azure SQL auditing to storage or Log Analytics | Audits are created in a disabled state and must be enabled | FAILED_LOGIN_GROUP, SERVER_ROLE_MEMBER_CHANGE_GROUP, DATABASE_PERMISSION_CHANGE_GROUP and AUDIT_CHANGE_GROUP covered; destination outside DBA control |
+| MongoDB | Auditing in Enterprise Advanced and Atlas; Community has no built-in audit trail | Off until a destination is configured; CRUD auditing needs auditAuthorizationSuccess | authenticate, createUser and DDL events captured; destination and format recorded |
+| Redis | No general audit log in open-source Redis; ACL LOG records rejected commands and authentication events (Redis 6 and later) | ACL LOG is bounded and local; most estates have effectively no audit trail | Compensating controls: command restrictions, network logs, managed-service audit features where used |
+| Elasticsearch | X-Pack audit logging (licensed tiers), xpack.security.audit.enabled | Audit disabled by default even where licensed | Authentication success and failure, access-granted and denied events emitted to a protected destination |
+| Cassandra | Native audit logging (Cassandra 4.0 and later, auditlog via Full Query Logging lineage and the audit subsystem); DataStax enterprise audit | Disabled by default; configuration in cassandra.yaml and audit configuration files | Login and DDL events captured; binlog-style audit files protected and shipped |
+Audit validation rule (all engines): configuration is a claim,
+not a result. Fire the agreed failed-login test event and prove
+it appears in the local log and in central monitoring, or report
+audit as non-functional for that instance.
+
+### Backup and encryption posture per engine
+| Area | Check | Engine notes |
+|---|---|---|
+| Encryption at rest | Mechanism, key owner, rotation | PostgreSQL has no built-in TDE: protection comes from filesystem, volume or managed-service encryption. MySQL InnoDB tablespace encryption and MongoDB encrypted storage engine (Enterprise) encrypt at the engine layer. MSSQL offers TDE and Always Encrypted for column-level protection. Redis open-source has no at-rest encryption: volume encryption is the control |
+| Encryption in transit | Required versus optional, verification | See the TLS table above; a backup or replication stream is also transit and must be encrypted |
+| Backup location and access | Who can read backups and snapshots | A readable backup bypasses every live control, including audit: backups rarely log reads |
+| Backup encryption | Encrypted with which key, stored where | Snapshot sharing and cross-account copies in cloud estates are unencrypted-copy risks |
+| Restore testing | Last successful restore, to what environment | An unrestorable backup is an availability finding; a restore into a weak environment is a confidentiality finding |
+| Retention and destruction | Retention period, destruction proof | Assessment extracts follow the same rule as backups: encrypted, access-controlled, destroyed on schedule |
+| Replication copies | Replica encryption and authentication match the primary | Replicas configured last and forgotten first; verify version, TLS and accounts on every member |
+
+### Cloud-managed variants - review points
+Managed services move the operating system and patching layer to
+the provider; they do not move identity, network, configuration
+or data responsibility. The shared-responsibility boundary is
+the first review artefact for every managed instance.
+| Service family | Provider owns | Customer still owns (review these) |
+|---|---|---|
+| Amazon RDS and Aurora (MySQL, PostgreSQL, MariaDB, MSSQL, Oracle engines) | Host, OS, engine patching orchestration, failover machinery | Public accessibility flag, security groups, parameter groups (the managed equivalent of configuration files), option groups, master and IAM database authentication, snapshot sharing and public snapshots, backup retention and encryption keys (KMS), RDS Proxy and log exports |
+| Google Cloud SQL (MySQL, PostgreSQL, MSSQL) | Host, OS, patching, replication machinery | Authorized networks and public IP assignment, private IP (VPC) choice, flags (the parameter equivalent), SSL enforcement and client certificates, IAM database authentication, backup and export destinations (Cloud Storage buckets are a common soft copy) |
+| Azure SQL Database and Managed Instance; Azure Database for PostgreSQL and MySQL | Platform, patching, high availability | Firewall rules and Private Endpoint choice, Entra ID versus SQL authentication, Transparent Data Encryption key source (service-managed versus customer-managed), auditing destination, minimum TLS version, public network access toggle |
+| MongoDB Atlas | Cluster operations, patching, backup machinery | Network access list (IP allow-list breadth), database users and roles, LDAP and federated identity, encryption key source, audit configuration (tier-dependent), private networking (VPC peering, PrivateLink) versus public endpoints |
+| Managed Redis (ElastiCache, Azure Cache, Memorystore class) | Engine operations and failover | AUTH token and ACL or IAM authentication where offered, in-transit encryption toggle, subnet and security-group placement, snapshot and export access |
+Managed-specific findings to test explicitly:
+- Parameter group, flag set or configuration profile drift:
+  managed defaults differ per provider and per engine version;
+  diff them against the on-premises baseline item by item.
+- Provider-level administrators: cloud IAM principals who can
+  reset the master password, restore a snapshot to a new
+  instance, disable logging or share a snapshot are database
+  administrators in effect. Review them as such.
+- Log export gaps: enabling engine logs is not the same as
+  exporting them; verify the export destination and retention.
+- Deletion protection and backup retention are security
+  controls against destructive attacks, not only accidents.
+
+### Containerised database risks
+| Risk | How it appears | Review move |
+|---|---|---|
+| Published ports by default | Compose or Kubernetes manifests publishing 3306, 5432, 27017 or 6379 to the host or beyond | Read the manifest, not the intention; test reachability from outside the container network |
+| Credentials in environment variables | MYSQL_ROOT_PASSWORD and POSTGRES_PASSWORD style variables in manifests, CI files and image history | Inventory variable sources; flag secrets in repositories and in image layers |
+| Development images in production | Official quick-start images with default users, sample data and verbose logging reaching production networks | Compare image tags and initialisation scripts against the production inventory |
+| Data on shared or anonymous volumes | Database files on volumes readable by other workloads or by the host user population | Record volume mounts and host permissions for data, backup and configuration paths |
+| Initialisation scripts as code | Entrypoint script directories that create users and grants on first boot, never reviewed again | Review init scripts as privileged code; they define the real account baseline |
+| Orchestrator secrets versus engine accounts | Kubernetes Secrets mounted broadly while engine accounts stay shared | Map which workloads can read the secret to which engine account it unlocks |
+| Ephemeral instances escaping inventory | Short-lived test databases created by pipelines, still network-reachable | Reconcile discovery sweeps against pipeline-created instances explicitly |
+
+### Version, patch and support-lifecycle verification
+| Engine | Lifecycle source of truth | Verification move |
+|---|---|---|
+| MySQL | Oracle MySQL release and support lifecycle per series (5.7 reached end of support in October 2023; 8.0 and 8.4 LTS lines follow) | Record series and minor version; state support status with its date basis |
+| MariaDB | MariaDB Foundation release lifecycle per series | Distinguish MariaDB from MySQL: same port and lineage, different lifecycle and features |
+| PostgreSQL | PostgreSQL Global Development Group versioning policy: each major version supported for five years after release | Compute the end-of-life date from the major version release date; minor versions carry security fixes, so record the minor too |
+| MSSQL | Microsoft product lifecycle per version and cumulative update level | Record version plus CU level; a supported version on an old CU is still a patch finding |
+| MongoDB | MongoDB end-of-life dates per release series | Record series; rapid-release and LTS distinctions matter for Atlas versus self-managed |
+| Redis | Redis release support per major version; note the Valkey fork lineage in estates that migrated | Record whether the binary is Redis or a fork; audit and ACL features differ by version line |
+| Elasticsearch | Elastic end-of-life policy per major and minor version | The 7.x to 8.x security-default change makes version a security finding input, not trivia |
+| Cassandra | Apache Cassandra release lifecycle per branch | Record branch; audit and authorizer features are branch-dependent |
+Rules: never report a version as merely old. State supported or
+unsupported, the known remotely exploitable issues for that exact
+version in general terms, the compensating controls actually
+observed, and whether an in-place upgrade path exists.
+
+### CIS Benchmark mapping concepts
+The Center for Internet Security (CIS) publishes consensus
+Benchmarks for MySQL, MariaDB, PostgreSQL, Microsoft SQL Server,
+MongoDB, Redis, Oracle and other engines, plus cloud foundations
+benchmarks that cover managed database services. DISA STIGs
+cover a similar set for regulated estates. Use one baseline per
+engine and map findings to it; do not invent control numbers.
+| Assessment domain in this skill | CIS Benchmark concept area | Mapping note |
+|---|---|---|
+| Exposure and binding | Network and listener configuration recommendations | Map the observed bind and firewall values, not the intent |
+| Authentication | Password policy, default account and authentication-method recommendations | Benchmark levels (Level 1 baseline versus Level 2 defence-in-depth) explain severity context |
+| Authorization and privilege | Privilege, role and dangerous-feature recommendations | A benchmark deviation plus reachability sets the chain severity |
+| Configuration and surface area | Feature-disable recommendations (command execution, ad hoc queries, unused services) | Record benchmark recommendation title with the observed value |
+| Audit and logging | Logging and auditing recommendations | Benchmarks assume logs are protected; verify the destination control separately |
+| Encryption | Encryption in transit and at rest recommendations | Managed-service instances map partly to the cloud foundations benchmarks |
+| Filesystem and OS posture | File permission and service-account recommendations | The engine benchmark and the OS benchmark meet here; cite both where relevant |
+Mapping discipline:
+- Cite the benchmark family, version and recommendation title;
+  licensed benchmark text itself is not reproduced.
+- Automated assessment tooling (CIS-CAT class) produces
+  evidence, not verdicts: validate scanner output against the
+  running server exactly as with any other scanner.
+- A deviation accepted by a named owner with a compensating
+  control is a recorded risk acceptance, not a pass.
+
+### Elasticsearch and Cassandra orientation
+Orientation only: enough to inventory, triage and route a full
+review. Both engines follow the same five questions as the core
+five; only the defaults and vocabulary differ.
+| Item | Elasticsearch | Cassandra |
+|---|---|---|
+| Default ports | 9200 HTTP REST, 9300 transport | 9042 CQL native transport, 7000 inter-node (7001 TLS), 7199 JMX, 9160 legacy Thrift |
+| Default authentication | Off in 7.x and earlier unless security enabled; on by default in 8.x | Off by default: AllowAllAuthenticator and AllowAllAuthorizer in stock configuration |
+| Default credential trap | Built-in elastic superuser password set at install (8.x enrolment flow) | Seeded superuser cassandra with password cassandra until deliberately rotated |
+| Authorization shape | Cluster and index privileges, roles, API keys | Roles and permissions per keyspace and table via CassandraAuthorizer |
+| Signature exposure failure | Unauthenticated REST access: read, write and delete of every index, the pattern behind waves of wiped and ransomed open clusters | Unauthenticated CQL access: full keyspace read and write plus role creation once password auth is later enabled |
+| First three checks | Security enabled?, network.host scope, anonymous access and API key inventory | Authenticator and authorizer settings, cassandra password rotated?, JMX exposure and authentication |
+| Audit reality | Licensed-tier audit logging, off by default | Native audit in 4.0 and later, off by default |
+
+### Adversary grounding
+Documented adversary behaviour against databases, stated for
+assessment prioritisation and detection. Entries reflect public
+vendor reporting and the ATT&CK knowledge base in general terms;
+no capability is asserted beyond documented behaviour.
+| Behaviour class | Documented pattern | Assessment consequence |
+|---|---|---|
+| Mass exploitation of open document and cache stores | Internet-wide scanning repeatedly finds unauthenticated MongoDB, Elasticsearch and Redis instances; waves of deletion and ransom notes against open MongoDB and Elasticsearch estates are documented by multiple vendors | Any unauthenticated instance reachable from an untrusted network is Critical without further proof |
+| Credential attacks on exposed relational services | Brute force and password spraying against exposed MySQL and MSSQL services, and mining and botnet campaigns abusing weak MSSQL sa credentials, are long-documented | Exposed plus weak administrative credential is treated as already contested, not theoretical |
+| SQL injection chained to host execution | Documented chains use FILE (MySQL), COPY TO PROGRAM (PostgreSQL superuser) and xp_cmdshell (MSSQL sysadmin) to convert injection into host execution (ATT&CK T1190 and T1059 families in application context) | Application-account privilege review is part of injection impact, not a separate exercise |
+| Backup and snapshot theft | Attackers target readable backups, exports and shared snapshots because they bypass live authentication and audit | Backup review is in the main workflow, never an appendix |
+| Data-tier lateral movement | Linked servers (MSSQL), replication relationships and shared administrative credentials move an intruder between instances without touching application servers | Review trust links between instances as attack paths, with owners |
+| Ransomware and extortion against data stores | Documented intrusions delete or encrypt databases and backups together, then extort on the only remaining copy | Deletion protection, backup isolation and restore proof are security findings, not operations trivia |
+Assessor rules for adversary material:
+- Use documented behaviour to order the work (exposure first,
+  then authentication, then privilege), not to inflate findings.
+- A behaviour being documented in the wild does not prove it
+  happened here; compromise indicators trigger the incident
+  pause in the scope section, not a bigger assessment report.
+
+
+### Hardening verification drills (per instance, in order)
+Run these drills after the checklist passes; they convert
+recorded values into observed behaviour without touching
+real data. Each drill uses only the assessment accounts and
+the planted test record agreed in scope.
+| Drill | Action | Pass condition |
+|---|---|---|
+| Clear-text refusal | Connect without TLS from the test host | Connection refused or upgraded; no clear-text session established |
+| Wrong-host account | Connect with a host-scoped account from a non-matching host | Authentication fails and the failure is logged |
+| Least-privilege write | Attempt a write outside the application role grant set using the planted schema only | Write denied; denial visible in logs where the engine supports it |
+| Privilege-grant alarm | Grant a harmless test privilege to the test account, then revoke it | Grant and revoke both appear in the audit trail and in central monitoring |
+| Audit shutdown alarm | Report the configured behaviour when auditing is stopped (review only on production) | An alert path exists and is owned by a named team |
+| Backup read test | Attempt to read the latest backup with a non-backup identity | Access denied; backup access list matches the named owners |
+| Replica parity spot-check | Repeat the account and TLS reads on one replica | Replica values match the primary or the drift is itself recorded as a finding |
+| Restore smoke test | Restore the latest backup into the isolated test environment (where agreed) | Restore completes; planted record readable; environment destroyed afterwards |
+Drill discipline:
+- A drill that cannot be run safely on production is run in
+  the lab clone and reported as clone-validated, never implied
+  to be production-proven.
+- Every drill result is recorded beside the checklist value it
+  verifies, so the report shows claim and proof together.
+- Failed drills outrank passed checklists: observed behaviour
+  beats recorded configuration whenever the two disagree.
+
 ## Tooling
 Use the engine's own client and a small set of general tools. Native clients produce evidence in the format administrators recognise, which makes findings easier to confirm and retest.
 
@@ -379,3 +651,56 @@ Before closing an assessment that used this skill, confirm every item:
 - [ ] Every finding is written as Evidence -> Finding -> Path, with severity reflecting the full chain including reachability.
 - [ ] Test accounts, records, and access changes created during the assessment were removed and the removal verified.
 - [ ] Assessment output (account lists, transcripts, privilege maps) is stored and destroyed per the data-handling record in scope.
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+- Vendor documentation: MySQL and MariaDB reference manuals
+  (accounts, privileges, FILE and secure_file_priv, TLS options,
+  audit plugins); PostgreSQL documentation (pg_hba.conf,
+  roles and attributes, COPY TO and FROM PROGRAM, predefined
+  pg_read_server_files, pg_write_server_files and
+  pg_execute_server_program roles, logging); Microsoft SQL
+  Server documentation (sp_configure, xp_cmdshell, CLR
+  integration, linked servers, SQL Server Audit action groups);
+  MongoDB manual (access control, SCRAM, built-in roles,
+  auditing in Enterprise and Atlas, TLS modes); Redis
+  documentation (protected mode, ACLs from Redis 6, TLS,
+  CONFIG and MODULE command surface).
+- pgAudit project documentation: log classes and the documented
+  limitation that superusers cannot be reliably audited.
+- Elastic documentation: security defaults change between
+  Elasticsearch 7.x (security off unless enabled) and 8.x
+  (security on by default), audit logging and TLS settings.
+- Apache Cassandra documentation: AllowAllAuthenticator and
+  AllowAllAuthorizer defaults, PasswordAuthenticator,
+  CassandraAuthorizer, default cassandra superuser, native
+  audit logging in 4.0 and later, and the cluster port set.
+- OWASP Cheat Sheet Series, Database Security and NoSQL
+  Security cheat sheets: hardening principles per engine.
+- Center for Internet Security (CIS) Benchmarks (families for
+  MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB, Redis and
+  cloud foundations) and DISA STIGs as baseline concepts;
+  licensed benchmark text is not reproduced.
+- Cloud provider documentation: Amazon RDS and Aurora,
+  Google Cloud SQL and Azure SQL shared-responsibility and
+  configuration material (parameter groups, flags, firewall
+  and private endpoint models, snapshot sharing, log exports).
+- MITRE ATT&CK knowledge base for technique framing of
+  documented database abuse chains, and public vendor
+  reporting on mass exploitation of unauthenticated MongoDB,
+  Elasticsearch and Redis instances and on credential attacks
+  against exposed MySQL and MSSQL services.
+Contradictions resolved during research:
+- Elasticsearch defaults: pre-8.x no-authentication defaults
+  versus 8.x security-on defaults. This file states the version
+  split explicitly instead of a single default claim.
+- PostgreSQL password storage: md5-era guidance versus
+  scram-sha-256 as the current default verifier (PostgreSQL 14
+  and later). md5 is treated as legacy.
+- Redis authorization: single-password-era guidance versus
+  ACL users and TLS from Redis 6. Both are covered, versioned.
+- MongoDB audit and encryption: Enterprise and Atlas features
+  are not Community features; edition is recorded per finding.
+- CREATEROLE power: PostgreSQL 15 tightened its semantics;
+  chains are stated with the version qualification.
+

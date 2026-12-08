@@ -43,6 +43,32 @@ IDA is a commercial tool and the database is the deliverable-grade
 artifact of an engagement. Treat it with the same care as a report:
 save often, keep the original binary untouched, and record provenance.
 
+Level: Operator
+
+Prerequisites and core concepts the operator is assumed to hold:
+
+| Prerequisite | Why it matters here |
+|---|---|
+| Assembly fluency for the target processor | The listing is ground truth; pseudocode is checked against it |
+| Calling conventions and stack layout | Prototypes, stack-pointer deltas, and argument recovery depend on them |
+| The target file format (PE, ELF, Mach-O) | Loader choices, segments, and relocations are format-driven |
+| C type system (structs, unions, enums, function pointers) | IDA types are declared in C-like syntax and propagate as C types |
+| Comfort with a hex editor and byte patterns | Patching, pattern search, and raw-image work are byte-level |
+
+Core concepts used throughout this file:
+
+| Concept | Meaning in IDA |
+|---|---|
+| Database (`.idb` / `.i64`) | The persistent analysis artifact; 64-bit databases use `.i64` |
+| `ea_t` address | The linear address type every API and note in this file uses |
+| Item / head | A database item (instruction, data definition) and its start address |
+| Segment | A contiguous address range with class, permissions, and bitness |
+| Type library (`til_t`) | The container holding named types; the per-database one is the local types |
+| Microcode | The Hex-Rays intermediate representation a function is lifted into before pseudocode is produced |
+| Ctree | The abstract syntax tree built from mature microcode that is printed as pseudocode |
+| FLIRT | Offline byte-pattern recognition of known library functions |
+| Lumina | Online, hash-based function-metadata recognition introduced in IDA 7.2 |
+
 ## When to use
 
 Use this skill when:
@@ -187,6 +213,32 @@ Rules that follow from the gate:
 2. Verify every address cited in the report still resolves in the
    saved database.
 3. State what was not analysed and why.
+
+### Worked walkthrough - from a string anchor to a proven finding
+
+A complete, small pass over one capability, showing the phases in
+sequence. Addresses are illustrative placeholders for the method, not
+a real sample.
+
+| Step | Action | Result recorded |
+|---|---|---|
+| 1 | Hash the target, record authorization gate, copy into case folder | Target hash and scope in notes |
+| 2 | Load with the auto-detected PE loader and `metapc` processor; save database immediately | Clean first-pass database |
+| 3 | Survey strings; a URL-like string stands out | Anchor string address noted |
+| 4 | Open cross-references to the string | One referencing function found |
+| 5 | Decompile that function; it builds a request and calls an imported send routine | Tentative name `build_and_send_beacon` applied |
+| 6 | The buffer argument shows as raw offset arithmetic in three places | Struct recovery triggered (step 7) |
+| 7 | Collect offsets and widths; declare the struct in local types; apply it to the buffer variable | Field accesses replace offset math; two neighbouring functions also clean up |
+| 8 | Trace the buffer backward: filled from a decoded config block; forward: passed to the send import | Producer-to-consumer chain recorded with addresses |
+| 9 | Verify the load-bearing pseudocode lines in the listing (length check before the copy) | Finding confirmed at instruction level, not just pseudocode |
+| 10 | Apply FLIRT for the toolchain; sample-verify hits | Library noise removed from the unknown list |
+| 11 | Export the function decompilation and xref list; save database and hash it | Evidence -> Finding -> Path entry written |
+
+Lessons the walkthrough is meant to teach:
+
+- The string anchor, not a guess about `main`, chose the entry point.
+- One struct declaration did more work than an hour of renaming.
+- The finding was only claimed after the listing check in step 9.
 
 ## Techniques
 
@@ -382,6 +434,353 @@ Scripting discipline:
   names change between major releases, so verify against the local
   installation rather than memory.
 
+### Database hygiene and recovery
+
+The database is the work product; hygiene failures lose hours.
+
+| Practice | Detail |
+|---|---|
+| Save at phase boundaries | A saved database survives crashes, bad scripts, and wrong bulk edits |
+| Keep the unpacked working files | IDA may keep database components unpacked while open; do not delete them mid-session |
+| Pack / snapshot before risky passes | A packed copy taken before a bulk script or signature pass is the rollback point |
+| One binary, one database lineage | Never copy a database across different builds of a target; start fresh and port markup |
+| Record IDA and decompiler versions | Output differs between releases; the version is part of reproducibility |
+| Watch for database corruption signs | Missing items, impossible xrefs, or repeated internal errors mean: reload from the last good save, not more edits on top |
+| Keep the original binary read-only | Prevents any tool or script from mutating the evidence file |
+
+### Processor modules and loaders in depth
+
+IDA separates three decisions that are easy to conflate:
+
+| Decision | Owned by | Consequence if wrong |
+|---|---|---|
+| File container parsing | The loader (for example the PE, ELF, or Mach-O loader) | Missing sections, wrong image base, imports not reconstructed |
+| Instruction decoding | The processor module (for example `metapc`, ARM, MIPS) | Every downstream view decodes garbage |
+| Compiler / ABI assumptions | Compiler settings and type libraries | Wrong argument passing, wrong struct alignment, misleading pseudocode |
+
+Loader-specific notes:
+
+| Loader situation | Documented behaviour to rely on |
+|---|---|
+| PE with PDB available | Symbol information can name functions and types; verify it matches the binary version before trusting it |
+| ELF with relocations | Relocation handling decides whether absolute addresses resolve; stripped does not mean relocation-free |
+| Mach-O universal (fat) binary | One slice is loaded per database; record which slice was chosen |
+| Raw binary / firmware | No loader metadata exists: the analyst supplies processor, base, segments, and entry points, and every one is a hypothesis to record |
+| Bochs configuration (`bochsrc`) | A dedicated loader path exists for disk-image debugging setups; the disk image, not a PE, is the load unit |
+
+Re-analysis triggers: after fixing segments, entry points, or the
+processor choice, re-run analysis explicitly; IDA does not silently
+redo work invalidated by a setup change.
+
+### Hex-Rays microcode and maturity levels
+
+The decompiler does not translate assembly directly to C. It lifts a
+function to microcode (`mba_t`, an array of micro-blocks `mblock_t`
+holding micro-instructions `minsn_t` with micro-operands `mop_t`),
+optimises it through documented maturity levels, then builds the
+ctree that is printed as pseudocode. The maturity levels, from the
+Hex-Rays SDK enumeration `mba_maturity_t`:
+
+| Level | Documented meaning |
+|---|---|
+| `MMAT_ZERO` | Microcode does not exist yet |
+| `MMAT_GENERATED` | Microcode generated from the disassembly |
+| `MMAT_PREOPTIMIZED` | Preoptimization pass complete |
+| `MMAT_LOCOPT` | Local optimisation of each basic block complete; control-flow graph ready |
+| `MMAT_CALLS` | Call arguments detected |
+| `MMAT_GLBOPT1` | First pass of global optimisation performed |
+| `MMAT_GLBOPT2` | Most global optimisation passes done |
+| `MMAT_GLBOPT3` | All global optimisation complete; microcode is fixed |
+| `MMAT_LVARS` | Local variables allocated; ready for ctree generation |
+
+Operator uses of maturity:
+
+| Use | Why the level matters |
+|---|---|
+| Reading microcode dumps for a stubborn function | Earlier levels show what the lifter actually produced before optimisation hid it |
+| Writing a microcode optimiser plugin (`optinsn_t`, `optblock_t`, `optval_t` hooks) | A rule must fire at the level where its pattern still exists; firing too late means the pattern was already rewritten |
+| Diagnosing a decompiler artefact | Knowing whether a merge happened in local or global optimisation tells you where the wrong assumption entered |
+| Deobfuscation work | Published microcode tooling operates at named levels; matching the documented level is what makes a recipe reproducible |
+
+Contradiction resolved: some third-party material lists maturity
+names with extra or renamed stages. The SDK enumeration above is the
+authority; plugin frameworks that add their own pass labels are
+describing their passes, not new Hex-Rays levels.
+
+### Type system in depth - `tinfo_t`, UDTs, and type libraries
+
+Per the IDAPython reference for `ida_typeinf`, types are represented
+by `tinfo_t` objects, which can describe a simple type, a complex
+type (structure, enum, union, typedef), an array, or a function
+prototype. The key containers:
+
+| Object | Role |
+|---|---|
+| `til_t` | A type information library holding types in serialized form |
+| `tinfo_t` | One type; queried with methods such as `is_struct()`, `get_size()`, `get_named_type()` |
+| `udt_type_data_t` | The details of a structure or union: a vector of members (`udm_t`), obtained via `get_udt_details()` |
+| `enum_type_data_t` | The details of an enum: a vector of members (`edm_t`), via `get_enum_details()` |
+| `func_type_data_t` | The details of a function prototype, via `get_func_details()` |
+| `ptr_type_data_t` / `array_type_data_t` | Pointer and array details, via `get_ptr_details()` / `get_array_details()` |
+
+Vocabulary that prevents real mistakes:
+
+| Term | Meaning |
+|---|---|
+| UDT | User-defined type: a structure or union (not an enum) |
+| UDM | A member of a UDT |
+| EDM | A member of an enum |
+| Attached `tinfo_t` | Bound to a type in a `til_t`; editing it edits the library entry |
+| Detached `tinfo_t` | Standalone; used freely, but a complex type needs a library context to persist |
+| Local types | The per-database type library shown in the Local Types view |
+| Ordinal | The numeric identifier of a type within a library |
+
+Type workflows:
+
+| Workflow | Steps |
+|---|---|
+| Declare from C syntax | Write the declaration, parse it with `ida_typeinf.parse_decl()`, apply with `ida_typeinf.apply_tinfo()` using `TINFO_DEFINITE` for a confident application |
+| Build a struct programmatically | Fill a `udt_type_data_t` with `udm_t` members (name, offset, size, member `tinfo_t`), create the `tinfo_t`, then name it into the local library |
+| Import a header | Parse a real header through the type parser so offsets and alignment come from the compiler's own layout rules |
+| Fix a prototype | Edit the function type, not call sites; propagation repairs every caller the decompiler re-renders |
+| Resolve a surviving cast | Treat it as a type-debt marker: wrong member type, a union, a nested struct, or a wrong offset - in that order of likelihood |
+
+Alignment and packing are part of the type, not decoration: a struct
+that is one padding byte wrong produces confident, wrong field names
+for the rest of the engagement. Verify total size against the
+allocator argument or a known `sizeof` use in the code.
+
+### Struct recovery as a project
+
+For a large target, struct recovery is run as its own sub-project:
+
+1. Inventory candidate bases: allocation sites, repeated base
+   registers, and globals accessed with many distinct offsets.
+2. Rank candidates by offset count multiplied by function count; the
+   highest-rank type unlocks the most pseudocode per hour.
+3. Draft, apply, re-read, and iterate per the recovery procedure
+   above; keep a change note per type (what evidence fixed each
+   field).
+4. Recover vtables and function-pointer tables as types too: a typed
+   table turns indirect calls into named, traceable calls.
+5. Export the finished local types so a second database (a new build,
+   a sibling binary from the same family) can import them instead of
+   restarting recovery.
+
+### Graph views in depth
+
+| View | What it shows | Best use |
+|---|---|---|
+| Function flow chart (graph view) | Basic blocks and edges of one function | Branch-heavy logic, loop structure, flattened dispatchers |
+| Call graph | Function-to-function call edges for the program or a selection | Scoping a subsystem before reading any of it |
+| Cross-reference chart | References between selected items | Showing how anchors connect for a report figure |
+| Proximity view | Neighbourhood of an item across code and data references | Exploring outward from one anchor without losing context |
+
+Graph discipline:
+
+- A block with many incoming edges and a variable-driven jump is a
+  dispatcher until proven otherwise; read its index computation, not
+  each case block in order.
+- Graph layout is presentation, not evidence; cite addresses, not
+  positions.
+- When the graph and the listing disagree about reachability, the
+  listing wins and the function boundaries are the first suspect.
+
+### Debugging with IDA - local, remote, and Bochs
+
+Executing a sample is a separate, scope-gated step (see
+Authorization). When it is in scope, IDA offers:
+
+| Mode | Documented shape |
+|---|---|
+| Local debugger | Debug a process on the same machine, with breakpoints, tracing, watches, and stack views integrated with the database |
+| Remote debugging | A debug server runs on the target system; IDA connects to it, so the sample never runs on the analyst workstation |
+| Bochs debugger plugin | The Bochs emulator's internal debugger driven from IDA, in three documented operation modes: Disk Image, IDB, and PE |
+| Appcall | Calling functions inside the debuggee with controlled arguments to observe behaviour (documented IDA feature, exposed via `ida_idd` Appcall in IDAPython) |
+
+Bochs plugin facts from the Hex-Rays documentation: it uses the
+Bochs internal command-line debugger; documented limits include
+breakpoint and watchpoint counts inherited from Bochs, and some
+register classes cannot be modified. Its value is full-system,
+deterministic, early-boot and firmware work where no OS process
+exists yet - the classic documented example is debugging a master
+boot record from a disk image loaded at the boot address.
+
+Debugger discipline:
+
+- Breakpoints set in the database are hypotheses about execution;
+  record which were actually hit.
+- A trace is evidence: keep the trace file with the case, not just
+  the conclusion drawn from it.
+- Anti-debug checks found statically predict which debugger mode will
+  be observed; note them before choosing local debugging.
+
+### IDAPython automation in depth
+
+Modern IDAPython is organised into `ida_*` modules; the legacy flat
+`idc` layer still exists but new scripts should use the modules.
+
+| Task | Module (documented) | Representative entry points |
+|---|---|---|
+| Bytes and data creation | `ida_bytes` | `get_bytes`, `patch_bytes`, `get_flags`, `create_strlit` |
+| Functions | `ida_funcs` | `get_func`, `add_func`, `get_func_name`, `get_func_qty` |
+| Names | `ida_name` | `set_name`, `get_name`, `demangle_name` |
+| Types | `ida_typeinf` | `tinfo_t`, `parse_decl`, `apply_tinfo`, `get_idati` |
+| Decompilation | `ida_hexrays` | `decompile`, `gen_microcode`, maturity constants |
+| Iteration helpers | `idautils` | `Functions()`, `FuncItems()`, `XrefsTo()`, `Strings()` |
+| Imports | `ida_nalt` | Import enumeration callbacks |
+| UI and views | `ida_kernwin` | View synchronisation, user prompts |
+| Debugger | `ida_idd` / `ida_dbg` | Breakpoints, Appcall, trace control |
+
+Function model worth knowing: a function is one or more chunks; the
+entry chunk plus any tail chunks. `get_func()` on a tail address
+returns the tail owner. Scripts that assume one contiguous range per
+function break on tail-heavy binaries (shared epilogues, optimised
+code).
+
+Batch and headless operation, version-resolved:
+
+| Route | Facts |
+|---|---|
+| Batch mode `-B` | Documented by Hex-Rays as shorthand for autonomous mode plus a stock analysis script: `-A -Sanalysis.idc`; output is a full disassembly listing |
+| Custom batch script | `-A -S<script>` runs an IDC or Python script after loading; `-L<logfile>` captures the log |
+| Text-mode executable `idat` | Lighter than the GUI executable for batch work; Hex-Rays documents `TVHEADLESS=1` for running it with no terminal |
+| Batch decompilation | The decompiler accepts an output option of the documented form `-Ohexrays:<outfile>:<function or ALL>` in batch invocations |
+| `idalib` (IDA 9.0 onward) | The IDA library lets Python and C++ programs use the database API without the GUI; this supersedes older "library mode" descriptions |
+
+Outdated material flag: pre-9.0 guides that present separate 32-bit
+and 64-bit executables as the current shape, or that treat the GUI
+executable as the only batch route, are outdated for IDA 9.x, which
+ships a unified executable and `idalib`.
+
+Idempotency patterns (the difference between a tool and a hazard):
+
+| Pattern | Implementation habit |
+|---|---|
+| Check before set | Read the current name/type/comment; write only if different, and count real changes |
+| Deterministic naming | Derive names from addresses or content hashes, never from iteration order or timestamps |
+| Dry-run flag | A script-level switch that reports intended changes without applying them |
+| Change budget | Abort if the change count exceeds an expected bound; a runaway loop should stop itself |
+| Save discipline | Scripts do not auto-save silently; the operator saves after reviewing the change summary |
+| Re-runnable exports | Overwrite export files atomically (write new, replace) so a second run cannot append duplicates |
+
+Worked script pattern - enumerate callers of one import, idempotently:
+
+1. Resolve the import's address by name; stop if absent.
+2. Iterate `idautils.XrefsTo()` for that address; keep code-call and
+   code-jump references.
+3. For each caller function, build the desired comment text from the
+   call-site address.
+4. Apply the comment only where the existing comment differs; count
+   applications and skips.
+5. Print both counts; a second run must report zero applications.
+
+### FLIRT and Lumina in depth
+
+| Property | FLIRT | Lumina |
+|---|---|---|
+| Introduced | Long-standing IDA technology | IDA 7.2 |
+| Where matching happens | Offline, inside the database | Against a Lumina server (Hex-Rays public server or a private one) |
+| What is matched | Byte patterns of functions, stored in signature files (`.sig`, built from pattern files with the FLAIR toolkit) | Hash values computed from functions; the server returns stored metadata |
+| Metadata carried | Function names and prototype hints from the signature | Names, prototypes, comments, operand types, and other stored metadata |
+| Analyst contribution | Build signature files from known library builds (FLAIR tools such as the pattern generators and `sigmake`-style pipeline) | Push metadata for recognised functions so other users of the server benefit |
+| Privacy shape | Fully offline | Only hash values are sent, not function bytes, per Hex-Rays' description |
+| Failure mode | Collisions and indecision when several signatures match; compiler variation defeats patterns | No metadata for functions nobody has contributed; server reachability and licensing gate use |
+
+FLIRT working rules:
+
+- Signature files live per processor module; applying a set built for
+  the wrong processor or runtime produces confident wrong names.
+- A collision (the name already exists) or indecision (conflicting
+  matches) is a signal to verify by hand, not to force.
+- Custom signatures pay off for in-house and niche runtimes (the
+  documented hard case is runtimes whose code generation varies
+  widely, where many library builds must be signatured).
+
+Lumina working rules:
+
+- Treat returned metadata as a strong hint with provenance, not as
+  ground truth; sample-verify before building findings on it.
+- A private Lumina server keeps hashes inside the organisation,
+  which matters when the target itself is sensitive.
+- Record whether Lumina was used in the case notes; a name that came
+  from Lumina has different provenance than a name the analyst proved.
+
+### Patching, binary export, and difference work
+
+| Operation | Documented route | Guardrail |
+|---|---|---|
+| Patch bytes in the database | Byte patching in the GUI or `ida_bytes.patch_bytes()` | Database-only until exported; the input file is untouched |
+| Export a patched file | The apply-patches-to-file function writes a new output file | Always a new filename; diff against the original afterwards |
+| Export disassembly | Listing / `.asm` generation, including batch mode | State the IDA version; listings differ between releases |
+| Export decompilation | Decompile functions to a C-like file, interactively or in batch | Pseudocode export is not compilable source; label it as pseudocode |
+| Export types | Local types can be exported for reuse in another database | Version the export with the case; types are analysis, not evidence of the original source |
+| Function-level diffing | Compare databases by address, name, graph, and decompilation | Match by structure and references, not by address alone, across rebuilds |
+
+### Team and versioning workflows
+
+| Era | Mechanism | Status |
+|---|---|---|
+| Classic | Analysts exchange databases or exports by hand | Always available; merge cost is entirely manual |
+| IDA Teams (vault era, from IDA 8.0) | A vault server provided revision control, change attribution, and diff/merge for databases | Superseded |
+| IDA Teams (current, IDA 9.4 line) | Git-native versioning integrated in IDA: repositories hold multiple databases, work syncs through any Git provider, with smart auto-merge on pull and deep links that point a teammate at a function, address, string, or type | Current documented shape; a migration utility moves vault databases to Git |
+
+Team discipline that survives either mechanism:
+
+- Commit at finding boundaries, with messages that name the functions
+  or types changed.
+- Pull before a long session; merge pain grows with divergence.
+- Deep links and exported addresses are how reviewers are pointed at
+  evidence - never "somewhere near the parser".
+
+### Common decompiler failure modes and manual correction
+
+Documented failure messages and the manual corrections Hex-Rays
+prescribes for them:
+
+| Symptom / message | Documented cause and correction |
+|---|---|
+| `call analysis failed` | The callee's type is unknown; specify the callee type, or for an indirect call set the call operand type / add a cross-reference to a function of the right type |
+| `switch analysis failed` | The switch idiom is not recognised; specify the switch idiom manually, or delete and recreate the jump instruction on old databases |
+| `invalid basic block` | Function boundaries are wrong, often because a non-returning callee is not marked; mark the callee as non-returning (`noret`) and fix boundaries |
+| `positive sp value has been found` | Stack-pointer tracking diverged; inspect SP deltas in the listing and correct the stack pointer at the offending instruction |
+| `undefined or illegal type` | A referenced typedef is undefined (often an unloaded type library); define it in Local Types |
+| `stack frame is too big` / `too complex function` | Documented hard limits; split the work: analyse callees separately and simplify what the function is asked to carry |
+| `too big function` | Governed by the configurable `MAX_FUNCSIZE` decompiler configuration parameter |
+| Internal error (`interr`) | Not recoverable in place; reload the database or restart IDA, and report with the database attached |
+
+General correction order (cheapest and most causal first):
+
+1. Function boundaries: no wild branches, function ends in a return
+   or tail call, non-returning callees marked.
+2. Stack-pointer deltas: entry and return at zero, both ends of every
+   jump equal.
+3. The function's own prototype, then prototypes of its callees.
+4. Types of referenced globals and struct members.
+5. Only then expression-level fighting (renames, variable splits).
+
+Indirect-call correction worth singling out: when the decompiler
+guesses arguments for an indirect call through a typed function
+pointer, the documented Force call type operation tells it to trust
+the pointer's type instead of its guess, which also retypes the
+arguments.
+
+### Adversary grounding
+
+How this tooling is used in documented, public, real-world analysis:
+
+| Setting | Documented use |
+|---|---|
+| Malware analysis teams | FLIRT and Lumina exist precisely because malware statically links standard libraries and runtimes; identifying that code is what lets analysts spend time on the malicious remainder. Public practitioner work documents generating custom FLIRT signatures even for uncommon language runtimes found in malware (Hex-Rays guest material from a Cisco Talos author) |
+| Incident and threat research | Lumina's design - hashes out, metadata back, metadata contributed by users - is a collective-defence mechanism: one lab's identified function becomes every connected analyst's identified function |
+| Vulnerability research | The decompiler failure-mode discipline above is the daily reality of patch and vulnerability work: a wrong stack delta or unmarked non-returning call hides exactly the function a researcher needs to read |
+| Boot and firmware research | The Bochs debugger plugin's documented worked example is master-boot-record development and debugging - full-system code with no operating system underneath it |
+| Adversary tradecraft (defensive relevance) | Attackers also reverse defender and competitor binaries; packed imports, flattened control flow, and indirect-branch obfuscation documented in Hex-Rays' own recovery write-ups are adversary techniques the analyst meets in this tool, and microcode-level recovery is the published counter |
+
+Grounding rule: these are documented uses of the tool by defenders
+and researchers. The skill teaches the tool; the authorization gate
+decides the target.
+
 ## Tooling
 
 | Tool | Role in this skill |
@@ -493,3 +892,33 @@ Analyst-side safety:
 - [ ] Scripts are idempotent and were dry-run before a full pass
 - [ ] Report uses Evidence -> Finding -> Path with addresses throughout
 - [ ] Unanalysed regions and negative results stated in the report
+- [ ] Microcode maturity level named when microcode evidence is cited
+- [ ] Every type applied verified for size and alignment against code evidence
+- [ ] FLIRT and Lumina provenance recorded for names not proven by hand
+- [ ] Decompiler failure messages resolved by the documented correction, not worked around silently
+- [ ] Batch and headless runs logged, with the IDA version recorded
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+
+Consulted for this file; credibility ranked, highest first.
+
+| Source | Class | Used for |
+|---|---|---|
+| Hex-Rays official documentation (docs.hex-rays.com), IDA 9.x user guide, including the Bochs debugger pages | Official tool documentation | Bochs modes and limits, FLIRT signature loading, debugger shape |
+| Hex-Rays IDAPython reference (python.docs.hex-rays.com): `ida_typeinf`, `ida_funcs` | Official API documentation | `tinfo_t`, `til_t`, UDT/UDM/EDM vocabulary, function chunks and tails |
+| Hex-Rays C++ SDK documentation (cpp.docs.hex-rays.com): `mba_t` | Official SDK documentation | Microcode maturity enumeration `mba_maturity_t` |
+| Hex-Rays blog: Igor's tips on batch mode, stack-pointer fixing, and Force call type | Vendor practitioner material | `-B` as `-A -Sanalysis.idc`, `idat` and `TVHEADLESS=1`, SP-delta correction, indirect-call typing |
+| Hex-Rays blog: Bochs MBR debugging; indirect-branch obfuscation recovery with microcode | Vendor practitioner material | Bochs worked example, microcode recovery method |
+| Hex-Rays: Teams, Git-native versioning (IDA 9.4 line) | Vendor product material | Vault-to-Git transition, deep links, auto-merge |
+| Hex-Rays guest post (Cisco Talos author): generating signatures for Nim and other non-C languages | Practitioner material | FLAIR workflow, FLIRT limits under compiler variation |
+| Synacktiv: Investigating IDA Lumina | Practitioner research | Lumina introduced in IDA 7.2, hash-based metadata, protocol behaviour |
+| Decompiler failure reference material derived from Hex-Rays' failures documentation | Tool-behaviour reference | Failure messages and prescribed corrections |
+| Public IDAPython script and cheatsheet repositories | Repository as learning index only | Behaviour cross-checks for module organisation (`ida_*` vs legacy `idc`); no text copied, no dependency taken |
+
+Outdated material flagged during research: The IDA Pro Book, 2nd
+edition (2011) documents the IDA 6-era debugger and scripting shape
+and predates Lumina, `idalib`, and the unified IDA 9 executable; it
+was used only for durable concepts, never for current API or menu
+facts. Pre-9.0 batch guides assuming separate 32/64-bit executables
+are likewise outdated.

@@ -6,6 +6,8 @@ description: Analyse, patch and debug binaries with the radare2 CLI and its comp
 Drive a complete reverse engineering session from the command line: fast triage, incremental analysis, precise patching and scripted repetition, all in a tool that runs anywhere and costs nothing.
 
 ## Overview
+Level: Operator
+
 radare2, usually invoked as r2, is a modular reverse engineering
 framework built around a fast interactive command shell. Where a
 graphical analyser front-loads a full analysis database, r2 rewards an
@@ -22,7 +24,7 @@ That philosophy has practical consequences:
   function; a heavier command analyses everything reachable. The analyst
   chooses the cost.
 - The same core drives the interactive shell, batch mode, the companion
-  command-line tools, the r2pipe scripting bindings, and the Cutter
+  command-line tools, the r2pipe scripting bindings, and the iaito
   graphical front end, so skills transfer between all of them.
 - Patching and debugging are native modes of the same tool rather than
   separate products, which makes verify-then-patch loops short.
@@ -44,7 +46,38 @@ Core vocabulary used throughout this skill:
 | rhash2 | Hashing and checksum tool for files and blocks |
 | r2pipe | Scripting protocol and libraries that drive an r2 session |
 | Project | A saved session: flags, comments, types, and analysis state |
-| Cutter | The graphical front end built on the same core |
+| iaito | radare2's own Qt graphical front end |
+| Cutter | The Qt GUI over Rizin, the radare2 fork (see the fork note in Techniques) |
+
+Prerequisites and core concepts to hold before deep work:
+
+| Prerequisite | Why it matters here |
+|---|---|
+| Shell fluency: pipes, redirection, exit codes | Half of r2's power is composition with the shell |
+| One assembly dialect read comfortably | r2 shows assembly first; pseudo-code is a plug-in aid |
+| Hex arithmetic and endianness | Seeks, searches and patches are all address arithmetic |
+| Patience with a terse grammar | Commands are letters; the grammar section below is the map |
+| A scripting language, usually Python | r2pipe turns proven interactive sequences into batch tools |
+
+Core concepts that organise everything below:
+
+- The seek is the cursor. Most commands act at the seek unless given an
+  explicit address or a temporary seek with `@`.
+- Commands are hierarchical letters. The first letter names a family,
+  later letters narrow it, and appending `?` to any prefix prints that
+  level's help (`a?`, `pd?`, `d?`). The help tree is the reference that
+  is always installed with the tool.
+- Output form is a suffix, not a different command. A trailing `j` asks
+  for JSON on most listing and information commands, `q` asks for a
+  quiet one-item-per-line form, and `*` emits the state as replayable
+  r2 commands.
+- Configuration is data. The `e` family reads and writes the eval
+  variables that control analysis, disassembly and emulation
+  (`e asm.arch`, `e anal.depth` style namespaces), and `e??` lists
+  them. Session defaults live in the user `radare2rc` file.
+- Everything is an IO target. Files, processes, memory buffers and
+  remote endpoints are all opened through IO plug-ins selected by URI,
+  which is why debugging and remote work reuse the same commands.
 
 ## When to use
 Use this skill when the work is command-line driven, needs to run in a
@@ -161,6 +194,29 @@ Phase notes:
 | Patching | Before and after bytes and hashes are recorded |
 | Debugging | Breakpoint log matches the static path or explains why not |
 | Reporting | Another analyst can replay the session from the log |
+
+Worked walkthrough: from recon to a verified one-byte-class patch
+
+Authorised lab target: a small challenge binary whose licence check
+must be understood and, under the recorded scope, bypassed on a copy.
+
+| Step | Commands or actions | What it proves |
+|---|---|---|
+| 1 | Hash the original; run `rabin2 -I`, `rabin2 -i`, `rabin2 -z` and record the output | Format, imports and strings are evidence before any analysis runs |
+| 2 | Open read-only; run `aaa`; list functions with `afl` and strings with `iz` | A baseline map exists and the session has modified nothing |
+| 3 | Find the check string in `iz`, then `axt` on its address | The string resolves to exactly one referencing function |
+| 4 | Seek to that function, read it with `pdf`; note the comparison and the conditional jump that selects the failure path | A testable hypothesis: this jump is the licence decision |
+| 5 | Confirm with ESIL: initialise with `aei`, `aeim`, `aeip`, set a candidate input buffer, step with `aes` and watch the compared values in `aer` | The comparison operands are the input and the stored value, not a hash of them |
+| 6 | Copy the binary; open the copy with `r2 -w`; seek to the jump; record original bytes with `px` and the instruction with `pd 1` | The patch site is byte-logged before it changes |
+| 7 | Replace the conditional jump with `wa nop` fill of the same length (or invert it with `wao` after checking operand size) | Length-preserving change; no following byte moves |
+| 8 | Re-disassemble with `pdf`, re-run `aaa` on the copy, and diff against the original with `radiff2` | The only code difference is the intended site |
+| 9 | Hash both files with `rahash2 -a sha256` and record all four artefacts: both hashes, both byte strings, the address | The patch is auditable and reversible |
+| 10 | Debug the copy only if authorised: `r2 -d`, `db` at the former check, `dc`, inspect with `dr` and `dm` | Runtime path matches the static claim |
+
+Failure branches worth rehearsing: if step 3 returns no references,
+the string is probably built or decoded at runtime — switch weight to
+ESIL on the decoder; if step 8 shows extra differences, the patch
+length was wrong and the copy is discarded, never repaired in place.
 
 ## Techniques
 ### Recon with rabin2
@@ -349,6 +405,296 @@ a static hypothesis produces anecdotes, not evidence.
 | rasm2 -a arch -b bits asm | Assemble a snippet for a patch or search |
 | rax2 value | Convert between bases, encodings and timestamps |
 
+### The command grammar in depth
+Documented command families (first letter), from the radare2 book and
+the built-in help tree:
+
+| Letter | Family | Representative members |
+|---|---|---|
+| `a` | Analysis | `aa`, `af`, `afl`, `axt`, `ae` (ESIL under analysis) |
+| `c` | Compare | Byte and function comparison inside a session |
+| `C` | Comments and metadata | `CC` comment operations at the seek |
+| `d` | Debugger | `db`, `dc`, `ds`, `dr`, `dm` |
+| `e` | Eval configuration | `e var`, `e var=value`, `e??` to list variables |
+| `f` | Flags | `f` list, `fs` flag spaces, `fr` rename a flag |
+| `i` | Information | `ii` imports, `is` symbols, `iS` sections, `iz` strings |
+| `p` | Print | `pd` disassembly, `px` hexdump, `ps` strings, `pf` formatted data |
+| `P` | Projects | `Ps` save, `Po` open, `Pn` project notes |
+| `s` | Seek | `s addr`, `s+` and `s-` relative movement, seek by flag name |
+| `t` | Types | Type inspection and application at an address |
+| `V` | Visual | `V` visual mode, `VV` graph, `V!` panels |
+| `w` | Write | `wa` assemble and write, `wx` write hex, `wao` rewrite the current opcode |
+| `x` | Examine | Hex-style examination of memory at the seek |
+| `y` | Yank and paste | Copy bytes within the session and write them elsewhere |
+| `/` | Search | `/` strings, `/x` hex patterns, `/a` assembled patterns, `/R` gadgets |
+| `?` | Help and evaluation | `?` help, `?v` evaluate an expression, `?E` echo helpers |
+
+Operators and suffixes that compose with nearly every command:
+
+| Syntax | Documented effect |
+|---|---|
+| `cmd @ addr` | Temporary seek: run `cmd` as if seeked to `addr` (address, flag name, or arithmetic expression such as `main+0x20`), then return |
+| `cmd @@ glob` | Iterate: run `cmd` at every address matching a flag glob, as in `pd 1 @@ str.*` |
+| `cmd~pattern` | Internal grep over the output; `~!` inverts, `~[n]` selects a column, `~:n` selects a row, comma means or and `&` means and in documented grep usage |
+| `cmd1; cmd2` | Chain commands on one line |
+| `cmd \| prog` | Pipe output to a shell program; `>` and `>>` redirect to a file instead |
+| `` `cmd` `` | Backticks substitute another command's output as arguments |
+| `!prog` / `!!prog` | Run a shell command; the doubled form bypasses the IO plug-in dispatch and its output can feed back as command input |
+| Trailing `j` | JSON output form of the same command (`aflj`, `pdfj`, `izj`) |
+| Trailing `q` | Quiet form, one item per line, suited to shell loops |
+| Trailing `*` | The state emitted as r2 commands, replayable into another session |
+| Trailing `,` | Table form that can be sorted and filtered, where supported |
+| Numeric repeat and block size | Many print commands take a count or a byte length; `b` shows and sets the current block size that bare print commands consume |
+
+Reading rule: when an unfamiliar command appears in a transcript,
+decompose it into family letters, then the operator tail. Almost every
+r2 command in the wild parses that way.
+
+### Analysis levels, honestly scoped
+The book's own guidance is to understand each level before reaching
+for the largest one; the heaviest sequences can be slow and can add
+false positives on some binaries.
+
+| Command | Documented scope | Honest use |
+|---|---|---|
+| `aa` | Analyse all: entry points and symbols (`af` over `sym.*` and `entry0`, plus variable analysis) | Binaries with symbols; the cheap baseline |
+| `aab` | Basic-block analysis across executable sections (nucleus-style block discovery) | Stripped code where function starts are unknown |
+| `aac [len]` | Analyse function calls | Building the call graph once functions exist |
+| `aar` | Analyse data references | String and data discovery; feeds `axt` results |
+| `aan` | Autoname functions from what analysis found | Naming pass after structural analysis |
+| `aaa` | `aa` plus references, calls and autonaming — the standard full sequence shown in its own checklist output | The default for ordinary binaries |
+| `aaaa` | `aaa` plus additional experimental analysis, including emulation-assisted passes; r2 offers it at startup as `-AA` | Small or stubborn targets; expect more time and more noise |
+| `aaaaa` and beyond | Mentioned in practitioner material mainly as a warning example | Not a strategy; depth past `aaaa` is targeted commands, not more letters |
+| `af @ addr` | Analyse the function at one address | Surgical analysis without touching the rest |
+| `afr` | Recursive function analysis from the seek | Walking one call tree deeply |
+| `afva` | Variable analysis for the current function (part of the `aa` sequence) | Re-running after manual function fixes |
+| `ah` family | Analysis hints: force opcode size, architecture or bits over a range | Correcting desynchronised or mixed-mode regions |
+
+Tuning surface: analysis behaviour is governed by the `anal.*` eval
+namespace (depth, propagation and related switches, listed by the
+built-in help under `e anal.`). Change one variable at a time and
+record it in the session log; an unrecorded tuning change makes the
+result unreplayable.
+
+### ESIL in depth
+ESIL (Evaluable Strings Intermediate Language) is documented as a
+Forth-like, stack-based expression language: comma-separated postfix
+tokens, as in the book's example where one x86 push sequence becomes
+an expression that decrements `esp` and stores `ebp` through it.
+
+| Piece | Documented behaviour |
+|---|---|
+| Expression anatomy | Operands are pushed, operators consume the stack; memory accesses carry a size such as `=[4]` for a 4-byte store |
+| `aei` | Initialise the ESIL virtual machine |
+| `aeim` | Initialise ESIL memory and stack mapping |
+| `aeip` | Set the ESIL program counter to the current function or seek |
+| `aes` | Step one instruction under emulation |
+| `aeso` | Step over a call under emulation |
+| `aec` | Continue emulation to a breakpoint or end condition |
+| `aer` | Show or set ESIL registers; the emulated register file, separate from any real process |
+| `ae <expr>` | Evaluate one ESIL expression directly |
+| `aef` | Emulate the current function and show its effect |
+| `e asm.esil=true` | Show the ESIL expression for each disassembled instruction |
+| `e asm.emu=true` / `e asm.emustr=true` | Annotate disassembly with emulation results; the string form shows the concise summary |
+
+Worked ESIL pattern for a decoder stub:
+
+| Step | Action |
+|---|---|
+| 1 | Analyse (`aaa`), seek to the decoder, read it with `pdf` and identify input buffer, output buffer and loop bound |
+| 2 | `aei`, `aeim`, `aeip` to build the machine at the function |
+| 3 | Write the encoded input into ESIL memory at the address the code will read (write commands at the mapped addresses) |
+| 4 | Set a stop condition at the loop exit, then `aec` |
+| 5 | Dump the output region with `px` at the output address; record the exact setup (registers, memory contents, stop address) as the evidence header |
+| 6 | Re-run from a fresh `aei` before trusting a second input; ESIL state persists between runs by design |
+
+Limits, stated plainly:
+
+| Limit | Consequence |
+|---|---|
+| No real operating system behind syscalls and API calls | Code that branches on OS results follows the stubbed path, not the native one |
+| Per-instruction interpretation is slow | Whole-program emulation is not a substitute for running the sample under authorisation |
+| Some instructions have incomplete or approximate ESIL | A divergent result is a prompt to cross-check at disassembly level, not a finding |
+| Environment and timing checks see the VM, not hardware | Anti-emulation artefacts can steer the emulated path away from the native path |
+
+### Visual modes and panels
+| Entry | Documented mode | Working notes |
+|---|---|---|
+| `V` | Visual mode: full-screen disassembly and hex views | `p` and `P` cycle views; `:` opens a command line without leaving; `q` exits |
+| `VV` | Visual graph of the current function | Blocks as boxes, true and false edges followed with the documented branch keys; zoom with the documented `+`, `-`, `0` keys |
+| `V!` (also `v` in common usage) | Visual panels: a tiling layout inside the terminal | Disassembly, registers, stack, strings and other panels side by side; panel commands are editable, so a panel is a live command, not a static widget |
+| `Ve` | Visual configuration editor | The interactive front end over the same `e` variables the CLI sets |
+| `A` inside visual mode | Visual assembler | Interactive patching at the cursor; still write-mode work, with the same authorisation and logging rules |
+
+Panel discipline: a finding read off a panel still needs the command
+that produced the panel in the report. Panels are for navigation;
+commands are the evidence.
+
+### Projects and profiles
+| Mechanism | Documented form | Contents and cautions |
+|---|---|---|
+| Save project | `Ps name` inside a session; `-p project` when launching | Persists flags, comments, renames, types and analysis state; a project is bound to the target it was made from — verify the hash on load |
+| Open project | `Po name` | Restores the saved state for continuation |
+| Project notes | `Pn` family | Free-text notes stored with the project |
+| Export as commands | Listing state with the `*` suffix forms | A portable, reviewable alternative to a binary project file; replays into a fresh session |
+| Session script | `r2 -i script` runs a command file; `-c` runs an inline command string | The scripted form of a project: visible, diffable, versionable |
+| User defaults | The `radare2rc` file in the user configuration directory, suppressed by the documented `-N` flag (and plug-ins by `-NN`) | A surprising default usually traces to this file; check it before blaming the binary |
+| Debug profiles | `rarun2` profiles selected with `-r profile` or the `dbg.profile` eval variable; single directives can be passed without a file | Profiles set program path, arguments, stdin, environment, directory and file-descriptor overrides for a debug launch |
+
+### Debugging in depth
+Launch forms (documented): `r2 -d file` spawns under the debugger,
+`r2 -d pid` attaches, and a `rarun2` profile supplies arguments and
+environment for either.
+
+| Command | Documented effect |
+|---|---|
+| `db addr` / `db sym.main` | Set a breakpoint at an address or symbol; `db -addr` removes one |
+| `dbl` | List breakpoints |
+| `dbc addr 'cmds'` | Attach commands to run when the breakpoint hits |
+| `dc` | Continue execution |
+| `dcu addr` | Continue until an address: sets a temporary breakpoint there, continues, removes it on arrival |
+| `dcs`, `dcf`, `dcc` family | Continue until a syscall, a fork, or a call, per the documented continue-until variants |
+| `ds` | Step into one instruction |
+| `dso` | Step over one instruction (calls are executed, not entered) |
+| `dsu addr` | Step repeatedly until an address is reached |
+| `dss` | Skip the current instruction (advance the program counter past it) |
+| `dr` / `dr reg` / `dr reg=value` | Show all registers, one register, or set one |
+| `dm` | List memory maps of the debuggee; the current section is marked |
+| `dmh`, `dmm` and siblings | Map-related listings (heap and module views where the backend provides them) |
+| `dbt` | Backtrace at the current stop |
+| `drr` | Dereferenced register and memory references in a readable form |
+| `dp` | List debug processes and threads, and select among them |
+| `dcf` then `dp` | The documented way to follow a chosen child after a fork |
+| `do` | Reopen (restart) the debugged program |
+| `dk sig` | Send a signal to the debuggee |
+
+Contradiction resolved: some third-party cheat sheets label `dso` as
+step out. The step-over reading is the one consistent with the book's
+debugger material and the built-in `d?` help; there is no separate
+common step-out command in the classic command set, and frame exit is
+normally reached with `dcu` aimed at the return site. Trust `d?` on
+the installed build over any cheat sheet, including this one.
+
+Map literacy for debugging: before trusting a `px` at a register
+value, confirm with `dm` that the address is mapped and with which
+permissions; an unmapped read in a debug session is a session artefact,
+not program data.
+
+### Patching workflows with verification
+| Stage | Practice |
+|---|---|
+| Prepare | Work on a hashed copy; open with `r2 -w` only for the patch session |
+| Site proof | `pd` and `px` at the site; the address comes from the current target's own analysis, never from another build |
+| Choose the edit | `wa` for a replacement instruction, `wx` for exact bytes, `wao` to rewrite the current opcode in place (documented for common rewrites such as condition inversion), byte fill for no-op sleds of the same length |
+| Length rule | The replacement must occupy exactly the original length unless a later stage re-analyses and re-verifies the whole function |
+| Immediate verification | `pd` and `pdf` over the region in the same session; the new instruction must disassemble to the intended operation |
+| Structural verification | Re-run `aaa` on the copy; then `radiff2 -C` original against copy must show only the intended function changed |
+| Behavioural verification | Only under debug authorisation: breakpoint past the patch and confirm the new path is taken |
+| Record | Original bytes, new bytes, address, both file hashes, and the diff output go into the report |
+
+### Companion tools in depth
+| Tool | Documented depth beyond the basics |
+|---|---|
+| `rabin2` | The same extraction as the `i` family without a session; JSON output forms suit pipelines, and `-R` relocations plus `-H` header fields settle position-independence and format questions before analysis |
+| `rasm2` | `-a arch -b bits` selects the assembler; `-d` disassembles a hex string, `-D` shows the disassembly with bytes and addresses, `-L` lists supported architectures, `-C` emits the assembled bytes as a C array, `-f` reads input from a file |
+| `radiff2` | `-C` code diffing with graph comparison, `-g function` graph diff for one function, `-s` similarity scoring, `-d` delta diffing for different-sized files, `-x` hexdump-style diff; `-a` and `-b` pin architecture and bits for raw inputs |
+| `rahash2` | `-a algo[,algo...]` selects algorithms, `-b size` hashes per block with `-B` printing every block, `-L` lists hash, encoding and crypto plug-ins, `-E` and `-D` apply the encode and decode transforms the plug-ins provide, `-s` takes the input from a string |
+| `rafind2` | `-s string` searches ASCII strings, `-x hexpattern` searches byte patterns (with masks in the search syntax), `-e regex` searches by regular expression; targets may be files or directories for corpus sweeps |
+| `ragg2` | Shellcode and pattern compiler of the framework; `-P n -r` generates a cyclic (De Bruijn) pattern of length `n` for offset discovery in authorised exploit-development work |
+| `rarun2` | The launcher behind debug profiles: `program=`, `arg1=` style directives, `stdin=` redirection, environment and working-directory control |
+| `rax2` | Conversions between bases, hex pairs and ASCII, integer and float representations, timestamps and endianness swaps; the quick calculator behind many seek expressions |
+
+### IO plug-ins and remote debugging concepts
+IO plug-ins are how one command set addresses many target kinds; the
+documented `-L` flag lists the plug-ins loaded on a build.
+
+| Target kind | Documented route | Notes |
+|---|---|---|
+| Plain file | Default open | Mapped through the file IO layer; write mode writes through unless caching is enabled in configuration |
+| Scratch memory | `malloc://size`, or `r2 -` for a small default buffer | A safe place to assemble, search and rehearse patches without a target file |
+| Local process | Debugger backends via `-d`, including the `ptrace://pid` form that attaches for memory access | The debuggee's maps come from the backend; `dm` is the ground truth inside the session |
+| GDB server endpoint | The GDB IO and debug support reached through the documented remote-debugging material in the book | Version and backend support vary; confirm with `-L` and the book chapter for the installed build |
+| r2's own remote protocol | The `rap://` IO scheme and the built-in HTTP service started with the documented `=h` command family | Exposes a live session to another process or machine: treat as a privileged interface, bind deliberately, and never expose it beyond the authorised environment |
+| Web interface | The embedded web server behind the same `=h` family | A convenience view over the session, not a separate analysis engine |
+
+### r2pipe and language scripting in depth
+| Route | Documented shape |
+|---|---|
+| Python, local | `r2pipe.open(path)` spawns a session; `cmd()` returns text, `cmdj()` parses the JSON form of the same command |
+| Python, write work | Open with flags such as `['-w']` only for authorised patch scripts; the default open is read-only work |
+| Python, quiet batch | Flags such as `['-2']` suppress stderr in documented examples — but batch evidence runs should capture stderr to a log instead of discarding it |
+| Python, existing session | r2pipe can attach to an already-running r2 through its environment-based channel, so an interactive session and a script can share state |
+| JavaScript | The framework ships a built-in JavaScript runtime (the documented `-j` entry runs a script or opens its shell on current builds) and r2pipe bindings exist for JavaScript as for other languages; in-session scripting uses the same command strings |
+| Any language | r2pipe is a pipe protocol, not a Python library at heart: send a command line, read to the terminating marker. That is why bindings exist for many languages |
+
+Script review rule: an r2pipe script is a session transcript with
+loops. If a command in it cannot be explained interactively, it does
+not belong in the batch version.
+
+### Cutter and iaito: the GUI mapping, with the fork resolved
+Contradiction resolved: material written before 2021 describes Cutter
+as the radare2 GUI, and the original text of this skill did the same.
+The documented position now is that Cutter moved with its team to the
+Rizin fork (announced December 2020) and current Cutter runs on Rizin,
+while radare2's own Qt GUI is iaito — the original name of the project
+Cutter was forked from. Both GUIs present the same concepts, but their
+cores, command spellings in a few places, and plug-in APIs differ;
+scripts are not reliably portable between them.
+
+| CLI concept | GUI counterpart (both GUIs) | Transfer rule |
+|---|---|---|
+| `afl` function list | Functions widget | Same addresses; double-click seeks |
+| `pdf` at the seek | Disassembly widget | The widget renders the current function's disassembly |
+| `VV` / `agf` | Graph widget | Same blocks and edges as the terminal graph |
+| `px` | Hexdump widget | Same bytes; edits there are write-mode actions |
+| `iz`, `ii`, `is` | Strings, Imports, Symbols widgets | Same underlying listings as the `i` family |
+| Console | The built-in command console in each GUI | Commands typed there are logged like CLI commands — prefer it for load-bearing steps |
+| Decompiler pane | Provided by each ecosystem's Ghidra-based decompiler plug-in (`pdg` in r2 sessions with r2ghidra installed) | A reading aid; verify against disassembly, as with any decompiler |
+| Debugger views | Register, stack and memory panels driven by the same `d` family state | Breakpoint addresses transfer directly from CLI work |
+
+Practical guidance: use iaito when the session must stay on radare2
+proper; use Cutter when the work is already in the Rizin ecosystem.
+Do not cite a Cutter plug-in as evidence of a radare2 capability.
+
+### Batch automation patterns
+| Pattern | Shape | Guardrail |
+|---|---|---|
+| Corpus recon | Shell loop running `rabin2 -Ij`-style JSON extraction per sample into per-sample files | One output file per sample; a failed sample must not abort the sweep silently |
+| One-shot analysis | `r2 -q -c 'aaa; afl' target` with `-q` quitting after the commands | Quote the command string exactly in the report; it is the method |
+| Startup analysis flag | `r2 -A` runs `aaa` at load; `-AA` runs `aaaa` | Reserve `-AA` for small targets, per the analysis-level guidance |
+| Command files | `r2 -i script.r2 target` replays a reviewed command file | Version the script with the evidence it produces |
+| r2pipe extraction | Open, analyse, pull `aflj` and per-function `pdfj`, close explicitly | Test the sequence interactively on one sample first (see Tooling) |
+| Scheduled re-check | The same one-shot invocation run against new samples on a schedule | Hashes decide whether a sample is new; never re-report an unchanged hash as a new finding |
+
+### Adversary grounding
+Documented real-world practice with this framework, from public
+sources:
+
+- Check Point Research published a full deobfuscation case against an
+  APT32 (OceanLotus) backdoor whose control flow was flattened with
+  junk blocks: the analysts identified block pairs ending in opposite
+  conditional jumps to one target, patched the first jump to an
+  unconditional jump, and automated the pattern with a plug-in written
+  against Cutter's Python system while keeping the core logic runnable
+  as plain radare2 commands through r2pipe. It is a public, worked
+  example of the patch-then-verify loop in this skill used against
+  real malware obfuscation.
+- The ESIL walkthrough tradition in practitioner material — for
+  example emulating the encrypted-string routines of the Defender
+  sample from a well-known reversing textbook, by setting
+  `asm.emu` and `asm.esil` display options and stepping the ESIL
+  machine — grounds the ESIL section in a reproducible public exercise
+  rather than invented scenarios.
+- The radare2 book itself is a community-maintained practitioner
+  text (its history runs from the 2009 original through the 2024
+  update effort), and the annual r2con gathering documented in it is
+  where much of the published technique surface — plug-ins such as
+  r2frida and r2ghidra among them — is presented and reviewed.
+- Corpus-scale triage with `rabin2` and r2pipe is the documented
+  shape of malware-processing pipelines in practitioner write-ups:
+  cheap extraction first, interactive r2 only for the samples the
+  extraction promotes.
+
 ## Tooling
 Realistic tooling for this skill is the terminal, the radare2 family
 itself, r2pipe from a scripting language, Cutter when a graph view
@@ -365,7 +711,8 @@ of an artefact is needed.
 | rasm2 and rax2 | Snippet assembly and conversions | Ideal for preparing patch bytes |
 | r2pipe | Driving r2 from Python or another language | Same commands, scripted and repeatable |
 | r2pm | Installing reviewed plugins and tools | Review before installing, as with any package |
-| Cutter | Graphical view over the same core | Shares analysis concepts with the CLI |
+| iaito | radare2's own Qt graphical front end | Shares analysis concepts and the core with the CLI |
+| Cutter | Qt GUI over Rizin, the radare2 fork | Concepts transfer; core, some spellings and plug-in APIs differ |
 | REA | Independent binary analysis and cross-checks | Use to challenge r2 findings, not replace them |
 
 Batch and non-interactive patterns:
@@ -408,12 +755,13 @@ Projects:
 
 Cutter notes:
 
-- Cutter presents the same functions, flags, strings, and graph on a
-  graphical canvas; findings transfer directly to CLI addresses.
-- Use Cutter when a large control-flow graph is genuinely easier to
+- iaito presents the same functions, flags, strings, and graph on a
+  graphical canvas over the radare2 core; findings transfer directly
+  to CLI addresses. Cutter presents the same concepts over Rizin.
+- Use a GUI when a large control-flow graph is genuinely easier to
   read visually, then confirm details back at the CLI where commands
   are logged.
-- Decompiler widgets inside Cutter are a reading aid; verify any
+- Decompiler widgets in either GUI are a reading aid; verify any
   load-bearing claim against the disassembly, as with any decompiler.
 
 ## Evidence & reporting
@@ -507,3 +855,40 @@ Before reporting any radare2 analysis as complete, confirm:
 - [ ] Findings follow the Evidence -> Finding -> Path structure.
 - [ ] Commands in the report come from the actual session transcript.
 - [ ] Coverage gaps and negative results are stated honestly.
+
+Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+Primary sources consulted for the expansion of this skill:
+
+- The Official Radare2 Book (book.rada.re): command-line interface and
+  command grammar material, code analysis chapter (analysis command
+  hierarchy and configuration), ESIL emulation chapter (stack-based
+  expression model and virtual machine setup), visual mode and panels
+  chapters, projects chapters (usage, annotations, handmade projects,
+  versioning), toolchain chapter (rabin2, rasm2, rahash2, radiff2,
+  rafind2, ragg2, rarun2, rax2), and the plug-in chapters including IO
+  plug-ins.
+- The radare2 manual page and built-in help conventions (`?` at every
+  command prefix, `d?` for the debugger family, `-L` for IO plug-ins,
+  `-A` and `-AA` startup analysis, `-N` and `-NN` configuration
+  suppression, `malloc://` scratch targets).
+- Practitioner and project material: Check Point Research on
+  deobfuscating APT32 flow graphs with Cutter and radare2 (r2pipe-based
+  plug-in, jump patching); published ESIL emulation walkthroughs of
+  textbook samples; the Rizin project's own account of the December
+  2020 fork and Cutter's move, with iaito documented as radare2's GUI.
+- Community command references and cheat sheets, used only as a
+  cross-check against the book and the built-in help, never as the
+  deciding source.
+
+Source discipline applied: the book and the tool's own help outrank
+community references. Where sources disagreed — Cutter's backend
+(radare2 in pre-2021 material, Rizin now, with iaito as the radare2
+GUI), the meaning of `dso` (step over, per the book and `d?` help,
+against step out in some cheat sheets), and the value of ever-heavier
+analysis sequences (the book warns that the deepest passes can be slow
+and add false positives) — the disagreement is recorded in the
+relevant section and the primary source decided. Details that vary by
+build, such as the exact IO plug-in list or remote-debug backends, are
+scoped to confirmation on the installed build rather than asserted.

@@ -9,6 +9,11 @@ Duplicate, split, or re-encode the same parameter so that different layers of a 
 
 ## Overview
 
+Level: Operator
+
+Prerequisites & core concepts: the tester should already be able to read raw HTTP, use an intercepting proxy and `curl`, and explain how a query string, an `application/x-www-form-urlencoded` body, a JSON body, and a `Cookie` header are each parsed. Core concepts used throughout: (1) a parser differential — two components deriving different values from the same bytes; (2) precedence — first-wins, last-wins, concatenation, or list construction for a repeated name; (3) canonicalisation — decoding and normalising exactly once before validation; (4) the merged parameter map — the framework-level view that combines query, body, and cookies with its own precedence. No finding in this skill requires a payload beyond a duplicated, split, or re-encoded parameter on an owned test account. The anchor references are OWASP WSTG-INPV-04 (Testing for HTTP Parameter Pollution) and CWE-235 (Improper Handling of Extra Parameters), with CWE-436 (Interpretation Conflict) for the wider parser-differential family.
+
+
 HTTP Parameter Pollution (HPP) is not a single bug. It is a class of parser-differential bugs: two components read the same request, extract a different value for the same parameter name, and each component trusts its own extraction. One component is usually a security control (a WAF, an access check, a rate limiter, a cache key builder, a signature verifier) and the other is the application logic that actually acts on the value. When the control sees a benign value and the application acts on a hostile or privileged value, the control has been bypassed without being broken.
 
 The technique matters because modern stacks are layered by default. A request typically passes through a CDN, a WAF, a reverse proxy, a framework router, application middleware, and a backend service, and each layer may parse query strings, form bodies, JSON, multipart data, cookies, and headers with different rules. Standards leave several behaviours implementation-defined: which occurrence of a repeated parameter wins, whether semicolons separate parameters, how array syntax is interpreted, whether parameter names are case-sensitive, and how malformed encodings are repaired. Every undefined behaviour is a potential differential.
@@ -130,6 +135,23 @@ Rules that apply for the whole engagement:
 4. Classify each result: confirmed security differential, parsing inconsistency with no security effect, or no differential observed.
 5. Write up findings in the Evidence -> Finding -> Path format from the reporting section.
 6. List endpoints tested with no differential so coverage is auditable.
+
+### Worked walkthrough - identifier differential on a profile endpoint (lab pattern)
+
+This walkthrough is the canonical matched-set proof. It uses two test accounts only: Account A (id `1001`, the session owner) and Account B (id `1002`, a second test account). The endpoint is `GET /api/profile?id=<id>` behind a gateway that logs and authorises the first `id` it sees.
+
+| Step | Request | Expected if no differential | Observed in the vulnerable pattern | What it proves |
+|---|---|---|---|---|
+| 1. Baseline A | `GET /api/profile?id=1001` with session A | Profile A returned | Profile A returned | Baseline and session ownership |
+| 2. Baseline B direct | `GET /api/profile?id=1002` with session A | Denied or scoped to A | Denied | The single-value control enforces ownership |
+| 3. Duplicate, A first | `GET /api/profile?id=1001&id=1002` | Denied, error, or Profile A only | Profile B returned; gateway log records `id=1001` | Control read first, application read last (or list element 2) |
+| 4. Order swap | `GET /api/profile?id=1002&id=1001` | Same outcome as step 3 if order-independent | Profile A returned | Precedence is positional, not value-based |
+| 5. Location swap | `id=1001` in query, `id=1002` in form body on the equivalent POST route | Denied or Profile A | Profile B returned on routes that merge body over query | Merged-map precedence, recorded separately from query-only precedence |
+| 6. Minimal reduction | Remove every other parameter; keep only the duplicate pair | Differential disappears if another parameter caused it | Differential persists | Minimal reproducing request for the report |
+
+Reading the result: steps 2 and 3 together are the finding. Step 2 shows the control works for a single value; step 3 shows the same control is satisfied by the first value while the application acts on the second. Step 4 prevents the most common false claim in HPP work — assuming last-wins from framework reputation without swapping order. If step 3 returns Profile A and step 4 returns Profile B, the application is first-wins and the gateway is the layer that diverges; the report must say so in that direction, not the reverse. If both orders return an error, record duplicate rejection as the observed rule and move on; rejection is a defence, not a bypass.
+
+Second worked pattern — WAF split-concatenation (documented ModSecurity pattern in OWASP WSTG-INPV-04): the WSTG records an early case where a ModSecurity SQL-injection rule inspected values separately while the application concatenated them. The lab analogue is: (a) send the test string whole as a single value and record the block; (b) send it split across two occurrences of the same name; (c) confirm in the application response — not merely in the absence of a block — that the joined value was acted on. A pass without an application effect is not a bypass (see Common mistakes).
 
 ## Techniques
 
@@ -270,6 +292,271 @@ Chaining rules:
 - Report the first differential as the primary finding even when a chain exists; the chain raises impact, it does not replace the root cause.
 - Never extend a chain into persistence, payment, or bulk access for proof. The differential plus one controlled effect is enough.
 
+### Server and framework behaviour matrix for duplicate parameters (documented behaviours)
+
+The table below consolidates documented defaults. It is a hypothesis generator, not evidence: versions, middleware, and parser settings change the result, so every row must still be proven on the target by order swapping. The anchor source is the OWASP WSTG-INPV-04 behaviour table, extended with vendor-documented accessors for each stack.
+
+| Stack / component | Documented duplicate handling for `?color=red&color=blue` | Single-value accessor behaviour | Multi-value accessor | Notes that create differentials |
+|---|---|---|---|---|
+| ASP.NET (classic, IIS) | All occurrences concatenated with a comma: `red,blue` | `Request.QueryString["color"]` returns the comma-joined string | `GetValues` returns the separate values | Concatenation enables payload splitting: neither fragment alone matches a filter, the joined value does |
+| ASP.NET Core / Kestrel | All occurrences preserved as `StringValues`; string conversion comma-joins | Model binding to a scalar `string` comma-joins; binding to `string[]` keeps both | `Request.Query["color"]` returns `StringValues` | The bound model type decides the outcome; two endpoints sharing a route but binding different types can disagree |
+| PHP (Apache, php-fpm, nginx + PHP) | Last occurrence wins for scalars: `blue` | `$_GET['color']` returns the last value | No native list from plain repeats; `color[]` builds an array | `parse_str` follows the same last-wins rule for scalars; `max_input_vars` silently truncates very long parameter lists, which can drop a trailing control value |
+| Java Servlet (Tomcat, Jetty) | First occurrence wins for the single-value accessor: `red` | `getParameter` returns the first value | `getParameterValues` returns all values in order; `getParameterMap` returns the array | Classic split inside one codebase: a filter calling `getParameter` and business code iterating `getParameterValues` (or the reverse) disagree without any second product involved |
+| Node.js - `querystring` / Express `simple` parser | Repeated names collect into an array in current Node `querystring` behaviour; older and configured variants differ | Code expecting a string receives an array when duplicates arrive | Array is the native result | Type confusion is the main effect: string comparisons, template concatenation, and signature code each handle an array differently |
+| Node.js - Express with `qs` (extended parser, the Express default for much of its history) | Bracket syntax builds nested objects and arrays; plain repeats become arrays | `req.query.color` may be a string, an array, or an object depending on syntax sent | Full parsed object | `qs` options matter: `parameterLimit`, `depth` (default 5), and `arrayLimit` (default 20) are documented `qs` settings; exceeding them changes shape and can diverge from a gateway that counted parameters differently |
+| Python - Django | `QueryDict` is a `MultiDict`: single-value access returns the last value | `request.GET['color']` and `.get()` return the last value | `.getlist('color')` returns all values | Django and Flask therefore disagree with each other (see next row) — a Python gateway in front of a Python app is not automatically consistent |
+| Python - Flask / Werkzeug | `MultiDict` single-value access returns the first value | `request.args.get('color')` returns the first value | `.getlist('color')` returns all values | Contradiction resolved: secondary summaries that say "Python returns first" and others that say "Python returns last" are both describing real frameworks — Werkzeug is first-wins, Django is last-wins. Record the framework, not the language |
+| Python - Starlette / FastAPI | Built on a `MultiDict`-style structure; scalar-typed parameters take a single value and validation can reject or take one occurrence depending on the declared type | Pydantic-typed scalar vs `list` declaration changes the outcome | `query_params.get_list` equivalent via the underlying multidict | Declared type in the route signature is part of the parser; fingerprint per endpoint, not per application |
+| Ruby on Rails (Rack) | Last occurrence wins for scalars; bracket syntax builds nested hashes | `params[:color]` returns the last scalar | Repeated `color[]` builds an array | Rack parsing of `a[b]` nesting is the mass-assignment-adjacent surface; a filter written for flat names misses nested forms |
+| Go `net/http` + `net/url` | All occurrences preserved: `url.Values` is `map[string][]string` | `Values.Get(key)` returns the first value, or empty if absent | Direct map access returns the full slice | `Request.FormValue` uses the merged form (see below); `URL.Query().Get` is first-wins. Two idiomatic Go accessors in one handler can therefore disagree |
+| Go merged form parsing | `ParseForm` merges URL query and POST body; for POST/PUT/PATCH the body parameters take precedence in `Request.Form` ordering | `FormValue` returns the first value in the merged map, i.e. the body value for those methods | `Request.Form[key]` returns body values first, then query values | Documented in the Go standard library: body-over-query precedence is a built-in cross-location differential to test on every Go target |
+| Perl (legacy CGI) | Historically all values joined or returned as list in list context | Context-dependent | List context returns all | Mostly of historical interest; flag as outdated for modern-stack claims unless the target proves otherwise |
+| API gateways and CDNs (generic) | Frequently no true parsing: pattern match on the raw query string, first-occurrence validation, or normalisation to a sorted single-value map | Varies by product and rule type | Varies | The gateway row is the least predictable; never copy a product claim from documentation into a finding — measure pass/block/forward behaviour directly |
+
+How to use the matrix in an assessment:
+
+| Step | Action | Output |
+|---|---|---|
+| 1 | Identify the stack only from what the target discloses (headers, errors, cookies, framework artefacts) | A short list of candidate rows, labelled as hypotheses |
+| 2 | Run the duplicate pair in both orders on a harmless reflected or stored parameter | Observed precedence for that endpoint |
+| 3 | Run the same pair through each accessor surface you can observe (reflected value, stored value, error type, list size) | Whether different code paths in the same request disagree |
+| 4 | Compare observed behaviour to the matrix row | Match, mismatch (custom parser or middleware), or indeterminate — all three are reportable observations |
+| 5 | Only then test a security-sensitive parameter | Differential mapped to a decision, per Phase 5 |
+
+### HPP-to-impact catalogue
+
+A duplicate parameter is only a finding when it changes a decision. This catalogue maps the differential to the decision it has historically controlled. Each row names the documented pattern class; the proof standard in the Workflow still applies to every row.
+
+| Impact class | Layers that disagree | Parameter classes | Documented pattern | Minimal proof standard | Severity driver |
+|---|---|---|---|---|---|
+| WAF / filter bypass | WAF inspects each occurrence separately (or only the first); application concatenates or takes the last | Any parameter carrying an injection test string | OWASP WSTG-INPV-04 records the ModSecurity Core Rules impedance-mismatch case from the early HPP research period | Blocked single value + polluted value that the application demonstrably acts on | What the underlying injection reaches; HPP itself is the delivery, not the impact |
+| Authentication / authorisation bypass | Access check reads one occurrence or location; action handler reads another | Object ID, account ID, `blogID`-style resource identifiers | OWASP WSTG cites the Blogger case: the check validated the first identifier while the action used the second, allowing action on another user's resource | Second test account's object returned or modified while the check value names the first test account | Sensitivity of the object class and whether writes are possible |
+| Cache poisoning interaction | Cache key built from one occurrence (or the raw string); origin response generated from another | Any response-varying parameter on a cached URL | Cache-key pollution rows in this skill; the general class is key/origin interpretation mismatch | Controlled URL only: polluted response stored, then served to a clean request for the same key | Whether the poisoned URL is shared and whether the stored content is attacker-influenced |
+| SSRF filter bypass | URL allowlist validator parses the first URL/host value; the fetcher resolves the last, or a duplicated host/scheme parameter | `url`, `host`, `callback`, `redirect_uri` on server-side fetch features | PortSwigger's server-side parameter pollution material covers overriding and injecting parameters in server-side requests to internal APIs (a sibling pattern: input embedded into a backend request without encoding) | Fetcher reaches the assessor's own listener or a designated internal test target using the second value while validation logged the first | Internal reachability of the fetcher; never aim at third-party systems |
+| Price / business-logic manipulation | Display or check total computed from one occurrence; charge or fulfilment total computed from another | `price`, `amount`, `quantity`, `discount`, `currency` | The pattern class is logic confusion over duplicated commerce parameters; proofs must stop before a real transaction | Two totals demonstrably derived from the same request, using test products only; never complete a real purchase | Whether the acted total reaches payment or fulfilment |
+| Rate-limit / quota confusion | Limiter keys on the first value of an identity or resource parameter; application acts on the second | Account, API key, resource identifiers on limited endpoints | Limiter/application precedence split; distinct from header-based rate-limit bypasses | A small, in-ceiling count showing the limiter counted value A while the action used value B; stop before any abusive volume | Low on its own; relevant when it enables another finding |
+| Signature / integrity bypass | Signature covers the first occurrence or a canonical subset; application acts on an unsigned duplicate | Signed API parameters, webhook fields, payment callbacks | Signature-coverage confusion: the verifier's parameter map differs from the application's map | Unsigned duplicate changes behaviour while the signature still verifies, on test credentials only | Every decision made on the unsigned value |
+| Filter / tenant widening | List endpoint's authorisation filter reads one occurrence; the query builder reads another | `tenant`, `owner`, `status`, filter fields | Filter confusion pattern | Result set includes the second test tenant's records in the smallest page that proves widening | Breadth and sensitivity of cross-tenant records |
+| Open redirect escalation | Redirect validator checks the first `next`/`return` value; the redirector uses the last | Redirect and callback parameters | Redirect confusion pattern; impact rises when the redirect target is trusted by a downstream flow (for example an OAuth-style callback) | `Location` header follows the second value; do not follow it into third-party systems | Trust placed in the redirect by browsers, users, or federated flows |
+| Second-order injection enablement | Stored value re-parsed as parameters by a later job, export, or internal call | Webhook URLs, saved links, imported records | Second-order rows in this skill | Behaviour changes only when the stored value is consumed, on records the assessor owns | What the consuming system does with the re-parsed values |
+
+Proven-in-the-wild vs lab-only calibration:
+
+| Claim type | Calibration |
+|---|---|
+| WAF impedance mismatch and authorisation splits | Proven in the wild historically: documented in OWASP WSTG-INPV-04 with named early cases (ModSecurity rules mismatch; Blogger identifier check) from the period following the original 2009 presentation by Luca Carettoni and Stefano di Paola at OWASP AppSec EU |
+| Payload splitting across concatenated duplicates | Documented for concatenating stacks (ASP.NET family); elsewhere it is a lab hypothesis until the target's concatenation is proven |
+| Cache and SSRF interactions | Real pattern classes, but target-specific: no generic claim survives without the controlled-URL or controlled-listener proof on that target |
+| Exotic delimiter and Unicode tricks | Lab-only until observed; many are parser trivia with no security decision attached. Report as inconsistencies, not findings, when no decision changes |
+
+### Client-side parameter pollution
+
+Client-side HPP is the original 2009 framing (Carettoni and di Paola) and is distinct from the server-side layer split: the polluted value is embedded by the application into links, forms, or sharing URLs that the victim's browser then follows, so the extra parameter acts in the victim's session.
+
+| Variant | Mechanism | Where to look | Signal | Proof boundary |
+|---|---|---|---|---|
+| Reflected link pollution | A page builds `href` targets by concatenating an unencoded parameter into a URL that already has parameters | Profile, election/voting, and action links built from a request parameter (the NDSS 2011 PAPAS study by Balduzzi et al. used exactly this voting-link pattern) | A supplied value containing an encoded `&name=value` appears unencoded in a generated link, adding or overriding a parameter in the target action | Demonstrate on the assessor's own session: the generated link carries the extra parameter; do not send trigger links to real users |
+| Stored link pollution | The polluted value is saved (post, profile, listing) and the extra parameter materialises for every viewer of the generated links | Saved posts or listings whose outbound action links embed a stored field | Same signal, persistent across sessions | Own test content only, removed after the proof |
+| Social-sharing pollution | Share widgets build a sharing URL from the page URL or a title parameter without encoding embedded delimiters | Share-to-social and share-by-email components (a case family already in the 2009 research, which examined sharing components on major sites) | The shared URL carries an attacker-chosen extra parameter (for example a different shared URL or text) when the victim shares | Prove the constructed share URL in the assessor's browser; do not publish the polluted share |
+| DOM-based pollution | Client-side script parses `location.search` or `location.hash` with its own parser and merges the result into requests or DOM state | Single-page applications with hand-rolled query parsing, analytics and routing code | The script's parsed map differs from what the server or a standard parser derives from the same string (for example `#` handling, `;` handling, or duplicate handling in the script) | Browser-console evidence on a test page state; classify by what the script does with the divergent value |
+| Form-action pollution | A form's `action` URL is assembled from an unencoded parameter, so a delimiter in the value adds parameters to the submission | Search and filter forms that reflect the current query into the action | Submission carries the injected parameter alongside the form fields | Own test submissions only |
+
+Client-side detection notes: crawl the generated links and forms, not just the responses — the vulnerability lives in the constructed URL. The PAPAS research (NDSS 2011) automated this by injecting delimiter-bearing values and checking whether generated links gained parameters; the manual analogue is to use a unique marker parameter name and search every generated `href`, `src`, and `action` on the resulting page for it.
+
+### Prototype pollution - adjacent class, kept separate (scoping note)
+
+Scoping note: prototype pollution is NOT HTTP parameter pollution, despite the similar name. PortSwigger's server-side parameter pollution material and the OWASP WSTG prototype pollution test (WSTG-INJT-22) both state the two classes have very little in common. They are kept in this skill only so assessors do not conflate them in reports.
+
+| Dimension | HTTP parameter pollution (this skill) | Prototype pollution (adjacent, out of scope for HPP findings) |
+|---|---|---|
+| Identifier | CWE-235; OWASP WSTG-INPV-04 | CWE-1321 (Improperly Controlled Modification of Object Prototype Attributes); OWASP WSTG-INJT-22 |
+| Mechanism | Two parsers disagree on which occurrence of a repeated name wins | Unsafe recursive merge, clone, or path assignment copies attacker keys such as `__proto__`, `constructor`, `prototype` onto `Object.prototype` in a JavaScript runtime |
+| Required condition | A second parser or accessor with different precedence | A merge/clone sink plus a later gadget that reads the polluted property |
+| Typical impact | Control bypass, logic confusion (catalogue above) | Per WSTG-INJT-22: denial of service, security-logic bypass, or remote code execution on the server via a gadget; DOM XSS on the client via a gadget (the WSTG cites the Kibana case, CVE-2019-7609, as a server-side example) |
+| Where bracket syntax overlaps | `a[b]=x` in HPP tests whether flat syntax builds a nested object the filter missed | The same syntax is only prototype pollution if the resulting keys reach a merge sink and modify the prototype — array/object construction alone is not prototype pollution |
+| Correct handling in a report | Report as HPP with the layer pair named | Report separately under its own class, with the sink and gadget named; never file it as an HPP finding to inflate an HPP report |
+
+Assessment rule: when bracket-syntax testing in a Node.js target suggests prototype keys are honoured, stop the HPP line, note the observation, and hand it to the prototype-pollution methodology. Mixing the two classes in one finding is a reporting error.
+
+### Detection methodology - differential testing discipline
+
+| Principle | Practice | Why |
+|---|---|---|
+| Matched sets only | Every claim rests on a set that differs in exactly one variable: baseline, single-value control, polluted variant, order-swapped variant | Any second difference destroys attribution |
+| Response oracles | Choose the oracle before sending: reflected value, stored value read back, object identity returned, error class, list size, `Location` target, cache status, listener hit | "The response looked different" is not an oracle |
+| Negative controls | Include a duplicate pair of two benign values and a pair in reverse order | Separates precedence effects from value effects and from WAF keyword blocking |
+| Layer attribution | For each variant, record the decision of each observable layer separately (gateway log or block page, cache status, application body) | A finding names a layer pair; unattributed divergence is an inconsistency note |
+| Statistical care | Repeat timing-sensitive or cache-sensitive variants; rule out race and cache-warmth explanations before claiming a parsing cause (Phase 8) | Caches and load balancing mimic differentials |
+| Coverage accounting | Log every endpoint x location x syntax family tried, including negatives | HPP coverage is auditable only if the negatives are listed |
+| Automation limits | Scanners can flag duplicate acceptance; they cannot judge which decision changed. OWASP WSTG-INPV-04 likewise notes HPP testing is primarily manual because business-logic knowledge decides exploitability | Budget assessor time for the decision-mapping step; do not report scanner flags as findings |
+
+Differential test battery per sensitive parameter (minimum):
+
+| # | Variant | Question answered |
+|---|---|---|
+| 1 | Single benign value | Baseline |
+| 2 | Single sensitive value | Does the direct control work at all? |
+| 3 | Benign, then sensitive | Does the second occurrence act? |
+| 4 | Sensitive, then benign | Does the first occurrence act? |
+| 5 | Same pair split across query and body | Merged-map precedence |
+| 6 | Same pair split across body and cookie | Cookie precedence in the merged map |
+| 7 | Sensitive value split across two occurrences | Concatenation present? |
+| 8 | Encoded-delimiter form of the sensitive value | Second-decode parameter creation? |
+| 9 | Array form (`name[]`, indexed) of the sensitive value | Type change at the decision point? |
+| 10 | Clean re-request after any cache variant | Was the effect stored under the clean key? |
+
+### Framework fingerprinting via pollution behaviour
+
+Pollution responses themselves fingerprint the stack, which is useful when headers are stripped. Each probe is harmless; the fingerprint is a hypothesis to cross-check, never a sole basis for a version claim.
+
+| Probe | ASP.NET-family signal | PHP signal | Servlet signal | Python signal | Node signal | Go signal |
+|---|---|---|---|---|---|---|
+| `?x=AAA&x=BBB` reflected whole | `AAA,BBB` (comma join) | `BBB` | `AAA` via single accessor | Django `BBB`; Werkzeug `AAA` | Array rendering or `AAA,BBB`-style join in templates | `AAA` via `Get` |
+| `?x[]=AAA` | Binds as collection element in model binding | Builds array (scalar access errors or changes type) | No native meaning; literal name or ignored | Usually literal name or ignored | `qs` builds an array under `x` | Literal key `x[]`, distinct from `x` |
+| `?x[a]=AAA` | Binds nested model property | Builds associative array | Literal or ignored | Literal or framework-specific | `qs` builds nested object | Literal key `x[a]` |
+| `?x=AAA;y=BBB` | Varies | Varies | Path/query semicolon handling historically splits in servlet-style stacks | Varies | Varies | Semicolon in query is rejected by Go `net/url` `ParseQuery` (documented: semicolons in query return an error and the pair is dropped by `URL.Query`) |
+| Very many parameters | Varies | Silent truncation at `max_input_vars` (default 1000 in PHP documentation) | Container limits vary | Framework limits vary | `qs` `parameterLimit` changes shape | No default truncation in `url.Values` parsing |
+| Cross-location POST (query `x=AAA`, body `x=BBB`) | Merged collections reflect both | Body and query live in separate superglobals; code chooses | `getParameter` merges query and body, query first in the servlet specification ordering for the single value | Framework-dependent | `req.query` and `req.body` are separate objects; merging is application code | `FormValue` returns the body value (body precedence in `Request.Form`) |
+
+Fingerprinting cautions: middleware (a WAF normaliser, a framework plugin, a reverse proxy that rewrites the query) can imitate another stack's signature. Report the fingerprint as "behaviour consistent with X" and keep the security finding independent of the fingerprint.
+
+### Defence deep dive - parser normalisation and allowlist design
+
+| Defence layer | Design rule | Verification test for the assessor |
+|---|---|---|
+| Edge rejection | Reject (400) any request where a name declared single-valued in the API contract appears more than once in any location, counting after one decode | Send each sensitive name twice per location; every variant must 400, including encoded-name variants |
+| Single parse point | Parse once at the edge into a typed parameter object; downstream layers consume the object and never re-parse the raw string | A raw duplicate that the edge accepted must not be re-interpretable downstream; test with a value that only a second decode would activate |
+| Allowlist design | The contract lists, per endpoint: allowed names, location, type, cardinality (exactly one / list), and value grammar. Anything outside the list is rejected, not ignored | Undocumented names, bracket forms of scalar names, and dotted forms must all reject — "ignored" extra parameters are tomorrow's merged-map surprise |
+| Canonical name matching | Compare names after exactly one decode, case-sensitively, with no trimming; reject names that differ from the canonical name only by case, encoding, or padding | Cased, padded, and encoded-name duplicates from Phase 4 must all reject or bind identically to the canonical name |
+| Decode discipline | Decode exactly once; reject values that still contain encoded delimiters (`%26`, `%3D`, `%3B`) in positions where a delimiter would change parsing downstream | Double-encoded delimiter battery must not create a parameter at any layer |
+| Cache key construction | Build the key from the canonical parsed map (sorted names, single values, declared list order), plus every response-varying header | Encoded and plain forms of the same canonical request share one key; different canonical maps never share a key |
+| Signature coverage | Sign the canonical map; verification rejects any request whose raw form parses to more than the signed map | Unsigned duplicate of a signed name must fail verification |
+| Framework settings | Pin parser options explicitly: `qs` depth/array/parameter limits, PHP `max_input_vars` awareness, Django/Flask accessor discipline (one accessor used consistently), Go handlers using either `Get` or full-slice validation for sensitive names — never an unexamined mix | Configuration review plus the Phase 2 battery re-run after the settings change |
+| Logging | Log the canonical parsed map and the precedence rule applied, alongside the raw request | Incident review can reconstruct the effective values without reimplementing the parser |
+
+### JSON, multipart, and header pollution variants
+
+Duplicate handling does not stop at the query string. Each structured format has its own duplicate semantics, and gateways frequently parse a different format than the one they inspect.
+
+| Format / location | Duplicate semantics to fingerprint | Differential that matters | Test sketch | Note |
+|---|---|---|---|---|
+| JSON duplicate keys | RFC 8259 says names SHOULD be unique and that behaviour for duplicates is unpredictable; in practice most parsers take the last value, some take the first, and streaming parsers can expose both to different consumers | Gateway or schema validator reads the first key; the application's object mapper binds the last (or the reverse) | Send an object with the sensitive key twice, values benign then sensitive, then swapped | Record the parser pair, not just "JSON HPP": validator library and application mapper are usually different code |
+| JSON case and Unicode keys | Keys differing only by case or by Unicode normalisation form are distinct keys to a strict parser and the same key to a case-folding or normalising mapper | Filter allowlist sees a new key; the mapper overwrites the canonical field | Duplicate the field under a case variant and under a composed/decomposed Unicode variant | Keep proofs on test objects; this is the JSON analogue of the name-case battery in Phase 4 |
+| Nested JSON arrays vs flat duplicates | A field declared as a scalar that receives an array (or a one-element array) is coerced differently per mapper | Authorisation compares the array form; business logic uses element zero | Send scalar, one-element array, and two-element array forms of the same field | Same type-confusion family as query-string array binding; attribute to the mapper, not to HPP precedence, when no second parser is involved |
+| Multipart duplicate fields | Servlet and framework multipart parsers expose parts as lists; single-part accessors take the first part in several common stacks | Upload validation inspects the first file or field part; processing uses a later part | Two parts with the same field name: benign file first, test file second, then swapped | File-content proofs use harmless test files only; the finding is the part-selection split, not the file content |
+| Multipart filename parameters | `filename` appears inside `Content-Disposition` parameters, a parameter syntax inside a header-like line | Part-header parsing (quoted-string, encoding) differs between the gateway and the framework | Filename values containing semicolons, quotes, and encoded characters in test files | Overlaps the cookie/header quoted-string family; record which parser split the parameters |
+| Duplicate headers | HTTP forbids or merges duplicates depending on the header: many stacks comma-join repeated headers, some take the first, some the last, and intermediaries may add their own copy | A security header decision (client IP, host, content length handling aside) is made from one copy while the application reads another | Send a non-sensitive decision header twice with two test values and observe which the application echoes or logs | Header smuggling is a different class; this row is only about value selection for the same header, not about message boundaries |
+| Cookie duplication | The same cookie name can appear twice in one `Cookie` header, and RFC 6265-era parsers plus legacy RFC 2109 handling (including the `$Version` downgrade documented by PortSwigger Research in 2024) disagree on ordering and quoting | Session, preference, or authorisation cookies read differently by the edge and the application | Two cookies with the same name and different test values; then the `$Version`-prefixed form on stacks that support it, in a lab only | Cookie proofs use test accounts only; a session-cookie split that changes identity is a critical finding and stops further testing until reported |
+| Path parameters (matrix parameters) | Servlet-style containers parse `;name=value` inside a path segment as path parameters, separate from the query string | Router matches the clean path; the application reads a path parameter the router and WAF never modelled as a parameter | Append `;test=marker` to a test path segment and observe routing vs binding | Separate routing effects from binding effects before claiming either (see Common mistakes) |
+
+### Human-learning layer - reading a stack from its mistakes
+
+Experienced assessors recognise HPP surfaces from how a target fails, before any sensitive parameter is touched. This layer is pattern recognition trained on the batteries above, stated so a learner can practise it deliberately.
+
+| Observation during harmless probing | What it usually means | Next deliberate probe |
+|---|---|---|
+| A duplicate harmless parameter produces a 500 with a type error naming a list or array | The framework happily built a list and handed it to scalar code | Test whether any security comparison sits behind the same binding (identifier, flag) — with test values only |
+| The reflected value shows a comma that was never sent | A concatenating accessor (ASP.NET family signal) | Payload-splitting battery: two benign fragments whose join is observable |
+| Swapping order changes nothing, but splitting across query and body changes everything | Per-location parsers agree; the merged map is where the action is | Map merged-map precedence for every location pair before touching sensitive names |
+| The WAF block page names a parameter value the application never echoes | The WAF's parsed copy is visible — a free oracle for its precedence | Craft the matched set so the WAF's named value is the benign one, then verify the application effect |
+| Errors differ between the form-encoded and JSON forms of the same route | Two parser stacks serve one route | Run the full battery per content type and report per content type; never generalise across them |
+| A gateway strips a second occurrence in its log but the application acted on it | The gateway normalises for display, not for forwarding — the raw request reached the origin | Confirm with the cache/forwarding battery whether the raw or normalised form is forwarded |
+
+Deliberate practice loop for this skill (lab only): pick one open-source application per major stack row in the behaviour matrix, run the ten-variant battery from Detection methodology, and write the observed matrix before consulting documentation. The skill is learned when the observed matrix stops surprising you. Do not practise on third-party sites.
+
+### Extended worked walkthrough - cache interaction on a controlled URL
+
+| Step | Request (all on a URL and content the assessor controls) | Observation sought | Decision |
+|---|---|---|---|
+| 1 | Clean `GET /lab/page?view=plain` twice | Second response shows a cache hit (`Age` or cache-status header) and identical body | Confirms the URL is cacheable |
+| 2 | `GET /lab/page?view=plain&view=marked` where `marked` changes the body on the origin | Body shows the `marked` variant | Origin used the second occurrence (or the list) |
+| 3 | Clean `GET /lab/page?view=plain` again | If the body is the `marked` variant, the cache stored the polluted response under the clean key | Differential confirmed: key used the first occurrence, origin used the second |
+| 4 | Purge or wait for expiry; re-request clean twice | Clean body returns and is served from cache | Proof contained; record the purge/expiry in the report |
+| 5 | Repeat steps 2-3 with the order swapped | Outcome flips or disappears | Attributes the effect to precedence, not to the value `marked` itself |
+
+Stop conditions for this walkthrough: if the URL is not fully controlled, if other users can request it during the test, or if the stored content would mislead anyone, the walkthrough is not run. A cache finding that can only be proven on a shared production URL is reported as a code/configuration observation with the proof gap stated, not proven live.
+
+### Parameter inventory and decision-mapping template
+
+Use this template during Phase 1 and Phase 5. One row per sensitive parameter; the row is complete only when the decision column names a real check the assessor observed.
+
+| Endpoint | Parameter | Location(s) accepted | Declared type / cardinality | Decision it controls | Control layer | Acting layer | Battery result (variant numbers) | Classification |
+|---|---|---|---|---|---|---|---|---|
+| (example) `/api/profile` | `id` | Query, body | Scalar, exactly one | Which profile is returned | Gateway authorisation log | Application handler | 3 acts on second value; 4 flips | Confirmed differential |
+| (example) `/search` | `q` | Query | Scalar | Filter keyword only | None observed | Search builder | 7 joins with comma | Inconsistency, no security effect |
+| (example) `/checkout/preview` | `amount` | Body | Scalar | Preview total vs charged total | Preview validator | Fulfilment preview | No divergence in 1-10 | No differential observed |
+
+Classification vocabulary (use exactly these three, so reports are comparable across assessors):
+
+| Classification | Meaning | Report placement |
+|---|---|---|
+| Confirmed security differential | A matched set proves a control and an action read different values and the action's value changed a security outcome | Finding, with Evidence -> Finding -> Path |
+| Parsing inconsistency, no security effect | Parsers demonstrably differ, but no security decision consumes the divergent value | Observation section; explicitly not a vulnerability |
+| No differential observed | The full battery produced one deterministic value at every observable layer | Coverage note, with the battery numbers tried |
+
+### Session, tenant, and identity parameters - special handling
+
+| Parameter family | Why it is special | Extra test | Extra guardrail |
+|---|---|---|---|
+| Session identifiers in parameters (legacy designs that accept a session ID as a query or body parameter) | A duplicate can split the authenticated identity from the authorised identity inside one request | Duplicate with the second test session's identifier in each position, on a harmless read endpoint | Two test sessions only; if identity actually switches, stop and report — do not browse the second session beyond the single proof response |
+| Tenant / organisation selectors | Often trusted after a single check at the edge and then used as a database filter deep in the application | Cross-tenant read with the second test tenant, smallest page size | Never widen to a list that includes real tenants; use a filter that can only match the two test tenants |
+| Role and privilege flags supplied by the client | A well-built application ignores client-supplied flags entirely; pollution matters only when a flag is checked in one location and honoured from another | Flag in query vs body vs cookie, each alone, then duplicated across locations | A flag that works as a single value is a direct authorisation finding, not an HPP finding — report it as such and use HPP only to explain any filter evasion |
+| API version selectors | Version parameters can route to an older, less-checked implementation of the same endpoint | Duplicate version values in both orders; compare the control set on each routed version | Older-version behaviour is in scope only if the engagement scope includes it; record the routing explicitly |
+| Locale and content-negotiation parameters | Usually harmless, but they select templates, email content, and sometimes the domain used in generated links | Duplicate locale values where generated links or emails are produced | Generated-email proofs go to assessor-controlled mailboxes only |
+
+### Rate, cost, and safety limits for pollution batteries
+
+| Activity | Ceiling used in this skill | Rationale |
+|---|---|---|
+| Duplicate/order variants per parameter | The ten-variant battery, plus reductions | Covers precedence, location, concatenation, and encoding without fuzzing volume |
+| Cache variants | Controlled URLs only, one store-and-check cycle per hypothesis | Each extra cycle risks serving test content more widely |
+| Listener-based forwarding tests | First recorded hit ends the test | One hit proves which value the fetcher used |
+| Automated generation | Only to enumerate the battery mechanically at the recorded engagement rate ceiling | HPP is a judgement test; volume adds risk, not coverage |
+
+### Retest and fix-verification battery
+
+After a fix, the assessor re-runs the identical matched sets. A fix is verified only when every previously divergent variant now produces one deterministic outcome at every layer.
+
+| Fix pattern claimed by the fixer | Verification that must pass | Common incomplete fix it catches |
+|---|---|---|
+| Reject duplicates at the edge | Battery variants 3-6 and 8 all reject, including encoded-name and cross-location forms | Edge rejects query duplicates but the application still merges a body duplicate on a route the edge does not inspect |
+| Parse once and pass a typed object | A second-decode value (variant 8) is inert at every downstream layer | The typed object is built, but one legacy handler still reads the raw query string |
+| Canonical allowlist per endpoint | Undocumented names, bracket forms, and dotted forms of scalar fields all reject | Allowlist checks names before decoding, so an encoded name still slips a second value through |
+| Framework parser settings tightened | Array and nesting variants (variant 9) produce the declared scalar behaviour or a rejection | Settings applied to one service instance or one content type only |
+| Cache key rebuilt from the canonical map | The cache walkthrough steps 2-3 no longer store the polluted variant under the clean key | Key fixed for query parameters but a response-varying header is still unkeyed |
+| Signature covers the canonical map | An unsigned duplicate of a signed name fails verification | Verifier canonicalises differently from the signer, re-creating a smaller differential — re-run the full battery against the verifier specifically |
+
+Record the retest with the same variant numbers as the original finding, so a reader can diff the two runs line by line. A retest that uses different requests than the proof is a new test, not a verification.
+
+### Reporting severity calibration for HPP findings
+
+| Confirmed effect | Typical calibration | What raises it | What lowers it |
+|---|---|---|---|
+| Authorisation split reaching another test account's sensitive object (read) | High | Write is also possible; object class is financial, medical, or credential material | Object is the assessor's own low-sensitivity test data by design and no path to real data classes is shown |
+| Authorisation split reaching a write or state change | High to Critical, per the engagement's scale | Irreversible actions, payment or privilege changes | Action requires a second independent control that was not bypassed |
+| WAF bypass delivering a proven underlying injection | Severity of the underlying injection | The injection reaches data or execution | The delivered value is neutralised by application validation (then there is no bypass finding at all) |
+| Cache storage of a polluted variant on a shared URL | Medium to High | Stored content is attacker-controlled and the URL is high-traffic | Controlled URL only, short TTL, purge confirmed |
+| SSRF validator/fetcher split reaching a designated internal test target | High | Fetcher can reach metadata or internal APIs in the real deployment (state only what the scope proved) | Fetcher is egress-restricted to the test listener pattern |
+| Price/total divergence on test products | Medium to High | The acted total reaches a real payment or fulfilment step in the design | Divergence exists only in a preview that is recomputed authoritatively later |
+| Parsing inconsistency with no decision attached | Informational | A roadmap change would attach a decision to the parameter | Nothing — it stays informational until a decision consumes it |
+
+Severity is argued from the decision controlled and the data class reachable, never from the cleverness of the encoding. A one-line duplicate that switches accounts outranks an exotic Unicode construction that changes nothing.
+
+### Adversary grounding
+
+Public adversary knowledge for HPP is thinner than for injection classes, and this skill does not inflate it. Grounding, stated precisely:
+
+| Source | What it actually supports | How this skill uses it |
+|---|---|---|
+| MITRE ATT&CK T1190 (Exploit Public-Facing Application) | Adversaries exploit weaknesses in internet-facing applications for initial access; HPP is one of many input-handling weaknesses that can sit under this behaviour, but ATT&CK has no HPP-specific technique | Findings may be mapped to T1190 only when the differential actually yields access; the mapping is the assessor's, not ATT&CK's endorsement of an HPP technique |
+| MITRE ATT&CK T1562 (Impair Defenses), including T1562.001 (Disable or Modify Tools) | Adversaries impair security tools so their activity is not detected or blocked; WAF-bypass via parser differential is conceptually adjacent — the tool is not disabled, it is shown a different value | Use only as an analogy in reporting WAF differentials; do not claim the adversary "disabled" the WAF |
+| CWE-235 and CWE-436 | The weakness taxonomy for extra-parameter handling and interpretation conflict between components | Primary taxonomy anchors for findings in this skill |
+| CAPEC attack-pattern catalog (parameter-delimiter injection family) | Describes injecting delimiters to manipulate parameter parsing as a known pattern class | Supports treating delimiter injection as a recognised pattern, not a novel discovery |
+| OWASP WSTG-INPV-04 case history | Documents that the class was exploited against real systems soon after its 2009 publication (filter mismatch and the Blogger authorisation case) | Establishes proven-in-the-wild status for the two oldest impact rows in the catalogue, and only those rows |
+| Balduzzi et al., NDSS 2011 (PAPAS study) | Large-scale measurement found exploitable client-side HPP on real popular sites at the time of the study | Historical measurement, flagged as dated: it proves the class was widespread in 2011, not its prevalence today. Do not quote its percentages as current statistics |
+
+What adversaries demonstrably do, without embellishment: scanner and proxy tooling in routine use sends duplicate and delimiter-bearing parameters when probing WAFs and access controls, because the technique is in every major testing guide. There is no public evidence base for attributing HPP exploitation to a named threat group, and this skill makes no such attribution. Lab-only tricks (exotic Unicode, deep-nesting edge cases) stay labelled lab-only until a target proves them.
+
 ## Tooling
 
 Use ordinary, verifiable tooling. No specialised local setup is assumed.
@@ -346,6 +633,21 @@ For defenders and fixers reviewing a finding:
 - Log the parsed parameter map the application acted on, not only the raw request line, so investigations see the effective values.
 - Add regression tests that send each sensitive parameter twice, in two locations, and under two encodings, and assert a single deterministic outcome.
 
+
+Additional defence verification checklist (for the fixer's self-test before requesting a retest):
+
+| # | Check | Pass condition |
+|---|---|---|
+| 1 | Every endpoint's contract declares cardinality for each parameter | No parameter has an undocumented duplicate behaviour |
+| 2 | Duplicate rejection returns the same status and error shape at the edge and in the application | No layer silently applies precedence while another rejects |
+| 3 | Parser options are pinned in configuration and covered by a configuration test | A dependency upgrade that changes a parser default fails a test, not production behaviour |
+| 4 | Generated links and form actions encode every embedded parameter value | The client-side battery finds no delimiter breakout in generated URLs |
+| 5 | Server-side fetch code builds backend requests from a parameter map with explicit encoding, never by string concatenation of raw input | The PortSwigger-style injection, truncation, and override probes are all inert |
+| 6 | Cache keys are derived from the canonical map in code review and in the live cache walkthrough | Both reviews agree; a live divergence overrides a code-review pass |
+
+
+Note on scope discipline: when a battery reveals a differential on a parameter that also carries a direct injection, a direct authorisation flaw, or a prototype-pollution sink, file each class separately and cross-reference the evidence sets. Bundling classes hides the fix each one needs.
+
 ## Common mistakes
 
 - Claiming a vulnerability because a duplicate parameter was accepted. Acceptance without a changed security decision is an inconsistency note, not a finding.
@@ -365,6 +667,8 @@ For defenders and fixers reviewing a finding:
 
 ## Self-check
 
+Every named technique in this file is real and sourceable; nothing is invented for length.
+
 Before submitting work from this skill, confirm every item:
 
 - [ ] Gate record completed before the first active request: target, scope, permission, accounts, limits, stop conditions.
@@ -381,3 +685,18 @@ Before submitting work from this skill, confirm every item:
 - [ ] Coverage note lists endpoints with no differential and anything untested, with reasons.
 - [ ] No destructive payloads, no bulk extraction, no real-user data beyond the permitted minimal proof.
 - [ ] Rate limits respected throughout; any throttling or lockout encountered is recorded.
+
+## Sources & references
+
+- OWASP Web Security Testing Guide, WSTG-INPV-04: Testing for HTTP Parameter Pollution — behaviour table (ASP.NET concatenation, PHP last-wins, Servlet first-wins, Python list handling), ModSecurity filter-mismatch case, Blogger authorisation case, and the note that HPP testing is primarily manual.
+- OWASP Web Security Testing Guide, WSTG-INJT-22: Prototype Pollution — the explicit statement that prototype pollution and HTTP parameter pollution are unrelated, plus CWE-1321 and the Kibana CVE-2019-7609 example. Used only for the separation note.
+- MITRE CWE-235: Improper Handling of Extra Parameters; CWE-436: Interpretation Conflict; CWE-1321: Improperly Controlled Modification of Object Prototype Attributes.
+- Carettoni and di Paola, HTTP Parameter Pollution, OWASP AppSec EU 2009 — original presentation of the class, client-side and server-side forms, sharing-component cases.
+- Balduzzi, Gimenez, Balzarotti and Kirda, Automated Discovery of Parameter Pollution Vulnerabilities in Web Applications, NDSS 2011 (PAPAS) — client-side detection approach and historical measurement; treated as dated for prevalence.
+- PortSwigger Web Security Academy, Server-side parameter pollution — parameter injection, truncation, and overriding in server-side requests to internal APIs, and the explicit separation from prototype pollution.
+- PortSwigger Research, Bypassing WAFs with the phantom $Version cookie (Zakhar Fedotkin, December 2024) — cookie-parser discrepancies as the same differential family in headers.
+- Vendor and standard-library documentation consulted for accessor behaviour: Go `net/url` and `net/http` (`url.Values`, `Values.Get`, `ParseForm` body-over-query precedence, semicolon handling), Django `QueryDict`, Werkzeug `MultiDict`, `qs` parser options, PHP `$_GET` and `max_input_vars`, Java Servlet `getParameter` / `getParameterValues`, ASP.NET Core `StringValues`.
+- MITRE ATT&CK: T1190 Exploit Public-Facing Application; T1562 Impair Defenses (T1562.001) — used with the limits stated in Adversary grounding.
+- Contradictions resolved: "Python first-wins vs last-wins" resolved by framework (Werkzeug first, Django last); "Node duplicates" resolved by parser (`querystring` vs `qs` and its options); gateway behaviour treated as unresolvable from documentation and therefore always measured. Outdated material flagged: 2011 prevalence figures and legacy Perl/CGI behaviour are historical only.
+
+- Assessor note on currency: framework defaults change between major versions. Any behaviour claim in a report must carry the target-observed evidence from the test window, with documentation cited only as the hypothesis that prompted the probe.

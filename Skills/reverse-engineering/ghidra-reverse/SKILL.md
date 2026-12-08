@@ -46,6 +46,32 @@ Ghidra is free and open, which makes it the default choice when a
 commercial licence is unavailable, when analysis must run in a
 pipeline, or when a whole team needs the same tooling.
 
+Level: Operator
+
+Prerequisites and core concepts the operator is assumed to hold:
+
+| Prerequisite | Why it matters here |
+|---|---|
+| Assembly fluency for the target processor | The Listing is ground truth for every decompiler claim |
+| Calling conventions and stack layout | Prototype recovery and Decompiler Parameter ID results depend on them |
+| The target file format (PE, ELF, Mach-O) | Loaders, memory blocks, and language detection are format-driven |
+| Basic Java or Python literacy | GhidraScript work is Java-first, with Python routes described below |
+| Version-control habits | Shared projects and Version Tracking both assume check-in discipline |
+
+Core concepts used throughout this file:
+
+| Concept | Meaning in Ghidra |
+|---|---|
+| Program | One imported binary and all analysis state attached to it |
+| Language ID | The processor description identifier, of the form `processor:endian:size:variant` (for example `x86:LE:64:default`) |
+| Compiler specification (cspec) | The companion description of calling conventions and register use for a language |
+| SLEIGH | The processor specification language whose compiled form (`.sla`) drives both disassembly and translation to p-code |
+| P-code | Ghidra's register-transfer intermediate language; the decompiler works on p-code, not on machine code directly |
+| Analyzer | One named, configurable pass in the auto-analysis stack |
+| Data type archive (`.gdt`) | A portable file of data types that can be opened in any project |
+| Version Tracking session | The stored comparison state between a source and a destination program |
+| BSim | The behavioural-similarity feature (Ghidra 11.0 onward) that fingerprints functions by decompiler-derived feature vectors |
+
 ## When to use
 
 Use this skill when:
@@ -187,6 +213,33 @@ Rules that follow from the gate:
 1. Convert bookmarks and notes into Evidence -> Finding -> Path entries.
 2. Export the decompilation of cited functions for the record.
 3. State analyzer configuration and coverage limits in the report.
+
+### Worked walkthrough - headless batch triage, then one deep dive
+
+A complete pass showing the GUI and headless routes cooperating.
+File names are illustrative placeholders for the method.
+
+| Step | Action | Result recorded |
+|---|---|---|
+| 1 | Hash all samples, record the authorization gate | Sample inventory with hashes |
+| 2 | Run `analyzeHeadless` importing the sample folder into one project, with a per-file log | Analysed programs plus logs; silent skips visible in the logs, not hidden |
+| 3 | Run a post-script exporting function lists and decompilation for every program | Comparable exports across the batch |
+| 4 | Hand-sample two exports against the GUI view | Batch output verified before it is trusted |
+| 5 | Pick the one sample whose exports show an unknown network routine; open it in CodeBrowser | Deep-dive target chosen from evidence |
+| 6 | Follow references from the interesting defined string into its consumer function | Anchor chain recorded with addresses |
+| 7 | Re-run Decompiler Parameter ID as a one-shot analysis on the program, then re-read the function | Parameters recovered; pseudocode arguments named |
+| 8 | Recover the repeated-offset structure in the Data Type Manager and apply it | Field names replace raw offsets across all consumers |
+| 9 | Bookmark every report citation with note text; set a plate comment on the function | Replayable Evidence -> Finding -> Path entry |
+| 10 | When a second build arrives, import it and run Version Tracking from the first build | Fresh effort lands only on changed functions (see Techniques) |
+
+Lessons the walkthrough is meant to teach:
+
+- Headless is for repetition across samples; the GUI is for judgement
+  about one function. Neither replaces the other.
+- The batch was sampled by hand (step 4) before any conclusion used
+  it.
+- One-shot re-analysis after manual fixes (step 7) is a normal move,
+  not an admission that the first analysis failed.
 
 ## Techniques
 
@@ -378,6 +431,332 @@ inside the analysis environment.
 | Agree naming conventions at project start | Mixed conventions make the Symbol Tree unreliable |
 | Keep private projects for scratch work | Experiments stay out of the shared record |
 
+### Analyzer stack in depth
+
+Auto-analysis is an ordered stack of named analyzers. The table below
+expands the short list above with the passes an operator must be able
+to reason about individually. Names are the documented analyzer
+names shown in the Analysis Options dialog.
+
+| Analyzer | Purpose | Operator notes |
+|---|---|---|
+| ASCII Strings | Finds ASCII string candidates and creates defined strings | Feeds the survey; false positives in data-heavy firmware are normal |
+| Apply Data Archives | Applies types and function signatures from open data type archives (including the generic archives) | The route by which known API types enter a fresh program |
+| Call Convention ID | Infers calling conventions for functions | Wrong results poison prototypes downstream; spot-check |
+| Call-Fixup Installer | Installs compiler-specific call fixups | Matters on targets whose calls need decompiler correction |
+| Constant Propagation Analyzer | Propagates constants to resolve computed operands | Helps switch, table, and address recovery |
+| Create Address Tables | Finds jump and address tables | A missed table reads as unreachable code |
+| Create Function | Creates functions at known entry points | Seeded by symbols, exports, and references |
+| Data Type Propagation | Propagates data types through the program | Pays off most after key prototypes are fixed by hand |
+| Decompiler Parameter ID | Uses the decompiler to create parameters and local variables for functions | Documented warning: it can take a significant amount of time, and it is off by default for large programs; also runnable later as a one-shot analysis |
+| Demangler Analyzer (GNU / Microsoft variants) | Demangles C++ and similar symbols into readable names and applies them | Run before manual naming of any C++ target |
+| Disassemble Entry Points | Disassembles at entry points and follows flow | The seed pass everything else builds on |
+| Embedded Media Analyzer | Finds embedded media and known file-format blobs | Survey value; also prevents media being misread as code |
+| External Entry References | Creates references from external symbols into the program | Connects imports to call sites |
+| Function ID Analyzer | Matches functions against Function ID databases (`.fidb`) of known library code | The Ghidra analogue of signature recognition; run before manual naming |
+| Function Start Search | Searches for function-start byte patterns | Finds functions flow analysis missed; pattern set is processor-specific |
+| GCC Exception Handlers / exception-model passes | Recovers exception handling structure for the target's ABI | Broken exception models make C++ functions read as spaghetti |
+| Non-Returning Function - Discovered / - Known | Marks functions that never return so callers analyse correctly | An unmarked non-returning callee truncates its callers, same failure shape as in any decompiler |
+| Operand References / Address Table variants | Creates references for operands and tables | Reference completeness decides whether tracing works at all |
+| Reference Analyzer | Creates and repairs references program-wide | Re-run after manual boundary fixes |
+| Scalar Operand References | Creates references for scalar operands that match addresses | Finds address-taken data that pointer operands miss |
+| Stack Analyzer | Analyses function stacks to recover stack variables | Prerequisite for readable locals in the decompiler |
+| Subroutine References | Creates subroutine (call) references | Call-graph completeness depends on it |
+| Windows PE-specific passes (for example x86 PE Exception Handling, WindowsResourceReference, external parameter propagation) | Recover PE exception data, resources, and Windows API parameter names/types at call sites | PE-only; their absence on an ELF target is expected, not a failure |
+| Windows x86 PE RTTI Analyzer | Recovers MSVC run-time type information and class structure | High value on C++ PE targets |
+
+Analyzer-stack discipline:
+
+- The stack is ordered and interdependent: reference creation feeds
+  function discovery, which feeds the decompiler passes. Disabling a
+  middle pass to save time usually costs more time downstream.
+- Record the full non-default configuration, not just the passes you
+  remember touching.
+- One-shot analysis (Analysis -> One Shot) is the documented route
+  for re-running a single analyzer, such as Decompiler Parameter ID,
+  after manual fixes.
+
+### Decompiler parameter and p-code concepts
+
+Every processor module describes its instruction set in SLEIGH. The
+compiled specification drives two consumers at once: the disassembler
+that prints the Listing, and the translator that lifts each
+instruction into p-code, the register-transfer language the
+decompiler consumes. That single fact explains most of Ghidra's
+behaviour:
+
+| Concept | Documented shape |
+|---|---|
+| Address spaces | P-code varnodes live in named spaces: `ram`, `register`, `unique` (temporaries), `const`, and processor-specific spaces |
+| Raw p-code | The near one-to-one translation of each instruction; visible by enabling the p-code field in the Listing |
+| High p-code | The decompiler-processed form after its analysis actions: SSA-shaped, with operations such as `MULTIEQUAL` (the phi-node) that never appear in raw p-code |
+| Core operation families | Data movement (`COPY`, `LOAD`, `STORE`), arithmetic (`INT_ADD`, `INT_MULT`, and siblings), logic (`INT_AND`, `INT_XOR`, shifts), comparison (`INT_EQUAL`, `INT_SLESS`, unsigned counterparts), control (`BRANCH`, `CBRANCH`, `CALL`, `CALLIND`, `RETURN`) |
+| Decompiler actions | The decompiler simplifies p-code through named action groups; documented simplification styles include `decompile`, `normalize`, `jumptable`, `paramid`, `register`, and `firstpass` |
+| Parameter identification | The `paramid` style simplifies just enough to recover function parameters; the Decompiler Parameter ID analyzer applies its results as real parameters and locals |
+
+Operator consequences:
+
+| Observation | P-code-level explanation | Action |
+|---|---|---|
+| Two very different instructions produce identical pseudocode | Both lift to the same p-code operation sequence | Normal; judge behaviour at p-code level, not mnemonic level |
+| A parameter appears only after Decompiler Parameter ID runs | The parameter existed in high p-code analysis but was never committed to the program database | Run the analyzer (or apply params from the decompiler view) and re-read |
+| An indirect call shows no target | `CALLIND` with an unresolved varnode | Trace the varnode's producers; a typed function-pointer structure usually resolves it |
+| A switch is missing cases | Jump-table recovery (the `jumptable` action) failed on the table's shape | Verify the table in the Listing and repair the data, then re-analyse |
+
+Version note: p-code internals write-ups based on Ghidra 10.x
+describe the same architecture; specific action lists and analyzer
+defaults are release-dependent and must be checked against the
+installed version's help.
+
+### Version tracking in depth
+
+Version Tracking compares a source program (the analysed build) with
+a destination program (the new build) inside a session, using
+correlators - matching algorithms - to propose function and data
+matches, each carrying a similarity score and a confidence score.
+
+Built-in correlators, per the Ghidra help for Version Tracking:
+
+| Correlator family | Members (documented) | Strength |
+|---|---|---|
+| Exact data | Exact Data Match; Duplicate Data Match; Similar Data Match | Byte-identical defined data; duplicates need disambiguation |
+| Exact function | Exact Function Bytes Match; Exact Function Instructions Match; Duplicate Function Instructions Match | Unique exact matches score similarity and confidence 1.0 by construction |
+| Symbol name | Exact Symbol Name Match; Duplicate Exact Symbol Name Match; Similar Symbol Name Match | Fast when symbols survive; meaningless on fully stripped pairs beyond defaults |
+| Reference-based | Data Reference Correlator; Function Reference Correlator; Combined Reference Correlators | Uses already-accepted matches to imply neighbours - run after exact passes |
+| Structural / ID-based | Function ID (FID) based matching; data-type and mnemonic-oriented correlators in the shipped set | Carries recompiled code where exact matching fails |
+| Manual and implied | Manual Match Correlator; Implied Correlator | Analyst-asserted matches, and matches implied by accepted ones |
+
+Documented run order (from the Version Tracking workflow help):
+
+1. Run the exact correlators first - Exact Data, Exact Function
+   Bytes, Exact Function Instructions - and bulk-accept and apply
+   markup; unique exact matches are almost certainly correct.
+2. Run the Symbol Match correlator next; accept its matches, then
+   inspect individually before applying markup, because parameters
+   may not line up exactly.
+3. Handle the duplicate correlators with the related-matches tables
+   open in both CodeBrowsers; duplicates are where wrong matches
+   hide.
+4. Run reference and remaining correlators to finish the tail.
+
+Markup transfer discipline:
+
+| Rule | Reason |
+|---|---|
+| A match must be accepted before its markup is applied | Applying markup to an unaccepted proposal ports names onto a guess |
+| Markup items are individually reviewable (names, types, comments, labels) | A correct function match can still carry a stale type |
+| Similarity is not identity | A high-similarity changed function is the patch-diff target: read it, do not just port markup over it |
+| Session state is evidence | The session records which correlators ran and in what order; results are only reproducible with that record |
+| Precondition checks come first | The workflow's precondition panel reports how well each program was analysed; tracking between badly analysed programs produces confident garbage |
+
+### Headless analyzer operations in depth
+
+The headless launcher is `support/analyzeHeadless` (`.bat` on
+Windows, extensionless elsewhere). Documented usage shape:
+`analyzeHeadless <project_location> <project_name>[/<folder_path>]`
+or a `ghidra://` server repository path, followed by options.
+`-import` and `-process` cannot both appear.
+
+| Flag (documented) | Effect |
+|---|---|
+| `-import <file or directory>...` | Import and analyse the given files (wildcards supported) |
+| `-process [<project_file>]` | Run analysis and/or scripts on programs already in the project; wildcards supported |
+| `-preScript <ScriptName> [args]` | Run a script before analysis, per program |
+| `-postScript <ScriptName> [args]` | Run a script after analysis, per program |
+| `-scriptPath "<path>[;<path>...]"` | Add directories searched for scripts |
+| `-propertiesPath "<path>..."` | Add directories searched for script `.properties` files |
+| `-log <path>` | Write the import/process/analysis log to a file |
+| `-scriptlog <path>` | Write script output to a separate log file |
+| `-overwrite` | Overwrite conflicting existing project files on import |
+| `-recursive` | Recurse into directories and project sub-folders |
+| `-readOnly` | Process without saving changes |
+| `-deleteProject` | Delete the project after processing completes |
+| `-noanalysis` | Import or process without running auto-analysis |
+| `-processor <languageID>` | Force the language for imported files |
+| `-cspec <compilerSpecID>` | Force the compiler specification |
+| `-loader <loader name>` | Force a specific loader |
+| `-analysisTimeoutPerFile <seconds>` | Bound analysis time per file; a timeout is a coverage gap to report, not a success |
+| `-max-cpu <cores>` | Limit CPU cores used |
+| `-keystore`, `-connect`, `-p`, `-commit` | Shared-project (server repository) authentication and commit options |
+
+Headless failure discipline, in addition to the basics above:
+
+- A project already open in the GUI blocks headless work against it;
+  schedule batch runs against closed projects.
+- Passing values between scripts in one run is a documented pattern
+  (headless scripts can stash state for later scripts); log what was
+  passed, or the run is not reproducible.
+- Scripts that call interactive `ask*` methods fail or hang headless;
+  headless-safe scripts take arguments instead - this is the single
+  most common reason a GUI-tested script dies in a batch.
+
+### Scripting in depth - GhidraScript, Jython, and PyGhidra
+
+| Route | Runtime | Status and use |
+|---|---|---|
+| Java GhidraScript | The JVM, compiled by Ghidra's script infrastructure | The native route: a script extends `GhidraScript` and implements `run()`; full API, best performance, what the shipped script library is mostly written in |
+| Python via Jython | Jython (Python 2.7 dialect) inside the JVM | The long-standing built-in Python route; scripts use the same Java API through Jython; modern Python 3 syntax and CPython libraries are not available - this limitation is real, not a configuration error |
+| PyGhidra | CPython 3 driving Ghidra through JPype | Originally developed by the Department of Defense Cyber Crime Center (DC3) under the name Pyhidra; now shipped and integrated with Ghidra (documented for Ghidra 11.3 and later installs), usable standalone (`pip install pyghidra`, `GHIDRA_INSTALL_DIR` set) and from the GUI |
+
+PyGhidra documented entry points:
+
+| Entry point | Use |
+|---|---|
+| `pyghidra.start()` | Start the JVM/Ghidra connection from CPython, after which `import ghidra` exposes the API |
+| `pyghidra.open_program()` | Open (and optionally analyse) a binary with project, language, compiler, and loader parameters, yielding a flat-API handle |
+| `pyghidra.run_script()` | Run an existing Ghidra script under CPython; present in earlier releases and deprecated in the newest PyGhidra line in favour of newer helpers - check the installed version's README before relying on it |
+
+Contradiction resolved: older material presents Jython as "the
+Python for Ghidra" and newer material presents PyGhidra as a drop-in
+replacement for all Python scripting. Both are half-true. Jython
+remains the in-GUI interpreter in many installs, while PyGhidra is
+the CPython route; a Jython script may need changes to run under
+PyGhidra (documented warning), and neither route changes the
+underlying Java API the script ultimately calls.
+
+GhidraScript state the API hands every script:
+
+| Provided state | Meaning |
+|---|---|
+| `currentProgram` | The program the script runs against |
+| `currentAddress` / `currentSelection` / `currentHighlight` | Cursor and selection context (GUI runs); headless scripts must not depend on them |
+| `monitor` | The task monitor for progress and cancellation checks in long loops |
+| Flat API helpers | Convenience methods layered over the program model (function, reference, and symbol managers) |
+
+Script patterns beyond the basics:
+
+| Pattern | Use |
+|---|---|
+| Decompiler interface from a script | Programmatically decompile functions and walk high p-code for automated checks (the documented route used by published p-code research) |
+| Transaction-wrapped edits | Batch changes inside a program transaction so a failed script leaves no half-applied state |
+| Script-to-script chaining | `runScript()` from inside a script, and multiple `-preScript`/`-postScript` entries headless, for staged pipelines |
+
+### Extensions, loaders, and data type archives
+
+| Extension kind | Documented shape |
+|---|---|
+| Module / extension zip | A Ghidra module (analyzers, plugins, loaders, scripts) installed as an extension and enabled per install |
+| Loader | Imports a file format into a program; choosing `-loader` headless or the loader at import decides block layout and language seeding |
+| Processor module | A SLEIGH specification plus its compiled `.sla`, `.pspec` (processor spec), `.cspec` (compiler spec), and `.ldefs` (language definitions) files under the processor's `data/languages` directory |
+| Data type archive (`.gdt`) | A portable archive of data types, created from a program's types and opened in other projects; the standard way to share recovered types between analysts and engagements |
+| Function ID database (`.fidb`) | A database of known-function fingerprints consumed by the Function ID Analyzer; built from analysed library programs |
+| Script bundle | A directory of GhidraScripts found via the script directories / `-scriptPath` |
+
+SLEIGH work, at the level an operator needs: adding or fixing a
+processor means editing the `.slaspec` source (instruction patterns,
+display, and the p-code semantics each constructor emits), recompiling
+it to `.sla`, and re-importing - because a wrong p-code semantic is a
+wrong decompilation for every binary of that processor, SLEIGH edits
+are validated against known instruction encodings before use.
+
+### Shared projects and multi-user workflow
+
+| Element | Documented shape |
+|---|---|
+| Ghidra Server | Hosts shared repositories; analysts connect from the project window or via `ghidra://` headless paths |
+| Check-out / check-in | A program is checked out for editing and checked back in with a comment; version history is kept per file |
+| Version history and undo of check-in | Prior versions of a program file can be opened read-only for comparison - a second, coarser diff route alongside Version Tracking |
+| Repository users and permissions | Server-administered; project access is an authorization-gate item (see Authorization & scope) |
+
+Multi-user discipline:
+
+- One writer per program at a time is enforced by check-out; respect
+  it instead of copying programs sideways to dodge the lock.
+- Check in at finding boundaries with comments that name what
+  changed; the history is the team's work log.
+- A shared project and a headless batch never write at the same time:
+  schedule one or the other.
+
+### BSim concepts
+
+BSim (Behavioural Similarity) shipped as a major new feature in
+Ghidra 11.0 (December 2023). It finds functions that implement the
+same semantics across binaries - including across compilers,
+optimisation levels, and architectures - at database scale.
+
+| Concept | Documented shape |
+|---|---|
+| Feature vector | Each function is reduced by the decompiler to a vector of feature hashes derived from its normalised data-flow (high p-code / SSA graph): operators, operand sizes, and flow relationships are encoded; names, assigned types, and storage locations are not |
+| Weighting | Features are weighted by rarity across a corpus; shipped weighting schemes include the 32-bit and 64-bit schemes, a `nosize` scheme that is blind to operand-size differences for cross-bitness matching, and a `cpool` scheme for constant-pool (JIT/bytecode) architectures |
+| Similarity and significance | Queries return a similarity score (0 to 1) and a significance score; both matter - a high-similarity match on ubiquitous features is weak evidence |
+| Back ends | Feature vectors are stored in a database served separately from the Ghidra Server: H2 for small local use, PostgreSQL or Elasticsearch for scale and sharing |
+| Population | The `bsim` command-line utility generates signatures for analysed programs and commits them to the database |
+| Querying | From the GUI against a configured BSim database, for the current program's functions |
+
+BSim discipline:
+
+- BSim proposes; the analyst disposes. Open both functions before
+  porting a name from a BSim hit.
+- A BSim database is only as good as its corpus: record which corpus
+  and weighting scheme produced a hit, exactly as with signature
+  provenance elsewhere in this skill.
+- BSim complements, and does not replace, Version Tracking: BSim
+  searches a corpus for similar functions; Version Tracking compares
+  two specific programs exhaustively.
+
+### Debugging via the Ghidra Debugger
+
+The Debugger is a separate Ghidra tool (present since Ghidra 10.0)
+built on a dynamic-analysis framework: Ghidra itself is not the
+debug engine - connectors drive external engines and mirror the
+target's state into a trace inside Ghidra, where the static Listing
+and the live state are shown together.
+
+| Connector (documented families) | Engine |
+|---|---|
+| dbgeng connector | The Windows debugging engine behind WinDbg (`dbgeng.dll`) |
+| dbgmodel connector | The WinDbg Preview data-model engine (`dbgmodel.dll`), with time-travel debugging support in that engine |
+| GDB connector | GNU GDB on Unix-like targets |
+| LLDB connector | LLDB, primarily macOS and Unix targets |
+
+Version contradiction resolved - read this before following any
+tutorial: Ghidra 11.3 removed the old IN-VM and GADP launchers and
+connectors and their supporting API, replacing them with
+TraceRmi-based implementations. Material written against Ghidra
+10.x-11.2 that tells you to launch "IN-VM" or connect over "GADP" is
+outdated for 11.3 onward; the connector families above survive, the
+launch mechanics changed. The same release line extended kernel
+debugging (LLDB connector against the macOS kernel; dbgeng connector
+against a Windows kernel in a VM via eXDI).
+
+Debugger discipline:
+
+- Debugging executes the sample: it needs the execution limb of the
+  authorization gate, an isolated environment, and a trace kept with
+  the case.
+- Emulation is the middle option: Ghidra's p-code emulator
+  (`PcodeEmulator`, with a JIT-accelerated `JitPcodeEmulator`
+  introduced in 11.3 for scripting use) executes p-code without
+  running the native sample at all.
+
+### Performance tuning for large binaries
+
+| Lever | Effect and guidance |
+|---|---|
+| Decompiler Parameter ID scope | The most expensive common analyzer; leave it off for the initial pass on large programs and run it one-shot on the regions that matter |
+| Analyzer selection | Trimming genuinely irrelevant passes (media, resources) helps; trimming reference or function passes does not - it moves the cost into manual work |
+| `-max-cpu` headless | Bounds cores per run; parallelise across files with several bounded runs instead of one unbounded run, within the engagement's resource limits |
+| `-analysisTimeoutPerFile` headless | Prevents one pathological file from consuming a batch; every timeout must be reported as a coverage gap |
+| Memory | Ghidra's launch configuration sets the JVM heap; large programs need it raised deliberately, and the setting belongs in the case notes for reproducibility |
+| Local storage | Projects on local disk during heavy analysis (see Tooling); network filesystems dominate wait time on big programs |
+| Program size hygiene | One program per binary; do not import a whole firmware filesystem as a single program to save clicks |
+
+### Adversary grounding
+
+How Ghidra is used in documented, public, real-world analysis:
+
+| Setting | Documented use |
+|---|---|
+| National-scale malware work | Ghidra was built by the NSA for its own analysts and released publicly at RSA in March 2019; its stated design drivers were scale and teaming on large reverse-engineering efforts - the shared-project and headless features in this file exist for that workload |
+| Malware labs | Practitioner malware workflows run samples through import, auto-analysis, and decompiler-led reading in CodeBrowser, with headless batch analysis across sample sets and scripted extraction of configurations and indicators - the batch-then-deep-dive shape of the walkthrough above is the published lab pattern |
+| Vulnerability research and patch diffing | Version Tracking's documented purpose includes comparing a patched build against its predecessor so analyst effort lands on the changed functions - the standard public method for locating a vendor fix and the bug it closes |
+| Cross-architecture similarity hunting | BSim's documented purpose - matching functions across compilers and architectures from decompiler feature vectors - is used to find known vulnerable or malicious functions inside new binaries and firmware corpora |
+| Adversary tradecraft (defensive relevance) | The same openness cuts both ways: attackers use Ghidra against defender tooling and target software. Obfuscation that defeats p-code normalisation, anti-debug logic aimed at the connector engines, and stripped builds that defeat symbol correlators are the documented friction points the analyst plans around |
+
+Grounding rule: these are documented uses by defenders and
+researchers. The skill teaches the tool; the authorization gate
+decides the target.
+
 ## Tooling
 
 | Tool | Role in this skill |
@@ -488,3 +867,34 @@ Analyst-side safety:
 - [ ] Version-tracking low-confidence matches verified individually
 - [ ] Report uses Evidence -> Finding -> Path with addresses throughout
 - [ ] Coverage gaps and unanalysed regions stated in the report
+- [ ] Version Tracking run in documented correlator order, low tail verified
+- [ ] BSim hits verified by reading both functions before any name is ported
+- [ ] Debugger material checked against the installed release (TraceRmi era vs IN-VM/GADP era)
+- [ ] Python route (Jython vs PyGhidra) named in the notes for every script relied on
+- [ ] Headless timeouts and skipped files reported as coverage gaps
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+
+Consulted for this file; credibility ranked, highest first.
+
+| Source | Class | Used for |
+|---|---|---|
+| NSA Ghidra documentation and help (ghidradocs.com): Headless Analyzer README and class material | Official tool documentation | `analyzeHeadless` syntax and every flag in the headless table |
+| NSA Ghidra help: Version Tracking correlators and Version Tracking workflow | Official tool documentation | Correlator families, documented run order, precondition panel |
+| NSA Ghidra documentation: SLEIGH language specification | Official tool documentation | SLEIGH, p-code address spaces and operation families |
+| NSA Ghidra release notes / What's New (11.3 line) | Official tool documentation | TraceRmi replacing IN-VM/GADP, `JitPcodeEmulator`, PyGhidra integration, JDK 21 requirement |
+| NSA Ghidra documentation: PyGhidra README (Ghidra 11.3+ installs; PyPI `pyghidra`) | Official tool documentation | `pyghidra.start()`, `open_program()`, `run_script()` status, DC3 origin |
+| NSA Ghidra class material: Debugger getting started; Debugger developer guide | Official tool documentation | Connector families (dbgeng, dbgmodel, GDB, LLDB), framework shape |
+| Quarkslab: BSim explained once and for all | Practitioner research (against the Ghidra 12.0 source tag) | Feature-vector construction from high p-code, LSH and cosine-similarity comparison |
+| malware.re: A Quick Look at Ghidra BSim | Practitioner material | BSim's Ghidra 11.0 debut, `bsim` utility, H2/PostgreSQL/Elasticsearch back ends, weighting schemes |
+| NCC Group research: exploring Ghidra decompiler internals for p-code analysis | Practitioner research (Ghidra 10.1.2) | Raw vs high p-code, Decompiler Parameter ID behaviour and defaults, decompiler action groups |
+| Practitioner course and tip material on headless execution and first sessions (Ghidra 11.x based) | Practitioner material | Headless invocation pitfalls, one-shot Decompiler Parameter ID, Function ID usage |
+| Public Ghidra script and documentation repositories | Repository as learning index only | Behaviour cross-checks for GhidraScript state and headless patterns; no text copied, no dependency taken |
+
+Outdated material flagged during research: debugger tutorials
+written against Ghidra 10.x-11.2 describe IN-VM and GADP launchers
+that Ghidra 11.3 removed; Python material predating PyGhidra's
+integration describes Jython as the only Python route; BSim material
+predating December 2023 cannot exist, since the feature shipped in
+Ghidra 11.0 - any older "BSim" claim is about a different tool.
