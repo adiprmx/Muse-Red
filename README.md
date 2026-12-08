@@ -16,6 +16,10 @@
 
 Skills load on demand based on conversational triggers. One master `SKILL.md` at the repository root maps and routes the whole library, so an agent always knows where everything lives, while each specialist file stands completely on its own.
 
+## The hat spectrum
+
+Muse-Red teaches the **black-hat technique surface** — how real adversaries actually operate, grounded in MITRE ATT&CK Groups/Software and public vendor threat-intelligence reporting — strictly for **white-hat purposes**: authorized testing, adversary emulation, and defence. The library also treats **gray-hat territory** explicitly rather than pretending it does not exist: independent research, responsible disclosure, and scope edge cases get concrete methodology and clear legal/ethical boundary guidance (see the responsible-disclosure material in the Utility & Reporting category). [SECURITY.md](SECURITY.md)'s authorized-use stance is the binding rule for everything in this repository.
+
 **Use cases:** authorized red team engagements, bug bounty triage, security research, CTF preparation, operator training, and methodical attack-surface exploration — on systems you own or are explicitly authorized to test. See [SECURITY.md](SECURITY.md).
 
 ## Quickstart

@@ -11,6 +11,12 @@ description: Master router for the Muse-Red security skill library. Routes any a
 
 Before any active testing: record the target, the scope, and the authorization (own system or explicit written permission) in the working notes. No authorization recorded = no active action. Local offline samples use an explicit offline-sample scope.
 
+## The hat spectrum — how this library frames technique
+
+This library teaches the **black-hat technique surface** — how real adversaries actually operate, including actor-group tactics tracked in MITRE ATT&CK Groups/Software and public vendor threat-intelligence reporting — strictly for **white-hat purposes**: authorized testing, adversary emulation, and defence. Knowing exactly how attacks work in the wild is what makes emulation realistic and detection honest.
+
+**Gray-hat territory is treated explicitly, not ignored.** Independent research, responsible disclosure, and scope edge cases are covered as methodology with clear legal and ethical boundaries: coordinated disclosure timelines, safe-harbor and scope interpretation, what to do when research unintentionally lands outside scope, and the documentation discipline that keeps research defensible. The binding rule never changes: [SECURITY.md](SECURITY.md)'s authorized-use stance governs every skill — technique knowledge is neutral, authorization is not.
+
 ## How routing works
 
 1. Match the task to one category in the index below (target type + intent + tooling).
