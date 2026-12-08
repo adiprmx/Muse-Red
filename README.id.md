@@ -10,7 +10,7 @@
 
 `muse-red` adalah library skill keamanan untuk sistem skill Muse. Setiap skill adalah satu file `SKILL.md` yang terstruktur dan mandiri, berisi metodologi ahli untuk satu permukaan spesifik — dari SQL injection sampai shellcode, dari reverse engineering berbasis Ghidra sampai threat hunting.
 
-Total target katalog yang terkunci: **124 skill dalam 35 kategori.** Satu `SKILL.md` induk di root repo memetakan dan mengarahkan seluruh library; setiap file spesialis berdiri sendiri sepenuhnya.
+Total target katalog yang terkunci: **127 skill dalam 35 kategori.** Satu `SKILL.md` induk di root repo memetakan dan mengarahkan seluruh library; setiap file spesialis berdiri sendiri sepenuhnya.
 
 **Kegunaan:** pengujian keamanan berizin (red team), triase bug bounty, riset keamanan, persiapan CTF, dan eksplorasi permukaan serangan secara metodis — hanya pada sistem milik sendiri atau yang izin tertulisnya jelas. Lihat [SECURITY.md](SECURITY.md).
 

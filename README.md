@@ -1,14 +1,22 @@
+![Muse-Red banner](assets/banner.svg)
+
+<div align="center">
+
 # Muse-Red
 
 **Offensive, defensive, and reverse-engineering security skills for Muse — drop-in `SKILL.md` files that turn Muse (Meta's personal AI agent) into a context-aware security operator.**
 
+[Overview](#overview) &bull; [Quickstart](#quickstart) &bull; [Categories](#categories) &bull; [Roadmap](#roadmap) &bull; [Contributing](CONTRIBUTING.md) &bull; [License](#license)
+
+</div>
+
 [🇮🇩 Bahasa Indonesia](README.id.md)
 
 ![License: Muse-Red License (MRL)](https://img.shields.io/badge/license-Muse--Red%20License%20(MRL)-blue.svg)
-![Skills](https://img.shields.io/badge/skills-124-red.svg)
+![Skills](https://img.shields.io/badge/skills-127-red.svg)
 ![Categories](https://img.shields.io/badge/categories-35-orange.svg)
 
-> **Status: private, under construction.** This library is built batch by batch and stays private until every skill passes the depth standard and a head-to-head audit against comparable libraries passes on every side. Counts below describe the locked target catalogue.
+> **Status: private, build complete.** The full catalogue below is written and validated. The repository stays private until the owner decides on public release; release preparation (including relocating internal project records out of this repo) is a separate, later step.
 
 ## Overview
 
@@ -58,7 +66,7 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 ### Install script
 
 ```bash
-./install.sh                            # interactive
+./install.sh                            # full install (default target)
 ./install.sh --target ~/workspace/custom-skills
 ./install.sh --category web
 ./install.sh --list
@@ -71,14 +79,14 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 | Web Application | 16 | SQL Injection, Cross-Site Scripting, Server-Side Request Forgery, Server-Side Template Injection, XML External Entity, Insecure Direct Object References, File Upload Attacks, Remote Code Execution, Insecure Deserialization, Race Conditions, HTTP Request Smuggling, Open Redirect, HTTP Parameter Pollution, GraphQL Attacks, WAF Bypass, Business Logic Abuse |
 | API Security | 3 | API Discovery & Recon, API Authentication & Authorization, API Abuse & Rate Limiting |
 | Auth & Identity | 4 | JWT Attacks, OAuth / OIDC Abuse, SAML / SSO Federation, Session & Cookie Security |
-| Active Directory & Windows | 3 | Active Directory Methodology, AD CS Abuse, Kerberos Attacks |
-| Reconnaissance | 2 | OSINT Tooling, OSINT Methodology |
+| Active Directory & Windows | 4 | Active Directory Methodology, AD CS Abuse, Kerberos Attacks, Windows Internals & Mitigations |
+| Reconnaissance | 3 | OSINT Tooling, OSINT Methodology, Social Reconnaissance |
 | Network Attacks | 2 | Layer 2/3 Network Attacks, Man-in-the-Middle |
 | Wireless & RF | 10 | Wi-Fi Security Overview, Wi-Fi Reconnaissance, WPA2-PSK Attacks, WPA3-SAE Attacks, WPA Enterprise / 802.1X, WPS Attacks, Evil Twin Attacks, Bluetooth & BLE Attacks, Zigbee / Z-Wave / Mesh, LoRaWAN, Sub-GHz & SDR |
 | Cloud & Kubernetes | 3 | Multi-Cloud Attacks, Container Escape, Kubernetes Security |
 | Mobile | 2 | Mobile App Pentesting, Mobile Runtime Instrumentation |
 | IoT, Firmware & Hardware | 4 | IoT & Embedded Attacks, Firmware Pentesting, Hardware Debug Interfaces, Embedded Protocol Attacks |
-| Infrastructure & Red Team Ops | 6 | Initial Access, Advanced Red Team Operations, EDR Evasion, Shellcode Development, C2 Infrastructure, Red Team OPSEC |
+| Infrastructure & Red Team Ops | 7 | Initial Access, Advanced Red Team Operations, EDR Evasion, Shellcode Development, C2 Infrastructure, Red Team OPSEC, Keylogger Development |
 | Exploit Development & Pwn | 5 | Exploit Development, Basic Binary Exploitation, Crash Analysis, Exploit Mitigations, RE to Exploit Chain (Pwn) |
 | Fuzzing & Vulnerability Research | 4 | Fuzzing, Fuzzing Harness Engineering, Bug Identification, Vulnerability Classes |
 | Cryptography | 2 | Cryptographic Implementation Attacks, TLS / SSL Attacks |
@@ -106,7 +114,7 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 
 ## How a skill is built
 
-Every skill follows one uniform standard (see [CONTRIBUTING.md](CONTRIBUTING.md)): an authorization gate first, a numbered workflow, technique tables instead of prose walls, realistic Muse tooling, an Evidence -> Finding -> Path reporting format, and a closing self-check. Depth standard: 350–800 substantive lines per single-topic file.
+Every skill follows one uniform standard (see [CONTRIBUTING.md](CONTRIBUTING.md)): an authorization gate first, a numbered workflow, technique tables instead of prose walls, realistic Muse tooling, an Evidence -> Finding -> Path reporting format, and a closing self-check. Depth standard: minimum 350 substantive lines per single-topic file, no ceiling — flagship files exceed 1,000–2,000 lines, sized by the topic's real technique surface.
 
 ## Roadmap
 

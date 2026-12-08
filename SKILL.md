@@ -28,7 +28,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 3. If a task spans categories, start with `Skills/infrastructure/offensive-advanced-redteam` for multi-stage operations, or `Skills/reverse-engineering/reverse-engineering-general` for analysis-first work.
 4. Report conclusions as Evidence -> Finding -> Path.
 
-## Skill index — 124 skills, 35 categories
+## Skill index — 127 skills, 35 categories
 
 ### Web Application — `Skills/web/` (16)
 
@@ -68,20 +68,22 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [identity-federation](Skills/auth/identity-federation/SKILL.md) | SAML/OIDC federation flows and misconfigurations |
 | [session-cookie-security](Skills/auth/session-cookie-security/SKILL.md) | Session fixation, cookie flags, token storage |
 
-### Active Directory & Windows — `Skills/active-directory/` (3)
+### Active Directory & Windows — `Skills/active-directory/` (4)
 
 | Skill | Focus |
 |---|---|
 | [offensive-active-directory](Skills/active-directory/offensive-active-directory/SKILL.md) | Kerberoast, ACL abuse, delegation, hybrid Entra ID |
 | [adcs-abuse](Skills/active-directory/adcs-abuse/SKILL.md) | ESC1-ESC15 certificate template attacks |
 | [kerberos-attacks](Skills/active-directory/kerberos-attacks/SKILL.md) | AS-REP roasting, ticket forgery, delegation abuse |
+| [windows-internals](Skills/active-directory/windows-internals/SKILL.md) | Tokens, integrity levels, AppContainer, UAC, WDAC, CFG/CET, VBS/Credential Guard, boundary model |
 
-### Reconnaissance — `Skills/recon/` (2)
+### Reconnaissance — `Skills/recon/` (3)
 
 | Skill | Focus |
 |---|---|
 | [offensive-osint](Skills/recon/offensive-osint/SKILL.md) | recon-ng, theHarvester, Maltego, SpiderFoot |
 | [offensive-osint-methodology](Skills/recon/offensive-osint-methodology/SKILL.md) | Structured intelligence collection and analysis |
+| [social-reconnaissance](Skills/recon/social-reconnaissance/SKILL.md) | People and social-media profiling, username enumeration, organisational mapping |
 
 ### Network Attacks — `Skills/network/` (2)
 
@@ -129,7 +131,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [hardware-interfaces](Skills/iot/hardware-interfaces/SKILL.md) | UART/JTAG/SWD, read-only extraction, handoff |
 | [embedded-protocols](Skills/iot/embedded-protocols/SKILL.md) | ICS/embedded protocols, bus analysis |
 
-### Infrastructure & Red Team Ops — `Skills/infrastructure/` (6)
+### Infrastructure & Red Team Ops — `Skills/infrastructure/` (7)
 
 | Skill | Focus |
 |---|---|
@@ -139,6 +141,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [offensive-shellcode](Skills/infrastructure/offensive-shellcode/SKILL.md) | Writing, encoding, injection, position-independent code |
 | [c2-infrastructure](Skills/infrastructure/c2-infrastructure/SKILL.md) | Redirectors, domain fronting concepts, OPSEC, detection |
 | [redteam-opsec](Skills/infrastructure/redteam-opsec/SKILL.md) | Tradecraft, attribution management, engagement hygiene |
+| [keylogger-development](Skills/infrastructure/keylogger-development/SKILL.md) | Input-capture tradecraft: hooks, polling, kernel and form-grabbing, ATT&CK T1056.001 |
 
 ### Exploit Development & Pwn — `Skills/exploit-dev/` (5)
 

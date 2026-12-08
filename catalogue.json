@@ -176,6 +176,12 @@
         "title": "Kerberos Attacks",
         "focus": "AS-REP roasting, ticket forgery, delegation abuse",
         "status": "done"
+      },
+      {
+        "slug": "windows-internals",
+        "title": "Windows Internals & Mitigations",
+        "focus": "Windows security architecture: tokens, integrity levels, AppContainer, UAC, WDAC, CFG/CET, VBS/Credential Guard, security-boundary model",
+        "status": "done"
       }
     ]
   },
@@ -194,6 +200,12 @@
         "title": "OSINT Methodology",
         "focus": "Structured intelligence collection and analysis",
         "status": "done"
+      },
+      {
+        "slug": "social-reconnaissance",
+        "title": "Social Reconnaissance",
+        "focus": "People and social-media reconnaissance: username enumeration, profile correlation, organisational mapping, pretext groundwork for authorized engagements",
+        "status": "planned"
       }
     ]
   },
@@ -392,6 +404,12 @@
         "title": "Red Team OPSEC",
         "focus": "Tradecraft, attribution management, engagement hygiene",
         "status": "done"
+      },
+      {
+        "slug": "keylogger-development",
+        "title": "Keylogger Development",
+        "focus": "Input-capture tradecraft for authorized engagements: API hooks, polling, kernel and form-grabbing techniques, log handling, ATT&CK T1056.001, detection surfaces",
+        "status": "planned"
       }
     ]
   },

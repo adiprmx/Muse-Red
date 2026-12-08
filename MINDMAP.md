@@ -29,13 +29,15 @@ mindmap
       OAuth / OIDC Abuse
       SAML / SSO Federation
       Session & Cookie Security
-    Active Directory & Windows (3)
+    Active Directory & Windows (4)
       Active Directory Methodology
       AD CS Abuse
       Kerberos Attacks
-    Reconnaissance (2)
+      Windows Internals & Mitigations
+    Reconnaissance (3)
       OSINT Tooling
       OSINT Methodology
+      Social Reconnaissance
     Network Attacks (2)
       Layer 2/3 Network Attacks
       Man-in-the-Middle
@@ -62,13 +64,14 @@ mindmap
       Firmware Pentesting
       Hardware Debug Interfaces
       Embedded Protocol Attacks
-    Infrastructure & Red Team Ops (6)
+    Infrastructure & Red Team Ops (7)
       Initial Access
       Advanced Red Team Operations
       EDR Evasion
       Shellcode Development
       C2 Infrastructure
       Red Team OPSEC
+      Keylogger Development
     Exploit Development & Pwn (5)
       Exploit Development
       Basic Binary Exploitation

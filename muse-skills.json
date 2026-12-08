@@ -1,9 +1,9 @@
 {
   "name": "Muse-Red",
-  "total_skills": 124,
+  "total_skills": 127,
   "categories": 35,
-  "written": 124,
-  "validated": 124,
+  "written": 127,
+  "validated": 127,
   "categories_detail": [
     {
       "category": "web",
@@ -208,6 +208,13 @@
           "focus": "AS-REP roasting, ticket forgery, delegation abuse",
           "path": "Skills/active-directory/kerberos-attacks/SKILL.md",
           "status": "validated"
+        },
+        {
+          "slug": "windows-internals",
+          "title": "Windows Internals & Mitigations",
+          "focus": "Windows security architecture: tokens, integrity levels, AppContainer, UAC, WDAC, CFG/CET, VBS/Credential Guard, security-boundary model",
+          "path": "Skills/active-directory/windows-internals/SKILL.md",
+          "status": "validated"
         }
       ]
     },
@@ -227,6 +234,13 @@
           "title": "OSINT Methodology",
           "focus": "Structured intelligence collection and analysis",
           "path": "Skills/recon/offensive-osint-methodology/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "social-reconnaissance",
+          "title": "Social Reconnaissance",
+          "focus": "People and social-media reconnaissance: username enumeration, profile correlation, organisational mapping, pretext groundwork for authorized engagements",
+          "path": "Skills/recon/social-reconnaissance/SKILL.md",
           "status": "validated"
         }
       ]
@@ -452,6 +466,13 @@
           "title": "Red Team OPSEC",
           "focus": "Tradecraft, attribution management, engagement hygiene",
           "path": "Skills/infrastructure/redteam-opsec/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "keylogger-development",
+          "title": "Keylogger Development",
+          "focus": "Input-capture tradecraft for authorized engagements: API hooks, polling, kernel and form-grabbing techniques, log handling, ATT&CK T1056.001, detection surfaces",
+          "path": "Skills/infrastructure/keylogger-development/SKILL.md",
           "status": "validated"
         }
       ]

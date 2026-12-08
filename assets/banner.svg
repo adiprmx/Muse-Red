@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="Muse-Red banner">
+  <rect width="1280" height="320" fill="#0d1117"/>
+  <rect x="0" y="0" width="1280" height="6" fill="#c0392b"/>
+  <rect x="0" y="314" width="1280" height="6" fill="#c0392b" opacity="0.35"/>
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="640" y="138" text-anchor="middle" font-size="84" font-weight="700" fill="#f0f6fc">Muse<tspan fill="#e5534b">-Red</tspan></text>
+    <text x="640" y="196" text-anchor="middle" font-size="30" fill="#c9d1d9">Offensive &#183; Defensive &#183; Reverse-Engineering Skills for Muse</text>
+    <text x="640" y="248" text-anchor="middle" font-size="21" fill="#8b949e">One master router. Self-contained specialist skills. Evidence &#8594; Finding &#8594; Path.</text>
+  </g>
+</svg>

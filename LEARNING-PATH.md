@@ -20,9 +20,9 @@ Identity: `session-cookie-security` (Foundations) -> `offensive-jwt` (Operator) 
 
 ## Block 2 — Recon, network & Active Directory
 
-Start: `offensive-osint-methodology` (Foundations) -> `offensive-osint` (Operator) -> `offensive-network-attacks` (Operator) -> `network-mitm` (Operator)
+Start: `offensive-osint-methodology` (Foundations) -> `offensive-osint` (Operator) -> `social-reconnaissance` (Operator) -> `offensive-network-attacks` (Operator) -> `network-mitm` (Operator)
 
-Active Directory: `offensive-active-directory` (Operator) -> `kerberos-attacks` (Advanced) -> `adcs-abuse` (Advanced)
+Active Directory: `offensive-active-directory` (Operator) -> `kerberos-attacks` (Advanced) -> `adcs-abuse` (Advanced) -> `windows-internals` (Advanced)
 
 ## Block 3 — Wireless & RF
 
@@ -42,7 +42,7 @@ IoT: `offensive-iot` (Foundations) -> `firmware-pentest` (Operator) -> `hardware
 
 Start: `offensive-initial-access` (Operator) -> `privesc-linux` (Operator) -> `privesc-windows` (Operator) -> `lateral-movement` (Operator) -> `persistence-mechanisms` (Operator) -> `data-exfiltration` (Operator)
 
-Advanced operations: `c2-infrastructure` (Advanced) -> `redteam-opsec` (Advanced) -> `offensive-edr-evasion` (Advanced) -> `offensive-shellcode` (Advanced) -> `offensive-advanced-redteam` (Advanced)
+Advanced operations: `c2-infrastructure` (Advanced) -> `redteam-opsec` (Advanced) -> `offensive-edr-evasion` (Advanced) -> `offensive-shellcode` (Advanced) -> `keylogger-development` (Advanced) -> `offensive-advanced-redteam` (Advanced)
 
 Supporting: `database-security` (Operator), `crypto-implementation-attacks` (Advanced), `tls-ssl-attacks` (Operator)
 
