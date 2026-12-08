@@ -9,6 +9,19 @@ Map a GraphQL schema, then test whether authorization, cost controls, and field-
 
 ## Overview
 
+Level: Operator
+
+Prerequisites: fluent HTTP (methods, content types, cookies vs. bearer tokens), JSON fluency, ability to read a GraphQL schema in SDL and to write queries, mutations, fragments, and subscriptions by hand, and two test accounts at different privilege levels. Familiarity with the target's server implementation family (Apollo, Yoga/Envelop, graphql-ruby, graphql-java, Hasura, Strawberry, gqlgen, HotChocolate) is a strong advantage because defaults for introspection, batching, suggestions, and CSRF protection differ by implementation and version — fingerprint before assuming.
+
+Core concepts that everything else in this skill depends on:
+
+- One endpoint, client-chosen shape: the client, not the server, decides which fields execute. Authorization and cost therefore live at field/resolver level; route-level controls see a single undifferentiated endpoint (OWASP GraphQL Cheat Sheet; OWASP WSTG-APIT-01, Testing GraphQL).
+- Resolvers are the enforcement point: a resolver is ordinary application code that fetches data per field. A check on the root field does not propagate to nested resolvers, alternative root fields, or federation entity resolvers reaching the same object.
+- Introspection is a built-in meta-API: `__schema` and `__type` describe the whole graph, and every type also answers `__typename`. Disabling introspection is hygiene, not a boundary — field suggestions (a separate validation feature of graphql-js and its ports), federation's `_service { sdl }`, client-shipped operations, and persisted-query artefacts each leak the schema independently.
+- One request is not one unit of work: aliases, array batching, fragments, and nesting multiply resolver executions inside a single HTTP request. Any control that counts HTTP requests — rate limits, brute-force throttles, WAF rules — undercounts by design unless it also counts operations and cost (OWASP API Security Top 10, API4:2023 Unrestricted Resource Consumption).
+- Cost must be decided before execution: depth limits, amount/pagination limits, and static cost analysis all operate on the parsed document before resolvers run. A control that measures cost after execution is an accounting log, not a defence (OWASP ASVS 4.3.1 requires at least one of allowlist, depth limit, amount limit, or cost analysis for GraphQL services).
+- Identifiers are capabilities until checked: global IDs, Relay `node(id:)` fields, and `_entities` representations all fetch objects by key. Every such path needs the same ownership check as the primary query field (OWASP API1:2023, Broken Object Level Authorization).
+
 GraphQL changes the attack surface of an API rather than simply adding to it. A REST API exposes many endpoints, each with its own authorization checks. A GraphQL API usually exposes one endpoint and a large schema, and authorization must be enforced per type, per field, and per object inside resolvers. Any check that is applied at the operation level but not at the resolver level, or on one field of a type but not on an equivalent field of another type, is a gap an attacker can reach with a single well-shaped query.
 
 Three properties of the protocol drive most findings. First, introspection lets a client ask the schema to describe itself, which can hand a tester the full map of types, fields, arguments, and deprecated paths that developers assumed were hidden. Second, a single request can carry many operations worth of work: batched operations, aliases that repeat the same field under different names, fragments that multiply selections, and deeply nested selections that fan out into expensive resolver trees. Rate limits and cost controls written for one-operation-per-request thinking fail silently against these shapes. Third, GraphQL encourages clients to supply identifiers as arguments everywhere, and every argument is an object reference that needs an ownership check. Aliases make that worse: the same field can be invoked dozens of times in one request with different identifier arguments, turning a single-object authorization test into an efficient enumeration primitive when checks are missing.
@@ -131,6 +144,26 @@ Rules that apply for the whole engagement:
 4. If subscriptions exist, connect with each test account and test whether the subscription authorizes at connect time only or also per event, and whether topic or argument filters are enforced server-side.
 5. Check sibling surfaces: the playground or IDE, schema download endpoints, health and metrics endpoints that echo schema data, and any REST facade over the same resolvers.
 6. For federated setups, test whether subgraph endpoints are directly reachable and whether they enforce the gateway's authorization at all.
+
+### Worked walkthrough — introspection off, schema recovered, authorization gap proven
+
+A composite walkthrough at proof scale, using only two tester-owned accounts (Owner A, Non-owner B). It demonstrates how the phases chain and where testers most often stop one step too early.
+
+| Step | Action | Result and decision |
+|---|---|---|
+| 1 | POST `{ __typename }` to the candidate endpoint | Response carries `"__typename": "Query"` — the universal GraphQL confirmation described by PortSwigger. Endpoint confirmed as GraphQL |
+| 2 | Fingerprint the implementation (error-format probes; graphw00f where available) | Error phrasing matches the graphql-js family. Consequence: field suggestions are expected to be present unless explicitly disabled, because suggestion generation is a graphql-js validation behaviour copied by several ports |
+| 3 | Send a full introspection query as anonymous and as B | Both refused with an introspection-disabled error. Recorded as "introspection off in both contexts" — and explicitly not recorded as "schema protected" |
+| 4 | Probe a deliberately misspelled field on a type known from the shipped web client | Error replies with a "Did you mean …?" suggestion naming a real field the client never calls. Suggestion channel is live |
+| 5 | Reconstruct the schema slice that matters (suggestion mining by hand at small scale, or Clairvoyance with a wordlist where scope permits the request volume) | Recovered types include an order type with an identifier argument and a deprecated predecessor field. Testing now targets those, not the whole graph |
+| 6 | Baseline: A queries A's own order by ID (unaliased, single field) | Returns A's order. Legitimate path confirmed |
+| 7 | Control: B queries A's order ID, unaliased | Correctly denied. A naive report would stop here and call authorization sound |
+| 8 | Nested path: B reaches the same order through a list/search field whose resolver does not repeat the ownership check | A's order returns. The flaw is resolver-level inconsistency, proven with the step-7 control as the contrast |
+| 9 | Alias scale check: B sends one query with the unguarded field aliased for A's ID and B's own ID | Both slots return in one response, showing the per-request yield without any bulk enumeration |
+| 10 | Cost spot-check: the same field aliased five times vs. once, timing compared | Clear multiplier with no cost rejection. Recorded as a cost-accounting gap at proof scale (5x), not as a denial-of-service claim |
+| 11 | Write-up | Finding states: introspection disabled (hygiene present), suggestions enabled (schema recoverable), nested-resolver authorization missing (the actual vulnerability), aliasing scales it, cost accounting absent. Each claim carries its query/response pair and its control |
+
+Lessons: a denied direct query is a control case, not a conclusion; the schema-recovery fallback (suggestions) must be tested whenever introspection is off; and severity belongs to the resolver gap, not to introspection's absence or presence.
 
 ### Phase 9 - Validate, minimise, and hand off
 
@@ -276,6 +309,292 @@ Alias proof template, described rather than executed blindly:
 | Inline versus named fragments | Express the same selection both ways | Cost counters that undercount one form | Timing shows execution the reported cost did not predict |
 | Type-conditioned fragments | Select fields through fragments on related types and interfaces | Authorization checked on the parent type but not on the concrete type | Concrete-type fields resolve for a context the parent check would deny |
 
+### Implementation fingerprinting — why the engine name changes the test plan
+
+Defaults differ enough by implementation that the same test means different things on different stacks. Fingerprint first (graphw00f automates this by comparing error formats and behaviours across implementations), then interpret results against that implementation's documented defaults.
+
+| Implementation family | Documented default / behaviour to verify, never assume | Test-plan consequence |
+|---|---|---|
+| Apollo Server (Node) | Introspection is disabled automatically when `NODE_ENV=production` in Apollo Server 4-era releases; CSRF prevention is enabled by default and rejects requests lacking a non-simple header or content type; array batching support changed across major versions | An introspection success on Apollo usually means a non-production setting or explicit enablement — record which. Test batching acceptance explicitly; do not assume either way |
+| GraphQL Yoga / Envelop (Node) | Introspection and suggestions are controlled by plugins; GraphQL Armor plugins (max-depth, max-aliases, block-field-suggestions, cost limits) are the documented hardening add-ons for Apollo/Yoga/Envelop stacks | Presence or absence of Armor-style rejections (characteristic error messages) is itself a fingerprint and a defence inventory |
+| graphql-js (reference implementation) | Field suggestions ("Did you mean …?") are generated during validation; this behaviour is the root of the suggestion-leak class and is ported by graphql-core (Python) and others | If the stack is graphql-js-derived, suggestion mining is the expected schema-recovery path when introspection is off |
+| graphql-ruby | Introspection and visibility are class-level configuration; persisted-query and visibility features differ from the JS stacks | Verify per-context visibility (ruby visibility profiles) rather than a single global introspection flag |
+| graphql-java | Introspection can be disabled via field-visibility settings (`NoIntrospectionGraphqlFieldVisibility` in the OWASP cheat sheet's Java example); DataLoader is the standard N+1 mitigation | Deep-query cost behaviour depends on whether DataLoader batching is actually wired per field |
+| Hasura | The engine generates the schema from database metadata; role-based permissions are declarative per table/field, and remote schemas / actions extend the graph | Authorization testing targets the permission model per role; a field missing a permission rule is the classic Hasura gap, distinct from hand-written resolver bugs |
+| Strawberry (Python) / Graphene | Python stacks inherit graphql-core suggestion behaviour; subscription handling is asyncio-based | Subscription-count limits deserve explicit testing: CVE-2026-35526 / GHSA reporting for Strawberry described unbounded per-connection subscription allocation (each subscribe message spawning a task) fixed in 0.312.3 — cited as a pattern to test for, with version verification required before claiming it |
+
+### Schema recovery when introspection is disabled — the full fallback ladder
+
+Work the ladder in order; stop at the first rung that yields enough schema to test authorization, and record which rung worked — it is itself a finding about the target's disclosure posture.
+
+| Rung | Method | Mechanism | Limits and notes |
+|---|---|---|---|
+| 1 | Introspection over alternate transports | Introspection blocked on POST may still answer over GET, or over form-encoded or `application/graphql` bodies, because the block is sometimes implemented per route/content type (PortSwigger documents retrying over GET and alternate encodings) | Also retry per auth context and per endpoint variant (gateway vs. origin) before declaring introspection off |
+| 2 | Naive-filter bypass probes | Filters that block the literal string `__schema` can be evaded by whitespace/newline placement the parser tolerates but the string filter does not (documented by PortSwigger) | A success proves the "disable" was a WAF string rule, not an engine setting — report it as such |
+| 3 | Field-suggestion mining | Misspelled-field probes harvest "Did you mean …?" names; Clairvoyance automates the loop with a wordlist and assembles an inferred schema JSON | Recovered schema is inferred, not authoritative: arguments, directives, and authorization behaviour still need direct confirmation. Servers that disable suggestions (for example via GraphQL Armor's block-field-suggestions) close this rung |
+| 4 | Federation `_service { sdl }` | Every Apollo Federation subgraph exposes `_service { sdl }` returning its full SDL; disabling core introspection does not disable it, because it is added by the federation layer, not the GraphQL implementation (documented in Apollo's federation model and public RunSybil research) | Applies when a subgraph endpoint itself is reachable; on a correctly isolated subgraph it is unreachable externally — which is precisely the control to verify |
+| 5 | Client artefacts | Shipped JS/mobile bundles contain real operations; source maps, `.graphql` files, and persisted-query manifests extend the inventory | Artefact operations may be stale; confirm each recovered field live before building tests on it |
+| 6 | Error-driven argument discovery | Coercion and validation errors on known fields reveal argument names, input-object fields, required-ness, and enum values | Slow and partial; sufficient to reach identifier arguments, which is where authorization testing value concentrates |
+| 7 | Wordlist field brute force without suggestions | Candidate names tested for the difference between "field does not exist" and any other response | Only viable where error responses distinguish the cases; request volume must stay inside the engagement's rate budget |
+
+Contradiction resolved: "introspection disabled" and "schema recoverable" are routinely both true, because at least four independent mechanisms (suggestions, `_service`, client artefacts, APQ registration below) disclose schema outside the introspection path. Reports must state both facts rather than letting one imply the negation of the other.
+
+### Automatic persisted queries (APQ) and allowlist reality
+
+| Fact (per Apollo's own documentation) | Security consequence to test |
+|---|---|
+| APQ is a performance protocol: the client sends a SHA-256 hash; on `PersistedQueryNotFound` it resends hash plus full query, and the server caches the mapping | In automatic mode, any client can register arbitrary new queries. Registration is a write into the very cache an allowlist was meant to freeze |
+| Apollo documents APQ as providing no security features, and GraphOS safelisting (allowlist-only operation) as mutually exclusive with APQ registration | A target claiming "allowlist via APQ" while registration is open has a contradiction at the configuration level; demonstrate by registering one harmless tester query and invoking it by hash alone |
+| Hash-only invocation rides GET in many deployments | A registered mutation invocable by hash over GET inherits the CSRF and cache-logging exposure of GET mutations generally |
+| Registration responses and errors can confirm whether arbitrary documents parse and validate | Even failed registrations leak validation detail usable for schema recovery (rung 6 above) |
+
+Persisted-query flavours to distinguish in the report: Apollo APQ (automatic registration), Relay-style persisted queries (server-side manifest generated at build time; no runtime registration in the strict model), and deploy-time safelists/trusted documents. The bypass classes differ: registration abuse applies to the first, manifest exposure and operation-name selection within a multi-operation document apply to the second, and stale-operation/variable abuse applies to all three — a trusted document still takes attacker-chosen variables, so authorization and variable bounds remain necessary (a point the GraphQL trusted-documents guidance makes explicitly).
+
+### GraphQL-specific injection — through the resolver, not the protocol
+
+GraphQL does not sanitise anything: argument values arrive at resolver code exactly as supplied, and the injection sink is whatever the resolver does next (WSTG-APIT-01 makes the same point: test GraphQL arguments with the standard injection methodology).
+
+| Sink behind the resolver | Injection shape | GraphQL-specific amplifier | Proof standard |
+|---|---|---|---|
+| SQL database, string-built query | Classic SQL injection through `search`, `filter`, sort/order arguments | Sort and filter arguments are frequently concatenated into `ORDER BY` / `WHERE` fragments that parameterised value binding does not cover; test ordering arguments as well as value arguments | Error, boolean, or timing differential on tester-owned data only |
+| NoSQL store, object-shaped filter | A JSON/`JSON`-scalar or input-object argument passed through as a database filter lets operator keys (for example `$gt`, `$ne`-style operators in MongoDB-shaped APIs) change the query's logic | GraphQL input objects and permissive JSON scalars give the operator keys a legitimate-looking transport that REST form fields rarely provide | Authentication/authorization differential: an operator-shaped filter returning a tester object that a literal filter does not |
+| Search backend (Elasticsearch-style query DSL) | Argument interpolated into a query-DSL string | Search fields concentrate string interpolation and often bypass the ORM layer where parameterisation lives | Error differential naming the backend, at probe scale |
+| OS command / file path | Argument reaching a shell call, a file read, or an export/render pipeline | Export, avatar, and report fields are the usual carriers; the GraphQL layer hides the sink behind an innocuous field name | Benign identifier read or `id`-class proof only, under the engagement ceiling |
+| Stored XSS via returned data | Mutation stores a string; a client later renders a query result without encoding | GraphQL itself is transport, not the sink — classify honestly as stored XSS delivered through the API, not as a GraphQL protocol flaw | Marker rendering in the consuming client context |
+| Second-order SSTI / template rendering | Argument or stored field later rendered by a mail/report template engine | The GraphQL mutation is the delivery vehicle; exploitation belongs to the template layer | Cross-reference the template-injection methodology; prove evaluation in the rendered artefact |
+
+Tool note: `sqlmap` can target a captured GraphQL request (WSTG-APIT-01 notes this), and dedicated scanners in this space exist, but manual argument-by-argument testing with tester data remains the evidence standard; automated injection claims require manual confirmation.
+
+### Authorization at resolver level — the complete gap taxonomy
+
+| Gap | Where it hides | Decisive test |
+|---|---|---|
+| BOLA / IDOR on the primary field | Object fetched by ID argument with authentication but no ownership check (OWASP API1:2023) | Non-owner reads owner's test object |
+| BFLA (function-level) | Admin or privileged mutations present in the schema and callable by low roles (OWASP API5:2023) | Low-role account invokes the mutation against its own test object and observes it reach the resolver |
+| Nested-resolver gap | Parent field checked; child resolver returning the same sensitive type unchecked | Reach the object through the parent the non-owner may see (walkthrough, step 8) |
+| Alternative-entry gap | Search, list, export, "recent", or Relay `node(id:)` fields resolving the same type with weaker checks | Enumerate every root field returning the sensitive type from the schema and test each one; the `node` field is the most commonly forgotten |
+| Field-level gap within a type | Summary fields guarded, detail fields (email, address, financial, token-adjacent) not — or the reverse | Test the type's full field list per role, not a sample |
+| Deprecated-field gap | Deprecated predecessor keeps its original (weaker) resolver while its replacement was hardened | Always pair-test deprecated and replacement fields |
+| Interface/union gap | Authorization checked on the interface, bypassed through a concrete-type inline fragment (or the reverse) | Re-run the sensitive selection through `... on ConcreteType` fragments |
+| Directive illusion | A schema directive such as `@auth` is declared but its implementation does not cover every field it annotates, or is absent on the subgraph that actually resolves the field | Test the field through each subgraph/entry point, not only through the gateway |
+| Mass assignment via input objects | Mutation input accepts undeclared or privileged fields (role, ownership, balance flags) in lenient parsers | Add one privileged field to a mutation on a tester object; confirm acceptance and effect, then revert |
+| Race via aliased mutations | Aliased copies of a check-then-write mutation execute within one request; non-atomic check/write pairs (coupon redemption, balance, one-time claims) can both pass the check | Two aliases of a tester-owned one-time operation; both succeeding is the proof. Keep at tester scale — this is a logic proof, not a load test |
+
+### Cost attacks — measurement discipline and the full vector set
+
+| Vector | Why naive limits miss it | Correct measurement |
+|---|---|---|
+| Depth over cyclic types | A depth limit set generously (or only on the gateway) still permits exponential resolver fan-out before the limit | Time/size per added level at small depth; report the growth curve, not a single slow query |
+| Alias amplification | Alias count is a separate axis from depth; shallow queries can still invoke one resolver hundreds of times | Single-alias baseline vs. small-N alias timing; state N explicitly |
+| Batch amplification | Array batching multiplies operations per HTTP request; some implementations removed or capped it by default, others accept it silently | Acceptance test first, then per-entry accounting test |
+| Fragment expansion | Overlapping fragments and fragment cycles stress analysers that count the document rather than the expanded selection set; cycles must be rejected by validation (the spec requires fragment-spread validation) — a hang indicates missing validation, and is a stop condition | Expanded-field count vs. analysed cost, inferred from timing at modest scale |
+| List/amount abuse | A single field with an unbounded `first`/limit argument returns the whole table; nested lists multiply (list-inside-list is the quadratic case cost analysers specifically weight) | Returned-count and response-size at modest arguments on tester-filtered data |
+| Expensive-argument abuse | Filters/sorts that defeat indexes cost more per resolver than the field's nominal cost | Timing delta: indexed filter baseline vs. suspect filter, a few requests only |
+| Introspection weight | Full introspection serialises the entire schema and is sometimes excluded from cost accounting | Single-execution timing vs. a normal query; no repetition loops |
+| Subscription fan-out | Cost is paid per event per subscriber, long after the initial request's accounting ended | Tester topics and tester events only; count concurrent subscriptions accepted per account at proof scale |
+| Parser/document size | Very large documents, deeply nested fragments, or huge variable payloads cost CPU before any resolver runs | Document-size acceptance test at modest scale; note whether a max document size exists |
+
+Defence-side counterpart (what "good" looks like, for the retest): static cost analysis with per-field weights (list fields weighted by their size argument), a depth limit, an amount limit, alias and batch caps, a document-size cap, execution timeouts, and — for first-party APIs — trusted documents. GraphQL Armor's documented plugin set (max-depth, max-aliases, max-tokens, cost-limit, block-field-suggestions, disable-introspection) is a concrete reference implementation of this bundle on Apollo/Yoga/Envelop stacks; `graphql-depth-limit`, `graphql-cost-analysis` / `graphql-validation-complexity` are the libraries the OWASP cheat sheet names for the JS stack.
+
+### Subscriptions — protocol-aware testing
+
+Two WebSocket subprotocols exist and must not be conflated: the legacy `subscriptions-transport-ws` (Apollo's original, `graphql-ws` as its subprotocol name, with `connection_init` / `start` / `stop` messages) and the modern `graphql-ws` library's protocol (subprotocol `graphql-transport-ws`, with `connection_init` / `subscribe` / `complete` messages). Servers may support either or both, with independent validation wiring — the Mercurius case below is exactly a transport-parity failure.
+
+| Check | Method | Documented failure pattern |
+|---|---|---|
+| Transport parity of limits | Send the same over-depth / over-cost operation over HTTP and over the subscription transport | CVE-2026-30241 (Mercurius, Fastify's GraphQL adapter): the HTTP handler enforced the configured `queryDepth` limit while the WebSocket subscription handler did not call the depth validator at all, bypassing the control until fixed in 16.8.0. Generalised rule: every validation applied on HTTP must be re-tested on the socket |
+| Per-connection subscription caps | Open subscriptions with unique IDs on one connection at proof scale | Strawberry GHSA/CVE-2026-35526 pattern: a task allocated per subscribe message with no per-connection limit, giving linear memory growth from one connection (fixed 0.312.3). Test the pattern; claim the CVE only with matching product and version evidence |
+| Connect-time vs. per-event authorization | Authenticate at `connection_init`, then test whether events for objects the account cannot access are filtered per event | The common flaw: identity is checked once at connect, while topic/argument filters naming another tester's object are honoured without ownership checks |
+| Token lifecycle on long-lived sockets | Expire or revoke the test token mid-connection and observe whether events continue | Sockets outliving token expiry is a documented design tension; record observed behaviour factually rather than assuming re-authentication |
+| HTTP-context smuggling | Compare identity resolution between the HTTP handshake headers/cookies and the `connection_init` payload | Implementations differ in which source wins; a mismatch can let a socket assert an identity its HTTP credentials do not hold. Test with tester identities only |
+| Subscription cost accounting | Subscribe to a high-frequency tester event and count deliveries | Per-event resolver cost is real spend; absence of any per-account subscription or event-rate cap is the finding |
+
+### Federation and gateway surfaces — beyond the composed schema
+
+| Surface | Mechanism | Test |
+|---|---|---|
+| `_service { sdl }` on subgraphs | Federation adds `_service` to every subgraph's Query type; `sdl` returns the subgraph's full SDL regardless of introspection settings | Query it on every reachable subgraph; a reachable subgraph plus this field equals full schema disclosure for that subgraph |
+| `_entities` on subgraphs | The router fetches cross-graph objects by sending `_entities(representations: [...])` with entity keys (`__typename` plus `@key` fields). A directly reachable subgraph will typically honour representations from any caller that can reach it, because it was built to trust the router | From the tester context, present a representation naming the second test account's entity key; resolution of that entity proves the subgraph performs router-trusted fetches for non-router callers |
+| Identity-header trust | Gateways commonly forward identity to subgraphs as headers; a directly reachable subgraph that trusts those headers accepts asserted identities | Only where the subgraph is in scope: assert a tester identity via the forwarded header and compare with the gateway-authenticated result |
+| Composition-time access-control gaps | Federation directives (`@authenticated`, `@requiresScopes`, `@policy` in Apollo Federation) are enforced by the router for explicitly queried fields; fields pulled transitively as dependencies of other fields (via `@requires` / context mechanisms) are a documented subtlety where enforcement has historically diverged | Test protected fields both directly and as dependencies of innocuous fields; a difference between the two results is the finding |
+| Gateway/origin divergence | Depth, batch, introspection, and suggestion settings configured at the gateway may not exist at the origin/subgraph | Re-run the Phase 1 and Phase 3 checks against each origin directly, where in scope |
+| Tracing extensions | Federation tracing can add per-resolver timing and service detail to response extensions | Record extension keys disclosed to ordinary tester contexts |
+
+### CSRF on GraphQL endpoints — the precise conditions
+
+CSRF against GraphQL is conditional, and the conditions are testable one by one. Apollo Server's documented default is instructive: its CSRF prevention rejects requests that would be "simple requests" (no preflight) unless they carry a non-simple header or content type — which defines the attacker's checklist by negation.
+
+| Condition | Why it matters | Test |
+|---|---|---|
+| Cookie (ambient) authentication | Bearer-header APIs are not CSRF-able by a cross-site form; cookie-authenticated ones may be | Establish which credential the endpoint actually honours cross-site |
+| GET acceptance | A mutation (or a persisted mutation by hash) reachable over GET can be triggered by an image/link navigation | Harmless mutation on a tester object over GET; acceptance is the finding, then revert |
+| Simple content types accepted | `application/x-www-form-urlencoded`, `multipart/form-data`, and `text/plain` bodies can be sent cross-site without preflight; if the endpoint parses a GraphQL document out of them, a form can deliver a mutation | Submit the tester mutation form-encoded and as `text/plain` carrying a JSON body; record which content types the endpoint honours |
+| Missing custom-header requirement | Requiring any non-simple header (for example an Apollo-style CSRF header or an API-key header) forces a preflight and breaks the simple-request path | Absence of the requirement, combined with the rows above, completes the CSRF proof |
+| CORS misreading | A permissive `Access-Control-Allow-Origin` is a data-theft enabler for credentialed reads, distinct from CSRF's write forgery; do not conflate them in the report | Record CORS behaviour separately from the CSRF verdict |
+
+### Caching issues specific to GraphQL
+
+| Issue | Mechanism | Test |
+|---|---|---|
+| Shared-cache key collapse on GET | CDNs key by URL; GraphQL-over-GET puts operation and variables in the query string, but persisted-hash GETs and header-varying auth can collapse distinct users' responses onto one cache key | Repeat the same GET with both test accounts; inspect cache headers and whether B can receive A's cached response |
+| POST responses cached by misconfigured intermediaries | Intermediaries that cache by path alone treat the single endpoint as one resource | Compare cache headers on the endpoint; note any `public` caching on authenticated responses |
+| APQ cache as shared state | The APQ cache is shared across clients by design; a registered query is invocable by anyone who learns or guesses its hash | Invoke a tester-registered hash from the second account context; expected for reads, a finding when registration was assumed private |
+| Persisted-manifest exposure | A publicly fetchable manifest enumerates every production operation | Check manifest URLs discovered from client artefacts; treat exposure as schema disclosure (rung 5) |
+
+### Severity calibration — rating what was actually proven
+
+| Demonstrated result | Honest framing |
+|---|---|
+| Introspection enabled, authorization holds everywhere tested | Information disclosure / hardening note; severity from what the schema reveals (hidden surfaces, sensitive argument names), not from introspection alone |
+| Schema recovered via suggestions with introspection off | The recovery method is the headline: it refutes the claimed control. Rate as disclosure, and let any authorization gap it enables carry its own rating |
+| Non-owner reads owner's test object through any single path | Confirmed BOLA; severity follows the data class of the type, with the path (root, nested, `node`, `_entities`) named because remediation differs per path |
+| Low role executes a privileged mutation on a tester object | Confirmed BFLA; typically high, scaled by what the mutation changes |
+| Alias/batch multiplier with no per-operation accounting, at proof scale | Cost-control gap demonstrated; a denial-of-service rating requires the scaling evidence from the worked cost measurement, not the multiplier alone |
+| Cross-account events received on a subscription | Per-event authorization failure; severity follows the event payload's data class |
+| Subgraph answers `_entities` / `_service` externally | Architectural exposure: gateway controls bypassable in principle; rate on the tester objects actually resolved through it, and state the architectural consequence plainly |
+
+### Outdated and version-locked assumptions — flagged
+
+| Assumption | Status | Reality to test instead |
+|---|---|---|
+| "GraphQL endpoints always accept array batching" | Version-locked | Batching support varies by implementation and major version; several stacks removed, capped, or never implemented it. Acceptance is a test result, never a premise |
+| "Introspection is on by default everywhere" | Version-locked | Apollo Server disables it automatically in production mode in its 4-era releases; other stacks default differently. Record the observed state per context instead of citing a universal default |
+| "Disabling introspection was a sufficient fix (2019-era advice)" | Outdated | Suggestions, `_service { sdl }`, client artefacts, and APQ registration each recover schema independently; modern guidance treats introspection posture as hygiene layered under resolver authorization |
+| "Subscriptions mean the legacy protocol" | Outdated | The legacy `subscriptions-transport-ws` and the modern `graphql-ws` (`graphql-transport-ws`) protocols coexist; a server may expose both with different validation wiring |
+| "Rate limiting per IP/request is adequate for login mutations" | Outdated | Aliases and batches multiply attempts inside one request from one IP; only per-operation counting addresses the shape |
+| "GraphiQL exposure is the main schema-leak risk" | Outdated emphasis | A hosted playground is one surface among at least five disclosure mechanisms in the recovery ladder; closing it alone changes little |
+
+### Adversary grounding
+
+GraphQL abuse in the wild follows the same shapes this skill tests, at production scale.
+
+- MITRE ATT&CK mapping: schema discovery and endpoint probing map to T1595 (Active Scanning) and T1046-adjacent API discovery behaviour in enterprise terms; exploitation of a public GraphQL endpoint maps to T1190 (Exploit Public-Facing Application). Alias/batch credential guessing maps to T1110 (Brute Force, including T1110.004 Credential Stuffing shapes when lists are replayed) executed through T1078 (Valid Accounts) once a guess succeeds. Cost/depth exhaustion maps to T1499 (Endpoint Denial of Service, T1499.002 Service Exhaustion Flood). BOLA-driven collection maps to T1005 (Data from Local System) / T1213 (Data from Information Repositories) depending on where the data rests. These mappings describe the classes; a given finding usually realises only the first one or two techniques.
+- Documented abuse pattern — rate-limit evasion by shape, not volume: PortSwigger's Web Security Academy includes a lab class built on bypassing GraphQL brute-force protection by sending many password guesses as aliases in a single request, reflecting the real defensive failure of counting HTTP requests instead of operations. The same shape applies to OTP and token-verification mutations.
+- Vendor measurement: Escape's published audit of 1,000 production GraphQL endpoints (vendor study, GraphQL Security tooling data) reported roughly 95% of scanned endpoints with HTTP-level misconfigurations or CSRF potential and roughly 80% vulnerable to denial-of-service or complexity attacks, with about 20% leaking sensitive information. Treat these as one vendor's scanner-derived figures for reachable, unauthenticated-testable endpoints — directional evidence that the misconfiguration classes are endemic, not population statistics for all GraphQL APIs.
+- Federation exposure as an architectural finding: public research (RunSybil, 2025–2026) demonstrated that directly reachable Apollo Federation subgraphs disclose their full schema via `_service { sdl }` despite disabled introspection and accept `_entities` fetches as the router would — a deployment-pattern flaw repeatedly found in real estates, not a protocol bug. That proven-in-the-wild vs. by-design distinction is exactly how federation findings should be framed.
+- Subscription resource exhaustion has graduated from theory to assigned vulnerabilities (the Strawberry and Mercurius cases in the subscription table), which is why transport-parity and per-connection-cap testing belong in every subscription review rather than in an appendix.
+- Lab-only caution: elaborate multi-hop federation dependency bypasses and fragment-cycle hangs are predominantly researcher-demonstrated; report them with that provenance and require live reproduction on the target before rating them.
+
+### Worked cost measurement — how a defensible cost finding is built
+
+Cost findings fail peer review when they rest on one slow response. The defensible shape is a small, complete measurement set, all against tester-filtered data:
+
+| Measurement | Construction | Example reading (shape, not a target claim) |
+|---|---|---|
+| Baseline | The expensive field once, warm cache, repeated three times | Median recorded; variance noted so later deltas can be judged against jitter |
+| Alias multiplier | The same field at 5 aliases, then 10 if the first step is clean | Time and response size scale near-linearly with alias count and no rejection occurs — the multiplier, not the absolute time, is the evidence |
+| Depth step | One added nesting level on a cyclic relationship, repeated once | Each level multiplies returned rows; two steps establish the growth direction without approaching any limit |
+| Batch comparison | The same operation as 5 separate requests vs. one 5-entry batch | Both succeed identically, while the rate limiter's counter (where observable, for example via limit headers) advances by 1 for the batch — accounting flaw proven without load |
+| Limit discovery | Step the multiplier only until the first rejection or the pre-agreed proof ceiling, whichever comes first | The rejection error (or its absence at the ceiling) is recorded verbatim; testing stops there |
+
+Report format for cost findings: vector, baseline, multiplier used, observed scaling, the limit the documentation claims, and the stop point. A finding written this way survives the "you just sent a big query" objection, because the claim is the missing accounting, demonstrated at the smallest scale that shows it.
+
+### Operation semantics that shape testing
+
+| Semantic | Documented behaviour | Testing consequence |
+|---|---|---|
+| Queries execute in parallel, mutations serially (top-level fields) | The GraphQL execution model runs top-level mutation fields serially, while query fields may resolve concurrently | Race-condition reasoning differs by operation type: aliased mutations are the serial check-then-write case, while concurrent query resolvers are where DataLoader and connection-pool behaviour shows |
+| Partial data with errors | A response can carry both `data` and `errors`; one field's failure does not fail its siblings | Per-alias and per-field results must be read individually — a 200 response with an errors array is not a denial, and a denied field beside returned fields is the field-level gap made visible |
+| Non-null propagation | An error in a non-null field nulls its parent, cascading upward | Response shape differences between contexts can leak which field failed; record full responses, not status codes, in the access matrix |
+| Variables are data, never document | By design, variable values cannot change the document's structure | Any implementation where variable content alters the executed document (string-substitution resolvers, template-built queries) has reintroduced injection at the GraphQL layer itself — a distinct, high-severity implementation flaw |
+| Introspection is ordinary GraphQL | `__schema` and `__type` are fields resolved like any others, which is why per-field visibility controls can govern them | "Disabled" claims decompose into: which contexts, which transports, which endpoint variants — each independently testable |
+
+### Chaining GraphQL findings — honest composition
+
+| Chain | Composition | What the chain proves beyond its parts |
+|---|---|---|
+| Suggestion recovery → deprecated field → BOLA | Schema rung 3 recovers a deprecated field; the deprecated resolver lacks the ownership check its replacement has | The disclosure hygiene failure and the authorization failure compose into unauthenticated-path data access; rate the composed path, with each link evidenced |
+| Introspection → hidden mutation → BFLA | Schema reveals a privileged mutation the client never calls; a low role invokes it successfully on a tester object | Schema knowledge converted a hidden surface into a privilege boundary failure; the mutation, not the introspection, carries the severity |
+| Alias IDOR → batch accounting gap | Aliased object fetches multiply per request while the rate limiter counts requests | Enumeration resistance fails multiplicatively; the report quantifies yield per request at proof scale instead of performing enumeration |
+| `_service { sdl }` → `_entities` on a reachable subgraph | SDL disclosure identifies entity keys; representations fetch the second test account's entity without the gateway | Gateway authorization is architecturally bypassed, not merely misconfigured on one field — the remediation is network isolation plus subgraph-side verification, and the report must say so |
+| GET mutation acceptance → cookie auth → CSRF | The three CSRF conditions compose | No single condition is the finding; the composed exploitability is. Report the conditions table with each row's evidence |
+
+### HTTP transport matrix — every way a document can arrive
+
+GraphQL is transport-agnostic, and each transport is a separate enforcement point. Record acceptance per row; a control proven on one row proves nothing about the others.
+
+| Transport shape | What it is | What to test |
+|---|---|---|
+| POST `application/json` | The standard body: `query`, `variables`, `operationName`, `extensions` | Baseline for every other comparison |
+| POST JSON array | Array batching, where the implementation supports it (support varies by implementation and version — Apollo's behaviour changed across major versions) | Acceptance, per-entry auth, rate accounting |
+| GET with query parameters | `?query=...&variables=...&operationName=...` | Query acceptance, mutation acceptance, logging/cache exposure of the URL |
+| POST `application/x-www-form-urlencoded` | Form-encoded operation fields | CSRF simple-request path; parser differences vs. JSON |
+| POST `text/plain` carrying JSON | A simple content type smuggling a JSON body past content-type checks | Whether the server parses by body rather than by declared type |
+| POST `application/graphql` | Raw document as the body (supported by some servers) | Acceptance and whether controls keyed to JSON parsing are skipped |
+| Multipart request spec | The GraphQL multipart request specification (`operations` and `map` form fields plus file parts) used for uploads in some stacks | Whether uploads are enabled at all; file-variable paths in mutations; size/type validation behind the resolver |
+| WebSocket upgrade | Subscription subprotocols (see the subscription table) | Full validation parity with HTTP |
+
+### File upload through GraphQL — the multipart surface
+
+Where the multipart specification is enabled, a mutation argument can be an uploaded file, and the file handling lives in resolver-adjacent code that GraphQL controls never see.
+
+| Check | Flaw shape | Boundary |
+|---|---|---|
+| Upload reachability | Upload mutation callable by contexts that should not upload (anonymous, low role) | Tester files only |
+| Type and size validation | Validation absent, client-side only, or based on the declared content type rather than content | Harmless marker files at proof scale |
+| Stored path and name handling | Original filename flowing into storage paths or later rendering (traversal, stored XSS via SVG/HTML uploads) | Tester filenames; no traversal beyond a proof marker in the tester's own area |
+| File-variable mapping abuse | The `map` field pointing one file part at multiple variables, or at variables the operation did not intend as files | Small documents; observe parser behaviour factually |
+| Second-order rendering | Uploaded content later rendered by web/PDF/template paths | Cross-reference the relevant rendering methodology; the upload is the delivery vehicle |
+
+### Relay global IDs and the `node` field
+
+Relay-style schemas add a standard object-fetch surface that general authorization testing often misses.
+
+| Element | Behaviour | Test |
+|---|---|---|
+| Global ID format | Commonly an opaque encoding (frequently base64) of type plus internal key in Relay implementations | Decode only tester objects' IDs to learn the format; never decode third-party IDs |
+| `node(id:)` root field | Fetches any node type by global ID through one field | Test `node` with the second account's tester object ID even when every type-specific field correctly denies it — `node` is a separate resolver path |
+| Type confusion via re-encoding | Re-encoding a tester ID under a different type name and asking `node` for it | Whether resolution honours the asserted type or the stored object; tester IDs only |
+| ID predictability beneath opacity | Sequential internal keys remain sequential after decoding | Report the enumeration consequence using tester IDs at proof scale only |
+
+### Directive and variable edge cases — extended
+
+| Case | Mechanism | Signal |
+|---|---|---|
+| `@skip` / `@include` with variables | Static cost/authorization analysis sees the document; execution sees the variable values. An analyser that assumes the cheap branch undercounts the expensive one | Cost or access behaviour changes when the controlling variable flips, with an identical document |
+| Variable default values | A variable omitted by the client falls back to a schema default that may select broader data (larger page size, wider filter) than any value the real client sends | Omit the variable entirely and compare result scope against explicit values |
+| Coercion differences | A variable supplied as a JSON string vs. number vs. list can coerce differently across implementations, changing which resolver branch runs | Test the identifier argument in each JSON type the schema nominally forbids; inconsistent handling is the finding |
+| Operation-name selection in multi-operation documents | A persisted or shipped document may contain several operations; the request chooses one by name | Invoke each operation name in a tester-obtained document and confirm each is individually authorized |
+| Fragment on an interface vs. concrete type | Already covered in the authorization taxonomy; retest after any schema change, because composition changes silently alter which resolver answers | Regression item in the retest set |
+
+### Error behaviour as an oracle — extended calibration
+
+| Oracle | Construction | What one bit tells you | Calibration requirement |
+|---|---|---|---|
+| Exists vs. forbidden vs. absent | Query a tester-owned ID as non-owner, a random ID, and an owned ID | Whether the API distinguishes the three states (an existence oracle exists if any two responses differ observably) | All three samples recorded; the fix target is indistinguishable responses for forbidden and absent |
+| Suggestion proximity | Field guesses at varying edit distances from a known field | Which candidate names are real, ranked by suggestion behaviour | Treat a suggestion as confirmation of the suggested name only, not of the guessed name |
+| Resolver error vs. validation error | A type-mismatched variable (reaches coercion) vs. a well-typed value reaching the resolver and failing there | Whether input reached application code — the injection-testing foothold | Keep probes on tester data; error text quoted minimally in evidence |
+| Timing via resolver cost | A field whose resolver cost depends on a condition (for example a search matching tester records) | One boolean per request where no content channel exists | Baseline distribution plus threshold, as with all timing oracles; smallest question set that proves the point |
+
+### Defence verification — persisted queries and cost analysis in depth
+
+Use this table at retest to distinguish a real control from a claimed one.
+
+| Claimed control | Verification | Reality check |
+|---|---|---|
+| "Introspection is disabled" | Test every transport row, every auth context, gateway and origin, plus `_service { sdl }` on subgraphs | Hygiene, not a boundary; pair it with the suggestion test below |
+| "Field suggestions are disabled" | Misspell a known field in each context and transport | Suggestions are a separate feature from introspection (graphql-js validation behaviour); disabling one does not disable the other |
+| "Persisted queries only" | Attempt an ad-hoc query; attempt APQ registration of a new harmless query; attempt hash-only invocation of an unregistered hash | If registration is open, the allowlist is writable by attackers and the control fails (Apollo documents APQ and safelisting as mutually exclusive) |
+| "Cost analysis is enforced" | Re-run the depth, alias, fragment, and list vectors at proof scale and compare against the claimed budget | Analysis must run before execution and must price aliases, fragments, and list sizes; post-hoc cost logging is not enforcement |
+| "Depth limit is set" | Test at the gateway, at the origin, and over the subscription transport | The Mercurius CVE pattern: a limit wired into one transport handler and absent from another |
+| "Authorization is resolver-level" | Re-run the full gap taxonomy, including `node`, deprecated fields, nested paths, and `_entities` | One passing entry point does not evidence the others |
+| "Mutations cannot ride GET / simple requests" | GET mutation probe and form-encoded / `text/plain` mutation probes with cookie auth | This is the Apollo CSRF-prevention behaviour; verify the target implements an equivalent, whatever its stack |
+| "Subscriptions are capped and authorized per event" | Per-connection cap probe at proof scale; cross-account topic probe with tester events | Connect-time-only checks and uncapped per-connection allocation are the two documented failure shapes |
+| "Errors are masked in production" | Trigger validation, coercion, and resolver errors in each context | Masking must cover extensions/tracing fields as well as the message text |
+
+### Extended tooling — documented behaviour, not magic
+
+| Tool | Documented behaviour used in this skill | Limits to state in the report |
+|---|---|---|
+| graphw00f | Fingerprints the GraphQL implementation by comparing error messages and behaviours across engines | A fingerprint is an identification aid; version-level claims need corroboration |
+| graphql-cop | One-pass audit probing a fixed checklist: introspection, field suggestions, batching/aliasing posture, GET acceptance, tracing/debug exposure, and related misconfigurations | Checklist findings are leads; each requires the manual control-case proof from this skill before it is reported as a vulnerability |
+| InQL (Burp Suite extension and standalone) | Consumes introspection output, generates per-field query/mutation templates, and supports scanning for known GraphQL issues from inside Burp | Depends on a schema source; with introspection off it works from a reconstructed schema and inherits that schema's uncertainty |
+| Clairvoyance | Reconstructs an inferred schema from field-suggestion errors using a wordlist, without introspection | Output is inferred and partial by design; servers with suggestions disabled yield little. Request volume must fit the engagement's rate budget |
+| BatchQL / CrackQL | Automate batched and aliased brute-force shapes (password and OTP guessing) for controlled testing | Use only against tester accounts and only at proof scale; these tools exist to demonstrate the accounting flaw, not to run real credential attacks |
+| GraphQL Voyager | Renders an introspection result as an explorable graph of types and relationships | Visualisation only; it executes nothing and proves nothing by itself |
+| Altair / GraphiQL (target-exposed or local) | Interactive query construction; a target-exposed instance in production is itself a hardening finding (schema exploration surface) | Distinguish the tester's local client from a target-hosted playground in the report |
+| DVGA (Damn Vulnerable GraphQL Application) and vendor labs | Deliberately vulnerable practice targets for rehearsing every technique here offline | Lab behaviour proves technique, never target behaviour; all findings require target-side reproduction |
+
 ## Tooling
 
 Use ordinary, verifiable tooling. No specialised local setup is assumed.
@@ -353,6 +672,31 @@ For defenders and fixers reviewing a finding:
 - Log the operation name, a hash of the query, the authenticated identity, and per-operation cost, so abuse shapes are visible in review.
 - Add regression tests that replay the owner and non-owner query sets from the finding against every release candidate schema.
 
+### Persisted queries and trusted documents — done right
+
+- Build the allowlist at deploy time from the client's real operations (safelisting / trusted documents); do not let the runtime registration path create it.
+- Disable automatic persisted-query registration in any deployment that claims allowlist protection. The two are mutually exclusive by design in Apollo's model, and the same logic applies to any stack with a runtime registration endpoint.
+- Bind each registered operation to its schema version, and re-validate the registry on schema deploys; stale operations against a changed schema are an untested surface.
+- Remember what trusted documents do not do: they fix the document, not the variables. Authorization, variable bounds (page sizes, identifier ownership), and per-operation cost still require enforcement, because an approved operation with attacker-chosen variables can still reach unauthorized objects or expensive result sets.
+- Treat the persisted-query manifest itself as sensitive inventory: it enumerates production operations and should not be publicly fetchable.
+
+### Cost analysis — done right
+
+- Analyse the parsed document before execution and reject over-budget operations without running resolvers; a cost figure computed after execution is telemetry, not a control.
+- Price the expanded work, not the written document: aliases multiply resolver invocations, fragments expand before execution, and list fields cost in proportion to their size arguments (list-inside-list is the multiplicative case).
+- Combine complementary limits rather than choosing one: maximum depth, maximum aliases, maximum batch entries, maximum document size/tokens, pagination amount caps, and an execution timeout. OWASP ASVS 4.3.1 accepts an allowlist, depth limit, amount limit, or cost analysis as the minimum — production APIs should layer several.
+- Apply the identical validation pipeline to every transport, including the subscription WebSocket path and any origin/subgraph endpoint that bypasses the gateway.
+- Count authentication-sensitive operations (login, OTP, token verification) per operation and per resolver execution for throttling, so batching and aliasing cannot multiply guesses inside one HTTP request.
+- Log operation name, document hash, authenticated identity, analysed cost, and the rejection reason for over-budget operations; cost attacks are otherwise invisible in request-count dashboards.
+
+### Schema and error hygiene — done right
+
+- Disable introspection and field suggestions together in production for private APIs, on every endpoint variant; for public APIs where introspection is part of the contract, authenticate and rate-limit it and defend every resolver as if the schema were public — because it is.
+- Remove or guard deprecated fields with the same rigour as their replacements; deprecation is a client-compatibility signal, not a security state.
+- Mask resolver errors and strip debug/tracing extensions for unprivileged contexts, while logging full detail server-side.
+- Make forbidden and absent objects indistinguishable in responses to remove existence oracles.
+- Keep playgrounds, IDEs, and schema-download endpoints out of production deployments, or behind the same authentication as the API's most sensitive operation.
+
 ## Common mistakes
 
 - Reporting introspection alone as a critical finding. Introspection is exposure; its severity comes from what it reveals and what authorization then fails to stop.
@@ -387,3 +731,21 @@ Before submitting work from this skill, confirm every item:
 - [ ] Evidence -> Finding -> Path format used, with raw queries, responses, and control cases attached.
 - [ ] No bulk enumeration, no real-user data beyond the permitted minimal proof, no destructive-scale queries.
 - [ ] Coverage note lists untested schema areas and endpoint variants honestly.
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+
+- OWASP Cheat Sheet Series — GraphQL Cheat Sheet (disable introspection system-wide in production, depth/amount limits, cost analysis, batching control, access-control validation per request).
+- OWASP Web Security Testing Guide — WSTG-APIT-01, Testing GraphQL (introspection, injection through arguments, batching; sqlmap against a captured GraphQL request).
+- OWASP API Security Top 10 (2023) — API1 Broken Object Level Authorization, API4 Unrestricted Resource Consumption, API5 Broken Function Level Authorization.
+- OWASP ASVS — 4.3.1 (allowlist, depth limit, amount limit, or cost analysis for GraphQL) and 4.3.2 (production introspection posture).
+- PortSwigger Web Security Academy — GraphQL API vulnerabilities (endpoint confirmation with `__typename`, introspection over alternate transports, naive `__schema` filter bypass by whitespace, alias-based brute-force protection bypass, Voyager schema visualisation).
+- GraphQL specification and graphql-js validation behaviour — field suggestions ("Did you mean …?") generated during validation, fragment-spread validation requirements, `__schema` / `__type` / `__typename` meta-fields.
+- Apollo documentation — Apollo Server CSRF prevention defaults, introspection behaviour under `NODE_ENV=production`, Automatic Persisted Queries protocol and its documented lack of security guarantees, GraphOS safelisting as mutually exclusive with APQ registration, Federation `_service` / `_entities` model and access-control directives (`@authenticated`, `@requiresScopes`, `@policy`).
+- RunSybil research — Apollo Federation subgraph exposure: `_service { sdl }` schema disclosure and `_entities` fetching on directly reachable subgraphs despite disabled introspection.
+- GraphQL Armor documentation — plugin set for Apollo/Yoga/Envelop stacks (max-depth, max-aliases, cost-limit, block-field-suggestions).
+- CVE-2026-30241 — Mercurius: query-depth validation enforced on HTTP but not on the WebSocket subscription handler (fixed 16.8.0); GHSA-HV3W-M4G2-5X77 / CVE-2026-35526 — Strawberry GraphQL: unbounded per-connection subscription allocation (fixed 0.312.3). Both cited as transport-parity and subscription-cap patterns; verify product and version before applying either to a target.
+- Escape — "What auditing 1000 endpoints told us about GraphQL security" (vendor scanner study; figures quoted in Adversary grounding with their provenance).
+- MITRE ATT&CK — T1190 Exploit Public-Facing Application; T1110 Brute Force; T1078 Valid Accounts; T1499 Endpoint Denial of Service (T1499.002 Service Exhaustion Flood); T1595 Active Scanning; T1005 Data from Local System; T1213 Data from Information Repositories.
+- Tool documentation — graphw00f (implementation fingerprinting), graphql-cop (configuration audit checklist), InQL (Burp extension and standalone), Clairvoyance (suggestion-based schema reconstruction), BatchQL and CrackQL (batch/alias brute-force shapes), GraphQL Voyager (schema visualisation), Damn Vulnerable GraphQL Application (practice target).
+- HackTricks and PayloadsAllTheThings GraphQL pages — used as practitioner indexes for coverage cross-checking only; every technique retained here was verified against the primary sources above.

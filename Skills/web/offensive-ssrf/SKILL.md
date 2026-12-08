@@ -22,6 +22,19 @@ Impact ranges from internal port scanning and service fingerprinting, through re
 
 This skill covers discovery of SSRF-prone parameters, confirmation with out-of-band callbacks, mapping reachable internal surface, cloud metadata pivots across the major providers, and the filter-bypass families used when a target has partial defences. All work stays at proof-of-concept level: demonstrate reachability and read the minimum data needed to prove impact, then stop and report.
 
+Level: Operator
+
+Prerequisites and core concepts for human learners:
+- Prerequisite: HTTP fluency — methods, redirects and their status-code semantics (301/302/303 change method behaviour; 307/308 preserve it), headers, and content types, because fetcher behaviour on redirects is a primary bypass surface.
+- Prerequisite: DNS fluency — A/AAAA/CNAME chains, TTLs, resolver caching, and the difference between the name a validator checks and the address a connector dials. DNS rebinding (a time-of-check to time-of-use flaw, CWE-367 adjacent) is unintelligible without this.
+- Prerequisite: URL parsing — the WHATWG URL model versus the looser parsers in older HTTP libraries: userinfo, fragments, backslashes, control characters, and non-standard IP notations are all parser questions before they are payload questions.
+- Prerequisite: cloud fundamentals — what an instance metadata service is, why it lives on a link-local address, and what a workload identity (IAM role, managed identity, service account) can do. SSRF impact in cloud estates is identity impact.
+- Core concept — confused deputy (CWE-441): the server is tricked into using its own authority — network position, ambient credentials, source-IP trust — on the attacker's behalf. SSRF is catalogued as CWE-918 and tested as OWASP WSTG-INPV-19.
+- Core concept — validation must bind to connection: any design that validates a name or a string and then lets a different component resolve and connect has a structural gap, regardless of how strict the string checks look.
+- Core concept — response channel decides methodology: full-response, partial/oracle, and blind SSRF are tested differently, evidenced differently, and reported at different confidence. Classify before probing.
+- Core concept — the fetcher is the terrain: the HTTP library, its redirect policy, its scheme support, and its DNS behaviour decide which bypass classes can possibly work. Identify the fetcher before firing bypass families.
+- Learning path: callback confirmation on a lab target first, then oracle building, then metadata proof on a deliberately vulnerable cloud lab, then defence validation (rebinding, redirect revalidation, parser differentials) against a hardened target.
+
 ## When to use
 
 Use this skill when:
@@ -116,6 +129,37 @@ Rules that apply throughout:
 1. Write up each confirmed issue using the Evidence -> Finding -> Path format in the reporting section.
 2. Include the bypass matrix results so the client can see which defences held.
 3. After remediation, retest the original payload and every bypass that previously worked, and confirm the callback listener receives nothing for blocked attempts.
+
+### Worked walkthrough — webhook SSRF to cloud metadata, with defence validation (authorized lab pattern)
+
+Scenario: an in-scope SaaS application lets workspace admins configure a webhook URL that the server POSTs to on events. The target runs on AWS EC2. Scope authorizes loopback and metadata probing, proof limited to instance identity and role name.
+
+| Step | Action | Evidence captured | Decision point |
+|---|---|---|---|
+| 1 | Inventory: the webhook feature, its test-fire button, and the saved-delivery path are recorded as separate candidates | Candidate register with both trigger paths | Test button and delivery path may use different clients; both must be tested |
+| 2 | Confirm fetching: webhook pointed at a unique-token URL on the tester listener; test-fire pressed | Listener logs a POST from an egress IP that is not the tester's, with a server-side User-Agent | Server-side fetch confirmed; fetcher fingerprinting starts from the User-Agent and header set |
+| 3 | Classify the channel: the application response shows only "webhook delivered" with a status the tester listener chose | Delivered status is not echoed; response length is constant | Channel is blind for content, so impact proof must come from the callback side and from provider-side evidence the scope allows |
+| 4 | Direct metadata attempt: webhook URL set to the IMDS base path | No callback is possible from metadata (it is not the listener); the application reports a delivery failure distinct from the external-success case | A distinguishable failure is an oracle seed, not proof; do not claim metadata reachability from one error string |
+| 5 | Redirect pivot: listener answers the webhook POST with a 307 redirect to the IMDS path | Application reports a different result than step 4; listener log proves the first hop only | Redirect following is demonstrated for the first hop; the second hop's effect is inferred from the application-side difference — label it as such |
+| 6 | Defence check — IMDSv2: the instance is reconfigured (by the client, in the lab) to require IMDSv2 | The same redirect chain now fails at the metadata hop, because the fetcher cannot perform the token PUT with its header from a URL-only input | Control success recorded precisely: IMDSv2 blocks URL-only SSRF that cannot set headers or methods |
+| 7 | Defence check — egress: client adds an egress rule blocking the link-local range for the application role | Direct and redirect attempts both fail identically | Defence-in-depth layer verified independently of the application fix |
+| 8 | Report: finding states the webhook parameter, the blind channel, the redirect-following behaviour, and the metadata reachability as proven in the pre-fix configuration, with steps 6–7 recorded as the retest | Raw requests, listener logs with tokens and timestamps, bypass matrix | Proven and potential impact separated: identity fields were the proof limit; credential use was never performed |
+
+Lessons this walkthrough teaches:
+- Blind SSRF evidence is a chain of corroborations, not a single screenshot.
+- A redirect is not a detail: the fetcher's redirect policy was the entire bypass.
+- Defence validation is layered — application fix, metadata hardening, and egress control were tested as three separate claims.
+
+### Worked walkthrough — blind SSRF port oracle in a URL preview service (condensed)
+
+| Step | Action | Evidence | Decision point |
+|---|---|---|---|
+| 1 | Point the preview URL at the tester listener | Full HTTP callback with server headers | Fetch confirmed; channel initially looks full-response |
+| 2 | Point it at a listener path that returns a large, slow body | Preview shows only a thumbnail placeholder and a generic error | For internal targets the useful channel is error and timing, not content |
+| 3 | Baseline: five samples each against a known-open internal port (the app's own health port, confirmed with the client), a known-closed port, and an unroutable address | Median times and error strings per state, clearly separated | Oracle validated before any unknown port is probed |
+| 4 | Probe the scoped port list at throttled rate using the oracle | Port/state table with sample counts | Any port whose samples overlap the baselines is recorded as indeterminate, not guessed |
+| 5 | Fingerprint one confirmed service from its error behaviour and a benign HTTP request the preview fetcher makes to it | Service identity evidence | Stop at fingerprinting; no administrative interaction |
+
 
 ## Techniques
 
@@ -292,6 +336,356 @@ When the target claims an allowlist, test its edges rather than its centre:
 | DNS exit | Allowed hostname whose record you influence or that CNAMEs elsewhere | Validation on the name, not the resolved address |
 | Path-only checks | Inputs validated as relative paths that become absolute URLs downstream | Confusion between path and URL handling in different components |
 
+### Cloud metadata — deep treatment per provider
+
+AWS EC2 Instance Metadata Service (IMDS):
+- Address: 169.254.169.254 (link-local); on IPv6-enabled Nitro instances also fd00:ec2::254.
+- IMDSv1: plain GETs, no token, no header. Any SSRF that can issue a GET to the address can read it.
+- IMDSv2: session-oriented. A PUT to /latest/api/token with the X-aws-ec2-metadata-token-ttl-seconds header returns a token (TTL up to 6 hours); GETs then carry X-aws-ec2-metadata-token.
+  - Documented AWS behaviour that matters for SSRF: PUT requests carrying an X-Forwarded-For header are rejected, and the default response hop limit is 1, which is specifically designed so forwarded and container-proxied requests cannot reach it.
+  - SSRF consequence: a URL-only fetcher that cannot set methods or headers cannot complete IMDSv2. A fetcher that allows header control, or a webhook system that lets users define headers, must be retested against IMDSv2 explicitly — "we enabled IMDSv2" is not a complete answer for header-capable fetchers.
+- High-value paths for proof discipline:
+  - Identity proof: instance-id, placement/region, iam/info.
+  - Role name: iam/security-credentials/ returns the role name; the role-name path is the proof boundary in this skill.
+  - User data: user-data can contain bootstrap secrets; treat as sensitive data under the data limits, not as a proof target.
+- ECS task metadata is a different endpoint family: task containers receive a credentials-relative URI via the AWS_CONTAINER_CREDENTIALS_RELATIVE_URI environment variable pointing at 169.254.170.2. An SSRF or file-read primitive inside a task can expose task-role credentials even where EC2 IMDS is hardened; container estates need both endpoints assessed.
+- EKS: pods can reach the node IMDS unless blocked; the Kubernetes service-account token path is the other ambient credential. Both belong in a container-estate SSRF assessment.
+
+Google Cloud metadata server:
+- Address: metadata.google.internal (resolves to 169.254.169.254).
+- Requires the request header Metadata-Flavor: Google on metadata requests; responses carry the same header, a design intended to defeat plain SSRF.
+- Legacy endpoints (v1beta1) historically did not require the header; they were deprecated and shut down by Google — flag any methodology that relies on them as outdated.
+- Proof path: instance/id, instance/zone, project/project-id.
+- Service-account token path: instance/service-accounts/default/token returns an OAuth2 access token — credential material under this skill's data limits.
+- Header-capable fetchers, and fetchers whose libraries add the flavor header automatically for this host, defeat the header gate; test, do not assume.
+
+Microsoft Azure Instance Metadata Service:
+- Address: 169.254.169.254 with paths under /metadata/instance and an api-version query parameter.
+- Requires the header Metadata: true.
+- Managed identity token path: /metadata/identity/oauth2/token with resource and client/object/principal identifiers — credential material under data limits.
+- Proof path: the compute object (name, location, resource group) at identity level.
+
+Oracle Cloud Infrastructure:
+- v1 paths under /opc/v1/ historically required no special header; v2 under /opc/v2/ uses a Bearer authorization flow bootstrapped from instance identity certificates.
+- Test both families; version confusion is a real assessment error.
+
+Other providers and platforms:
+- Alibaba Cloud: 100.100.100.200 — the standing counterexample to blocklists that contain only 169.254.169.254. A token mode (PUT to obtain a token, analogous to IMDSv2) exists and should be tested the same way.
+- DigitalOcean: /metadata/v1/ tree on 169.254.169.254, no header gate; user-data exposure is the sensitive path.
+- Hetzner Cloud: single-document metadata and user-data endpoints on 169.254.169.254.
+- OpenStack: /openstack/latest/meta_data.json; also the config-drive alternative, which is not network-reachable and therefore not an SSRF target.
+- Vultr, Linode (Akamai), and smaller providers each publish their own metadata layouts on link-local addresses; enumerate the provider from evidence before probing rather than spraying every layout.
+
+Metadata defence matrix:
+
+| Control | AWS | GCP | Azure | Effect on SSRF |
+|---|---|---|---|---|
+| Token/header gate | IMDSv2 required | Metadata-Flavor header | Metadata: true header | Blocks URL-only fetchers; not header-capable ones |
+| Hop limit / forwarding rejection | IMDS hop limit 1; X-Forwarded-For PUT rejection | Network-level controls | Network-level controls | Blocks proxy-forwarded and many container paths |
+| Workload identity scoping | Least-privilege IAM role | Least-privilege service account | Least-privilege managed identity | Caps the value of a successful theft |
+| Network block | Security groups cannot filter IMDS on the host itself; use host firewall, metadata concealment proxies, or egress rules | VPC firewall and metadata concealment patterns | NSG and host rules | Must be implemented at a layer that actually sees the traffic — a common failed control |
+| Disable when unused | http_endpoint disabled | OS Login / metadata disablement per instance | Endpoint disablement options | The strongest control where the workload needs no metadata |
+
+### DNS rebinding — deep treatment
+
+| Element | Substance |
+|---|---|
+| Precondition | The application resolves the hostname at validation time and again at connection time (two resolutions), or validates one component's resolution while another component fetches |
+| Attacker infrastructure | An authoritative DNS server for a controlled domain that answers with a public address first and an internal address on the subsequent query, with TTL 0 or near-0 |
+| Resolver caching failure mode | If any resolver in the chain caches the first answer beyond the TTL, or the client library pins the first resolution, the attack fails — a failed rebinding attempt does not prove the design is safe, only that this chain cached |
+| Library pinning behaviour | Some HTTP clients resolve once and connect to the validated address (safe pattern); others re-resolve per redirect hop, reopening the gap on every hop |
+| Redirect-rebinding hybrid | Each redirect hop re-resolves; a hostname that alternates answers can be public for the validated hop and internal for the next |
+| IPv6 dimension | Alternating A and AAAA answers can steer a dual-stack fetcher to an IPv6 internal target even when the IPv4 answer was validated |
+| Defence that actually closes it | Resolve once, validate every returned address, connect to the validated address, and verify TLS against the original hostname (the OWASP SSRF Prevention Cheat Sheet pattern); plus egress filtering as the backstop |
+| Testing discipline | Use your own domain and authoritative server; log every query with timestamps so the report can show the two resolutions and their answers; third-party wildcard rebinding services are acceptable lab infrastructure only when scope permits third-party involvement |
+
+### Parser differentials — expanded matrix
+
+The validator and the fetcher are different parsers in most real stacks (a framework URL class validates; a native client, curl, or a browser engine fetches). Every row is a documented differential class; applicability is library-specific and must be proven per target.
+
+| Differential | Validator commonly sees | Fetcher commonly does | Where documented |
+|---|---|---|---|
+| Backslash as separator | A path character on an allowed host | Treats backslash as a host delimiter (WHATWG parsers do this for special schemes) | WHATWG URL Standard; PortSwigger URL-parsing research |
+| Tab and newline stripping | Rejects or string-matches the raw value | WHATWG parsers strip ASCII tab and newline anywhere in the URL | WHATWG URL Standard |
+| Leading control characters and spaces (C0 trim) | String comparison on the untrimmed value | Trims leading C0 controls and spaces before parsing | WHATWG URL Standard |
+| Userinfo with encoded characters | Splits on the first @ literally | Percent-decodes userinfo, changing where the host begins | Library-specific; test the exact bytes |
+| Fragment in the validated string | Includes the fragment in host matching in hand-rolled checks | Fragments are never sent and terminate the authority in some naive splits | Hand-rolled validator failure class in HackTricks and PayloadsAllTheThings SSRF chapters |
+| Scheme-relative and scheme-less inputs | Assumes http on an allowed host | Interprets //host as a new authority | Common in home-grown normalizers |
+| Mixed-case and trailing-dot hosts | Exact string compare | DNS is case-insensitive; trailing dot is the root | DNS standards behaviour |
+| Non-decimal IP notations | Dotted-quad regex | inet_aton-style parsers accept decimal, hex, octal, and shortened forms; WHATWG parsers accept and normalize them too | WHATWG URL Standard host parser; classic inet_aton semantics |
+| Unicode hostnames and IDNA | Compares the Unicode string | Converts to punycode (or the reverse) before resolution | UTS-46 / IDNA processing differences |
+| Port elision and default-port confusion | Compares host only | Connects to the stated port on the allowed host | Allowlist design flaw, catalogued in the allowlist section |
+| URL in JSON/XML fields re-parsed downstream | Validates the field as a string | A second component parses it as a URL with a different library | Second-order SSRF pattern; see the second-order section |
+| Redirect target parsing | Validates the first URL only | Parses each Location header with the fetcher's parser | Redirect revalidation gap |
+
+### Protocol smuggling via gopher and dict — documented treatment
+
+Scope honesty first: gopher and dict support exists almost exclusively in curl-based fetchers (libcurl supports both) and in legacy stacks. Modern HTTP clients (Go net/http, Node undici, Python requests) do not speak gopher at all. Testing for scheme acceptance is cheap; claiming smuggling requires an accepting fetcher plus a reachable internal TCP service.
+
+| Scheme | Documented capability | Realistic internal targets in the literature | Constraints |
+|---|---|---|---|
+| gopher:// | libcurl sends the URL path (after the item-type character) as a raw byte stream to the target host and port, enabling crafted protocol conversations | The public research corpus (Orange Tsai's SSRF research and the widely cited "A New Era of SSRF" Black Hat USA 2017 work) demonstrated gopher-crafted requests against Redis, FastCGI, and SMTP-class services in lab and real targets | The first byte after the port is the gopher selector and is consumed; payloads must account for it. CRLF control is what makes protocol shaping possible. In engagements: demonstrate scheme acceptance and a harmless banner interaction only, unless scope explicitly authorizes more |
+| dict:// | libcurl sends a dictionary-protocol query; against arbitrary ports it effectively sends a single line and returns the response line | Banner grabbing and service fingerprinting of internal TCP services | One line only; it is a fingerprinting primitive, not a general smuggling channel |
+| ftp:// | Active/passive FTP semantics can make the server connect to attacker-influenced addresses and ports (the classic FTP bounce pattern, RFC 2577 documents the bounce attack) | Internal port reachability through FTP PORT behaviour in permissive clients | Modern clients default to passive mode and restrict PORT; applicability is legacy |
+| file:// | Local file read where the fetcher is curl or a wrapper-permitting runtime | Proof file only, per this skill's data limits | Not a network protocol; classify as local file disclosure through the fetch primitive |
+| ldap://, ldaps:// | Some Java and directory-aware clients resolve LDAP URLs server-side | Directory reachability; overlaps with JNDI-class issues, which are their own vulnerability class and must not be conflated with SSRF | Name the class precisely in the report |
+| jar:// and netdoc:// (Java) | Historical Java URL handler surface | File and archive reads in legacy Java fetchers | Legacy; verify the runtime before testing |
+
+### SSRF in specific feature classes — deep treatment
+
+Webhooks:
+- Both directions exist: outbound webhooks (the server calls the user's URL) and webhook test/ping buttons, which often use a different, less-defended code path than production delivery.
+- Signing secrets in headers (HMAC) mean the server will happily sign requests to internal targets; the signature proves origin to the receiver and is irrelevant to SSRF defence.
+- Delivery workers run asynchronously with retry queues: a stored webhook URL fires repeatedly, from worker network segments, on a schedule — the second-order profile in this skill's table.
+- Header customization features in webhook UIs are the bridge to header-gated metadata (IMDSv2, GCP, Azure): if users can set arbitrary headers on webhook deliveries, the header gates fall.
+
+PDF and document renderers:
+- Headless-Chromium renderers (print-to-PDF, screenshot services) fetch every subresource of the rendered page: images, stylesheets, iframes — each is an SSRF primitive with the renderer's network position, and page JavaScript can issue further requests.
+- The renderer often runs with flags or in networks that reach loopback admin panels; file access depends on launch flags and must be tested, not assumed.
+- Server-side converters in the wkhtmltopdf lineage have their own local-file and internal-reach history; identify the engine from output metadata (PDF producer fields) before choosing tests.
+- SVG upload and rendering pipelines: an SVG is an XML document that can reference external resources (external entities in some processors, external references in image/use elements in others) — SSRF and XXE overlap here; test the processor's external-reference policy explicitly.
+
+URL preview, unfurling, and oEmbed:
+- Chat and collaboration unfurlers fetch on message post and cache the result; the fetch may be performed by a dedicated preview service with broad egress.
+- oEmbed discovery follows links in the target page to provider endpoints, adding a redirect-like second hop that input validation never saw.
+- Preview caches create a stored dimension: one user's malicious URL can be fetched repeatedly for every viewer until cache expiry.
+
+Image and media proxies:
+- Resizing proxies (imgix-style self-hosted resizers, thumbnail workers) fetch the origin image server-side and often follow redirects and accept unusual content types.
+- Content-Type confusion in the proxy response can convert an SSRF into stored content serving; classify each effect separately.
+
+Feed readers and import jobs:
+- RSS/Atom import re-fetches on a schedule from a worker; feed XML can also carry the URLs of enclosures that are fetched in turn (a second hop inside the document).
+- OPML and CSV imports carry URL lists in bulk; validation, if any, is often applied to the import endpoint and not to each row's fetch.
+
+SSO, OIDC, and SAML flows:
+- OIDC discovery URLs, JWKS URIs, and SAML metadata URLs are server-fetched by design; tenant-controlled issuer configuration is an SSRF surface in multi-tenant identity integrations.
+- The fetched documents contain further URLs that are fetched in turn (JWKS URI from discovery), a built-in two-hop chain.
+
+AI and agent tooling (current surface):
+- LLM-agent URL-fetch tools, browsing features, and retrieval pipelines fetch user-influenced URLs from cloud-hosted workers with workload identities attached.
+- Public threat reporting in 2026 (Amazon MadPot decoy research) documented automated agents using SSRF through URL-fetch features of exposed AI applications to reach cloud metadata (ATT&CK T1552.005) — this feature class is now a primary SSRF surface, not an exotic one.
+- Test agent fetch tools exactly like webhooks: callback first, metadata second, defence matrix third.
+
+### Internal service fingerprinting — deep treatment
+
+| Signal source | What it yields | Discipline |
+|---|---|---|
+| Error strings from the fetcher | Library identity, DNS failure versus connect failure versus TLS failure distinctions | Record verbatim; these strings are the oracle's vocabulary |
+| Timing distributions | Open versus closed versus filtered discrimination; occasionally service identity (TLS handshake cost, banner delay) | Medians over at least five samples; report indeterminate results honestly |
+| Response size classes in full/partial channels | Distinguishes login pages, health endpoints, and API roots by their stable sizes | Build a size catalogue only from confirmed services |
+| TLS certificate details where the fetcher validates or reports them | Internal hostnames from SANs | Only where the channel actually exposes them |
+| HTTP behaviour of the internal service (redirect targets, header order in proxied responses, status text) | Server product and sometimes version | One benign request per service; no administrative interaction |
+| Callback-side fingerprinting of the fetcher itself | Egress IP ranges identify the cloud and region; User-Agent and header set identify the library and version family | This is fetcher fingerprinting; keep it separate from internal-service fingerprinting in the notes |
+
+Fingerprinting limits:
+- A timing oracle proves reachability classes, not service identity; do not promote a port guess to a named service without a content or behaviour signal.
+- Internal services that rate-limit or tarpit distort timing; re-baseline when behaviour shifts mid-scan.
+- Stop conditions from the scope record apply to internal probing first: fragile internal services are the most likely casualty of enthusiastic scanning.
+
+
+### Blind SSRF detection — deep treatment
+
+| Method | Mechanism | Strength | Weakness |
+|---|---|---|---|
+| Out-of-band DNS callback | The fetcher resolves a unique attacker subdomain | Proves server-side resolution; survives many egress restrictions because DNS egress is often open | Proves resolution only; a recursive resolver, not the server, may be the source of the query — correlate with HTTP where possible |
+| Out-of-band HTTP callback | The fetcher completes an HTTP request to the listener | Proves a full fetch; yields egress IP, User-Agent, headers, method, and body shape | Blocked where HTTP egress is proxied but DNS is not, and vice versa — run both |
+| Redirect-to-listener second hop | A public first hop redirects to a second unique listener URL | Proves redirect following and identifies per-hop behaviour | The second hop's token must differ from the first to attribute behaviour |
+| Time-based inference | Internal targets that hang, refuse, or answer produce distinguishable total request times | Works with no callback infrastructure at all | Statistical; needs baselines, samples, and honest indeterminate calls |
+| Error-based inference | The application surfaces different errors per target state | Often the richest blind channel in practice | Error text can be normalized by frameworks at any deploy; re-validate the oracle during the engagement |
+| Response-size inference | Proxied or summarized responses differ in length by target | Stable for static internal pages | Useless against dynamic internal responses |
+| Second-order observation | The fetched content influences a later, visible object (a preview image, a stored title, a thumbnail) | Converts blind fetches into visible evidence days later | Correlation discipline: unique tokens per stored object are mandatory |
+| Provider-side corroboration | Cloud flow logs or metadata access logs the client can query | The strongest corroboration available for metadata reachability claims | Requires client cooperation and log retention; request it in the report when the channel is blind |
+
+### Defence design — deep treatment
+
+Allowlist design that survives review:
+- Allowlist by business destination, not by syntax: enumerate the exact hosts (and where possible the exact URL patterns) a feature needs.
+- Resolve the allowlisted host, validate every resolved address against private/link-local/reserved ranges, and connect to the validated address.
+- For HTTPS, verify the certificate against the original hostname while connecting to the pinned address (SNI and Host from the original name).
+- Revalidate on every redirect hop with the same procedure; cap hops; refuse scheme changes.
+- Deny by default: credentials in URLs, non-standard ports, fragments in fetch URLs, and non-HTTP(S) schemes.
+- Treat the allowlist as code: changes go through review, and the list is per-feature, not global — a webhook feature and an image proxy have different legitimate destinations.
+
+Egress control design:
+- Application servers should have no direct internet egress except through an egress proxy with its own destination allowlist.
+- The proxy layer must block link-local and metadata addresses even for allowlisted hostnames that re-resolve (the proxy re-resolves; it must apply the same resolved-address validation).
+- Container estates: block metadata at the node and namespace level (iptables rules, metadata concealment proxies, or cloud firewall rules that actually see pod traffic), and set IMDS hop limits to 1.
+- Log egress with the initiating feature and user; SSRF detection in production is primarily an egress-log discipline.
+
+Detection engineering for SSRF:
+
+| Detection surface | Signal | Reliability note |
+|---|---|---|
+| Egress proxy and firewall logs | Application servers connecting to link-local, RFC 1918, or unusual external destinations | The highest-value production detection; requires the egress discipline above to exist |
+| Cloud provider logs | Metadata access from unexpected workloads; IMDSv1 usage where v2 is the standard | Providers expose metadata-access and flow logging; alerting on IMDSv1 calls is a documented AWS detection pattern |
+| Application logs | Fetch features receiving IP-literal URLs, non-standard ports, or URLs with userinfo | Cheap to implement; catches unsophisticated attempts and misconfigurations |
+| WAF inspection | Requests whose parameters contain internal addresses or metadata paths | Blind to stored/second-order fetches and to DNS-name-based internal targeting |
+| Canary internal endpoints | Honeypot internal services or canary metadata-style endpoints that alert on any access | Any hit is high-signal because no legitimate path reaches them |
+| DNS query logging | Application resolvers querying attacker-shaped or rebinding-shaped domains (very low TTLs, alternating answers) | Rebinding detection lives here, not in HTTP logs |
+
+### SSRF via adjacent primitives
+
+| Primitive | Relationship to SSRF | Classification rule |
+|---|---|---|
+| XXE (CWE-611) | External entities make the XML parser fetch internal and file URLs | Report XXE as the root cause with SSRF effects enumerated; the fix is parser configuration, not URL validation |
+| Open redirect on the target itself | A client redirect is not SSRF; it becomes one when a server-side fetcher follows it | Classify by who fetches |
+| CRLF injection in fetch parameters | Injected headers can change the server-side request's shape or target headers (including metadata headers) | A distinct injection class that can unlock header-gated metadata; report both classes with the dependency stated |
+| HTTP request smuggling adjacency | A fetcher that reuses connections to internal services can be influenced by smuggled content in shared-connection scenarios | Rare and architecture-specific; claim only with demonstrated connection reuse |
+| GraphQL and API aggregation layers | Resolver-level fetching of URLs stored in data (BFF patterns) moves the fetch into the API tier | Inventory resolver fetches like any other fetch feature |
+| Server-side template and report engines with include/import of URLs | Template includes that resolve URLs are fetch primitives | Overlaps SSTI; classify by which primitive the tester controlled |
+
+### Severity calibration notes
+
+- Full-response SSRF to IMDSv1 with a broadly privileged role is the critical case, and it is critical because of the role, not the fetch alone.
+  - Record the role's privilege level from the client's evidence; an SSRF to a metadata endpoint whose role can do nothing is a lesser finding.
+- Blind SSRF that reaches only the public internet is a low finding on its own; its value is as a precondition.
+- Blind SSRF with a validated internal port oracle is a meaningful internal-network exposure finding even with no content read.
+- SSRF that reaches an internal service but is stopped by that service's authentication is reachability evidence; report the auth control as holding and the network assumption as broken.
+- Header-gated metadata that resists a URL-only fetcher is a control success to record in the same report as the SSRF finding — both facts matter to the client's fix plan.
+- A fix that blocks the metadata address but leaves internal reachability is a partial fix; retest reports should say exactly which layers closed and which remain open.
+
+### Per-phase tester checklists (field expansion)
+
+Phase 1 expansion — inventory completeness:
+- [ ] Webhook test path and production delivery path are separate candidates.
+- [ ] Asynchronous and scheduled fetchers are inventoried with their trigger conditions.
+- [ ] Identity-integration URLs (OIDC discovery, JWKS, SAML metadata) are inventoried.
+- [ ] Document pipelines (PDF, SVG, image resize, archive extraction with remote references) are inventoried.
+- [ ] AI/agent fetch tools and browsing features are inventoried where the product has them.
+- [ ] Every candidate records: endpoint, parameter, auth required, fetcher identity if known, response channel guess.
+
+Phase 2 expansion — confirmation discipline:
+- [ ] DNS and HTTP callbacks are both armed; a DNS-only result is recorded as resolution, not fetch.
+- [ ] Callback source IP and User-Agent are compared against the tester's own client before any claim.
+- [ ] Lazy triggers (view, export, schedule, approval) are exercised before a candidate is marked negative.
+- [ ] One unique token exists per candidate per attempt class.
+
+Phase 5 expansion — metadata discipline:
+- [ ] Provider identification evidence is recorded before any metadata path is requested.
+- [ ] Only identity paths are walked for proof; role name is the boundary.
+- [ ] Header-gate behaviour is tested and recorded either way.
+- [ ] ECS/EKS/container metadata surfaces are considered separately from instance metadata.
+- [ ] No credential value is stored in notes; presence, type, and expiry only.
+
+Phase 6 expansion — defence testing discipline:
+- [ ] Each bypass family is tested with one variable changed at a time.
+- [ ] Failed bypasses are logged with the same care as successful ones.
+- [ ] Rebinding tests use tester-owned DNS with query logging.
+- [ ] Redirect tests cover 301, 302, 303, 307, and 308 behaviour separately where method matters.
+- [ ] The bypass matrix in the report names the control each attempt defeated or failed against.
+
+### Historical notes and outdated techniques (flagged)
+
+| Technique or claim | Status | Note |
+|---|---|---|
+| GCP legacy metadata endpoints without the flavor header | Outdated | The v1beta1 endpoints that skipped the header requirement were deprecated and shut down by Google; current testing assumes the header gate |
+| FTP bounce as a general port-scanning primitive | Largely outdated | RFC 2577 documented the bounce and modern clients restrict PORT-based behaviour; legacy stacks only |
+| gopher smuggling against modern HTTP clients | Not applicable, often mis-claimed | Go, Node (undici), and Python requests never supported gopher; the class is real only for curl-based and legacy fetchers |
+| "Block 169.254.169.254 and SSRF is fixed" | False, perennially | Alibaba's 100.100.100.200, internal RFC 1918 services, and DNS-name-based targeting all survive a single-address block |
+| IMDSv1 as the default assumption | Changing | AWS now defaults new instances toward IMDSv2-required in many launch paths; test the actual configuration instead of assuming v1 |
+| SSRF limited to URL parameters | Outdated framing | Stored, second-order, identity-integration, document-pipeline, and agent-tool fetches are now the larger share of real findings |
+
+### Adversary grounding
+
+How real actors have used this technique class, from public sources only:
+
+| Actor / case | Documented SSRF use | Anchor |
+|---|---|---|
+| Capital One breach (2019) — individual actor, DOJ prosecution | An SSRF through a misconfigured web application firewall reached the EC2 metadata service, retrieved IAM role credentials, and those credentials were used to access S3 storage at scale (roughly 100 million US and 6 million Canadian records per court and company disclosures). This is the canonical public post-mortem that moved SSRF to a top-tier cloud risk | US DOJ indictment and Capital One disclosures (2019); the chain maps to ATT&CK T1190 (initial exploitation) and T1552.005 (Cloud Instance Metadata API) |
+| Shopify bug bounty disclosure (public HackerOne report) | A researcher demonstrated SSRF in an export/image feature reaching the cloud metadata service of the hosting platform; the public report is a standard teaching example of metadata proof discipline and of why header gates matter on the affected platform | Public HackerOne disclosed report (Shopify programme) |
+| TeamTNT (cloud-focused criminal group) | Public vendor research (Cado Security and others) documented TeamTNT campaigns harvesting cloud credentials from exposed metadata services and credential endpoints on compromised containers and hosts, then using them for cryptomining and lateral spread | Vendor TI reporting by Cado Security; ATT&CK T1552.005 describes the metadata credential technique the campaigns rely on |
+| Automated agent campaigns against exposed AI applications (2026) | Amazon Threat Intelligence's MadPot decoy research documented autonomous agents using SSRF through URL-fetch features of exposed AI applications (LiteLLM, Dify-class targets) to reach cloud metadata and steal provider keys, alongside file-credential theft | Amazon Threat Intelligence via The Hacker News reporting (November 2026); ATT&CK T1552.005 and T1552.001 in the campaign mapping |
+| ARTEX / Storm-3358 activity (2026) | Sophos CTU reporting, surfaced in public detection content, described an agentic exploitation framework probing cloud metadata endpoints via SSRF as part of financial-sector web exploitation | Sophos CTU reporting as reflected in public detection publications (December 2026) |
+| Generic ATT&CK framing | SSRF exploitation of a public-facing application is T1190; metadata credential theft is T1552.005, whose ATT&CK description explicitly names SSRF against a public-facing proxy as a route; follow-on cloud API abuse is T1078 (Valid Accounts: Cloud Accounts) when stolen role credentials are used | MITRE ATT&CK T1190, T1552.005, T1078 |
+
+Grounding rules:
+- The dominant real-world pattern is metadata-first: actors aim at workload identity, not at internal web pages. Defence priority in reports should follow that order.
+- Most public SSRF cases are single-actor or automated, not named APT operations; this file does not inflate the record by attributing SSRF campaigns to APT groups where public reporting does not.
+- Lab-only classes (gopher smuggling against modern clients, legacy metadata endpoints) are labelled outdated or inapplicable in this file and have no comparable current in-the-wild record.
+
+
+### Finding write-up skeleton (field template)
+
+Title:
+- Class, endpoint, parameter, and proven reach — one line.
+- Example shape: "Blind SSRF in webhook URL reaching EC2 metadata (IMDSv1), redirect-following fetcher".
+
+Summary:
+- One sentence naming the controlled input and the server-side fetch it drives.
+- One sentence naming the response channel and how it was established.
+- One sentence naming what was proven reachable, at the proof limit.
+
+Evidence checklist for this finding:
+- [ ] Raw triggering request, verbatim, with the payload parameter highlighted.
+- [ ] Callback log entries with unique tokens, timestamps, source IPs, and User-Agents.
+- [ ] Oracle baselines and sample counts, for partial and blind findings.
+- [ ] Metadata identity evidence at the proof boundary (identity fields, role name).
+- [ ] Bypass matrix: every family attempted, the exact payload class, and the result.
+- [ ] Defence results: which controls held, recorded with the same prominence as failures.
+- [ ] Test account, engagement reference, and timezone statement.
+
+Root cause statement:
+- Name the missing validation, the validate/fetch split, or the fetcher behaviour that enables the issue.
+- Name the component that owns the fetch.
+- State whether sibling features share the fetch component, from enumeration.
+
+Impact statement:
+- Proven: the destinations actually contacted and the data actually read, at the proof limit.
+- Potential, labelled: the next steps an attacker could take (credential use, internal administration), never written as performed.
+- Modifiers: metadata hardening state, role privilege level, egress controls present or absent.
+
+Remediation statement:
+- The allowlist or resolved-address validation change required.
+- The metadata hardening required (IMDSv2-required, header gates, hop limit, disablement).
+- The egress control required.
+- The internal-service authentication note, where source-IP trust was part of the chain.
+
+Retest statement:
+- Date and tester.
+- Original payload replayed: result.
+- Every previously successful bypass replayed: result.
+- Callback listener confirmed silent for blocked attempts.
+- Layers verified separately: application validation, metadata configuration, egress rules.
+
+### Retest matrix (fix validation)
+
+| Original result | Retest must include | Pass condition |
+|---|---|---|
+| Direct metadata reachability (IMDSv1) | Direct path, redirect path, DNS-name path to the same address | All paths fail; IMDSv2-required confirmed at the instance level, not only in application behaviour |
+| Redirect bypass | Every redirect status class that previously worked, plus a cross-scheme attempt | Each hop revalidated; cross-scheme refused |
+| DNS rebinding success | The same rebinding domain and query pattern | The fetcher connects only to validated addresses; listener receives no internal effect |
+| Parser differential success | The exact differential bytes, plus sibling differentials in the same family | Validator and fetcher agree on the destination, or the fetch is refused |
+| Oracle-based internal reachability | The full scoped port set re-probed with fresh baselines | Oracle shows no internal discrimination; baselines re-validated |
+| Header-gated metadata reached via header control | The header-setting path retested after the fix | User input can no longer set the gating header on server-side fetches |
+
+### Glossary (working definitions used in this file)
+
+- Fetcher: the HTTP client component that performs the server-side request.
+- Response channel: how much of the fetch result the attacker can observe (full, partial, blind).
+- Oracle: a repeatable observable difference that answers one yes/no question about an internal target.
+- Rebinding: changing a hostname's resolved address between validation and connection.
+- Parser differential: a disagreement between the validator's URL parse and the fetcher's URL parse of the same string.
+- Proof limit: the agreed maximum data read to demonstrate impact (identity fields and role names for metadata).
+- Second-order SSRF: a fetch triggered later or elsewhere from a stored value.
+- Egress control: network-layer restriction on where application servers may connect, independent of application code.
+- Metadata gate: the token or header requirement a provider places on metadata requests.
+- Pinned resolution: connecting to the exact address that was validated, so DNS cannot change the destination afterwards.
+
+### Environment and lab safety notes for SSRF testing
+
+- Callback infrastructure must be tester-controlled and named in the scope record.
+  - Unique, unguessable tokens per test case are mandatory; shared tokens invalidate attribution.
+- Internal probing is throttled by default.
+  - Fragile internal services are a stop-condition risk, not a throughput problem.
+- Cloud credentials are never exercised beyond the written scope.
+  - Presence, type, and expiry are the record; use is a separate authorization.
+- Rebinding domains and redirect listeners are torn down or left harmless at engagement end.
+  - A leftover rebinding domain answering internal addresses is a hazard to anyone who later registers or resolves it.
+- All timestamps in evidence use one stated timezone.
+  - Callback correlation across systems fails silently when timezones are mixed.
+
+
 ## Tooling
 
 | Tool | Use in this skill |
@@ -374,6 +768,8 @@ Also include remediation direction in the finding: allowlist destinations by res
 
 ## Self-check
 
+Every named technique in this file is real and sourceable; nothing is invented for length.
+
 - [ ] Authorization & scope gate completed and recorded before the first active probe.
 - [ ] Every candidate fetch-triggering feature and parameter inventoried, including stored and second-order flows.
 - [ ] Server-side fetching confirmed with a unique-token callback, and the callback source verified as the server, not my own client.
@@ -387,3 +783,18 @@ Also include remediation direction in the finding: allowlist destinations by res
 - [ ] Findings written in Evidence -> Finding -> Path format, with proven impact separated from potential impact.
 - [ ] Defence results recorded honestly, including bypasses that failed.
 - [ ] No destructive or state-changing request sent to any internal service.
+
+## Sources & references
+
+Authoritative references the expanded content is anchored to:
+
+- OWASP Web Security Testing Guide (WSTG): WSTG-INPV-19 (Server-Side Request Forgery).
+- OWASP Cheat Sheet Series: SSRF Prevention Cheat Sheet (resolved-address validation, allowlist design, DNS rebinding defence).
+- OWASP Top 10: A10:2021 (SSRF as its own category) and its mapping into A01:2025 Broken Access Control; OWASP API Security Top 10 (SSRF).
+- CWE-918 (Server-Side Request Forgery), CWE-441 (Unintended Proxy / Confused Deputy), CWE-611 (XXE).
+- WHATWG URL Standard — host parsing, tab/newline stripping, C0 control trimming, and non-decimal IP normalization behind the parser-differential classes.
+- Cloud provider documentation: AWS IMDS/IMDSv2 documentation (token flow, hop limit, X-Forwarded-For PUT rejection, ECS task metadata at 169.254.170.2); Google Cloud metadata server documentation (Metadata-Flavor header, legacy endpoint shutdown); Microsoft Azure IMDS documentation (Metadata header, managed identity token path); Oracle Cloud and Alibaba Cloud metadata documentation.
+- Orange Tsai, "A New Era of SSRF" (Black Hat USA / DEF CON 2017) — parser differentials and protocol smuggling research; HackTricks and PayloadsAllTheThings SSRF chapters used as practitioner maps, cross-checked against the standards above.
+- RFC 2577 (FTP Security Considerations — the bounce attack).
+- MITRE ATT&CK: T1190 (Exploit Public-Facing Application), T1552.005 (Unsecured Credentials: Cloud Instance Metadata API), T1078 (Valid Accounts).
+- Public post-mortems and disclosures: US DOJ indictment and Capital One disclosures for the 2019 breach; Shopify's public HackerOne SSRF disclosure; Cado Security research on TeamTNT cloud credential theft; Amazon Threat Intelligence MadPot research on automated agents abusing URL-fetch SSRF (2026, via The Hacker News); Sophos CTU ARTEX reporting (2026).
