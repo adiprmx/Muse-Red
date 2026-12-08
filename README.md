@@ -118,7 +118,7 @@ Every skill follows one uniform standard (see [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
 
-Muse-Red License (MRL) v1.0 — this project's own license. Use, copy, modify, learn from, and redistribute the library (including in paid services and engagements) with attribution; derivative packs stay under the same license; the Muse-Red name itself is not licensed. See [LICENSE](LICENSE).
+Muse-Red License (MRL) v1.0 — this project's own license. Use, copy, modify, learn from, and redistribute the library (including in paid services and engagements) with attribution; derivative packs stay under the same license; the Muse-Red name itself is not licensed. See [LICENSE](LICENSE). Authorship and priority are recorded in [NOTICE.md](NOTICE.md): Muse-Red is an original library by adip (adiprmx), created 2026-12-08, and this repository is the canonical original.
 
 ## Disclaimer
 
