@@ -2,8 +2,8 @@
   "name": "Muse-Red",
   "total_skills": 124,
   "categories": 35,
-  "written": 109,
-  "validated": 109,
+  "written": 124,
+  "validated": 124,
   "categories_detail": [
     {
       "category": "web",
@@ -939,14 +939,14 @@
           "title": "Security Reporting",
           "focus": "Professional engagement reports, Evidence-Finding-Path",
           "path": "Skills/utility/security-reporting/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "case-evidence-review",
           "title": "Case & Evidence Review",
           "focus": "Scope validation, evidence traceability, artefact hashing",
           "path": "Skills/utility/case-evidence-review/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -959,21 +959,21 @@
           "title": "Smart Contract Audit",
           "focus": "EVM contract flaws, reentrancy, access control",
           "path": "Skills/blockchain/smart-contract-audit/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "defi-protocol-attacks",
           "title": "DeFi Protocol Attacks",
           "focus": "Oracle manipulation, flash loans, MEV surfaces",
           "path": "Skills/blockchain/defi-protocol-attacks/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "wallet-signing-security",
           "title": "Wallet & Signing Security",
           "focus": "Key management, signing UX attacks, approval abuse",
           "path": "Skills/blockchain/wallet-signing-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -986,14 +986,14 @@
           "title": "Badge, RFID & Access Control",
           "focus": "Card cloning, reader attacks, access control flaws",
           "path": "Skills/physical/badge-rfid-access/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "physical-entry",
           "title": "Physical Entry & On-Site Social Engineering",
           "focus": "Tailgating, pretexting, on-site assessment",
           "path": "Skills/physical/physical-entry/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -1006,14 +1006,14 @@
           "title": "Vehicle CAN Bus & ECU",
           "focus": "CAN analysis, ECU interfaces, diagnostic abuse",
           "path": "Skills/automotive/vehicle-can-ecu/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "keyfob-telematics",
           "title": "Key Fob & Telematics",
           "focus": "Relay attacks, telematics platforms, mobile pairing",
           "path": "Skills/automotive/keyfob-telematics/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -1026,7 +1026,7 @@
           "title": "Telecom & 5G Security",
           "focus": "SS7/Diameter concepts, 5G core surfaces, SIM/eSIM",
           "path": "Skills/telecom/telecom-5g-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -1039,14 +1039,14 @@
           "title": "GRC & Risk Assessment",
           "focus": "Risk registers, control mapping, assessment methodology",
           "path": "Skills/grc-privacy/grc-risk-assessment/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "privacy-engineering",
           "title": "Privacy Engineering",
           "focus": "Data flows, tracking surfaces, privacy-by-design review",
           "path": "Skills/grc-privacy/privacy-engineering/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -1059,7 +1059,7 @@
           "title": "Game Security & Anti-Cheat",
           "focus": "Client trust flaws, memory manipulation, anti-cheat design",
           "path": "Skills/game/game-security-anticheat/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -1072,14 +1072,14 @@
           "title": "Purple Team Operations",
           "focus": "ATT&CK-mapped adversary emulation with defenders, detection feedback loops, exercise design, detection/response measurement, continuous validation",
           "path": "Skills/purple-team/purple-team-operations/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "adversary-emulation-testing",
           "title": "Adversary Emulation & Detection Testing",
           "focus": "Atomic Red Team, MITRE CALDERA, emulation plans, atomic test coverage mapped to detections",
           "path": "Skills/purple-team/adversary-emulation-testing/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     }

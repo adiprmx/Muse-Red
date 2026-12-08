@@ -1,0 +1,615 @@
+---
+name: purple-team-operations
+description: Run ATT&CK-mapped purple team exercises jointly with defenders to measure, tune, and retest detection and response end to end.
+---
+
+# Purple Team Operations
+
+Collaborative, threat-informed exercises where red emulation and blue detection work in the open to produce measured detection improvement, not a pass/fail verdict.
+
+## Overview
+
+Level: Advanced — purple-team-operations
+
+Purple teaming is a function, not a colour and not a single team.
+In the Purple Team Exercise Framework (PTEF) associated with Jorge Orchilles
+and SCYTHE, the purple team is a virtual team composed of:
+
+| Constituent | Contribution to the exercise |
+|---|---|
+| Cyber Threat Intelligence (CTI) | Selects adversary, provides TTPs with capability, intent, and opportunity |
+| Red team | Builds the adversary emulation plan and executes each procedure |
+| Blue team | SOC, hunt team, DFIR, and any MSSP who detect and respond |
+| Exercise coordinator | Owns schedule, notes, action items, and the feedback loop |
+| Sponsor | Approves scope, budget, risk acceptance, and time out of business-as-usual |
+
+SecurityRisk Advisors' VECTR documentation makes the same point in tooling
+terms: the goal is full transparency between offence and defence, training
+between team members, and measurable improvement in detection and prevention
+success rates over time. VECTR is explicit that activity is tracked over
+time with targeted campaigns and iteration, not as a one-off score.
+
+That definition resolves the most common contradiction in the literature:
+
+| Claim A | Claim B | Resolution used in this skill |
+|---|---|---|
+| Purple team is an event (a 1-5 day exercise) | Purple team is a continuous programme | Both are true at different scales: an exercise is one cycle; a programme is repeated cycles with retest. Never report an event as a programme. |
+| Purple team is a dedicated team you hire | Purple team is a virtual team you assemble | PTEF and VECTR both treat it as virtual/functional. A dedicated facilitator helps, but membership is drawn from CTI, red, and blue. |
+| Purple team replaces red teaming | Purple team precedes or replays red teaming | SANS guidance (Orchilles and Piazza) recommends purple first to baseline detection, then blind red teaming; purple replay after a blind engagement is also a documented PTEF use. |
+| Success is red team objective achieved | Success is detection improved | In purple exercises the measured outcome is blue detection and response per technique. Red success without blue measurement is a red exercise, not a purple one. |
+
+Core properties that distinguish a purple exercise:
+
+| Property | Purple exercise | Blind red team | Penetration test |
+|---|---|---|---|
+| Blue team forewarning | Full: TTPs table-topped before execution | None by design | Usually none |
+| Unit of measurement | Single technique / procedure | Objective / attack path | Vulnerability / finding |
+| Feedback timing | Minutes, during execution | At report delivery | At report delivery |
+| Fix timing | Same session where safe, then retest | After engagement | After engagement |
+| Primary artefact | Per-technique detection record with timestamps | Narrative attack path | Vulnerability report |
+| Repeatability | Designed to repeat the same procedure | Path varies by operator | Varies by scope |
+
+The common language is MITRE ATT&CK (Enterprise). Every planned action,
+every expected detection, and every result is recorded against an ATT&CK
+technique or sub-technique ID. ATT&CK technique pages supply procedure
+examples, mitigations, and detection guidance (data sources and analytics
+in current ATT&CK releases). MITRE D3FEND can be paired with ATT&CK to
+discuss preventive and detective countermeasures for the same technique.
+
+A second contradiction to resolve before planning:
+
+| Metric claim | Problem | Honest form |
+|---|---|---|
+| 'We cover 80% of ATT&CK' | Denominator is the whole matrix, most of which is irrelevant to the estate | Report coverage over the threat-weighted technique set actually tested, and name the denominator |
+| 'Detection rate was 90%' | Mixes prevented, alerted, logged-only, and missed into one number | Report each outcome category separately per technique (see Evidence & reporting) |
+| 'MTTD improved 40-60%' (vendor/blog figures) | Unverifiable without the organisation's own baselines | Measure the organisation's own time-to-detect per technique before and after tuning; never import an external percentage as an expected result |
+
+## When to use
+
+| Trigger | Why purple fits |
+|---|---|
+| New EDR, SIEM, or detection content deployed | Validate that expected telemetry and alerts actually fire per technique |
+| Threat intelligence identifies a relevant actor or campaign | Emulate that actor's documented procedures while defenders watch |
+| After a blind red team or incident | Replay the exact techniques openly so blue can build detections for them |
+| SOC analysts are new or a new MSSP takes over | Train on live techniques with immediate feedback and screen sharing |
+| Detection backlog needs prioritisation | Produce evidence-ranked gaps instead of opinion-ranked gaps |
+| Control change, merger, or new platform (cloud, identity) | Baseline detection on the new surface before relying on it |
+| Regulatory or leadership request for detection evidence | Produce timestamped, per-technique evidence rather than assertions |
+| Recurring programme cadence (monthly / quarterly cycles) | Track the same procedures over time and prove improvement or drift |
+
+Do not use a purple exercise when:
+
+| Situation | Better method |
+|---|---|---|
+| The question is whether an unknown path to an objective exists | Blind red team under separate rules of engagement |
+| The question is whether a specific vulnerability is exploitable | Penetration test or focused validation |
+| No defender can attend or watch telemetry live | Postpone; execution without blue observation is not purple |
+| No telemetry exists at all for the target surface | Fix logging first; an exercise would only prove absence already known |
+| Production safety cannot be assured for the procedure | Move to lab / replica, use a micro-emulation, or tabletop only |
+
+Exercise formats, from lowest to highest fidelity:
+
+| Format | What happens | Fidelity | Risk | Best for |
+|---|---|---|---|---|
+| Tabletop | Red describes each procedure; blue states expected telemetry and response; no execution | Low | None | Scoping, new actors, sensitive techniques, first pass |
+| Atomic / unit validation | One procedure at a time (e.g. Atomic Red Team test) with live blue observation | Medium | Low, contained | Detection tuning, regression testing |
+| Functional exercise | Chained procedures in kill-chain order on representative hosts, blue responds as if real | High | Medium | Testing handoffs, triage, escalation, and response process |
+| Full emulation | Complete actor plan from initial access toward objective, with injects and white-cell control | Highest | Highest in-scope | Mature programmes, ATT&CK Evaluations-style measurement |
+
+## Authorization & scope
+
+Authorization gate: no active step runs until target, scope, and permission
+are recorded in writing and acknowledged by the exercise coordinator, the
+red lead, and the blue lead. The record must contain:
+
+| Field | Required content |
+|---|---|
+| Authorising authority | Name, role, and organisation of the person who can authorise testing on the systems in scope |
+| Exercise identifier | Unique name / ID used in every log, ticket, and report (VECTR Assessment naming follows this pattern) |
+| In-scope systems | Hostnames, accounts, cloud subscriptions / projects, networks, and applications explicitly included |
+| Out-of-scope systems | Anything explicitly excluded, including third-party and shared services |
+| In-scope techniques | ATT&CK technique IDs and the specific procedure variant for each |
+| Prohibited actions | e.g. no real data exfiltration, no destructive impact techniques, no targeting of real users without separate approval |
+| Time window | Start, end, time zone, and any blackout periods |
+| Data handling | What may be collected, where exercise artefacts are stored, retention and deletion |
+| Stop conditions | Events that halt execution immediately (see deconfliction below) |
+| Emergency contacts | White cell, system owners, and incident response duty contact |
+
+Scope and coordination rules:
+
+- Emulation runs only on systems in the agreed exercise scope.
+- The exercise is coordinated with the defending team; in a purple exercise
+  that coordination is the point, but any blind inject or replay segment
+  must be separately authorised and known to the white cell.
+- Deconfliction: the white cell holds the master list of exercise activity
+  (source hosts, accounts, time windows, indicators) so that a real incident
+  during the exercise is recognised as real, and exercise activity is not
+  mistaken for a real incident by staff outside the exercise.
+- If a real incident is suspected, exercise execution stops, the white cell
+  confirms, and blue pivots to real response. The exercise never competes
+  with a live incident.
+- Safety rules for live environments:
+
+| Rule | Application |
+|---|---|
+| No destructive procedures in production | Impact techniques such as T1486 Data Encrypted for Impact are table-topped or run only in an isolated replica |
+| No real credential theft from real users | Use planted / exercise accounts and canary credentials where the procedure allows |
+| No exfiltration of real data | Exfiltrate only exercise files of known size and content to an exercise-controlled destination |
+| Reversible by default | Every procedure lists its cleanup before it runs; cleanup is executed and verified in the same session |
+| Rate and blast-radius limits | One host first, then expand; no enterprise-wide execution of a procedure until a single-host run is proven safe |
+| Change freeze awareness | Record in-flight changes to EDR/SIEM policy that could confound results |
+
+- Accounts: use dedicated exercise accounts with known privilege, named so
+  the SOC and any auditor can distinguish them, and disable or remove them
+  at exercise close.
+- Third parties: MSSPs, cloud providers, and SaaS owners are notified where
+  their service is in scope or may generate abuse alerts.
+- Legal and HR boundaries: any social-engineering or phishing procedure
+  needs its own explicit approval, target list, and handling rules; it is
+  never implied by a general exercise authorisation.
+
+## Workflow
+
+The workflow follows the four PTEF phases — Cyber Threat Intelligence,
+Preparation, Exercise Execution, Lessons Learned — expanded into twelve
+numbered phases so that measurement and retest are not optional extras.
+
+### Phase 1 — Intake and objectives
+
+1. Record the business question the exercise must answer in one sentence.
+2. Identify sponsor, exercise coordinator, red lead, blue lead, CTI lead.
+3. Agree success criteria in measurable form (per-technique outcomes,
+   time-to-detect, time-to-triage, time-to-contain for functional runs).
+4. Complete the authorization gate in Authorization & scope.
+5. Decide format: tabletop, atomic, functional, or full emulation.
+6. Set the exercise window, communications channel, and white-cell roster.
+
+### Phase 2 — Cyber Threat Intelligence (PTEF phase 1)
+
+1. Select adversaries with capability, intent, and opportunity against the
+   organisation, using ATT&CK Groups pages and current CTI reporting.
+2. Extract the actor's documented procedures, not just technique names.
+   VECTR best practice is explicit: a technique ID alone is not specific
+   enough — T1047 Windows Management Instrumentation has many distinct
+   procedures, and each needs its own test case.
+3. Add techniques from incidents, hunt findings, and detection gaps in the
+   previous cycle, even if no named actor uses them.
+4. Rank the candidate set by relevance, risk, and testability; cut to a set
+   that fits the window at the PTEF exercise-flow pace (present, tabletop,
+   emulate, detect, document, tune, repeat — per TTP).
+5. Record the source report for every selected procedure.
+
+### Phase 3 — Exercise design
+
+1. Write one test case per procedure with: ATT&CK ID, procedure steps,
+   target host class, required privilege, expected telemetry, expected
+   detection, safety notes, and cleanup.
+2. Sequence test cases: standalone atomics first, chained scenario second.
+3. Decide for each case whether blue is told the exact time (tuning mode)
+   or only the window (measurement mode). Record the choice; it changes
+   what a time-to-detect number means.
+4. Build the tracking structure before execution: in VECTR terms, an
+   Environment containing an Assessment Group, Campaigns grouped by
+   adversary or kill-chain phase, and Test Cases inside each Campaign.
+   An equivalent structured tracker is acceptable if it preserves the
+   same fields and history.
+5. Prepare ATT&CK Navigator layers: a threat layer (actor techniques) and
+   a baseline coverage layer (current claimed detections), kept separate.
+
+### Phase 4 — Preparation and tabletop (PTEF phase 2)
+
+1. Verify access: red can execute on target hosts, blue can see EDR, SIEM,
+   identity, network, and cloud consoles for those hosts.
+2. Verify telemetry prerequisites per technique (see Techniques tables):
+   e.g. Sysmon, Windows Event Logs, EDR process telemetry, DNS logs.
+3. Run the tabletop for every test case (PTEF exercise flow steps 1-2):
+   CTI / coordinator / red presents the adversary and procedure; all
+   attendees discuss controls and expectations for that TTP.
+4. Blue records, before execution, the detection they expect to fire.
+   This pre-commitment is what makes a miss informative.
+5. Confirm cleanup, rollback, and stop procedures for each case.
+6. Hold the kickoff: scope, schedule, communications, deconfliction, and
+   the real-incident stop rule are read back by all leads.
+
+### Phase 5 — Baseline measurement
+
+1. Execute a small baseline set exactly as documented, without tuning.
+2. Timestamp every step from a single agreed clock source (UTC recorded,
+   local time shown for participants).
+3. Record outcome per case in the outcome taxonomy (Evidence & reporting).
+4. Do not tune during baseline; tuning during measurement destroys the
+   baseline that improvement will be claimed against.
+
+### Phase 6 — Exercise execution loop (PTEF phase 3)
+
+For each test case, run the ten-step PTEF exercise flow:
+
+| Step | Action | Owner |
+|---|---|---|
+| 1 | Present adversary, TTP, and technical details | CTI / coordinator / red |
+| 2 | Tabletop discussion of controls and expectations | All |
+| 3 | Emulate the TTP exactly as documented | Red |
+| 4 | Detect and respond following normal SOC process | Blue (SOC, hunt, DFIR) |
+| 5 | Share screen: alert, logs, or forensic artefacts if the TTP was identified | Blue |
+| 6 | Document results: what worked and what did not | Coordinator |
+| 7 | Adjust or tune controls to increase visibility, where safe in-session | Blue / detection engineering |
+| 8 | Repeat the TTP | Red |
+| 9 | Document feedback and action items for lessons learned | Coordinator |
+| 10 | Move to the next TTP (return to step 1) | All |
+
+Execution discipline:
+
+- Red announces start and stop of each procedure on the exercise channel
+  in measurement mode only as agreed in Phase 3; in tuning mode, red and
+  blue work screen-to-screen.
+- Red changes nothing about the procedure mid-run without logging the
+  variant as a new test case.
+- Blue works from normal consoles and processes, not from red's screen,
+  when response process is being measured.
+- The coordinator timestamps: execution start, first telemetry, first
+  alert, analyst acknowledgement, triage decision, containment (if any).
+
+### Phase 7 — Gap diagnosis
+
+Classify every miss before proposing a fix:
+
+| Gap class | Meaning | Typical fix owner |
+|---|---|---|
+| Telemetry gap | Event never generated (audit policy, agent, or sensor absent) | Platform / endpoint engineering |
+| Collection gap | Event generated locally but not forwarded or parsed in the SIEM | SIEM / logging engineering |
+| Detection gap | Telemetry present in SIEM/EDR but no analytic matches it | Detection engineering |
+| Tuning gap | Analytic exists but threshold, suppression, or scoping prevented the alert | Detection engineering |
+| Visibility gap | Alert fired but in a console or queue nobody monitors | SOC operations |
+| Process gap | Alert seen but triage, escalation, or response stalled | SOC / IR process owner |
+| Prevention gap | Detection worked but a preventive control that should have blocked did not | Control owner |
+
+### Phase 8 — Remediation in-session
+
+1. Apply only reversible, scoped fixes in-session (new or tuned analytic,
+   corrected log forwarding for the target hosts, adjusted EDR policy for
+   the exercise group).
+2. Record the exact change: rule name / ID, query or logic summary, author,
+   timestamp, and scope.
+3. Anything requiring change control, broad rollout, or new telemetry
+   collection becomes a tracked action item, not an in-session change.
+4. Note false-positive risk introduced by each new analytic and the data
+   that will be used to judge it over the following days.
+
+### Phase 9 — Retest
+
+1. Re-execute the identical procedure (same variant, same host class, same
+   privilege) after the fix.
+2. Record the retest outcome separately; never overwrite the first result.
+   VECTR's model of local test cases as timestamped executions of a
+   template exists precisely to preserve this history.
+3. If the retest detects, mark the case 'detected on retest' — distinct
+   from 'detected on first run'.
+4. If the retest still misses, return to Phase 7 with the new evidence.
+
+### Phase 10 — Lessons learned (PTEF phase 4)
+
+1. Hold the wrap-up while memory is fresh; coordinator circulates the
+   per-technique record, action items, and owners.
+2. Separate lessons into people, process, and technology (the three
+   dimensions PTEF exercises are designed to measure).
+3. Assign every action item an owner and a date; untracked lessons are
+   not lessons.
+4. Agree which procedures become regression tests for the continuous
+   programme and at what cadence they will re-run.
+
+### Phase 11 — Reporting and coverage update
+
+1. Publish the Evidence -> Finding -> Path report (Evidence & reporting).
+2. Update the ATT&CK Navigator coverage layer from measured results only;
+   never from claimed or intended detections.
+3. Update the detection backlog with gap-classified items ranked by
+   threat relevance and risk, not by ease of fixing.
+4. Brief leadership on the threat-weighted result and the trend since the
+   previous cycle, with denominators stated.
+
+### Phase 12 — Continuous validation programme
+
+1. Schedule the next cycle at design time; a programme is a cadence, not
+   a hope. Documented VECTR assessment examples include an 'SOC — Ongoing
+   Continuous Purple Team' assessment group alongside dated event groups.
+2. Between exercises, re-run a rotating subset of atomic tests after
+   relevant changes (EDR policy, SIEM content, log pipeline, identity
+   configuration) as regression validation.
+3. Feed new CTI into the backlog continuously; a newly reported actor
+   procedure enters as a candidate test case, not as an emergency exercise
+   unless risk demands it.
+4. Track drift: a procedure detected last quarter and missed this quarter
+   is a finding in itself and triggers gap diagnosis.
+
+## Techniques
+
+The tables below are the working technique surface for purple exercises.
+IDs are MITRE ATT&CK Enterprise. 'Expected telemetry' names the data
+sources defenders should check first; it is a starting point, not a
+guarantee that a given product emits all of it.
+
+### Initial Access and Execution
+
+| Technique | ID | Example procedure focus | Expected telemetry | Common gap |
+|---|---|---|---|---|
+| Phishing: Spearphishing Attachment | T1566.001 | Malicious attachment opened on exercise host | Email gateway, endpoint process creation, Office child process | Attachment detonated but no process lineage retained |
+| Phishing: Spearphishing Link | T1566.002 | Exercise link to controlled landing page | Email gateway, web proxy, DNS | Click logged, landing and download not correlated |
+| Valid Accounts | T1078 | Logon with exercise account from unusual host/time | Authentication logs, identity provider sign-in logs | Successful logon not alerted when context is anomalous |
+| Exploit Public-Facing Application | T1190 | Safe probe of in-scope application (lab) | WAF, application logs, web server logs | WAF logs not forwarded to SIEM |
+| External Remote Services | T1133 | Logon via exercise remote-access path | VPN / gateway authentication logs | Gateway logs separate from identity analytics |
+| User Execution: Malicious File | T1204.002 | User runs exercise file | Process creation, file creation, code signing events | File event present, no analytic on unsigned binary in user folder |
+| Command and Scripting Interpreter: PowerShell | T1059.001 | Documented PowerShell procedure variant | PowerShell Script Block Logging (Event ID 4104), process creation | Script block logging disabled by policy |
+| Command and Scripting Interpreter: Windows Command Shell | T1059.003 | Documented cmd procedure variant | Process creation (Sysmon Event ID 1 / Security 4688) | Command line not captured (4688 command-line logging off) |
+| Command and Scripting Interpreter: Unix Shell | T1059.004 | Documented shell procedure variant | Shell history, auditd / endpoint telemetry | Linux hosts outside EDR coverage |
+| Windows Management Instrumentation | T1047 | Remote or local WMI execution variant | WMI activity logs, process creation (WmiPrvSE child) | WMI provider activity not collected |
+| System Services: Service Execution | T1569.002 | Exercise service runs payload | Service creation (Security 4697 / System 7045), process creation | Service events collected but never alerted |
+
+### Persistence and Privilege Escalation
+
+| Technique | ID | Example procedure focus | Expected telemetry | Common gap |
+|---|---|---|---|---|
+| Scheduled Task/Job: Scheduled Task | T1053.005 | schtasks creation with exercise task name | Security 4698, Task Scheduler Operational log, Sysmon | 4698 not enabled or not forwarded |
+| Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder | T1547.001 | Run key added for exercise binary | Registry modification (Sysmon Event ID 13), autoruns data | Registry auditing absent on the host class |
+| Create or Modify System Process: Windows Service | T1543.003 | New exercise service | System 7045, Security 4697 | Service creation analytic tuned only for known-bad names |
+| Account Creation: Local Account | T1136.001 | Create exercise local account | Security 4720 | Local account creation on workstations not monitored |
+| Hijack Execution Flow | T1574 | DLL search-order variant in lab | Image loads (Sysmon Event ID 7), file creation | Image-load logging disabled for volume reasons |
+| Process Injection | T1055 | Documented injection variant in lab only | Process access (Sysmon Event ID 10), EDR injection telemetry | Telemetry present in EDR, absent in SIEM |
+| Valid Accounts (privilege context) | T1078 | Exercise admin account used outside its normal scope | Privileged logon events, PAM logs | Privilege use not distinguished from routine admin work |
+
+### Defence Evasion and Credential Access
+
+| Technique | ID | Example procedure focus | Expected telemetry | Common gap |
+|---|---|---|---|---|
+| Impair Defences: Disable or Modify Tools | T1562.001 | Attempt to stop / tamper exercise-scoped agent (lab) | EDR tamper alerts, service state change | Tamper protection present but alert routed to unmonitored queue |
+| Indicator Removal: Clear Windows Event Logs | T1070.001 | Clear a log on exercise host (lab) | Security 1102, System 104 | Log-clear event itself not alerted |
+| Masquerading | T1036 | Exercise binary renamed to a trusted name | Process creation, file hash, signature status | Analytic keys on filename only |
+| Obfuscated Files or Information | T1027 | Encoded exercise payload variant | Script block logging, AMSI / EDR telemetry | Only the decoded stage is logged, and it is not collected |
+| System Binary Proxy Execution | T1218 | Documented signed-binary proxy variant | Process creation with parent/child anomaly | Signed binaries allow-listed without child-process checks |
+| Deobfuscate/Decode Files or Information | T1140 | Decode exercise file on host | Process creation, file creation | No analytic; treated as normal user activity |
+| OS Credential Dumping: LSASS Memory | T1003.001 | LSASS access variant in lab with exercise tooling | Process access to LSASS (Sysmon Event ID 10), EDR credential-theft alerts | Sysmon present but LSASS access rule absent |
+| Credentials from Password Stores | T1555 | Exercise browser / vault access variant (lab) | File access, process creation, EDR telemetry | File-access auditing not enabled for the store location |
+| Brute Force | T1110 | Rate-limited attempts against exercise account only | Authentication failures (Security 4625), identity logs | Threshold set above the tested rate, or failures not aggregated per account |
+| Input Capture: Keylogging | T1056.001 | Lab-only variant | EDR behavioural telemetry | Behaviour occurs below logged API surface; prevention expected, not detection |
+
+### Discovery, Lateral Movement, Collection, C2, Exfiltration, Impact
+
+| Technique | ID | Example procedure focus | Expected telemetry | Common gap |
+|---|---|---|---|---|
+| System Information Discovery | T1082 | Host inventory commands | Process creation with command line | Discovery treated as benign; no baselining |
+| System Owner/User Discovery | T1033 | whoami variants (PTEF workshop example uses T1033) | Process creation | As above |
+| Account Discovery: Local Account | T1087.001 | net user / equivalent enumeration | Process creation, command line | Enumeration burst not aggregated |
+| Account Discovery: Domain Account | T1087.002 | Domain account enumeration variant | Directory service access, process creation | Directory queries not logged at that detail level |
+| Permission Groups Discovery | T1069 | Group membership enumeration | Process creation, directory access | As above |
+| Remote System Discovery | T1018 | Host / share discovery sweep (scoped) | Network connections, process creation | Sweep rate below network alert threshold |
+| File and Directory Discovery | T1083 | Enumeration of exercise folders | Process creation, file access | File-access telemetry too sparse to reconstruct |
+| Remote Services: Remote Desktop Protocol | T1021.001 | RDP logon between exercise hosts | Security 4624 (type 10), Terminal Services logs | RDP from workstation-to-workstation not alerted |
+| Remote Services: SMB/Windows Admin Shares | T1021.002 | Admin share access between exercise hosts | Security 5140 / 5145, process creation on target | Share access logs not forwarded |
+| Lateral Tool Transfer | T1570 | Copy exercise tool between in-scope hosts | File creation, network connection, share access | Transfer seen as ordinary file copy |
+| Ingress Tool Transfer | T1105 | Download exercise tool from controlled server | Web proxy, DNS, process creation, file creation | Download logged, execution not correlated |
+| Application Layer Protocol: Web Protocols | T1071.001 | Beacon to exercise C2 endpoint | DNS, web proxy, NetFlow, EDR network telemetry | Beacon interval below correlation window |
+| Data from Local System | T1005 | Stage exercise files | File access, process creation | Staging folder activity not monitored |
+| Exfiltration Over C2 Channel | T1041 | Send exercise file to controlled endpoint | Proxy, DLP, NetFlow byte counts | Volume too small for threshold-based DLP; content not inspected |
+| Data Encrypted for Impact | T1486 | Tabletop or isolated replica only | EDR behavioural, file modification rate | Running it in production — a scoping failure, not a detection gap |
+
+### Detection quality scale
+
+Score each executed procedure with a quality judgement, not only yes/no.
+The scale below is synthesised from MITRE ATT&CK Evaluations practice,
+which categorises detections by analytic quality (telemetry, general,
+tactic, technique), adapted for internal exercise use:
+
+| Outcome | Meaning | Counts as detected? |
+|---|---|---|
+| Prevented | Control blocked the procedure before completion | Yes — prevention, recorded separately |
+| Detected — Technique | Alert named or clearly identified the technique | Yes |
+| Detected — Tactic | Alert identified the tactic / behaviour class, not the technique | Yes, lower quality |
+| Detected — General | Alert fired on anomalous behaviour without tactic context | Yes, lowest alert quality |
+| Telemetry only | Event logged and searchable, no alert fired | No — logged only |
+| Missed | No usable telemetry and no alert | No |
+| Not executed | Procedure could not run (prerequisite, safety, access) | Excluded from denominator, reason recorded |
+
+### Measurement set
+
+| Metric | Definition | Recorded from |
+|---|---|---|
+| Time to detect (TTD) | First alert time minus execution start time | Coordinator timestamps |
+| Time to triage | Analyst acknowledgement / triage decision minus first alert | SOC ticketing / chat record |
+| Time to contain | Containment action minus execution start (functional runs) | IR record |
+| Detection quality | Outcome category in the table above | Blue evidence (alert ID) |
+| False-positive cost | Analyst minutes spent on exercise-adjacent noise during the window | SOC lead estimate, recorded as such |
+| Retest delta | Outcome change between first run and retest of the identical procedure | Tracking record history |
+| Threat-weighted coverage | Detected procedures divided by executed procedures in the threat-selected set | Exercise record; denominator always stated |
+
+## Tooling
+
+| Tool / platform | Documented role in purple operations | Notes |
+|---|---|---|
+| MITRE ATT&CK and ATT&CK Navigator | Common language; Navigator layers (JSON) visualise threat, coverage, and gap views with scores and comments per technique | Keep threat and coverage layers separate; pin the ATT&CK version in the layer |
+| VECTR (SecurityRisk Advisors) | Open-source tracking for assessments, campaigns, and test cases; records outcomes, timestamps, and detection results over time; heat-map reporting | Data model: Environment > Assessment Group > Campaign > Test Case; test cases map to ATT&CK procedures via templates |
+| Atomic Red Team / Invoke-AtomicRedTeam (Red Canary) | Library of small ATT&CK-mapped tests; PowerShell module runs a selected test, shows details, checks prerequisites, and runs cleanup | The unit-test engine for Phase 6 atomics; always review the test YAML before execution |
+| MITRE CALDERA | Automated adversary emulation: agents (Sandcat, Manx, Ragdoll), abilities, adversary profiles, planners, and operations | For chained / automated segments; see the companion emulation skill for operating detail |
+| SCYTHE | Commercial adversary emulation platform associated with PTEF; used in published PTEF exercises for CTI, red, and exercise roles | Optional; the framework does not require it |
+| MITRE CTID Adversary Emulation Library | Published full and micro emulation plans (e.g. APT29, FIN6, FIN7, menuPass, Sandworm, Turla) built from public reporting | Source of ready-made, sourced procedures for Phase 2 |
+| Sigma | Vendor-neutral detection rule format | A portable way to record the analytic created or tuned in Phase 8 |
+| Sysmon (Microsoft Sysinternals) | Windows endpoint telemetry: process creation (1), image load (7), process access (10), registry (13), DNS query (22), and others | Configuration determines what exists to detect; record the config in the exercise record |
+| SIEM / EDR consoles (organisation's own) | Blue team's live detection surface during execution | Blue works from these, not from red's screen, when process is measured |
+| Terminal / shell on this workstation | File handling for exercise records, Navigator layer JSON, and result exports; text search over logs and reports | Keep exercise artefacts in the exercise record, named with the exercise ID |
+
+Tooling rules:
+
+- No tool output is a detection result until a human correlates it with
+  the blue-side evidence (alert ID, log query, timestamp).
+- Record tool versions and configurations that affect results (EDR policy,
+  Sysmon config, SIEM content pack) in the exercise record.
+- CALDERA and Atomic tooling run only against in-scope agent groups and
+  hosts named in the authorization record.
+
+## Evidence & reporting
+
+Use the Evidence -> Finding -> Path structure for every reported item.
+
+### Evidence (per test case)
+
+| Field | Content |
+|---|---|
+| Exercise / assessment ID | Tracker identifier |
+| Test case | Procedure name (specific, per VECTR naming practice: what was done, with what, e.g. 'Manually call schtasks.exe to create a Scheduled Task', not 'Create a Scheduled Task') |
+| ATT&CK ID | Technique / sub-technique |
+| Source | CTI report or plan the procedure was taken from |
+| Target | Host, account, privilege, platform |
+| Execution record | Exact commands / tool and test number, start and stop timestamps (UTC) |
+| Red outcome | Succeeded, partially succeeded, failed, not executed (with reason) |
+| Blue evidence | Alert name and ID, log query and result, console screenshot reference, analyst name |
+| Timestamps | Telemetry, alert, acknowledgement, triage, containment |
+| Outcome category | Prevented / Technique / Tactic / General / Telemetry only / Missed |
+| Gap class | From Phase 7 taxonomy, if not detected |
+| Fix applied | Analytic or configuration change, with ID and timestamp, or 'none in-session' |
+| Retest | Timestamp, procedure variant confirmation, outcome category |
+| Cleanup | Cleanup executed and verified, artefacts removed |
+
+### Finding (per gap or strength)
+
+- Title: technique ID + gap class + affected host class.
+- Evidence summary: link to the per-case records that support it (one
+  execution is an observation; repeated executions are a finding).
+- Impact: what an adversary gains if this gap is used in a real chain
+  (state the chain position: e.g. undetected LSASS access enables lateral
+  movement with harvested credentials).
+- Affected scope: host classes, platforms, or business units where the
+  same gap plausibly applies, marked as inferred until tested there.
+
+### Path (remediation and programme path)
+
+- Fix: the specific analytic, telemetry, or process change, with owner.
+- Retest plan: the identical procedure, the host class, and the date.
+- Regression plan: whether this procedure joins the continuous set and
+  at what cadence.
+- Residual risk: what remains undetected even after the fix (e.g. a
+  variant procedure not yet tested).
+
+### Exercise report outline
+
+1. Executive summary: question asked, threat emulated, headline outcomes
+   with denominators, trend since previous cycle.
+2. Scope and authorization summary.
+3. Adversary and procedure selection, with CTI sources.
+4. Per-technique results table (outcome category, TTD, gap class, retest).
+5. Navigator coverage layer (updated from measured results).
+6. Findings (Evidence -> Finding -> Path).
+7. Action items with owners and dates.
+8. Procedures added to the continuous regression set.
+9. Appendix: full per-case evidence records.
+
+Reporting honesty rules:
+
+- Never aggregate prevented, detected, and logged-only into one number.
+- Never claim coverage for a technique that was not executed.
+- A variant that was not tested is 'untested', not 'covered by' the
+  variant that was.
+- Screenshots and log excerpts are evidence; retyped summaries are not.
+
+## Defence notes
+
+- Purple exercises are themselves a defensive control: they convert
+  assumed detections into tested detections and keep them tested.
+- Prioritise telemetry before analytics: most misses diagnosed in
+  exercises are telemetry or collection gaps, and no rule can fire on
+  data that never arrives. (Diagnosis order in Phase 7 follows this.)
+- Pair ATT&CK with D3FEND countermeasures when discussing prevention,
+  so a detection gap and a prevention option are considered together.
+- Detection quality matters as much as detection presence: a technique-
+  level alert shortens triage; a general anomaly alert may sit in queue.
+  Track quality per technique, as ATT&CK Evaluations does.
+- Tune for the variant, then test a second variant: an analytic written
+  to the exact exercise string (task name, file name) will pass the retest
+  and fail the adversary. Coordinators should watch for overfitting and
+  schedule a variant retest.
+- Protect the exercise record: it is a map of what the organisation
+  cannot detect. Store it with the access controls of a sensitive
+  security assessment, and share the Navigator gap layer on a need-to-
+  know basis.
+- Keep blue psychological safety: the exercise measures systems and
+  processes, not individuals. Publishing per-analyst league tables
+  destroys the transparency the method depends on.
+
+## Common mistakes
+
+| Mistake | Why it fails | Correct practice |
+|---|---|---|
+| Running red activity without blue in the room | No live feedback, no tuning, no retest — it is a red exercise with extra cost | Blue observes every execution; that is the definition of the format |
+| Selecting techniques by matrix completeness | Wastes the window on irrelevant techniques | Select by CTI: capability, intent, opportunity, plus known gaps |
+| Naming test cases by technique only | T1047 has many procedures; results become untrackable over time (VECTR best practice) | One test case per specific procedure, named for the exact procedure |
+| Tuning during baseline | Destroys the comparison that proves improvement | Baseline first, tune in the loop, keep both results |
+| Overwriting the first result with the retest result | Hides whether detection worked before help was given | Preserve timestamped executions; report first run and retest separately |
+| Counting logged-only as detected | Inflates coverage; nobody was alerted | Use the outcome taxonomy; telemetry only is its own category |
+| Reporting '% of ATT&CK covered' | Meaningless denominator | Report over the executed, threat-selected set with the denominator stated |
+| Writing the analytic to the exercise artefact names | Overfitted detection passes retest, fails reality | Detect the behaviour class; schedule a variant retest |
+| No cleanup verification | Exercise artefacts become real persistence and real alerts later | Cleanup is a recorded field per case, verified before close |
+| No deconfliction list | Real incident confused with exercise, or exercise escalated as a real incident | White cell holds source hosts, accounts, windows, and indicators |
+| Skipping lessons learned | Same gaps recur next cycle with no owners | PTEF phase 4 is mandatory; every action item gets an owner and date |
+| Treating one exercise as a programme | Gains decay as content and estate drift | Cadence, regression set, and drift tracking (Phase 12) |
+
+### Roles in detail (supplement to Overview and Workflow)
+
+| Role | Before exercise | During exercise | After exercise |
+|---|---|---|---|
+| Exercise coordinator | Owns plan, schedule, tracker structure | Timestamps, minutes, deconfliction, stop decisions | Lessons learned, action items, report assembly |
+| CTI analyst | Actor selection, procedure sourcing | Presents each TTP, answers actor-behaviour questions | Updates threat layer, feeds new procedures to backlog |
+| Red lead | Builds emulation plan, vets procedures and cleanup | Executes or supervises execution, logs variants | Confirms cleanup, contributes red evidence |
+| Blue lead / SOC lead | Pre-commits expected detections, verifies console access | Directs detection and response, shares evidence screens | Owns detection fixes and retest readiness |
+| Detection engineer | Reviews expected analytics, prepares draft tuning | Applies scoped in-session tuning | Hardens analytics, monitors false positives |
+| DFIR / hunt analyst | Prepares forensic queries for target hosts | Hunts for the TTP when no alert fires, gathers artefacts | Documents forensic visibility gaps |
+| White cell | Holds authorisation, scope, and deconfliction list | Watches for real-incident collision, enforces stop rules | Closes exercise, archives deconfliction record |
+| System owner | Approves hosts and windows | Available for safety decisions | Accepts residual artefacts or confirms removal |
+| Sponsor | Approves scope, budget, risk | Receives escalation only on stop events | Receives report, owns resourcing of fixes |
+
+### Cadence patterns for a continuous programme
+
+| Cadence | Content | Purpose |
+|---|---|---|
+| Weekly (automated subset) | Small rotating set of atomic tests on representative hosts | Drift detection after content or policy change |
+| Monthly (focused cycle) | One tactic or one actor's procedures, full purple loop | Deep tuning on a theme |
+| Quarterly (full exercise) | Chained actor emulation, functional response measurement | Trend measurement, leadership reporting |
+| Event-driven | Procedures from a new incident, advisory, or red team replay | Close a known, current gap |
+| Change-driven | Retest of affected procedures after EDR, SIEM, identity, or logging change | Regression assurance |
+
+## Self-check
+
+- [ ] Authorization record is complete and signed off before any active step.
+- [ ] Every test case names a specific procedure, an ATT&CK ID, and a CTI source.
+- [ ] Blue pre-committed expected detections before execution.
+- [ ] Baseline was measured before any tuning.
+- [ ] Every execution has UTC timestamps for execution, telemetry, alert, and triage.
+- [ ] Every miss is classified by gap class before a fix is proposed.
+- [ ] Retests used the identical procedure and are recorded separately.
+- [ ] Coverage figures state their denominator and separate prevented, detected, and logged-only.
+- [ ] Cleanup was executed and verified for every case.
+- [ ] The white cell deconfliction list was maintained throughout.
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+## Sources & references
+
+- MITRE ATT&CK Enterprise — technique pages, Groups pages, data sources and detection guidance (attack.mitre.org).
+- MITRE ATT&CK Navigator — layer model, scores, comments, and layer JSON (MITRE ATT&CK Navigator project documentation).
+- MITRE D3FEND — defensive countermeasures mapped to ATT&CK techniques (d3fend.mitre.org).
+- Purple Team Exercise Framework (PTEF) — Jorge Orchilles / SCYTHE: virtual-team definition, four phases (Cyber Threat Intelligence, Preparation, Exercise Execution, Lessons Learned), and the ten-step exercise flow.
+- SANS — Jorge Orchilles and Antonio Piazza, 'Building an Internal Red Team? Go Purple First' (2022): purple-first sequencing and PTEF phase summary.
+- VECTR Documentation — SecurityRisk Advisors (docs.vectr.io): Important Concepts (Environment, Assessment Groups, Campaigns, Test Cases), Best Practices (procedure specificity, templates, naming, tagging), and the stated goals of transparency and measurable improvement.
+- MITRE Center for Threat-Informed Defense, Adversary Emulation Library — full plans (including APT29, FIN6, FIN7, menuPass) and micro emulation plans.
+- MITRE ATT&CK Evaluations — detection categorisation practice (telemetry and analytic quality levels) used by MITRE Engenuity evaluations.
+- Red Canary, Atomic Red Team and Invoke-AtomicRedTeam documentation — atomic test structure, ShowDetails, CheckPrereqs, and Cleanup behaviour.
+- MITRE CALDERA documentation — agents, abilities, adversaries, planners, and operations terminology (caldera.readthedocs.io).
+- Microsoft Sysinternals Sysmon documentation — event IDs for process creation, image load, process access, registry, and DNS telemetry.
+- Sigma project documentation — generic SIEM rule format for recording analytics created during exercises.
+
+Source credibility ranking used for this skill: official project and
+framework documentation (MITRE, CALDERA, Atomic Red Team, VECTR) first;
+named practitioner frameworks with published methodology (PTEF, SANS)
+second; vendor and blog claims last, and never as the sole source for a
+number. Vendor-reported improvement percentages were treated as
+unverified marketing claims and were not adopted as expected results.
+Outdated-material note: older PTEF slide decks (circa 2020-2021) predate
+current ATT&CK sub-technique and detection-guidance structure; the phase
+model and exercise flow remain current in later SANS material, while
+technique references in those decks must be re-checked against the
+current ATT&CK release before use.

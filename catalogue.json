@@ -823,13 +823,13 @@
         "slug": "security-reporting",
         "title": "Security Reporting",
         "focus": "Professional engagement reports, Evidence-Finding-Path",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "case-evidence-review",
         "title": "Case & Evidence Review",
         "focus": "Scope validation, evidence traceability, artefact hashing",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -841,19 +841,19 @@
         "slug": "smart-contract-audit",
         "title": "Smart Contract Audit",
         "focus": "EVM contract flaws, reentrancy, access control",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "defi-protocol-attacks",
         "title": "DeFi Protocol Attacks",
         "focus": "Oracle manipulation, flash loans, MEV surfaces",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "wallet-signing-security",
         "title": "Wallet & Signing Security",
         "focus": "Key management, signing UX attacks, approval abuse",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -865,13 +865,13 @@
         "slug": "badge-rfid-access",
         "title": "Badge, RFID & Access Control",
         "focus": "Card cloning, reader attacks, access control flaws",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "physical-entry",
         "title": "Physical Entry & On-Site Social Engineering",
         "focus": "Tailgating, pretexting, on-site assessment",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -883,13 +883,13 @@
         "slug": "vehicle-can-ecu",
         "title": "Vehicle CAN Bus & ECU",
         "focus": "CAN analysis, ECU interfaces, diagnostic abuse",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "keyfob-telematics",
         "title": "Key Fob & Telematics",
         "focus": "Relay attacks, telematics platforms, mobile pairing",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -901,7 +901,7 @@
         "slug": "telecom-5g-security",
         "title": "Telecom & 5G Security",
         "focus": "SS7/Diameter concepts, 5G core surfaces, SIM/eSIM",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -913,13 +913,13 @@
         "slug": "grc-risk-assessment",
         "title": "GRC & Risk Assessment",
         "focus": "Risk registers, control mapping, assessment methodology",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "privacy-engineering",
         "title": "Privacy Engineering",
         "focus": "Data flows, tracking surfaces, privacy-by-design review",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -931,7 +931,7 @@
         "slug": "game-security-anticheat",
         "title": "Game Security & Anti-Cheat",
         "focus": "Client trust flaws, memory manipulation, anti-cheat design",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -943,13 +943,13 @@
         "slug": "purple-team-operations",
         "title": "Purple Team Operations",
         "focus": "ATT&CK-mapped adversary emulation with defenders, detection feedback loops, exercise design, detection/response measurement, continuous validation",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "adversary-emulation-testing",
         "title": "Adversary Emulation & Detection Testing",
         "focus": "Atomic Red Team, MITRE CALDERA, emulation plans, atomic test coverage mapped to detections",
-        "status": "planned"
+        "status": "done"
       }
     ]
   }
