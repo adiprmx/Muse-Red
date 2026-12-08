@@ -223,61 +223,61 @@
         "slug": "offensive-wifi",
         "title": "Wi-Fi Security Overview",
         "focus": "802.11 assessment entrypoint",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-wifi-recon",
         "title": "Wi-Fi Reconnaissance",
         "focus": "Adapter setup, monitor mode, airspace mapping",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-wpa2-psk",
         "title": "WPA2-PSK Attacks",
         "focus": "Handshake capture, PMKID extraction, cracking",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-wpa3-sae",
         "title": "WPA3-SAE Attacks",
         "focus": "Transition downgrade, Dragonblood, side channels",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-wpa-enterprise",
         "title": "WPA Enterprise / 802.1X",
         "focus": "Credential relay, evil-twin RADIUS, certificate abuse",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-wps",
         "title": "WPS Attacks",
         "focus": "Pixie Dust, online PIN brute force, vendor PINs",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-evil-twin",
         "title": "Evil Twin Attacks",
         "focus": "KARMA, Mana, captive portal credential capture",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-bluetooth",
         "title": "Bluetooth & BLE Attacks",
         "focus": "GATT enumeration, pairing downgrade, sniffing, MITM",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-zigbee-zwave",
         "title": "Zigbee / Z-Wave / Mesh",
         "focus": "802.15.4 mesh, Touchlink abuse, S0/S2 attacks",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-lorawan-sdr",
         "title": "LoRaWAN, Sub-GHz & SDR",
         "focus": "ABP/OTAA attacks, KeeLoq, replay, TPMS, SDR research",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -289,19 +289,19 @@
         "slug": "offensive-cloud",
         "title": "Multi-Cloud Attacks",
         "focus": "Privilege escalation, IMDS abuse, cross-account pivots",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "container-escape",
         "title": "Container Escape",
         "focus": "Container breakouts, runtime misconfiguration",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "kubernetes-security",
         "title": "Kubernetes Security",
         "focus": "Cluster exploitation, RBAC abuse, pod escapes",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -313,13 +313,13 @@
         "slug": "offensive-mobile",
         "title": "Mobile App Pentesting",
         "focus": "Android and iOS application testing, OWASP MASTG",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "mobile-runtime-instrumentation",
         "title": "Mobile Runtime Instrumentation",
         "focus": "Frida/Objection, pinning and root-detection bypass",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -331,7 +331,7 @@
         "slug": "offensive-iot",
         "title": "IoT & Embedded Attacks",
         "focus": "Hardware, firmware, RTOS, MQTT/CoAP",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "firmware-pentest",

@@ -19,8 +19,8 @@ Live state file. Updated at the end of every batch, so any interruption resumes 
 - [x] Catalogue locked: 122 skills / 34 categories (`catalogue.json`)
 - [x] Scaffold: master SKILL.md, README EN/ID, LICENSE, SECURITY, CONTRIBUTING, CHANGELOG, MINDMAP, tools
 - [x] Private GitHub repo created + scaffold pushed (git CLI only, explicit paths)
-- [ ] Deep skills written: **30 / 122**
-- [x] Validation passing on all written skills (30/30, 2026-12-08)
+- [ ] Deep skills written: **46 / 122**
+- [x] Validation passing on all written skills (46/46, 2026-12-08)
 - [ ] Anti-lose audit (pre-public)
 
 ## Batch log
@@ -28,3 +28,4 @@ Live state file. Updated at the end of every batch, so any interruption resumes 
 - 2026-12-08 — Scaffold built by main agent after owner's "gas". Deep-skill production delegated to a coordinator in batches by category; each batch updates this file, `catalogue.json` statuses, and commits with explicit paths.
 - 2026-12-08 — Batch 1 (web, 16 skills): offensive-sqli, offensive-xss, offensive-ssrf, offensive-ssti, offensive-xxe, offensive-idor, offensive-file-upload, offensive-rce, offensive-deserialization, offensive-race-condition, offensive-request-smuggling, offensive-open-redirect, offensive-parameter-pollution, offensive-graphql, offensive-waf-bypass, offensive-business-logic. Validator: 16/16 pass. Line range 383–520.
 - 2026-12-08 — Batch 2 (api 3, auth 4, active-directory 3, recon 2, network 2 = 14 skills): api-discovery-recon, api-authn-authz, api-abuse-rate-limit, offensive-jwt, offensive-oauth, identity-federation, session-cookie-security, offensive-active-directory, adcs-abuse, kerberos-attacks, offensive-osint, offensive-osint-methodology, offensive-network-attacks, network-mitm. Validator: 30/30 pass. Batch line range 410–520.
+- 2026-12-08 — Batch 3 (wireless 10, cloud 3, mobile 2, iot 1 of 4 = 16 skills): offensive-wifi, offensive-wifi-recon, offensive-wpa2-psk, offensive-wpa3-sae, offensive-wpa-enterprise, offensive-wps, offensive-evil-twin, offensive-bluetooth, offensive-zigbee-zwave, offensive-lorawan-sdr, offensive-cloud, container-escape, kubernetes-security, offensive-mobile, mobile-runtime-instrumentation, offensive-iot. Validator: 46/46 pass. Batch line range 382–520. Remaining iot skills (firmware-pentest, hardware-interfaces, embedded-protocols) roll into Batch 4.

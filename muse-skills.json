@@ -2,8 +2,8 @@
   "name": "Muse-Red",
   "total_skills": 122,
   "categories": 34,
-  "written": 30,
-  "validated": 30,
+  "written": 46,
+  "validated": 46,
   "categories_detail": [
     {
       "category": "web",
@@ -260,70 +260,70 @@
           "title": "Wi-Fi Security Overview",
           "focus": "802.11 assessment entrypoint",
           "path": "Skills/wireless/offensive-wifi/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-wifi-recon",
           "title": "Wi-Fi Reconnaissance",
           "focus": "Adapter setup, monitor mode, airspace mapping",
           "path": "Skills/wireless/offensive-wifi-recon/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-wpa2-psk",
           "title": "WPA2-PSK Attacks",
           "focus": "Handshake capture, PMKID extraction, cracking",
           "path": "Skills/wireless/offensive-wpa2-psk/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-wpa3-sae",
           "title": "WPA3-SAE Attacks",
           "focus": "Transition downgrade, Dragonblood, side channels",
           "path": "Skills/wireless/offensive-wpa3-sae/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-wpa-enterprise",
           "title": "WPA Enterprise / 802.1X",
           "focus": "Credential relay, evil-twin RADIUS, certificate abuse",
           "path": "Skills/wireless/offensive-wpa-enterprise/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-wps",
           "title": "WPS Attacks",
           "focus": "Pixie Dust, online PIN brute force, vendor PINs",
           "path": "Skills/wireless/offensive-wps/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-evil-twin",
           "title": "Evil Twin Attacks",
           "focus": "KARMA, Mana, captive portal credential capture",
           "path": "Skills/wireless/offensive-evil-twin/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-bluetooth",
           "title": "Bluetooth & BLE Attacks",
           "focus": "GATT enumeration, pairing downgrade, sniffing, MITM",
           "path": "Skills/wireless/offensive-bluetooth/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-zigbee-zwave",
           "title": "Zigbee / Z-Wave / Mesh",
           "focus": "802.15.4 mesh, Touchlink abuse, S0/S2 attacks",
           "path": "Skills/wireless/offensive-zigbee-zwave/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-lorawan-sdr",
           "title": "LoRaWAN, Sub-GHz & SDR",
           "focus": "ABP/OTAA attacks, KeeLoq, replay, TPMS, SDR research",
           "path": "Skills/wireless/offensive-lorawan-sdr/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -336,21 +336,21 @@
           "title": "Multi-Cloud Attacks",
           "focus": "Privilege escalation, IMDS abuse, cross-account pivots",
           "path": "Skills/cloud/offensive-cloud/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "container-escape",
           "title": "Container Escape",
           "focus": "Container breakouts, runtime misconfiguration",
           "path": "Skills/cloud/container-escape/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "kubernetes-security",
           "title": "Kubernetes Security",
           "focus": "Cluster exploitation, RBAC abuse, pod escapes",
           "path": "Skills/cloud/kubernetes-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -363,14 +363,14 @@
           "title": "Mobile App Pentesting",
           "focus": "Android and iOS application testing, OWASP MASTG",
           "path": "Skills/mobile/offensive-mobile/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "mobile-runtime-instrumentation",
           "title": "Mobile Runtime Instrumentation",
           "focus": "Frida/Objection, pinning and root-detection bypass",
           "path": "Skills/mobile/mobile-runtime-instrumentation/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -383,7 +383,7 @@
           "title": "IoT & Embedded Attacks",
           "focus": "Hardware, firmware, RTOS, MQTT/CoAP",
           "path": "Skills/iot/offensive-iot/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "firmware-pentest",
