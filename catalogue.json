@@ -7,97 +7,97 @@
         "slug": "offensive-sqli",
         "title": "SQL Injection",
         "focus": "Error-based, blind, OOB, DB-specific payloads, ORM cases",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-xss",
         "title": "Cross-Site Scripting",
         "focus": "Stored, reflected, DOM-based, mutation XSS",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-ssrf",
         "title": "Server-Side Request Forgery",
         "focus": "Cloud metadata pivots, filter bypass",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-ssti",
         "title": "Server-Side Template Injection",
         "focus": "Engine fingerprinting, RCE chains",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-xxe",
         "title": "XML External Entity",
         "focus": "OOB exfiltration, blind XXE techniques",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-idor",
         "title": "Insecure Direct Object References",
         "focus": "Enumeration, authorization bypass",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-file-upload",
         "title": "File Upload Attacks",
         "focus": "Extension bypass, polyglot files, webshell deployment",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-rce",
         "title": "Remote Code Execution",
         "focus": "Command injection, deserialization chains",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-deserialization",
         "title": "Insecure Deserialization",
         "focus": "Java, PHP, .NET gadget chains",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-race-condition",
         "title": "Race Conditions",
         "focus": "TOCTOU, single-packet attacks, limit bypass",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-request-smuggling",
         "title": "HTTP Request Smuggling",
         "focus": "CL.TE, TE.CL, HTTP/2 desync",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-open-redirect",
         "title": "Open Redirect",
         "focus": "OAuth token theft, phishing, SSRF pivots",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-parameter-pollution",
         "title": "HTTP Parameter Pollution",
         "focus": "WAF bypass, logic confusion",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-graphql",
         "title": "GraphQL Attacks",
         "focus": "Introspection abuse, batching, alias-based IDOR",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-waf-bypass",
         "title": "WAF Bypass",
         "focus": "Encoding, chunked transfer, case mutation",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "offensive-business-logic",
         "title": "Business Logic Abuse",
         "focus": "Workflow bypass, pricing abuse, multi-step chains",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },

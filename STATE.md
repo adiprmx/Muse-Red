@@ -18,11 +18,12 @@ Live state file. Updated at the end of every batch, so any interruption resumes 
 
 - [x] Catalogue locked: 122 skills / 34 categories (`catalogue.json`)
 - [x] Scaffold: master SKILL.md, README EN/ID, LICENSE, SECURITY, CONTRIBUTING, CHANGELOG, MINDMAP, tools
-- [ ] Private GitHub repo created + scaffold pushed (git CLI only, explicit paths)
-- [ ] Deep skills written: **0 / 122**
-- [ ] Validation passing on all written skills
+- [x] Private GitHub repo created + scaffold pushed (git CLI only, explicit paths)
+- [ ] Deep skills written: **16 / 122**
+- [x] Validation passing on all written skills (16/16, 2026-12-08)
 - [ ] Anti-lose audit (pre-public)
 
 ## Batch log
 
 - 2026-12-08 — Scaffold built by main agent after owner's "gas". Deep-skill production delegated to a coordinator in batches by category; each batch updates this file, `catalogue.json` statuses, and commits with explicit paths.
+- 2026-12-08 — Batch 1 (web, 16 skills): offensive-sqli, offensive-xss, offensive-ssrf, offensive-ssti, offensive-xxe, offensive-idor, offensive-file-upload, offensive-rce, offensive-deserialization, offensive-race-condition, offensive-request-smuggling, offensive-open-redirect, offensive-parameter-pollution, offensive-graphql, offensive-waf-bypass, offensive-business-logic. Validator: 16/16 pass. Line range 383–520.

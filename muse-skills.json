@@ -2,8 +2,8 @@
   "name": "Muse-Red",
   "total_skills": 122,
   "categories": 34,
-  "written": 0,
-  "validated": 0,
+  "written": 16,
+  "validated": 16,
   "categories_detail": [
     {
       "category": "web",
@@ -14,112 +14,112 @@
           "title": "SQL Injection",
           "focus": "Error-based, blind, OOB, DB-specific payloads, ORM cases",
           "path": "Skills/web/offensive-sqli/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-xss",
           "title": "Cross-Site Scripting",
           "focus": "Stored, reflected, DOM-based, mutation XSS",
           "path": "Skills/web/offensive-xss/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-ssrf",
           "title": "Server-Side Request Forgery",
           "focus": "Cloud metadata pivots, filter bypass",
           "path": "Skills/web/offensive-ssrf/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-ssti",
           "title": "Server-Side Template Injection",
           "focus": "Engine fingerprinting, RCE chains",
           "path": "Skills/web/offensive-ssti/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-xxe",
           "title": "XML External Entity",
           "focus": "OOB exfiltration, blind XXE techniques",
           "path": "Skills/web/offensive-xxe/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-idor",
           "title": "Insecure Direct Object References",
           "focus": "Enumeration, authorization bypass",
           "path": "Skills/web/offensive-idor/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-file-upload",
           "title": "File Upload Attacks",
           "focus": "Extension bypass, polyglot files, webshell deployment",
           "path": "Skills/web/offensive-file-upload/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-rce",
           "title": "Remote Code Execution",
           "focus": "Command injection, deserialization chains",
           "path": "Skills/web/offensive-rce/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-deserialization",
           "title": "Insecure Deserialization",
           "focus": "Java, PHP, .NET gadget chains",
           "path": "Skills/web/offensive-deserialization/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-race-condition",
           "title": "Race Conditions",
           "focus": "TOCTOU, single-packet attacks, limit bypass",
           "path": "Skills/web/offensive-race-condition/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-request-smuggling",
           "title": "HTTP Request Smuggling",
           "focus": "CL.TE, TE.CL, HTTP/2 desync",
           "path": "Skills/web/offensive-request-smuggling/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-open-redirect",
           "title": "Open Redirect",
           "focus": "OAuth token theft, phishing, SSRF pivots",
           "path": "Skills/web/offensive-open-redirect/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-parameter-pollution",
           "title": "HTTP Parameter Pollution",
           "focus": "WAF bypass, logic confusion",
           "path": "Skills/web/offensive-parameter-pollution/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-graphql",
           "title": "GraphQL Attacks",
           "focus": "Introspection abuse, batching, alias-based IDOR",
           "path": "Skills/web/offensive-graphql/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-waf-bypass",
           "title": "WAF Bypass",
           "focus": "Encoding, chunked transfer, case mutation",
           "path": "Skills/web/offensive-waf-bypass/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "offensive-business-logic",
           "title": "Business Logic Abuse",
           "focus": "Workflow bypass, pricing abuse, multi-step chains",
           "path": "Skills/web/offensive-business-logic/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
