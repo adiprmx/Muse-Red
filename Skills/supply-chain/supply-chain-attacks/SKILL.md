@@ -6,6 +6,7 @@ description: Assess software supply chain attacks including dependency confusion
 Test how an attacker could enter through dependencies, build systems, and distribution, and prove whether integrity controls would stop them.
 
 ## Overview
+Level: Operator
 A supply chain attack does not start by breaking the application.
 It starts by becoming part of the application.
 The attacker poisons, replaces, or impersonates something the
@@ -511,3 +512,6 @@ Before marking an assessment complete, confirm each item:
 - [ ] Retest points are agreed for entry and integrity fixes.
 If any item cannot be confirmed, do not close the assessment.
 Record the open item, its owner, and the evidence still needed.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

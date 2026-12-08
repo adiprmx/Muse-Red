@@ -7,6 +7,7 @@ description: Authorized Wi-Fi reconnaissance covering adapter selection and setu
 Map the airspace before judging it: validate the adapter, prove monitor mode, sweep every band, and produce a defensible inventory.
 
 ## Overview
+Level: Foundations
 
 Reconnaissance is the foundation every later wireless finding stands on. If the inventory is incomplete, the assessment is incomplete, no matter how sophisticated the later analysis becomes. A missed access point, a missed band, or a capture taken on the wrong channel width produces a false sense of completeness, which is worse.
 
@@ -507,3 +508,6 @@ Confirm every item before handing recon results to the next phase:
 - [ ] Limitations written plainly beside the conclusions.
 - [ ] Captures hashed, stored encrypted, and given deletion dates.
 - [ ] Method summary would let another assessor repeat the survey.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

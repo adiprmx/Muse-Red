@@ -7,6 +7,7 @@ description: Authorized testing of SAML and OIDC single sign-on federation flows
 Methodical, proof-of-concept level testing of SAML and OIDC federation, from metadata and trust setup through assertion validation and identity mapping.
 
 ## Overview
+Level: Advanced
 Federation lets one organisation trust another organisation's
 authentication. A user signs in once at an identity provider
 (IdP) and is accepted by many service providers (SPs) or relying
@@ -503,3 +504,6 @@ Before closing any federation engagement, confirm each item:
 - [ ] No real person's assertion, session, or account was used.
 - [ ] Test keys, captured assertions, and test tenants were
       destroyed or removed as the scope note required.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

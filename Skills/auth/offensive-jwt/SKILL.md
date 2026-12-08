@@ -8,6 +8,7 @@ description: Test JSON Web Token implementations for algorithm confusion, weak s
 Break JWT authentication the way real implementations fail: confused algorithms, trusted headers, weak secrets, and claims the server never re-checks.
 
 ## Overview
+Level: Operator
 
 A JSON Web Token is three base64url segments joined by dots: a header that
 names the algorithm and key hints, a payload of claims, and a signature that is
@@ -518,3 +519,6 @@ Report hygiene:
 - [ ] Impact proven only with test accounts, with one accepted forged call.
 - [ ] Findings structured as Evidence -> Finding -> Path, tokens redacted.
 - [ ] Defence notes mapped to the exact verification failure found.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

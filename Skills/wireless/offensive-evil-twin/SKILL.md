@@ -749,3 +749,6 @@ Before closing the engagement, confirm every line honestly.
 - Vendor documentation for current client operating systems on Wi-Fi scanning, MAC randomization, and captive-portal handling, consulted per exact OS build under test.
 - SensePost and practitioner write-ups on the original KARMA work (mid-2000s) and the MANA refinement presented in 2014, used for lineage and applicability limits rather than current yield claims.
 - IEEE 802.11 standard family references for management-frame types, RSN information elements, and status/reason codes quoted in run notes.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

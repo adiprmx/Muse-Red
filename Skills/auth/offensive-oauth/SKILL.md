@@ -7,6 +7,7 @@ description: Authorized testing of OAuth 2.0 and OpenID Connect flows for redire
 Systematic, proof-of-concept level testing of OAuth 2.0 and OpenID Connect implementations, centred on redirect URI abuse, token leakage, and PKCE bypass.
 
 ## Overview
+Level: Operator
 OAuth 2.0 delegates authorization without sharing passwords.
 OpenID Connect (OIDC) adds an identity layer on top of OAuth.
 Both rely on a chain of redirects, parameters, and tokens.
@@ -514,3 +515,6 @@ Before closing any OAuth or OIDC engagement, confirm each item:
 - [ ] Preconditions and residual controls are stated honestly.
 - [ ] All captured codes and tokens were redacted and revoked.
 - [ ] No real user's account, code, or token was used or retained.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

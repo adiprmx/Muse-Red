@@ -7,6 +7,7 @@ description: Structured OSINT methodology for authorised intelligence collection
 A structured, repeatable method for intelligence collection and analysis that keeps authorised OSINT lawful, proportionate, verified, and useful for decisions.
 
 ## Overview
+Level: Foundations
 
 Tools collect data. Methodology decides whether
 that data becomes intelligence or noise.
@@ -516,3 +517,6 @@ Before any methodological OSINT work is closed:
       and purge dates are honoured
 - [ ] Dissemination matched the agreed audience
       and channel
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

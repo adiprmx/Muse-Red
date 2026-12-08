@@ -7,6 +7,7 @@ description: Test Electron and native desktop applications for IPC abuse, unsafe
 Audit desktop applications as local attack surface, where a low-privilege user, a malicious file, or a hostile web page can reach code running with the signed-in user's full rights.
 
 ## Overview
+Level: Operator
 
 A desktop application runs outside the browser sandbox with the
 full authority of the signed-in user: it can read the user's files,
@@ -518,3 +519,6 @@ For the report's remediation section and for retest criteria:
 - [ ] Findings are written as Evidence -> Finding -> Path, with
       starting and resulting positions stated for each.
 - [ ] The test machine was rolled back or cleaned, and no canary or test artefact remains in place at close.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

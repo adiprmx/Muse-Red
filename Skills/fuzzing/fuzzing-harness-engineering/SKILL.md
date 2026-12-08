@@ -8,6 +8,7 @@ description: Design and maintain fuzzing harnesses, seed corpora, and crash tria
 Build the harness, corpus, and triage pipeline that decide whether a fuzzing campaign finds deep bugs or just burns CPU on the entry screen.
 
 ## Overview
+Level: Advanced
 
 The fuzzer is the engine; the harness is the vehicle.
 A harness is the small program that hands fuzzer bytes to target code.
@@ -518,3 +519,6 @@ Before calling harness work or a pipeline ready, confirm each item:
 - [ ] Campaign metrics and open findings were handed to the owner.
 - [ ] Crash artifacts are stored privately with access controls.
 - [ ] Nothing outside the recorded scope was fuzzed or pursued.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

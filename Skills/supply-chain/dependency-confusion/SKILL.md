@@ -8,6 +8,7 @@ description: Test dependency confusion and namespace hijacking safely across pac
 Safely prove whether a build resolves an internal package name from a public registry instead of its private source, using only names you own and inert markers.
 
 ## Overview
+Level: Operator
 
 Dependency confusion, also called namespace confusion or substitution attack,
 occurs when a package manager is offered the same package name from two
@@ -448,3 +449,6 @@ Before closing a dependency confusion test, confirm each item:
 
 If any box cannot be ticked, the test is not finished. Finish
 the missing step, or state the gap plainly in the report.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

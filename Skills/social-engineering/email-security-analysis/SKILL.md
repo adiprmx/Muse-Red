@@ -8,6 +8,7 @@ description: Analyse suspect and real email defensively in a sandbox: verify SPF
 Defensive analysis of real and suspect mail in a sandbox: authentication checks, header and payload dissection, BEC classification, and findings a detection team can act on.
 
 ## Overview
+Level: Foundations
 
 Email remains the most common delivery route for credential theft,
 malware, fraud, and business email compromise (BEC). This skill is
@@ -501,3 +502,6 @@ Analysis should end in stronger defences, not just a closed ticket:
 - [ ] Evidence -> Finding -> Path chain holds for every claim.
 - [ ] Indicators labelled by durability and handed to detection.
 - [ ] Sample and report filed under the recorded retention terms.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

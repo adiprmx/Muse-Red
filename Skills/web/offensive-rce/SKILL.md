@@ -7,6 +7,7 @@ description: Tests web applications for remote code execution through command in
 Authorized methodology for finding, proving, and reporting remote code execution via command injection and deserialization chains.
 
 ## Overview
+Level: Advanced
 
 Remote code execution (RCE) is the condition where an attacker can
 make a target system run code or commands of the attacker's choosing.
@@ -492,3 +493,6 @@ Additional notes for defenders:
       proven execution separated from unproven leads.
 - [ ] Defence notes give the structural fix for each sink, not
       only a filter suggestion.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

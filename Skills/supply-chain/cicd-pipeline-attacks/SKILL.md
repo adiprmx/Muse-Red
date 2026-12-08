@@ -799,3 +799,6 @@ Finish the missing step, or state the gap plainly in the report.
 
 - Assessor note on currency: platform trigger semantics, token defaults, and cache behaviour changed materially during 2025-2026. Every platform-behaviour claim in a report must name the platform version or documentation date it was checked against, and any behaviour that could not be rechecked in the test window is marked as documentation-based, not observed.
 - End of skill. Retest, cleanup, and owner closure are part of the technique, not administrative extras.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

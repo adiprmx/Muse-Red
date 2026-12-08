@@ -8,6 +8,7 @@ description: Design, run, and measure authorized phishing simulation campaigns a
 Authorized phishing simulation only: design, infrastructure, and measurement for a named test population, with simulated pages that discard secrets and results reported in aggregate without blame.
 
 ## Overview
+Level: Operator
 
 A phishing simulation is a measurement exercise, not a trap. Its
 purpose is to answer specific, pre-agreed questions about how an
@@ -510,3 +511,6 @@ campaign to strengthen the controls that make real phishing fail:
 - [ ] Evidence -> Finding -> Path chain holds for every claim.
 - [ ] Domains retired or quarantined, raw data deletion scheduled.
 - [ ] Defence follow-ups are owned, dated, and control-focused.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

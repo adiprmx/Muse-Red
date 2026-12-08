@@ -798,3 +798,6 @@ policy names, and positions are stated as published by their owners.
 | CVE Program (CVE.org) and CNA Rules | CVE IDs are requested from and assigned by CVE Numbering Authorities, not self-assigned by researchers |
 | Dradis, "Penetration Testing Report: What Goes In, How to Write It" (practitioner guide comparing published reports against PTES, NIST SP 800-115, OWASP, and PCI guidance) | Cross-check that the report sections used here match what published engagement reports actually contain |
 | SWGDE published best-practice documents (referenced for evidence-handling overlap) | Corroboration that dated, attributed, integrity-protected evidence underpins defensible findings |
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

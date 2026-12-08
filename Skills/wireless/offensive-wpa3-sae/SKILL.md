@@ -6,6 +6,7 @@ description: Authorized WPA3-SAE assessment covering transition-mode downgrade, 
 Authorized evaluation of WPA3-Personal (SAE) networks, their transition modes, and the implementation flaws that can return them to WPA2-era risk.
 
 ## Overview
+Level: Advanced
 WPA3-Personal replaces the WPA2 pre-shared key exchange with
 Simultaneous Authentication of Equals (SAE), a password-
 authenticated key exchange based on the Dragonfly handshake.
@@ -517,3 +518,6 @@ Before closing the engagement, confirm each item in writing:
       timing data are retained or deleted exactly as agreed.
 - [ ] Lab APs and rogue configurations are shut down and verified
       off, adapters restored, and the activity log is closed.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

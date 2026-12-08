@@ -923,3 +923,6 @@ Authoritative and primary sources the expanded content is anchored to:
 - Cisco and Cisco Meraki WPA3 deployment/configuration guides — vendor statements of WPA3, H2E, 6 GHz, and PMF requirements, used for deployment practice and cross-checked against the WPA3 Specification.
 - Regulatory references: FCC Part 15 (including 47 CFR 15.407 for U-NII) and ETSI EN 300 328 / EN 301 893 families; 6 GHz LPI / standard-power AFC framework as described in FCC rules and vendor deployment guides.
 - Kismet documentation — passive detector and wireless IDS behaviour and alert classes.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

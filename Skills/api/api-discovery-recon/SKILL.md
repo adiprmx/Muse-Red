@@ -7,6 +7,7 @@ description: Discover hidden API endpoints, recover OpenAPI and GraphQL schemas,
 Map the real API surface — endpoints, schemas, versions, hosts, and parameters — before any deeper testing begins.
 
 ## Overview
+Level: Foundations
 
 API testing fails most often at the map, not at the exploit.
 If the inventory is incomplete, the best findings are never even attempted.
@@ -503,3 +504,6 @@ Before closing the discovery phase, confirm each item:
 - [ ] No real user data retained beyond the agreed data rules.
 - [ ] Discovery findings written as Evidence -> Finding -> Path.
 - [ ] Request counts and active-testing windows logged for audit.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

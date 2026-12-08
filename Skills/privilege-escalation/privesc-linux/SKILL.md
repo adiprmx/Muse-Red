@@ -7,6 +7,7 @@ description: Systematic Linux privilege escalation assessment for authorized lab
 Assess a low-privilege Linux account for safe, provable paths to elevated privilege on owned or lab hosts only.
 
 ## Overview
+Level: Operator
 Privilege escalation on Linux is the movement from an unprivileged
 or partially privileged account to a higher privilege level, most
 often root, or to another user with materially greater access.
@@ -517,3 +518,6 @@ fails, the work is not finished.
 - [ ] All artifacts were removed and any changed state restored.
 - [ ] Defence notes name the specific change that closes each
       proven path, plus a retest method.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

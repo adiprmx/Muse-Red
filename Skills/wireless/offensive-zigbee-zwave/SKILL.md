@@ -9,6 +9,7 @@ Audit low-power mesh networks - Zigbee, Z-Wave, Thread, and raw IEEE
 replay protection, using lab or owned devices only.
 
 ## Overview
+Level: Advanced
 
 Mesh protocols trade cryptographic strength for battery life, cheap
 silicon, and painless commissioning. That trade is where the findings
@@ -474,3 +475,6 @@ Before closing the engagement, confirm each item:
 - [ ] Keys and datasets stored encrypted, redacted in prose, and
       destroyed or handed over at close.
 - [ ] Remediation verified by retest, not by vendor assurance.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

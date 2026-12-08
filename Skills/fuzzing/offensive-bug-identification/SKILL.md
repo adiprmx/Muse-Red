@@ -8,6 +8,7 @@ description: Identify real bugs in authorized codebases through code review patt
 Find the defect first, prove it second, and never call a pattern match a vulnerability until a reachable path and a concrete impact have been shown.
 
 ## Overview
+Level: Operator
 
 Bug identification is the disciplined front end of offensive security work.
 Before fuzzing, exploitation research, or a formal report, an analyst has to
@@ -518,3 +519,6 @@ Before submitting any identification work, confirm each line:
 - [ ] No finding was shared outside the agreed disclosure path.
 - [ ] The working log would let another analyst repeat the review.
 - [ ] Unconfirmed candidates are labelled plausible, not reported as fact.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

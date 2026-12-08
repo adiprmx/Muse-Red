@@ -6,6 +6,7 @@ description: Catalogue anti-analysis defences from the analyst's perspective: de
 Recognise every check a protected sample runs against you, name the artefact it reads, and counter it at the cheapest lawful layer inside your own laboratory.
 
 ## Overview
+Level: Advanced
 Anti-analysis is the set of techniques a program uses to detect or resist examination.
 It does not hide what the program does in the way encryption hides data.
 It changes what the program does when it believes it is being watched:
@@ -805,3 +806,6 @@ For software owners using protectors legitimately:
 - Obfuscator-LLVM (OLLVM) project documentation: bogus control flow (bcf), control-flow flattening (fla) and instruction substitution (sub) passes; Hikari and related forks for string and constant encryption; D-810 and d810-ng documentation for MBA simplification and unflattening coverage.
 - Huntress and other incident research on environmentally keyed payloads; Kaspersky research on Gauss, cited by ATT&CK under T1480.001; Ebowla project documentation on environmental keying.
 - Practitioner references used for corroboration: the anti-debugging catalogue at reverseengineering.app, HackTricks and PayloadsAllTheThings as maps to primary sources, and vendor sandbox-hardening guides describing Pafish and al-khaser testing.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

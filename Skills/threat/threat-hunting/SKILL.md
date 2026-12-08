@@ -7,6 +7,7 @@ description: Hypothesis-driven threat hunting: hunt planning, data source requir
 Search proactively for adversary behaviour that automated detection missed, using testable hypotheses, adequate data, and a loop that turns findings into durable detections.
 
 ## Overview
+Level: Operator
 
 | Item | Detail |
 |---|---|
@@ -603,3 +604,6 @@ Outdated or weak practice to flag, not to copy:
 - Zeek documentation: structured network logs for connection, DNS, and protocol activity.
 - CERT.LV and Canadian Armed Forces Cyber Command, Threat Hunt Playbook: practitioner hunt methodology and Velociraptor-based hunt examples.
 - awesome-threat-detection and awesome-incident-response curated lists: used only as discovery maps to the primary repositories above.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

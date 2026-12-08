@@ -613,3 +613,6 @@ current ATT&CK sub-technique and detection-guidance structure; the phase
 model and exercise flow remain current in later SANS material, while
 technique references in those decks must be re-checked against the
 current ATT&CK release before use.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

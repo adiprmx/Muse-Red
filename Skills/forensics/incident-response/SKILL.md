@@ -7,6 +7,7 @@ description: Structured incident response from preparation through lessons learn
 Run a security incident as a disciplined, evidence-preserving operation from first alert to lessons learned, anchored to NIST SP 800-61 and SANS PICERL.
 
 ## Overview
+Level: Operator
 
 | Item | Detail |
 |---|---|
@@ -622,3 +623,6 @@ Outdated or weak practice to flag, not to copy:
 - Red Canary, Atomic Red Team: ATT&CK-mapped atomic tests for validating telemetry and detections.
 - CERT.LV and Canadian Armed Forces Cyber Command, Threat Hunt Playbook: practitioner incident and hunt workflows built around Velociraptor.
 - awesome-incident-response curated list: index of incident response tooling and playbooks used as a discovery map to primary tool documentation.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

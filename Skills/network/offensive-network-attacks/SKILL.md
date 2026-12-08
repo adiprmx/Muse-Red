@@ -8,6 +8,7 @@ description: Layer 2 and Layer 3 network attack testing for authorized assessmen
 > Systematic, authorized proof-of-concept testing for ARP, VLAN, routing, and protocol poisoning weaknesses that undermine segmentation and traffic integrity.
 
 ## Overview
+Level: Operator
 
 Layer 2 and Layer 3 attacks target the control plane and forwarding plane of a local
 network rather than applications. Where an application flaw compromises one service,
@@ -485,3 +486,6 @@ Before closing an engagement using this skill, confirm every item:
 - [ ] No production pool, table, or gateway was degraded beyond the agreed window.
 - [ ] Captures and table snapshots retained with timestamps for retest.
 - [ ] Each finding includes a replay description precise enough for fix verification.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

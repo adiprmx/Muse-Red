@@ -7,6 +7,7 @@ description: Runtime instrumentation of owned Android and iOS apps with Frida an
 > Observe and alter a running mobile app on an owned device to prove whether its runtime controls actually hold.
 
 ## Overview
+Level: Advanced
 
 Static review shows what an app was built to do. Runtime instrumentation
 shows what it does when it is running, under conditions the tester controls.
@@ -488,3 +489,6 @@ Before closing an engagement using this skill, confirm every item:
 - [ ] Findings written as Evidence -> Finding -> Path, separating client behaviour from backend acceptance.
 - [ ] Effective controls credited where they blocked, detected, or limited a technique.
 - [ ] No finding asserts access or impact beyond what the lab run proved.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

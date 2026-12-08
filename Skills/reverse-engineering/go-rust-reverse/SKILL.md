@@ -979,3 +979,6 @@ Level: Advanced
   `0xfffffffb` as the universal pclntab magic, and pre-v0 guidance
   treating legacy mangling as the only Rust scheme, are both
   outdated and are called out as such in the techniques above.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

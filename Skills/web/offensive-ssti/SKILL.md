@@ -754,3 +754,6 @@ Detection engineering notes (for the blue-team half of the report):
 - Engine documentation — Jinja2 Sandbox documentation; Twig Sandbox documentation; Apache FreeMarker FAQ on uploaded templates and the Configurable API; Apache Velocity developer documentation; Thymeleaf documentation on expression preprocessing and restricted expressions; Handlebars runtime options (`allowProtoPropertiesByDefault`, `allowProtoMethodsByDefault`).
 - MITRE ATT&CK — T1190 Exploit Public-Facing Application; T1059 Command and Scripting Interpreter; T1083 File and Directory Discovery; T1005 Data from Local System.
 - HackTricks and PayloadsAllTheThings SSTI pages — used as practitioner indexes for engine coverage cross-checking only; every technique retained here was verified against the primary sources above.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

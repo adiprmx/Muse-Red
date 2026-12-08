@@ -1099,3 +1099,6 @@ Practitioner research and tooling behaviour references (learning indexes only; n
 
 Contradictions resolved in this file: AWS escalation path counts differ between the original Rhino catalogue and later community catalogues because combined paths are split differently, so this file catalogues stable permission primitives instead of a total; descriptions of Azure Contributor as near-administrator conflict with Microsoft's role definition, so the definition governs and every Contributor path names its bridging step; GCP Data Access logging is described inconsistently in secondary sources, so Google's documentation governs (off by default for most services, with BigQuery as a documented exception).
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

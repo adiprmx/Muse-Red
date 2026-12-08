@@ -8,6 +8,7 @@ description: Attack and assess ICS and embedded protocols and buses in authorize
 Methodology for assessing industrial and embedded protocols and buses at proof-of-concept level, in a lab or on in-scope plant systems, without endangering a live process.
 
 ## Overview
+Level: Advanced
 
 Embedded and industrial protocols were designed for reliability on
 isolated networks, not for hostile networks. Most of them still show it:
@@ -518,3 +519,6 @@ Before delivering work from this skill, confirm each line:
 - [ ] No test peer, account, logic change, or connection remains
       in place after the engagement.
 - [ ] The process was verified back at baseline at the end of testing.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

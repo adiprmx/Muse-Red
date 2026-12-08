@@ -798,3 +798,6 @@ Authoritative references the expanded content is anchored to:
 - RFC 2577 (FTP Security Considerations — the bounce attack).
 - MITRE ATT&CK: T1190 (Exploit Public-Facing Application), T1552.005 (Unsecured Credentials: Cloud Instance Metadata API), T1078 (Valid Accounts).
 - Public post-mortems and disclosures: US DOJ indictment and Capital One disclosures for the 2019 breach; Shopify's public HackerOne SSRF disclosure; Cado Security research on TeamTNT cloud credential theft; Amazon Threat Intelligence MadPot research on automated agents abusing URL-fetch SSRF (2026, via The Hacker News); Sophos CTU ARTEX reporting (2026).
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

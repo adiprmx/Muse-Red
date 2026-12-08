@@ -898,3 +898,6 @@ that Ghidra 11.3 removed; Python material predating PyGhidra's
 integration describes Jython as the only Python route; BSim material
 predating December 2023 cannot exist, since the feature shipped in
 Ghidra 11.0 - any older "BSim" claim is about a different tool.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

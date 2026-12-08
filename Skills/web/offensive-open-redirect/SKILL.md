@@ -7,6 +7,7 @@ description: Find, validate, and report open redirect vulnerabilities and their 
 Methodical, authorized methodology for discovering, validating, and reporting open redirect flaws, from a simple reflected redirect parameter to chained abuse in OAuth flows, phishing, and server-side pivots.
 
 ## Overview
+Level: Foundations
 
 An open redirect exists when an application redirects a user to a URL supplied, in whole or in part, by the user, without adequately validating that the destination belongs to a trusted set. The victim sees a link on a domain they trust, clicks it, and lands somewhere the attacker chose.
 
@@ -454,3 +455,6 @@ Before closing the assessment, confirm each item:
 - [ ] Evidence follows the Evidence -> Finding -> Path format.
 - [ ] Test codes and tokens were revoked and noted as revoked.
 - [ ] A retest plan with the exact values is agreed.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

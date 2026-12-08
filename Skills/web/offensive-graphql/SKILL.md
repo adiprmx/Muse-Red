@@ -749,3 +749,6 @@ Before submitting work from this skill, confirm every item:
 - MITRE ATT&CK — T1190 Exploit Public-Facing Application; T1110 Brute Force; T1078 Valid Accounts; T1499 Endpoint Denial of Service (T1499.002 Service Exhaustion Flood); T1595 Active Scanning; T1005 Data from Local System; T1213 Data from Information Repositories.
 - Tool documentation — graphw00f (implementation fingerprinting), graphql-cop (configuration audit checklist), InQL (Burp extension and standalone), Clairvoyance (suggestion-based schema reconstruction), BatchQL and CrackQL (batch/alias brute-force shapes), GraphQL Voyager (schema visualisation), Damn Vulnerable GraphQL Application (practice target).
 - HackTricks and PayloadsAllTheThings GraphQL pages — used as practitioner indexes for coverage cross-checking only; every technique retained here was verified against the primary sources above.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

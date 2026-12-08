@@ -651,3 +651,6 @@ and never as dependencies. Where vendor marketing conflicted with
 advisories or primary research, advisories and research governed;
 where datasheet values conflicted with field measurement practice,
 this skill requires on-site measurement.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

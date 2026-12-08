@@ -7,6 +7,7 @@ description: Operational security tradecraft for authorized red team engagements
 Tradecraft, attribution management, and engagement hygiene that keep an authorized operation deniable to detection, traceable only to its approved infrastructure, and clean to close out.
 
 ## Overview
+Level: Advanced
 
 Operational security (OPSEC) for a red team is not secrecy for its own
 sake. It is the disciplined control of every signal an operation emits:
@@ -478,3 +479,6 @@ Before marking any OPSEC plan or operation complete, confirm:
       review, and cleanup attestation.
 - [ ] An internal retrospective captured at least one habit to change
       before the next engagement.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -681,3 +681,6 @@ Outdated guidance flagged:
 | LINDDUN pre-2023 category lists | Superseded in naming by current linddun.org materials; verify category wording against current source when publishing a threat model |
 
 Synthesis added (cross-source, no new primitives): the mitigation pipeline LINDDUN (find) -> Hoepman strategy order MINIMISE / SEPARATE / ABSTRACT before HIDE (choose) -> DPIA Article 35(7)(d) measures (record) -> consent-gating and deletion tests (prove), scaffolded by NIST Privacy Framework functions for programme ownership. Each element is used exactly as its originator defines it; only the sequencing is this skill's synthesis.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

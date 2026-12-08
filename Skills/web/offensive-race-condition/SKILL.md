@@ -8,6 +8,7 @@ description: Test web applications for race conditions and TOCTOU flaws: map che
 Find and prove timing flaws in web applications - where concurrent requests slip through check-then-act logic, defeat limits, and corrupt state - at proof-of-concept level, under explicit authorization.
 
 ## Overview
+Level: Operator
 
 A race condition exists when a system's behavior depends on the timing of
 events it does not fully control, and two operations that were designed to
@@ -467,3 +468,6 @@ Recommend fixes that close the window, not fixes that narrow it.
 - [ ] All created artifacts deleted or listed for the client.
 - [ ] Defence notes prescribe atomicity (constraint, transaction, atomic op),
       not merely "add a check".
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

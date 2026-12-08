@@ -7,6 +7,7 @@ description: Produce, grade, enrich, verify and operationalise cyber threat inte
 Turn raw observations into graded, verified, machine-readable intelligence that a defender can act on without overstating what the evidence proves.
 
 ## Overview
+Level: Foundations
 
 | Element | Definition in this skill |
 |---|---|
@@ -713,3 +714,6 @@ Use the Evidence -> Finding -> Path structure for every product.
 | abuse.ch (URLhaus, ThreatFox, MalwareBazaar, Feodo Tracker) service documentation | Community technical indicator sources and their data types |
 | OpenCTI connector documentation (OpenCTI-Platform connectors) | STIX-native aggregation and documented feed connectors for MITRE, CISA KEV and abuse.ch sources |
 | SigmaHQ Detection Rule License 1.1 | Attribution duties when community detection content is referenced as intelligence output |
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

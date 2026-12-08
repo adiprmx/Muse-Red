@@ -609,3 +609,6 @@ to badge reconciliation) rather than as separate document checks, because the fi
 shows failures occur at the joins between steps; CPTED observation (perimeter layer) is scored
 on the same path record as human-layer challenge results, because a concealed, unlit secondary
 door and an absent challenge are one path, not two findings.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

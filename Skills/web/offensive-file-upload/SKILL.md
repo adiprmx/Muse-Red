@@ -7,6 +7,7 @@ description: Tests file upload features for extension bypass, polyglot and conte
 Systematic, authorized testing of file upload features for validation bypass, unsafe storage, and code-execution risk.
 
 ## Overview
+Level: Operator
 
 File upload is one of the highest-impact web features to test because it
 sits at the boundary between untrusted input and server-side storage,
@@ -509,3 +510,6 @@ Additional notes for defenders:
 - [ ] Findings are written as Evidence -> Finding -> Path with
       accepted and rejected cases distinguished.
 - [ ] Defence notes map each finding to a specific layered control.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

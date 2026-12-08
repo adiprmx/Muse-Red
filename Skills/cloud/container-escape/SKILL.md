@@ -805,3 +805,6 @@ Before closing the engagement, confirm each item:
 - Falco documentation and default rules, including the stable rule for release_agent file container escapes.
 - CDK and peirates project documentation, consulted only as behaviour references for what enumeration tooling checks; no text or code copied, and neither is a dependency of this methodology.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

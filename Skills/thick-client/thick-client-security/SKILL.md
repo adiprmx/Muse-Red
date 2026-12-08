@@ -6,6 +6,7 @@ description: Test desktop thick client applications for local storage, credentia
 Systematic testing of desktop client/server applications across their local, IPC, network, and update surfaces.
 
 ## Overview
+Level: Operator
 
 A thick client is a desktop application that does substantial work on
 the endpoint: it stores data locally, talks to servers over custom or
@@ -494,3 +495,6 @@ Defensive guidance for the report:
       identity and reproduction steps a developer can repeat.
 - [ ] Test machines cleaned: proxy CAs removed, test data wiped,
       snapshots and captures handled per the data record.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

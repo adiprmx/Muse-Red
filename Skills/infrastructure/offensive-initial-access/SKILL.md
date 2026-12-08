@@ -8,6 +8,7 @@ description: Plan and execute initial access in authorized engagements, covering
 Methodology for gaining a first, evidenced foothold in an authorized engagement, using phishing, drive-by, and supply vectors at proof-of-concept level only.
 
 ## Overview
+Level: Operator
 
 Initial access is the step where an engagement stops being external
 observation and becomes a demonstrated presence inside the target
@@ -512,3 +513,6 @@ Before delivering work from this skill, confirm each line:
       dated plan for it is recorded.
 - [ ] Telemetry retention follows the record, and the evidence
       store access matches the data it now contains.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -704,3 +704,6 @@ Contradictions resolved during research:
 - CREATEROLE power: PostgreSQL 15 tightened its semantics;
   chains are stated with the version qualification.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

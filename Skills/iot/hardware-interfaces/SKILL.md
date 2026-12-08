@@ -6,6 +6,7 @@ description: Identify and use UART, JTAG, and SWD debug interfaces for read-only
 Find, characterize, and use exposed debug interfaces on owned hardware without damaging the device, defaulting to read-only work.
 
 ## Overview
+Level: Operator
 Most embedded devices carry interfaces that were essential during development and manufacturing:
 a serial console for boot logs and diagnostics, a debug port for programming and halt-mode
 debugging, and test points for factory checks. When those interfaces survive into the shipped
@@ -513,3 +514,6 @@ Before closing the engagement, confirm each item honestly:
 - [ ] Limitations and untested interfaces stated plainly.
 - [ ] Device restored or every permanent change disclosed.
 - [ ] Extracted data stored and shared only as the record allows.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

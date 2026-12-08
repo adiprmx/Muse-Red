@@ -6,6 +6,7 @@ description: Authorized vishing and smishing simulation for named test populatio
 Simulate voice and SMS social engineering against a named, consented test population to measure human risk without capturing real credentials.
 
 ## Overview
+Level: Operator
 Vishing is social engineering by voice call.
 Smishing is social engineering by SMS or messaging text.
 Both rely on the same human factors as email phishing, but
@@ -483,3 +484,6 @@ Before marking an engagement complete, confirm each item:
 - [ ] Welfare feedback was collected and acted on.
 If any item cannot be confirmed, do not close the engagement.
 Escalate the gap to the sponsor and record what remains open.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

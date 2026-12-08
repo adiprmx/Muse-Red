@@ -1009,3 +1009,6 @@ Contradictions resolved during research:
   modern ConfuserEx; the de4dot-cex fork carries that support.
   This file attributes the capability to the fork.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

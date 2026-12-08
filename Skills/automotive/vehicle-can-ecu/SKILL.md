@@ -622,3 +622,6 @@ research record agree that NRC behaviour reveals session and security design fas
 service presence alone; the gateway reachability matrix combines the Koscher / Checkoway /
 Miller-Valasek entry-point taxonomy with ISO/SAE 21434 item-boundary thinking, so a finding is
 always stated as a path across a boundary, never as a bus-local observation alone.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

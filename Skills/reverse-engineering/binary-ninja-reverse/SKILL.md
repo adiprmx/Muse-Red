@@ -824,3 +824,6 @@ official documentation and vendor comparison decided, and the
 disagreement is recorded in the relevant section above. Edition and
 pricing details are version-dependent and were deliberately scoped
 structurally rather than quoted as figures.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

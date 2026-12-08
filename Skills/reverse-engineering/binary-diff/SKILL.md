@@ -7,6 +7,7 @@ description: Cross-version binary diffing and symbol migration with BinDiff, Dia
 Compare two builds of the same program at function, basic-block, and graph level to migrate symbols and isolate the changes that matter.
 
 ## Overview
+Level: Advanced
 
 | Aspect | What it means in practice |
 |---|---|
@@ -801,3 +802,6 @@ Structure every deliverable as Evidence -> Finding -> Path.
 - KernelSight (splintersfury/KernelSight, GitHub) patch-diffing notes — practitioner workflow for Windows binaries, WinBIndex acquisition, and tool selection per task (used as a practitioner index, cross-checked against tool documentation above).
 - backbay-labs/reverend, "Binary Diffing, Function Matching, and Deobfuscation" research survey — tool status and integration survey, cross-checked against the primary tool repositories.
 - MITRE CWE (cwe.mitre.org) — weakness vocabulary used for triage labels elsewhere in patch work: CWE-125, CWE-190, CWE-416, CWE-787.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

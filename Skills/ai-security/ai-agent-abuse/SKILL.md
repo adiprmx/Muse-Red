@@ -849,3 +849,6 @@ Before closing an engagement using this skill, confirm every item:
 - Zhan et al., InjecAgent (2024); Debenedetti et al., AgentDojo (2024); Greshake et al., indirect prompt injection systematization (2023). Used as evaluation and coverage maps only.
 - CWE entries consulted for tool-layer mapping: CWE-22, CWE-78, CWE-200, CWE-502, CWE-862, and CWE-863; verify each entry in the current CWE release before filing.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

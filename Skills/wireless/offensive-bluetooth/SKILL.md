@@ -801,3 +801,6 @@ Credibility order used for this file: (1) Bluetooth SIG Core Specification and S
 - Bluetooth SIG, Core Specification Supplement and adopted GATT service specifications (Device Information, Battery, HID over GATT) — characteristic-level reference for enumeration verdicts.
 - NVD CVE records for every CVE ID cited in the case-study table — cross-check source for affected-version and scoring details.
 - Vendor stack documentation classes consulted: BlueZ (Linux), and major mobile OS Bluetooth release notes for the 2017–2025 patch history.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

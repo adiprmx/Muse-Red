@@ -7,6 +7,7 @@ description: Reverse engineer unknown and custom binary protocols from captures 
 Recover an evidence-backed specification for an unknown or undocumented protocol from wire bytes, endpoint behaviour, and client code, then prove it with a repeatable decoder.
 
 ## Overview
+Level: Advanced
 
 Protocol reverse engineering is the disciplined reconstruction of three things
 that together define a protocol, following the vocabulary used by Netzob and
@@ -1206,3 +1207,6 @@ Contradictions and resolutions applied while writing:
 - Entropy as an encryption test: some practitioner material treats near-maximal entropy as proof of encryption; binwalk documentation and the entropy literature state that compression produces the same signal. This skill treats entropy as screening only and requires compression trials and framing evidence.
 - Protobuf group wire types: some summaries list four wire types and omit groups, others list six. The encoding specification defines six values with 3 and 4 as deprecated group delimiters; this skill lists all six with that status.
 - HTTP/2 PRIORITY: RFC 9113 retains the frame type while deprecating the priority signalling semantics (further addressed by RFC 9218); this skill records the frame type with that caveat rather than omitting it.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

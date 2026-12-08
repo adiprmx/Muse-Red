@@ -1109,3 +1109,6 @@ Contradictions and currency notes resolved during research:
 - AD CS numbering spillover: ESC numbering disputes (including whether an ESC12 exists) belong to the AD CS catalogue and are resolved there; this file cross-references AD CS only at the family level to avoid importing a numbering claim it does not own.
 - "Shadow trust": the term has no Microsoft definition as a trust type. This file defines its two practitioner meanings explicitly (PAM shadow principals; undocumented trusts) rather than treating it as a protocol feature.
 - Timeroasting value: some summaries imply any machine account can be cracked this way. The primary Secura research and follow-on detection work are clear that default random machine passwords are not crackable; the technique's value is against human-set, pre-staged, pre-Windows-2000, and trust-account passwords. This file states that limit wherever the technique appears.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

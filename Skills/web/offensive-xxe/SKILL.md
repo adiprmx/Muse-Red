@@ -7,6 +7,7 @@ description: Test XML parsers for external entity injection, blind and out-of-ba
 Probe XML, SOAP, SVG, and document-upload parsers for XXE, then prove impact safely with in-band, error-based, and out-of-band techniques.
 
 ## Overview
+Level: Operator
 
 XML External Entity (XXE) injection occurs when an application parses
 XML input with a parser that resolves external entities defined in a
@@ -516,3 +517,6 @@ For the report's remediation section and for retest criteria:
 - [ ] Findings are written as Evidence -> Finding -> Path, with
       baselines and callback logs attached.
 - [ ] Hosted DTDs and callback artefacts were removed at close.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

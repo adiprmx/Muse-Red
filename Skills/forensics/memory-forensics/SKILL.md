@@ -8,6 +8,7 @@ description: Acquire and analyse volatile memory to an evidential standard — R
 Capture RAM once, correctly, before it disappears — then rebuild the running system from the image by listing and scanning, and corroborate every claim across independent memory structures.
 
 ## Overview
+Level: Advanced
 
 Memory forensics is the acquisition and analysis of volatile memory (RAM)
 and the state it holds: running and exited processes, loaded modules and
@@ -707,3 +708,6 @@ Framework and tool documentation (behaviour cited from the projects):
 - Community ISF collection: volatility3-symbols project (GitHub) — pre-built Linux symbol tables, used with independent banner verification.
 - SANS DFIR FOR508 memory-forensics material and GCFA study literature — pslist-versus-psscan reconciliation, DKOM, LSASS artefact classes, and the exited-process caveat on scan-only processes, as reflected in SANS course posters and practitioner write-ups.
 - Michael Hale Ligh, Andrew Case, Jamie Levy, AAron Walters, *The Art of Memory Forensics*, Wiley, 2014 — the foundational text for _EPROCESS/VAD/pool-tag analysis and injection/hollowing detection underlying the Volatility plugin model.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

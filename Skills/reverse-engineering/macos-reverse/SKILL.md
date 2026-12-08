@@ -1028,3 +1028,6 @@ Level: Advanced
   summaries last. Where older material (TN2206-era, Swift 5-era)
   conflicts with current platform behaviour, the newer behaviour
   is stated and the older source is flagged as era-bound.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

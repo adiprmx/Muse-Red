@@ -1001,3 +1001,6 @@ Before closing an engagement using this skill, confirm every item:
 - NVIDIA garak documentation and Microsoft PyRIT documentation for scanner probe families and multi-turn orchestration; probe and strategy names must be listed on the installed version at test time.
 - CWE entries consulted for sink mapping: CWE-79, CWE-89, CWE-78, CWE-200, and CWE-1427; verify each entry in the current CWE release before filing an engineering ticket.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

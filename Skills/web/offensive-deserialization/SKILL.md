@@ -8,6 +8,7 @@ description: Test web applications for insecure deserialization across Java, PHP
 Find, fingerprint and prove unsafe deserialization of attacker-controlled data in Java, PHP and .NET applications, at proof-of-concept level, under explicit authorization.
 
 ## Overview
+Level: Advanced
 
 Deserialization is the process of turning a byte stream back into live objects.
 Serialization formats are not passive data formats: many of them carry type
@@ -518,3 +519,6 @@ type-driven parser.
       demonstrated and plausible impact stated separately.
 - [ ] Defence notes name the stack-specific fix, not generic advice, and no
       real user data from captured blobs appears in the report.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

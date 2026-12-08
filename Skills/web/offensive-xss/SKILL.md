@@ -1200,3 +1200,6 @@ Authoritative references the expanded content is anchored to:
 - Public post-mortems and vendor research: Samy Kamkar's MySpace worm write-up (2005); ESET on Winter Vivern exploitation of CVE-2023-5631 (Roundcube stored XSS, 2023); Volexity/ESET reporting on Zimbra and Roundcube XSS exploitation; RiskIQ and Group-IB Magecart skimming reporting.
 - CVE records: CVE-2020-11022 and CVE-2020-11023 (jQuery htmlPrefilter XSS, fixed in 3.5.0); CVE-2020-15174 (Electron/Notable XSS-to-RCE class); CVE-2022-27926 (Zimbra); CVE-2023-43770 (Roundcube); CVE-2023-5631 (Roundcube).
 - DOMPurify and framework documentation: React, Angular (DomSanitizer security contexts), Vue, and Svelte documentation on raw-HTML escape hatches.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

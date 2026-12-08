@@ -7,6 +7,7 @@ description: Systematic Windows privilege escalation assessment for authorized l
 Assess a standard Windows account for safe, provable paths to administrator or SYSTEM on owned or lab hosts only.
 
 ## Overview
+Level: Operator
 Privilege escalation on Windows is the movement from a standard
 or restricted account to a higher integrity or privilege level,
 most often local administrator, SYSTEM, or a service account with
@@ -517,3 +518,6 @@ fails, the work is not finished.
       were restored and verified against the starting state.
 - [ ] Defence notes name the specific change that closes each
       proven path, plus a retest method.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

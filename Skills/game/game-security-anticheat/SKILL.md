@@ -615,3 +615,6 @@ Outdated material explicitly excluded or flagged:
 - User-mode-only anti-cheat designs presented as sufficient for competitive PC FPS titles: superseded by the kernel, BYOVD, hypervisor, and DMA progression documented above.
 - VACnet's 2018 performance figures presented as current CS2 performance: the architecture is the public reference, but Valve's own CS2 relabelling effort proves the original training distribution no longer applies.
 - Pre-IOMMU DMA guidance that treats configuration-space signatures as a complete DMA defence: superseded by 1:1 device emulation firmware and by the vendor shift to IOMMU enforcement in 2025-2026.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

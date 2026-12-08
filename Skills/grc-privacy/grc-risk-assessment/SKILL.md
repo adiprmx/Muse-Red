@@ -714,3 +714,6 @@ Outdated guidance flagged:
 | OCTAVE Original (large-organisation, three-phase) | Largely superseded in practice by OCTAVE Allegro for asset-focused work |
 
 Synthesis added (cross-source, no new primitives): the tiered-depth model — qualitative triage for the full portfolio, FAIR quantification reserved for top scenarios and control-investment decisions, OCTAVE Allegro workshops as the scenario-elicitation front end, and a single own-worded control library mapped outward to ISO 27001, CSF 2.0 and SOC 2 with relationship labels — combines the four source families without inventing any framework element.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

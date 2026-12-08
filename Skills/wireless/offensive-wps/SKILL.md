@@ -650,3 +650,6 @@ Credibility order used for this file: (1) Wi-Fi Alliance specification history a
 - HackTricks, WPS methodology pages — practitioner procedure index only; no vulnerability claim in this file rests on it.
 - NVD record for CVE-2011-5053 (WPS PIN) — cross-check for the VU#723755 design-flaw record.
 - Wi-Fi Alliance, WPA2 / WPA3 transition-mode guidance — basis for the transition-mode verification rows.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

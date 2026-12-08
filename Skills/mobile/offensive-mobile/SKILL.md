@@ -799,3 +799,6 @@ Before claiming this assessment is complete, confirm each item honestly:
 - Apple Developer and Apple Platform Security documentation: Keychain accessibility classes and `SecAccessControl`, Data Protection classes, App Transport Security, universal links and the AASA file, App Attest, and required-reason APIs / privacy manifests.
 - Practitioner sources used as learning indexes only (checked against the primary sources above, never copied): published Android pentesting checklists derived from the MASTG, WebView hardening write-ups summarising MASWE-0033/0034/0035, and root/jailbreak-detection explainers summarising MASVS-RESILIENCE and server-verified attestation practice.
 - Vendor mobile threat reporting (platform security bulletins and mobile malware family write-ups) was used only to corroborate the ATT&CK Mobile behaviour rows; where a vendor claim could not be matched to ATT&CK or a platform document, it was left out.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

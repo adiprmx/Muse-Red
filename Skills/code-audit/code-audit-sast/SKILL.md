@@ -8,6 +8,7 @@ description: Threat-model-driven source code security audit with Semgrep and Cod
 Plan, run, and manually verify a static-analysis-led security audit of source code you own or are engaged to assess, from threat-model scoping through scanner triage to evidence-backed findings.
 
 ## Overview
+Level: Operator
 
 A source code security audit is a white-box assessment: the reviewer reads the code
 itself instead of probing a running system. That access changes what can be found.
@@ -794,3 +795,6 @@ Practitioner and research sources (used as indexes and corroboration, ranked bel
 - Trail of Bits Semgrep rules and differential-review methodology material — custom rule packs and diff-focused, risk-first review practice.
 - Public practitioner triage writing on SAST false positives (precision/recall trade-off, baseline suppression, per-rule tuning) — used for direction only; no single published percentage is treated as authoritative, and the skill instructs measuring local precision instead.
 - Semgrep community rules repository and registry — example rule structure and ruleset composition (repository material consulted as a learning index under its stated licensing; no rule text copied).
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

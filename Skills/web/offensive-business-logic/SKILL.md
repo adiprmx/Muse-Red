@@ -866,3 +866,6 @@ WSTG test count (nine in v4.2 versus eleven in the current edition),
 the status of CWE-840 (a grouping, not a mappable weakness), and
 the severity of per-account limit resets (a paid finding or an
 accepted design risk depending on the target's own stated rule).
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

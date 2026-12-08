@@ -700,3 +700,6 @@ Before submitting work from this skill, confirm every item:
 - Contradictions resolved: "Python first-wins vs last-wins" resolved by framework (Werkzeug first, Django last); "Node duplicates" resolved by parser (`querystring` vs `qs` and its options); gateway behaviour treated as unresolvable from documentation and therefore always measured. Outdated material flagged: 2011 prevalence figures and legacy Perl/CGI behaviour are historical only.
 
 - Assessor note on currency: framework defaults change between major versions. Any behaviour claim in a report must carry the target-observed evidence from the test window, with documentation cited only as the hypothesis that prompted the probe.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

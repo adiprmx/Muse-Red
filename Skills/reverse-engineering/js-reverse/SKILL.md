@@ -899,3 +899,6 @@ Every named technique in this file is real and sourceable; nothing is invented f
 - Sentry and practitioner write-ups on exposed source maps: reconstruction of original sources from served maps and recovery of hidden endpoints as an information-exposure pattern.
 - MDN Web Docs for navigator, screen, canvas, WebGL (including WEBGL_debug_renderer_info), OfflineAudioContext, and Intl APIs as the collection surfaces in the fingerprint catalogue.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

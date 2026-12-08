@@ -8,6 +8,7 @@ description: Coverage-guided fuzzing with libFuzzer, AFL++, and honggfuzz to fin
 Find real bugs by feeding a program millions of mutated inputs and watching coverage and sanitizers, not by guessing payloads one at a time.
 
 ## Overview
+Level: Operator
 
 Fuzzing is automated negative testing at scale.
 A fuzzer generates or mutates inputs, runs the target, and records failures.
@@ -514,3 +515,6 @@ Before calling a campaign or a finding done, confirm each item:
 - [ ] Artifacts, flags, and statistics were recorded for reruns.
 - [ ] Disclosure followed the terms in the authorization record.
 - [ ] Nothing outside the recorded scope was fuzzed or pursued.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

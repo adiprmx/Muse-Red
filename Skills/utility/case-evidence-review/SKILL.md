@@ -667,3 +667,6 @@ guidance, the Techniques section says so explicitly.
 | ENFSI, Best Practice Manual for Digital Forensics (European Network of Forensic Science Institutes) | Practitioner corroboration for laboratory quality and reproducibility expectations |
 | Federal Rules of Evidence, Rule 902(13)–(14) (US) | Self-authentication of electronic records and of data copied from a device or file by a process of digital identification — the legal context that makes hash records matter (cited as context, not legal advice) |
 | Berkeley Protocol on Digital Open Source Investigations (UC Berkeley Human Rights Center with the UN Office of the High Commissioner for Human Rights, 2020) | Corroboration for capture-time hashing, timestamping, and preservation practice for online-collected material, complementing ISO/IEC 27037 |
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

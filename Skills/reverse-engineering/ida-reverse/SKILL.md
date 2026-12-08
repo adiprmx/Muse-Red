@@ -922,3 +922,6 @@ and predates Lumina, `idalib`, and the unified IDA 9 executable; it
 was used only for durable concepts, never for current API or menu
 facts. Pre-9.0 batch guides assuming separate 32/64-bit executables
 are likewise outdated.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

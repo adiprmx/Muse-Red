@@ -872,3 +872,6 @@ Contradictions and currency notes resolved during research:
 - Catalogue length: sources variously end at ESC15, ESC16, or ESC17. The reconciliation in Techniques records which numbers come from which lineage (ESC16 and ESC17 from Certipy documentation), and notes that ESC17 carries a second, looser usage in some secondary sources. Root-cause wording, not the number alone, is the portable claim.
 - Strong-mapping enforcement state: material written before 2025 often treats compatibility mode as a normal, ongoing option. Microsoft's KB5014754 timeline makes that outdated: enforcement by default from February 2025 and the registry opt-out no longer honoured from September 2025. ESC9, ESC10, ESC14, and ESC16 findings must therefore always state the tested DCs' enforcement state and date.
 - ESC15 patch dependence: because ESC15 corresponds to CVE-2024-49019, a successful application-policy injection on a CA patched in November 2024 or later would contradict the vendor record; such a result should be treated first as a patch-state or template-identification error and re-verified, and this file frames ESC15 proofs with that check.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

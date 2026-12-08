@@ -8,6 +8,7 @@ description: Man-in-the-middle testing for authorized assessments: traffic inter
 > Systematic, authorized proof-of-concept testing for interception, credential relay, and downgrade weaknesses between clients, services, and gateways.
 
 ## Overview
+Level: Operator
 
 A man-in-the-middle (MITM) position exists when an attacker sits on the
 communication path between two parties and can observe, relay, modify, or
@@ -501,3 +502,6 @@ Before closing an engagement using this skill, confirm every item:
 - [ ] Findings written as Evidence -> Finding -> Path, separating observation, relay, and downgrade.
 - [ ] Effective controls credited where they blocked or detected an attempt.
 - [ ] No finding asserts privilege, reuse, or movement beyond what was proven.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

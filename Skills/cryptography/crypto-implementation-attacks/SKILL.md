@@ -6,6 +6,7 @@ description: Test cryptographic implementations for padding oracles, nonce and I
 Systematic, proof-of-concept level testing of how cryptography is implemented in real applications, with emphasis on padding oracles, nonce misuse, and weak randomness.
 
 ## Overview
+Level: Advanced
 Most production cryptography fails in the implementation, not in the mathematics.
 AES, ChaCha20, RSA, and HMAC are strong when used correctly.
 Applications break them by choosing the wrong mode, reusing a nonce, trusting
@@ -516,3 +517,6 @@ Confirm every item before closing the assessment or submitting the report:
 - [ ] No production user data was decrypted, predicted, or forged.
 - [ ] Query volumes stayed within the agreed budget, or deviations were
   recorded and explained.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

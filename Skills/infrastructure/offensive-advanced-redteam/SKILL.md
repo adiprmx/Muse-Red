@@ -1000,3 +1000,6 @@ Retest dates are tracked as commitments, not aspirations: each date has a named 
 - Public post-mortem and regulator material on the Capital One (2019) and Target (2013) breaches — collection-tempo and third-party-path lessons, generalised to patterns.
 - SigmaHQ Sigma rule repository (as a detection index only) — correlation patterns for logon, share-access, and LDAP discovery analytics referenced at concept level.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

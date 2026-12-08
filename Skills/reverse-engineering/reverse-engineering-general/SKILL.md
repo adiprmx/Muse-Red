@@ -1001,3 +1001,6 @@ That continuity - case to case, analyst to analyst - is the real product of the 
 - IETF and IEEE material is not required for this file's core method; where a target implements a network protocol, the protocol's own specification becomes a primary source for that case and is cited in the case report.
 - Microsoft and Apple platform documentation on PE TLS callbacks, Mach-O code signing, and the dyld shared cache, for the platform reading notes.
 - Linux man-pages and ABI supplements for ptrace, process status, and ELF auxiliary-vector behaviour referenced in anti-analysis handling.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

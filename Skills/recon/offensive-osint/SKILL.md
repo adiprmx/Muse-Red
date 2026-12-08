@@ -7,6 +7,7 @@ description: Hands-on OSINT tooling for authorised reconnaissance with recon-ng,
 Run recon-ng, theHarvester, Maltego, and SpiderFoot as a disciplined, passive-first tool chain that turns public data into verified, reportable findings.
 
 ## Overview
+Level: Operator
 
 This skill is about tooling, not theory alone.
 It covers how to configure, run, combine, and
@@ -512,3 +513,6 @@ Before closing any run with these tools, confirm:
 - [ ] Retention and purge dates are set and recorded
 - [ ] No local paths, scripts, or installs were
       invented in the report
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

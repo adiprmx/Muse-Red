@@ -6,6 +6,7 @@ description: Authorized WPA2-PSK assessment covering handshake capture, PMKID ex
 Systematic, authorized testing of WPA2-Personal networks through handshake and PMKID capture and offline passphrase recovery.
 
 ## Overview
+Level: Operator
 WPA2-Personal, defined in IEEE 802.11i and commonly deployed as
 WPA2-PSK with CCMP/AES or legacy TKIP, remains the dominant model
 for homes, small offices, guest networks, and isolated lab segments.
@@ -512,3 +513,6 @@ Before closing the engagement, confirm each item in writing:
       PMF, WPS, and a realistic migration path.
 - [ ] Working captures and secrets were deleted or retained exactly
       as the retention agreement specifies, and deletion is logged.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

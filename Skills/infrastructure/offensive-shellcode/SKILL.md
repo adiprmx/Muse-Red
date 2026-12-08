@@ -8,6 +8,7 @@ description: Develop, encode, test, and debug position-independent shellcode for
 Write, encode, and validate small position-independent payloads in a lab so code execution can be proved, measured, and defended against.
 
 ## Overview
+Level: Advanced
 
 Shellcode is a small, self-contained sequence of machine code that a
 vulnerable process executes after control of its instruction pointer
@@ -516,3 +517,6 @@ Before closing the work, confirm each item:
 - [ ] No payload, trace, or copy remains outside the scoped lab
       storage.
 - [ ] Defence notes name a root-cause fix, not only mitigations.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

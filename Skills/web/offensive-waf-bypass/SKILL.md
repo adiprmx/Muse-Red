@@ -7,6 +7,7 @@ description: Test web application firewalls with encoding, chunked transfer, and
 Systematically test whether a web application firewall actually blocks exploitation, or only blocks the most obvious spelling of an attack.
 
 ## Overview
+Level: Advanced
 
 A web application firewall (WAF) sits between the client and the
 application and inspects requests for patterns associated with
@@ -475,3 +476,6 @@ For the client and for retest planning:
 - [ ] Evidence packaged in Evidence -> Finding -> Path format
 - [ ] Negative results for major transform families included
 - [ ] Defence notes prioritise the application fix over the WAF rule fix
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

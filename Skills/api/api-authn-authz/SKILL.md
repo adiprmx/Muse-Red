@@ -7,6 +7,7 @@ description: Test API authentication and authorization for BOLA, BFLA, broken to
 Prove who the API believes you are, what it lets you do, and where that enforcement breaks — with controlled accounts only.
 
 ## Overview
+Level: Operator
 
 Authentication answers who is calling. Authorization answers what that
 caller may see or do. APIs fail at both, and the failures differ.
@@ -487,3 +488,6 @@ Before closing authentication and authorization testing, confirm:
 - [ ] Findings written as Evidence -> Finding -> Path.
 - [ ] Test accounts, tokens, and objects cleaned up or handed back.
 - [ ] Untested roles, functions, and surfaces listed honestly.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

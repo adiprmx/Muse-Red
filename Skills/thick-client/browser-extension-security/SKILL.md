@@ -7,6 +7,7 @@ description: Assess Chrome and Firefox extensions for permission abuse, message-
 Audit extension architecture, privileges, and trust boundaries to find flaws that turn a browser add-on into a data theft or session hijack vector.
 
 ## Overview
+Level: Operator
 
 A browser extension is privileged code running inside the browser
 far above ordinary web content. Depending on its permissions, it can
@@ -518,3 +519,6 @@ For the report's remediation section and for retest criteria:
       are labelled as exposure.
 - [ ] All tester artefacts were removed from the test profile
       and the environment left clean at close.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

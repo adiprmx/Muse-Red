@@ -718,3 +718,6 @@ Contradictions and currency notes:
 | SWC Registry as a live standard | It is a frozen registry (unmaintained since ~2020); used as vocabulary, supplemented by incident literature and the OWASP Smart Contract Top 10 for newer classes |
 
 Cross-source synthesis applied in this skill: the Phase 2 invariant list is deliberately written before manual review (Trail of Bits doctrine) and then used three times — as the manual-review checklist for T10, as the Echidna/Foundry property suite in Phase 6, and as the regression suite for upgrade simulation in Phase 8. No single source prescribes that exact triple use; it is the combination of the building-secure-contracts workflow, the Foundry invariant-testing model, and standard upgrade-review practice.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

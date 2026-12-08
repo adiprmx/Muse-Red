@@ -8,6 +8,7 @@ description: Manual secure code review mapped to OWASP ASVS, with per-concern ch
 Conduct a human-led security review of source code and code changes — the layer that finds the authorization, business-logic, and design flaws automated scanners structurally miss.
 
 ## Overview
+Level: Foundations
 
 Secure code review is the deliberate examination of source code by a person,
 aimed specifically at security: input handling, authentication, authorization,
@@ -701,3 +702,6 @@ Practitioner and repository sources (learning indexes, corroboration below prima
 - GitHub Security Lab research — variant analysis as the bridge between one confirmed finding and its siblings.
 - Practitioner knowledge bases used as maps to primary sources: HackTricks and PayloadsAllTheThings (community-maintained, GPL-3.0 family licensing for PayloadsAllTheThings) — consulted to confirm which weakness classes practitioners actively test for; every technique retained here is anchored to an OWASP, CWE, NIST, or tool-documentation source above.
 - Public SAST-triage practitioner writing on precision, recall, and baseline suppression — used for the direction of the triage guidance only; this skill deliberately avoids quoting any single study's percentage as a general fact.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

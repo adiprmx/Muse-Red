@@ -6,6 +6,7 @@ description: Assess operational technology and industrial control systems safely
 Passive-first assessment of industrial control environments without changing physical process state.
 
 ## Overview
+Level: Operator
 
 Operational technology (OT) controls physical processes: pumps, valves,
 turbines, conveyors, chemical dosing, power distribution, and building
@@ -468,3 +469,6 @@ Defensive guidance for the report:
       document-only, with limitations listed.
 - [ ] Captures and configurations stored, shared, and deleted per
       the data handling record.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

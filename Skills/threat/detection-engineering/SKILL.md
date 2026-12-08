@@ -7,6 +7,7 @@ description: Engineer, test, tune and retire portable detections using Sigma rul
 Build detections as tested, versioned software: behaviour first, evidence for every claim of coverage, and a lifecycle that retires rules as deliberately as it ships them.
 
 ## Overview
+Level: Operator
 
 | Element | Definition in this skill |
 |---|---|
@@ -707,3 +708,6 @@ Use the Evidence -> Finding -> Path structure for detection work.
 | Practitioner detection-engineering guidance (Vectra, Deepwatch, SenseOn and similar published lifecycle guides) | Lifecycle stage naming, detection-as-code practice, tuning and retirement discipline, cross-checked against the primary sources above |
 | David J. Bianco, The Pyramid of Pain (2013, updated 2014) | Durability ranking used to prioritise behaviour over indicators |
 | Lockheed Martin, Cyber Kill Chain (Hutchins, Cloppert and Amin, 2011) | The sequence model referenced for interruption points, with ATT&CK preferred for detailed mapping |
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

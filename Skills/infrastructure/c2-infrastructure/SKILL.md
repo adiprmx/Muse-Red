@@ -8,6 +8,7 @@ description: Design, build, test, and tear down command-and-control infrastructu
 Build disposable, well-documented command-and-control infrastructure for an authorized operation so its traffic can be controlled, observed, and detected.
 
 ## Overview
+Level: Advanced
 
 Command-and-control, or C2, is the channel through which an operator
 tasking reaches an implant or agent running in a target environment
@@ -513,3 +514,6 @@ Before closing the work, confirm each item:
 - [ ] Teardown closed the inventory: agents removed, credentials
       revoked, servers stopped, domains and records accounted for.
 - [ ] Defence notes name concrete detection and egress fixes.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

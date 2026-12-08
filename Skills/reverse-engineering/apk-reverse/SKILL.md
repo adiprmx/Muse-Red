@@ -901,3 +901,6 @@ Every named technique in this file is real and sourceable; nothing is invented f
 - AOSP DEX and ART documentation on multidex: native multidex from API 21 and class-loader behaviour for DexClassLoader, PathClassLoader, and InMemoryDexClassLoader.
 - Google Play Integrity API documentation (developer.android.com): server-assisted integrity verdicts replacing legacy SafetyNet Attestation.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

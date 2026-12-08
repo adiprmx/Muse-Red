@@ -892,3 +892,6 @@ and add false positives) — the disagreement is recorded in the
 relevant section and the primary source decided. Details that vary by
 build, such as the exact IO plug-in list or remote-debug backends, are
 scoped to confirmation on the installed build rather than asserted.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

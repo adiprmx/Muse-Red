@@ -7,6 +7,7 @@ description: Detect and confirm HTTP request smuggling and desync flaws includin
 Systematic, authorized methodology for finding, confirming, and reporting HTTP request smuggling and front-end / back-end desynchronization flaws at proof-of-concept level.
 
 ## Overview
+Level: Advanced
 
 HTTP request smuggling exists when two HTTP-aware components in a request chain disagree about where one request ends and the next begins. The front-end (CDN, reverse proxy, load balancer, WAF, or cache) forwards a byte stream to a back-end server. If both sides parse message framing differently, an attacker-controlled prefix can be left in the back-end socket buffer and interpreted as the start of the next victim's request.
 
@@ -448,3 +449,6 @@ Before closing the assessment, confirm each item:
 - [ ] Defence notes are specific to the observed variant.
 - [ ] Negative results are recorded for variants not found.
 - [ ] A retest plan with the exact probes is agreed.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -809,3 +809,6 @@ Authoritative and primary sources the expanded content is anchored to:
 - MITRE ATT&CK: T1557.004 (Evil Twin), T1557 (Adversary-in-the-Middle), T1040 (Network Sniffing), T1110 (Brute Force), T1078 (Valid Accounts), T1200 (Hardware Additions).
 - HackTricks wireless / 802.1X chapters and DEF CON Wireless Village practice — practitioner indexes for rogue-RADIUS and NAC-bypass workflows, cross-checked against the standards and research above.
 - Android enterprise Wi-Fi documentation (certificate validation requirements and the removal of the casual do-not-validate flow in Android 11-era enterprise configuration) and vendor MDM/GPO profile documentation for Windows, Apple, and Linux wpa_supplicant (`ca_cert`, `altsubject_match`, `domain_suffix_match`) validation fields.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

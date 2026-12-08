@@ -8,6 +8,7 @@ description: Classify vulnerabilities in authorized research using a consistent 
 A class name is a promise: it tells the reader what broke, why it broke, and what kind of fix will actually close the hole.
 
 ## Overview
+Level: Foundations
 
 Vulnerability classification is the shared language between the person who
 finds a bug, the engineer who fixes it, and the organization that tracks
@@ -517,3 +518,6 @@ Before submitting any classification work, confirm each line:
 - [ ] Reclassifications keep their history and reasons.
 - [ ] The register would let another analyst repeat the classification.
 - [ ] Records were delivered only through the agreed disclosure path.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

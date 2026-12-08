@@ -7,6 +7,7 @@ description: Test session management and cookie security for fixation, weak flag
 Hunt the session flaws that turn a valid login into someone else's session: fixation, leaky cookies, tokens stored where scripts can steal them, and sessions that never really die.
 
 ## Overview
+Level: Foundations
 
 A session is the application's memory of authentication. After a user
 proves who they are, the application issues a session identifier or
@@ -518,3 +519,6 @@ For the report's remediation section and for retest criteria:
 - [ ] Findings are written as Evidence -> Finding -> Path, with all
       session values redacted or fingerprinted.
 - [ ] Test sessions and tokens were revoked or destroyed at close.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

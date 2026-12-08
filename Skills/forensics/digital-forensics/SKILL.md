@@ -8,6 +8,7 @@ description: Preserve, image, and analyse digital evidence to an evidential stan
 Preserve evidence first, analyse copies second, and build a corroborated, time-ordered account of what happened that another examiner can reproduce.
 
 ## Overview
+Level: Operator
 
 Digital forensics is the disciplined identification, collection, acquisition,
 preservation, examination, analysis, and reporting of digital evidence. The
@@ -918,3 +919,6 @@ Tool documentation (behaviour cited from the projects themselves):
 - Yamato Security, Hayabusa (GPLv3), and WithSecure Labs, Chainsaw (GPLv3) — Sigma-based EVTX hunting and timeline output.
 - DFIR-IRIS documentation — case and evidence management with per-item SHA-256.
 - Bruce Nikkel, *Practical Forensic Imaging*, No Starch Press — open-tool imaging, write-blocking, and verification practice.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

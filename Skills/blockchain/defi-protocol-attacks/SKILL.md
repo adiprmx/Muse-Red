@@ -708,3 +708,6 @@ Contradictions resolved explicitly:
 | Compound Nov 2020 counted among "hacks" | It was a liquidation cascade from a single-source feed print, with no attacker theft established; catalogued as an oracle-design incident, explicitly not a theft |
 
 Cross-source syntheses applied in this skill: (1) The Phase 2 invariant list is assembled by generalising one invariant per incident family (solvency from Euler, pricing from bZx/Cream/Mango, governance timing from Beanstalk, bridge conservation from Wormhole/Ronin/Nomad) into a single pre-sweep checklist — no single source states the combined list. (2) The T2 four-step pattern frame (capital -> belief corruption -> extraction -> repayment) is a synthesis of the PeckShield/CertiK per-incident walkthroughs and the Qin et al. taxonomy, applied uniformly so incidents become comparable. (3) The defence table pairs each surface with controls drawn from the *post-incident changes the protocols themselves adopted* (Cream suspending wrappable collateral, Aave-style isolation and caps, Beanstalk-class snapshot/timelock redesigns, Nomad-class initialisation diffing) rather than from generic best-practice lists.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

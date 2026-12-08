@@ -8,6 +8,7 @@ description: Assess API abuse and rate limiting controls at proof level, coverin
 Measure whether an API's rate, quota, and concurrency controls actually hold under adversarial use, and prove gaps with small, safe, reproducible evidence.
 
 ## Overview
+Level: Operator
 
 Rate limiting is not one control. A production API usually stacks several
 different limiters that were configured at different times by different teams:
@@ -516,3 +517,6 @@ Report hygiene:
 - [ ] Total request volume for the assessment stated in the report.
 - [ ] Unproven concerns separated from verified findings.
 - [ ] Defence notes mapped to the specific failing layer for each finding.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -641,3 +641,6 @@ ERC-4337 and clear-signing behaviour, never as copied text and never
 as runtime dependencies. Where secondary reporting conflicted with
 primary sources, primary sources governed; where parties to an
 incident conflict, both accounts are retained.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

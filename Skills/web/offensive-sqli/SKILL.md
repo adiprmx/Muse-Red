@@ -8,6 +8,7 @@ description: SQL injection testing for authorized assessments: detect, confirm, 
 > Systematic, authorized proof-of-concept testing for SQL injection across error-based, blind, out-of-band, and ORM-mediated data access.
 
 ## Overview
+Level: Foundations
 
 SQL injection occurs when attacker-controlled input is incorporated into a SQL statement without adequate parameterization, allowing the structure of the query to change. The result can range from authentication bypass and data disclosure to unauthorized modification, depending on database privileges and application design. Modern stacks reduce classic injection through parameterized queries and ORMs, but injection persists in raw queries, dynamic ordering and filtering, search builders, reporting endpoints, stored procedures, and second-order flows.
 
@@ -448,3 +449,6 @@ Before closing any SQL injection work, confirm every item:
 - [ ] Impact separates proven facts from labeled inferences.
 - [ ] Remediation names parameterization and identifier allow-listing explicitly.
 - [ ] Retest steps are defined for the original proof and its variants.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

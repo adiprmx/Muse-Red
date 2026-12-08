@@ -900,3 +900,6 @@ Before claiming this assessment is complete, confirm each item honestly:
 - Graham Helton's January 2026 disclosure on nodes/proxy, cited as practitioner reporting on that grant's practical impact and flagged in the text for lab verification.
 - peirates, CDK, rbac-police and kubectl-who-can project documentation, consulted only as behaviour references for what enumeration tooling checks; no text or code copied, and none is a dependency of this methodology.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

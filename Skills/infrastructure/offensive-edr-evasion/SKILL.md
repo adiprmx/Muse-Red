@@ -799,3 +799,6 @@ Retention for the evidence pack follows the authorisation record; when it expire
 - LOLDrivers project (community-maintained catalogue) and Microsoft Vulnerable and Malicious Driver Reporting Center — driver hash indexes for BYOVD analytics.
 - Vendor threat reporting: Cisco Talos and Trend Micro on Qilin / Warlock BYOVD operations (2026 reporting) and Trend Micro on Kasseika (January 2024, viragt64.sys, process-termination counts as reported); Druva and Prophet Security BYOVD detection analyses (2026) for the heartbeat-loss and sequence-analytic framing.
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

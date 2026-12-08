@@ -7,6 +7,7 @@ description: Offensive testing of owned IoT and embedded devices across hardware
 > Test an owned embedded device from its debug pads to its cloud messages, proving each weakness on lab hardware.
 
 ## Overview
+Level: Foundations
 
 An IoT device is several targets stacked in one enclosure: a board with
 debug interfaces, a bootloader with its own trust decisions, firmware
@@ -518,3 +519,6 @@ Before closing an engagement using this skill, confirm every item:
 - [ ] Findings written as Evidence -> Finding -> Path, separating per-device proof from fleet inference.
 - [ ] Effective controls credited where they blocked, refused, or detected a technique.
 - [ ] No finding asserts impact on devices, brokers, or tenants outside the tested scope.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

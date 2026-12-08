@@ -820,3 +820,6 @@ Material describing GSM-only or SS7-only risk as the complete telecom
 threat picture is flagged as outdated wherever it would otherwise mislead
 a 5G assessment. Post-quantum migration of SUCI (ECIES) and N32 (TLS) is
 recorded as a GSMA-tracked planning surface, not as a present break.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

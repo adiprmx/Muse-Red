@@ -7,6 +7,7 @@ description: Test object-level authorization for IDOR flaws by enumerating refer
 Find object references the server trusts, then prove - with two controlled identities - whether authorization is actually checked per object.
 
 ## Overview
+Level: Foundations
 
 Insecure Direct Object References (IDOR), also grouped under Broken
 Object Level Authorization (BOLA), occur when an application uses a
@@ -503,3 +504,6 @@ For the report's remediation section and for retest criteria:
 - [ ] Impact claims match what was proven; bulk impact, if stated,
       is reasoned from feasibility, not harvested data.
 - [ ] Test objects were restored or accounted for at close.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

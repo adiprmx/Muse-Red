@@ -6,6 +6,7 @@ description: Reverse engineer custom DSL and bytecode virtual machines in JavaSc
 Recover the hidden program inside a custom interpreter: rebuild its instruction set from the handlers, then read its bytecode as a program again.
 
 ## Overview
+Level: Advanced
 A virtualized program ships two artefacts together.
 The first is an interpreter written in a host language the analyst can read.
 The second is bytecode: a flat stream of numbers whose meaning exists only in that interpreter.
@@ -798,3 +799,6 @@ Design guidance:
 - Practitioner analyses of JavaScript VM obfuscation and anti-bot scripts: Crawlex blog on JavaScript VM obfuscation (dispatcher, VPC, handler table, stack versus register machines, Kasada polymorphism, a register-style VM with roughly sixty handlers in a 2023 Nike.com analysis); Status403 on reversing anti-bot JavaScript and VM obfuscation (signal collection, payload encryption, token posting, Babel-based AST peeling, Restringer).
 - Tool documentation and research repositories used as learning indexes only: Triton (dynamic symbolic execution), angr, Miasm, Remill, VTIL-Core, NoVmp and NoVmpy (version-bound VMProtect devirtualization), VMHunt, Frida, QBDI, Unicorn, Qiling, D-810 and d810-ng, webcrack, REstringer and synchrony. Licences noted per project in the report accompanying this file.
 - MITRE ATT&CK: T1027 Obfuscated Files or Information and T1027.002 Software Packing, for the packing-versus-virtualization boundary.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

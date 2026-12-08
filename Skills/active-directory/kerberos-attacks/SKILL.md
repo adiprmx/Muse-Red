@@ -798,3 +798,6 @@ Practitioner and tooling behaviour references (learning indexes only; no text co
 
 Contradictions resolved in this file: published RC4-to-AES cracking ratios conflict across sources because of differing hardware and modes, so only the mechanism and direction are asserted; diamond and sapphire ticket descriptions conflict in secondary summaries, so the Unit 42 primary analysis governs (diamond edits a genuine ticket's PAC, sapphire transplants a genuine PAC obtained through S4U2Self with user-to-user authentication).
 
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -600,3 +600,6 @@ CALDERA documentation versions (2.x terminology pages still indexed)
 describe the same core concepts but may differ in UI and API detail from
 the 5.x Getting Started documentation; version-specific detail in a plan
 must be checked against the deployed server version.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

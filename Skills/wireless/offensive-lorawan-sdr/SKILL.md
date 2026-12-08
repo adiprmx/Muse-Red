@@ -10,6 +10,7 @@ see - for key provisioning, replay, and protocol weaknesses, starting
 receive-only and transmitting only in a shielded, authorized lab.
 
 ## Overview
+Level: Advanced
 
 Below 1 GHz and outside the familiar Wi-Fi/Bluetooth world sits a
 huge population of radios that were designed for range, battery life,
@@ -450,3 +451,6 @@ Before closing the engagement, confirm each item:
       destroyed or handed over at close.
 - [ ] Remediation verified by retest in the same containment, with
       the retest capture filed as evidence.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

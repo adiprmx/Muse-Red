@@ -6,6 +6,7 @@ description: Assess TLS and SSL services for protocol downgrade, certificate val
 Methodical, proof-of-concept level assessment of TLS services, covering protocol downgrade, certificate trust failures, and configuration flaws that undermine encrypted transport.
 
 ## Overview
+Level: Operator
 TLS protects most application traffic, yet its security depends entirely on
 negotiation, certificate validation, and configuration choices made by
 servers and clients. A service can offer strong ciphers and still be broken
@@ -518,3 +519,6 @@ Confirm every item before closing the assessment or submitting the report:
 - [ ] Exposed key material, if any, was handled and escalated exactly as
   the authorization record directed.
 - [ ] No third-party or excluded endpoint was actively probed.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -816,3 +816,6 @@ Outdated material is flagged where it appears: fixed-code and DIP-switch
 analysis applies to legacy and aftermarket systems, not modern OEM PEPS;
 2G-era assumptions about telematics connectivity do not describe current
 TCU designs, which are LTE / 5G based with 2G / 3G sunset varying by market.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
