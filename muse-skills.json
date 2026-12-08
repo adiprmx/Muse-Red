@@ -2,8 +2,8 @@
   "name": "Muse-Red",
   "total_skills": 122,
   "categories": 34,
-  "written": 78,
-  "validated": 78,
+  "written": 94,
+  "validated": 94,
   "categories_detail": [
     {
       "category": "web",
@@ -674,14 +674,14 @@
           "title": "LLM Security Testing",
           "focus": "OWASP LLM Top 10, prompt injection, RAG poisoning",
           "path": "Skills/ai-security/llm-security-testing/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "ai-agent-abuse",
           "title": "AI Agent Abuse",
           "focus": "Tool abuse, memory poisoning, agent hijacking",
           "path": "Skills/ai-security/ai-agent-abuse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -694,7 +694,7 @@
           "title": "OT / ICS Security",
           "focus": "Purdue model, PLC/SCADA, passive-first assessment",
           "path": "Skills/ot-ics/ot-ics-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -707,21 +707,21 @@
           "title": "Thick Client Security",
           "focus": "Desktop C/S, local storage, IPC, update channels",
           "path": "Skills/thick-client/thick-client-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "browser-extension-security",
           "title": "Browser Extension Security",
           "focus": "Chrome/Firefox extensions, MV3 workers, permission surface",
           "path": "Skills/thick-client/browser-extension-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "desktop-app-security",
           "title": "Desktop App Security",
           "focus": "Electron and native desktop attack surfaces",
           "path": "Skills/thick-client/desktop-app-security/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -734,70 +734,70 @@
           "title": "General Reverse Engineering",
           "focus": "GDB/Frida/angr, anti-analysis, cross-platform RE, CTF patterns",
           "path": "Skills/reverse-engineering/reverse-engineering-general/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "apk-reverse",
           "title": "APK Reverse Engineering",
           "focus": "APK unpacking, jadx, smali patching, Frida hooks, repackaging",
           "path": "Skills/reverse-engineering/apk-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "dotnet-reverse",
           "title": ".NET / C# Reverse Engineering",
           "focus": "dnSpyEx, deobfuscation, IL patching, Sharp* tool analysis",
           "path": "Skills/reverse-engineering/dotnet-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "js-reverse",
           "title": "JavaScript Reverse Engineering",
           "focus": "Browser signing, crypto parameter analysis, runtime sampling",
           "path": "Skills/reverse-engineering/js-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "ida-reverse",
           "title": "IDA Pro Reverse Engineering",
           "focus": "Decompilation, disassembly, data-flow, cross-references",
           "path": "Skills/reverse-engineering/ida-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "ghidra-reverse",
           "title": "Ghidra Reverse Engineering",
           "focus": "Open-source decompilation, headless analysis",
           "path": "Skills/reverse-engineering/ghidra-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "binary-ninja-reverse",
           "title": "Binary Ninja Reverse Engineering",
           "focus": "HLIL/MLIL/LLIL, Python API",
           "path": "Skills/reverse-engineering/binary-ninja-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "radare2-analysis",
           "title": "radare2 Analysis",
           "focus": "CLI binary recon, disassembly, patching",
           "path": "Skills/reverse-engineering/radare2-analysis/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "go-rust-reverse",
           "title": "Go / Rust Reverse Engineering",
           "focus": "Stripped binaries, pclntab, panic strings",
           "path": "Skills/reverse-engineering/go-rust-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "macos-reverse",
           "title": "macOS / Mach-O Reverse Engineering",
           "focus": "Code signing, ObjC/Swift, LaunchAgents, samples",
           "path": "Skills/reverse-engineering/macos-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "dsl-vm-reverse",

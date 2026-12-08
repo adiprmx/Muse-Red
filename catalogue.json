@@ -589,13 +589,13 @@
         "slug": "llm-security-testing",
         "title": "LLM Security Testing",
         "focus": "OWASP LLM Top 10, prompt injection, RAG poisoning",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "ai-agent-abuse",
         "title": "AI Agent Abuse",
         "focus": "Tool abuse, memory poisoning, agent hijacking",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -607,7 +607,7 @@
         "slug": "ot-ics-security",
         "title": "OT / ICS Security",
         "focus": "Purdue model, PLC/SCADA, passive-first assessment",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -619,19 +619,19 @@
         "slug": "thick-client-security",
         "title": "Thick Client Security",
         "focus": "Desktop C/S, local storage, IPC, update channels",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "browser-extension-security",
         "title": "Browser Extension Security",
         "focus": "Chrome/Firefox extensions, MV3 workers, permission surface",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "desktop-app-security",
         "title": "Desktop App Security",
         "focus": "Electron and native desktop attack surfaces",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -643,61 +643,61 @@
         "slug": "reverse-engineering-general",
         "title": "General Reverse Engineering",
         "focus": "GDB/Frida/angr, anti-analysis, cross-platform RE, CTF patterns",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "apk-reverse",
         "title": "APK Reverse Engineering",
         "focus": "APK unpacking, jadx, smali patching, Frida hooks, repackaging",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "dotnet-reverse",
         "title": ".NET / C# Reverse Engineering",
         "focus": "dnSpyEx, deobfuscation, IL patching, Sharp* tool analysis",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "js-reverse",
         "title": "JavaScript Reverse Engineering",
         "focus": "Browser signing, crypto parameter analysis, runtime sampling",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "ida-reverse",
         "title": "IDA Pro Reverse Engineering",
         "focus": "Decompilation, disassembly, data-flow, cross-references",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "ghidra-reverse",
         "title": "Ghidra Reverse Engineering",
         "focus": "Open-source decompilation, headless analysis",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "binary-ninja-reverse",
         "title": "Binary Ninja Reverse Engineering",
         "focus": "HLIL/MLIL/LLIL, Python API",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "radare2-analysis",
         "title": "radare2 Analysis",
         "focus": "CLI binary recon, disassembly, patching",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "go-rust-reverse",
         "title": "Go / Rust Reverse Engineering",
         "focus": "Stripped binaries, pclntab, panic strings",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "macos-reverse",
         "title": "macOS / Mach-O Reverse Engineering",
         "focus": "Code signing, ObjC/Swift, LaunchAgents, samples",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "dsl-vm-reverse",
