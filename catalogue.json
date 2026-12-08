@@ -703,31 +703,31 @@
         "slug": "dsl-vm-reverse",
         "title": "DSL VM Reverse Engineering",
         "focus": "Custom JS VMs, opcode analysis, risk-control engines",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "binary-diff",
         "title": "Binary Diffing",
         "focus": "Cross-version symbol migration, missing PDB inference",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "patch-diff-exploit",
         "title": "Patch Diff to Exploit",
         "focus": "Vendor patch analysis, vulnerability location, PoC development",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "protocol-reverse",
         "title": "Protocol Reverse Engineering",
         "focus": "Custom binary protocols, Protobuf/gRPC, PCAP layouts",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "anti-analysis-techniques",
         "title": "Anti-Analysis Techniques",
         "focus": "Debugger/VM detection, packing, obfuscation countermeasures",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -739,13 +739,13 @@
         "slug": "malware-analysis",
         "title": "Malware Analysis",
         "focus": "Six-stage analysis, sandbox orchestration, anti-analysis",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "malware-detection-content",
         "title": "Malware Detection Content",
         "focus": "YARA/Sigma authoring, detection validation",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -757,19 +757,19 @@
         "slug": "digital-forensics",
         "title": "Digital Forensics",
         "focus": "Disk/memory timelines, PCAP analysis, IR preservation",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "memory-forensics",
         "title": "Memory Forensics",
         "focus": "RAM acquisition and analysis, artefact recovery",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "incident-response",
         "title": "Incident Response",
         "focus": "Triage, containment, eradication, lessons learned",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -781,19 +781,19 @@
         "slug": "threat-hunting",
         "title": "Threat Hunting",
         "focus": "Hypothesis-driven hunting, detection engineering validation",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "threat-intelligence",
         "title": "Threat Intelligence & OSINT",
         "focus": "IOC enrichment, campaign correlation, independent verification",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "detection-engineering",
         "title": "Detection Engineering",
         "focus": "Sigma rules, detection-as-code, coverage mapping",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },
@@ -805,13 +805,13 @@
         "slug": "code-audit-sast",
         "title": "Source Code Security Audit",
         "focus": "Semgrep/CodeQL, dangerous APIs, auth review",
-        "status": "planned"
+        "status": "done"
       },
       {
         "slug": "secure-code-review",
         "title": "Secure Code Review",
         "focus": "Manual review methodology, ASVS mapping",
-        "status": "planned"
+        "status": "done"
       }
     ]
   },

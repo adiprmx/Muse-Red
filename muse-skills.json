@@ -1,9 +1,9 @@
 {
   "name": "Muse-Red",
-  "total_skills": 122,
-  "categories": 34,
-  "written": 94,
-  "validated": 94,
+  "total_skills": 124,
+  "categories": 35,
+  "written": 109,
+  "validated": 109,
   "categories_detail": [
     {
       "category": "web",
@@ -804,35 +804,35 @@
           "title": "DSL VM Reverse Engineering",
           "focus": "Custom JS VMs, opcode analysis, risk-control engines",
           "path": "Skills/reverse-engineering/dsl-vm-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "binary-diff",
           "title": "Binary Diffing",
           "focus": "Cross-version symbol migration, missing PDB inference",
           "path": "Skills/reverse-engineering/binary-diff/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "patch-diff-exploit",
           "title": "Patch Diff to Exploit",
           "focus": "Vendor patch analysis, vulnerability location, PoC development",
           "path": "Skills/reverse-engineering/patch-diff-exploit/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "protocol-reverse",
           "title": "Protocol Reverse Engineering",
           "focus": "Custom binary protocols, Protobuf/gRPC, PCAP layouts",
           "path": "Skills/reverse-engineering/protocol-reverse/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "anti-analysis-techniques",
           "title": "Anti-Analysis Techniques",
           "focus": "Debugger/VM detection, packing, obfuscation countermeasures",
           "path": "Skills/reverse-engineering/anti-analysis-techniques/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -845,14 +845,14 @@
           "title": "Malware Analysis",
           "focus": "Six-stage analysis, sandbox orchestration, anti-analysis",
           "path": "Skills/malware/malware-analysis/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "malware-detection-content",
           "title": "Malware Detection Content",
           "focus": "YARA/Sigma authoring, detection validation",
           "path": "Skills/malware/malware-detection-content/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -865,21 +865,21 @@
           "title": "Digital Forensics",
           "focus": "Disk/memory timelines, PCAP analysis, IR preservation",
           "path": "Skills/forensics/digital-forensics/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "memory-forensics",
           "title": "Memory Forensics",
           "focus": "RAM acquisition and analysis, artefact recovery",
           "path": "Skills/forensics/memory-forensics/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "incident-response",
           "title": "Incident Response",
           "focus": "Triage, containment, eradication, lessons learned",
           "path": "Skills/forensics/incident-response/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -892,21 +892,21 @@
           "title": "Threat Hunting",
           "focus": "Hypothesis-driven hunting, detection engineering validation",
           "path": "Skills/threat/threat-hunting/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "threat-intelligence",
           "title": "Threat Intelligence & OSINT",
           "focus": "IOC enrichment, campaign correlation, independent verification",
           "path": "Skills/threat/threat-intelligence/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "detection-engineering",
           "title": "Detection Engineering",
           "focus": "Sigma rules, detection-as-code, coverage mapping",
           "path": "Skills/threat/detection-engineering/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -919,14 +919,14 @@
           "title": "Source Code Security Audit",
           "focus": "Semgrep/CodeQL, dangerous APIs, auth review",
           "path": "Skills/code-audit/code-audit-sast/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         },
         {
           "slug": "secure-code-review",
           "title": "Secure Code Review",
           "focus": "Manual review methodology, ASVS mapping",
           "path": "Skills/code-audit/secure-code-review/SKILL.md",
-          "status": "planned"
+          "status": "validated"
         }
       ]
     },
@@ -1059,6 +1059,26 @@
           "title": "Game Security & Anti-Cheat",
           "focus": "Client trust flaws, memory manipulation, anti-cheat design",
           "path": "Skills/game/game-security-anticheat/SKILL.md",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "category": "purple-team",
+      "title": "Purple Team",
+      "skills": [
+        {
+          "slug": "purple-team-operations",
+          "title": "Purple Team Operations",
+          "focus": "ATT&CK-mapped adversary emulation with defenders, detection feedback loops, exercise design, detection/response measurement, continuous validation",
+          "path": "Skills/purple-team/purple-team-operations/SKILL.md",
+          "status": "planned"
+        },
+        {
+          "slug": "adversary-emulation-testing",
+          "title": "Adversary Emulation & Detection Testing",
+          "focus": "Atomic Red Team, MITRE CALDERA, emulation plans, atomic test coverage mapped to detections",
+          "path": "Skills/purple-team/adversary-emulation-testing/SKILL.md",
           "status": "planned"
         }
       ]
