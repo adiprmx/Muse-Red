@@ -713,7 +713,8 @@ Java.perform(function () {
   var seen = {};
   var clazz = target.class;
   var methods = clazz.getDeclaredMethods();
-  methods.forEach(function (m) {
+  for (var mi = 0; mi < methods.length; mi++) {
+    var m = methods[mi];
     var name = m.getName();
     if (seen[name]) return;
     seen[name] = true;
@@ -728,7 +729,7 @@ Java.perform(function () {
         return ret;
       };
     });
-  });
+  }
   console.log('[trace] DeviceChecks fully hooked');
 });
 ```
@@ -1503,7 +1504,7 @@ result.
 ```bash
 objection patchipa --source Example.ipa --codesign-signature 'Apple Development: Lab Dev (TEAMID1234)'
 # produces Example.objection.ipa; install with a device-management tool, then:
-objection -g com.example.app explore --gadget-host <device-ip>
+objection -N --host 192.0.2.10 -g com.example.app explore
 ```
 
   The re-signed build runs under a development profile: record that
