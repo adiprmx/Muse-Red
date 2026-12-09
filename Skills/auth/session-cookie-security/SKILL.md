@@ -570,7 +570,7 @@ Bounded lab proof (all hosts and accounts are yours):
 
 ```http
 HTTP/1.1 200 OK
-Host: blog.example.test
+Content-Type: text/html; charset=utf-8
 Set-Cookie: session=ATTACKER_KNOWN_VALUE; Domain=example.test; Path=/
 ```
 
