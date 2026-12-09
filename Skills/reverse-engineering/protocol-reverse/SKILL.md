@@ -196,7 +196,7 @@ Representative triage commands (documented `tshark` behaviour: `-r` reads a
 file, `-Y` is a display filter applied after dissection, `-T fields` with
 repeated `-e` prints named fields, `-z` requests statistics):
 
-```text
+```bash
 tshark -r capture.pcapng -q -z io,phs
 tshark -r capture.pcapng -q -z conv,tcp
 tshark -r capture.pcapng -q -z conv,udp
