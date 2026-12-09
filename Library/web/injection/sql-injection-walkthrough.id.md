@@ -1,7 +1,7 @@
 # Injeksi SQL, Langkah demi Langkah: Satu Bug, dari Kecurigaan Pertama sampai Perbaikan yang Benar
 
 *Anda di sini: Library ▸ Aplikasi Web ▸ Injeksi — naik ke [indeks Injeksi](README.id.md) · [cabang Web](../README.id.md) · [pintu depan Library](../../README.id.md)*
-**Tingkat: Mendalami** — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
+**Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
 Bab ini mengikuti satu bug kecil di satu halaman biasa, dari "ada yang aneh di sini" sampai "ini perbaikannya, dan ini cara kami membuktikan perbaikan itu bekerja." Halamannya adalah pencarian produk: Anda mengetik nomor produk, situs menampilkan produk itu. Tidak ada yang dramatis. Namun di baliknya, situs itu sedang mengajukan pertanyaan kepada basis datanya — dan cara situs menyusun pertanyaan itulah yang menentukan apakah seorang pengunjung bisa diam-diam menulis ulang pertanyaannya sendiri. Di akhir bab, Anda akan memahami, dari sudut pandang basis data itu sendiri, bagaimana penulisan ulang itu terjadi, bagaimana seorang penguji yang cermat menemukannya tanpa menimbulkan kerusakan, bagaimana mereka mencari tahu apa yang bersedia diungkapkan oleh basis data, bagaimana bug yang sama muncul ketika Anda membaca kode alih-alih mengutak-atik situs, dan bagaimana bug itu diperbaiki dengan benar — bukan ditambal, melainkan diperbaiki.
 
@@ -13,7 +13,8 @@ Bab ini mengikuti satu bug kecil di satu halaman biasa, dari "ada yang aneh di s
 
 Sebelum teknik apa pun, ada satu aturan yang menentukan apakah teknik itu adalah pengujian atau pelanggaran.
 
-Pengujian, dalam arti yang dipakai di sini, berarti: seseorang yang berhak mengatakan ya telah mengatakan ya, secara tertulis, tentang sistem tertentu, untuk jangka waktu tertentu, dan Anda bekerja di dalam apa yang mereka katakan.
+> [!CAUTION]
+> **Gerbangnya:** Pengujian, dalam arti yang dipakai di sini, berarti: seseorang yang berhak mengatakan ya telah mengatakan ya, secara tertulis, tentang sistem tertentu, untuk jangka waktu tertentu, dan Anda bekerja di dalam apa yang mereka katakan.
 
 Catatan tertulis itu — yang oleh skill buku ini disebut *catatan ruang lingkup* (scope record) — mencatat, minimal:
 
@@ -68,7 +69,7 @@ SELECT * FROM products WHERE id = 1;
 
 Baca dari kiri ke kanan: `SELECT *` berarti "beri saya semua kolom", `FROM products` menamai tabelnya, dan `WHERE id = 1` adalah syaratnya — hanya baris yang kolom `id`-nya sama dengan 1.
 
-Seluruh bab ini adalah variasi dari satu pertanyaan: *siapa yang boleh menulis kalimat itu?* Jika jawabannya "hanya sang pemrogram", halaman itu aman. Jika ketikan seorang pengunjung bisa menjadi bagian dari kalimat itu, pengunjung tersebut, dalam cara yang kecil tetapi nyata, ikut menulis instruksi kepada basis data. Keikutsertaan menulis itulah injeksi SQL.
+> Seluruh bab ini adalah variasi dari satu pertanyaan: *siapa yang boleh menulis kalimat itu?* Jika jawabannya "hanya sang pemrogram", halaman itu aman. Jika ketikan seorang pengunjung bisa menjadi bagian dari kalimat itu, pengunjung tersebut, dalam cara yang kecil tetapi nyata, ikut menulis instruksi kepada basis data. Keikutsertaan menulis itulah injeksi SQL.
 
 ## Pola yang rentan, dilihat dari kursi basis data
 
@@ -78,7 +79,7 @@ Basis data menerima sebuah kalimat SQL yang sudah jadi. Ia tidak menerima niat s
 
 Sekarang perhatikan bagaimana halaman kita menyusun kalimatnya dengan cara yang tidak aman.
 
-Sang pemrogram ingin nomor produk berasal dari permintaan. Permintaan membawanya sebagai *parameter* — nilai bernama yang ikut serta dalam permintaan, di sini terlihat di alamat itu sendiri sebagai `id=1`. Kebiasaan yang tidak aman, yang ditemukan dalam kode nyata di setiap era pemrograman web, adalah menyusun kalimat SQL dengan menempelkan teks: mengambil potongan SQL yang tetap, menempelkan nilai pengunjung di tengahnya, lalu menambahkan sisanya.
+Sang pemrogram ingin nomor produk berasal dari permintaan. Permintaan membawanya sebagai <mark>parameter</mark> — nilai bernama yang ikut serta dalam permintaan, di sini terlihat di alamat itu sendiri sebagai `id=1`. Kebiasaan yang tidak aman, yang ditemukan dalam kode nyata di setiap era pemrograman web, adalah menyusun kalimat SQL dengan menempelkan teks: mengambil potongan SQL yang tetap, menempelkan nilai pengunjung di tengahnya, lalu menambahkan sisanya.
 
 Dalam kata-kata, program melakukan ini:
 
@@ -98,6 +99,11 @@ Itulah keseluruhan kerentanannya, dinyatakan dengan gamblang:
 
 Pegang terus sudut pandang basis data itu. Setiap langkah penemuan di bawah ini hanyalah seorang penguji yang bertanya, dengan sopan dan dalam kenaikan yang kecil-kecil: "Apakah teks saya diperlakukan sebagai data, atau sebagian darinya dibaca sebagai tata bahasa?"
 
+```mermaid
+flowchart TD
+    A["1 · Petakan permukaan, ambil garis dasar"] --> B["2 · Penyelidikan pertama: satu tanda kutip"] --> C["3 · Benar dan salah: ajari halaman menjawab ya atau tidak"] --> D["4-6 · Baca kanalnya: kesalahan, perilaku, waktu"] --> E["7 · UNION: meminta seluruh baris sekaligus"] --> F["8 · Menemukan bug yang sama dengan membaca kode"] --> G["9 · Perbaikan yang benar"] --> H["10 · Uji ulang: membuktikan perbaikan"]
+```
+
 ## Langkah 1 — Petakan permukaan dan ambil garis dasar yang bersih
 
 Pengujian yang baik dimulai dengan membosankan, dengan sengaja.
@@ -108,7 +114,8 @@ Untuk setiap tempat, mereka mencatat setiap *vektor masukan*: setiap rute yang d
 
 Untuk setiap masukan mereka mencatat jenis nilai yang diharapkannya: bilangan bulat, kode pendek, tanggal, pilihan dari daftar tetap, atau teks bebas. Dan — ini bagian yang dilewati pemula dan tidak pernah dilewati profesional — mereka menangkap sebuah *garis dasar* (baseline): satu permintaan yang bersih dan jujur beserta respons lengkapnya, dicatat dengan kode status, panjang, waktu, dan penanda kunci di dalam isinya.
 
-Mengapa garis dasar penting, alasannya sederhana. Setiap klaim selanjutnya dalam kisah ini adalah perbandingan: "responsnya *berubah* ketika saya mengubah satu hal." Perubahan hanya terlihat terhadap keadaan normal yang tercatat. Tanpa garis dasar, setiap pengamatan adalah tebakan tentang seperti apa keadaan normalnya.
+> [!TIP]
+> Mengapa garis dasar penting, alasannya sederhana. Setiap klaim selanjutnya dalam kisah ini adalah perbandingan: "responsnya *berubah* ketika saya mengubah satu hal." Perubahan hanya terlihat terhadap keadaan normal yang tercatat. Tanpa garis dasar, setiap pengamatan adalah tebakan tentang seperti apa keadaan normalnya.
 
 Sang operator juga membentuk tebakan awal yang rendah hati tentang mesin basis data mana — perangkat lunak basis data dari vendor mana, seperti MySQL, PostgreSQL, Microsoft SQL Server, Oracle, atau SQLite — yang berada di belakang halaman, berdasarkan header, halaman kesalahan, dan sinyal teknologi. Tebakan diberi label tebakan. Mesin-mesin berbeda dalam rincian tata bahasa, dan langkah-langkah berikutnya akan membenarkan atau mengoreksi tebakan ini; tidak ada yang dibangun di atasnya untuk saat ini.
 
@@ -140,7 +147,8 @@ Pada halaman dalam kisah kita, jawabannya kembali sebagai sebuah kesalahan — d
 
 Kalimat itu adalah sidik jari. Ia unik bagi keluarga basis data MySQL (MySQL dan kerabat dekatnya MariaDB). Dalam satu langkah, sang operator mempelajari dua hal: masukan itu sangat mungkin mencapai kalimat SQL sebagai tata bahasa, dan mesin di sisi lain kemungkinan besar adalah MySQL.
 
-Namun perhatikan kedisiplinannya. Satu kesalahan adalah *petunjuk*, bukan temuan. Halaman kesalahan bisa ditiru, masukan bisa ditolak karena alasan yang tidak terkait, dan satu respons 500 tidak membuktikan apa pun dengan sendirinya. Skill yang diikuti bab ini tegas soal itu: peringatan pemindai saja adalah petunjuk, bukan temuan. Jadi sang operator terus mengajukan pertanyaan yang lebih kecil dan lebih tajam.
+> [!WARNING]
+> Namun perhatikan kedisiplinannya. Satu kesalahan adalah *petunjuk*, bukan temuan. Halaman kesalahan bisa ditiru, masukan bisa ditolak karena alasan yang tidak terkait, dan satu respons 500 tidak membuktikan apa pun dengan sendirinya. Skill yang diikuti bab ini tegas soal itu: peringatan pemindai saja adalah petunjuk, bukan temuan. Jadi sang operator terus mengajukan pertanyaan yang lebih kecil dan lebih tajam.
 
 Penyelidikan berikutnya adalah penyelidikan *seimbang* — masukan yang dirancang untuk memulihkan tata bahasa kalimat jika tanda kutip itu benar-benar merusaknya:
 
@@ -168,7 +176,7 @@ Diharapkan: baris produk normal kembali, karena komentar versi itu dijalankan da
 
 Berhentilah sejenak pada mengapa pasangan ini adalah bukti yang lebih kuat daripada kesalahan tadi.
 
-Teks kesalahan bisa dipalsukan oleh halaman kesalahan khusus. Komentar versi tidak bisa: tidak ada mesin lain yang menjalankannya, dan tidak ada aturan validasi masukan yang tak berdosa menghasilkan "baris muncul tepat ketika syaratnya benar dan lenyap tepat ketika syaratnya salah, melalui konstruksi khusus MySQL." Halaman itu telah menjadi sebuah *orakel* — sumber yang menjawab pertanyaan ya/tidak — dan jawabannya dikendalikan oleh syarat sang penguji.
+Teks kesalahan bisa dipalsukan oleh halaman kesalahan khusus. Komentar versi tidak bisa: tidak ada mesin lain yang menjalankannya, dan tidak ada aturan validasi masukan yang tak berdosa menghasilkan "baris muncul tepat ketika syaratnya benar dan lenyap tepat ketika syaratnya salah, melalui konstruksi khusus MySQL." Halaman itu telah menjadi sebuah <mark>orakel</mark> — sumber yang menjawab pertanyaan ya/tidak — dan jawabannya dikendalikan oleh syarat sang penguji.
 
 Inilah juga saat sang operator mulai memakai kosakata *kanal*: rute kembalinya informasi.
 
@@ -382,7 +390,8 @@ Perangkap yang memproduksi temuan palsu di sini patut disebutkan namanya, karena
 
 Satu peringatan khusus mesin dari skill: `SLEEP` MySQL di dalam kueri yang mengembalikan banyak baris akan tidur *per baris*, sehingga penundaan "dua detik" bisa berlipat. Kunci jumlah baris dengan konteks di sekitarnya — pencarian ID tunggal seperti milik kita — atau pengukurannya tidak berarti.
 
-Dan aturan tetapnya, sekali lagi: pembuktian berbasis waktu adalah kanal buta yang paling mengganggu. Utamakan orakel boolean atau kesalahan kapan pun mereka ada, gunakan penundaan terkecil yang melampaui jitter — biasanya dua sampai lima detik untuk pembuktian, jangan pernah puluhan secara bawaan — dan berhenti segera jika penundaan mulai mengantre bagi pengguna lain.
+> [!IMPORTANT]
+> Dan aturan tetapnya, sekali lagi: pembuktian berbasis waktu adalah kanal buta yang paling mengganggu. Utamakan orakel boolean atau kesalahan kapan pun mereka ada, gunakan penundaan terkecil yang melampaui jitter — biasanya dua sampai lima detik untuk pembuktian, jangan pernah puluhan secara bawaan — dan berhenti segera jika penundaan mulai mengantre bagi pengguna lain.
 
 ## Langkah 7 — Meminta seluruh baris sekaligus: apa yang sebenarnya dilakukan UNION
 
@@ -595,6 +604,11 @@ Tiga pelajaran tinjauan layak ditekankan, karena masing-masing telah menyembunyi
 ## Langkah 9 — Perbaikan yang benar: pisahkan kalimat dari nilai
 
 Sekarang perbaikannya, dan ada baiknya memahami *mengapa* ia bekerja, karena alasan itulah yang membedakan perbaikan dari filter.
+
+```diff
+- Bukan filter dan bukan daftar blokir di depan kalimat yang ditempel
++ Memisahkan kalimat dari nilai, sehingga tata bahasa ditetapkan sebelum teks pengunjung mana pun tiba
+```
 
 Pola yang rentan menempelkan kalimat dan nilai menjadi satu teks *sebelum* basis data melihatnya, sehingga basis data tidak bisa membedakan tata bahasa dari data. Perbaikan yang benar — *kueri terparameterisasi*, juga disebut *pernyataan yang disiapkan* (prepared statement) — membalik urutan kejadiannya:
 

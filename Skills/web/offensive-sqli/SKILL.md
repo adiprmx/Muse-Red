@@ -8,7 +8,8 @@ description: SQL injection testing for authorized assessments: detect, confirm, 
 > Systematic, authorized proof-of-concept testing for SQL injection across error-based, blind, out-of-band, and ORM-mediated data access.
 
 ## Overview
-Level: Foundations
+
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 SQL injection occurs when attacker-controlled input is incorporated into a SQL statement without adequate parameterization, allowing the structure of the query to change. The result can range from authentication bypass and data disclosure to unauthorized modification, depending on database privileges and application design. Modern stacks reduce classic injection through parameterized queries and ORMs, but injection persists in raw queries, dynamic ordering and filtering, search builders, reporting endpoints, stored procedures, and second-order flows.
 
@@ -22,7 +23,7 @@ Key concepts the tester must hold throughout:
 - Engine: MySQL/MariaDB, PostgreSQL, Microsoft SQL Server, Oracle, SQLite, and compatible derivatives differ in syntax, functions, error text, and metadata.
 - Privilege context: the database account used by the application determines what a confirmed injection could reach; record it when it can be proven safely, and never assume it.
 
-A finding is only complete when the injection point, context, channel, engine, and reproducible differential are all recorded. A scanner alert alone is a lead, not a finding.
+> **The principle:** A finding is only complete when the injection point, context, channel, engine, and reproducible differential are all recorded. A scanner alert alone is a lead, not a finding.
 
 ## When to use
 
@@ -44,7 +45,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single injection probe until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single injection probe until this record exists.
 
 Record, at minimum:
 
@@ -72,6 +74,11 @@ Authorization rules:
 - Treat any real personal data encountered incidentally as sensitive evidence: minimize, redact in reports, and handle per the engagement data rules.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the data-access surface"] --> B["2 · Detect candidate injection points"] --> C["3 · Confirm and classify the channel"] --> D["4 · Fingerprint the engine and context"] --> E["5 · Characterize impact at proof depth"] --> F["6 · Validate defenses and variants"] --> G["7 · Document, report, and retest"]
+```
 
 ### Phase 1 - Map the data-access surface
 
@@ -340,7 +347,8 @@ State inferred impact as inferred. A report that separates proven impact from pl
 
 ## Tooling
 
-Use tools to repeat and measure precisely, not to replace manual confirmation. Every automated claim must be reproduced manually before it becomes a finding.
+> [!TIP]
+> Use tools to repeat and measure precisely, not to replace manual confirmation. Every automated claim must be reproduced manually before it becomes a finding.
 
 | Tool | Use in this skill | Discipline |
 |---|---|---|

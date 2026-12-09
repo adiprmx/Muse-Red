@@ -1,7 +1,7 @@
 # SQL Injection, Step by Step: One Bug, From First Suspicion to Proper Fix
 
 *You are here: Library ▸ Web Application ▸ Injection — up to the [Injection index](README.md) · [Web branch](../README.md) · [Library front door](../../README.md)*
-**Level: Going deeper** — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
+**Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
 This chapter follows one small bug on one ordinary page, all the way from "something looks odd here" to "here is the fix, and here is how we proved the fix works." The page is a product lookup: you type a product number, the site shows you that product. Nothing dramatic. And yet, underneath, the site is asking its database a question — and the way it builds that question decides whether a visitor can quietly rewrite the question itself. By the end you will understand, from the database's own point of view, how that rewriting happens, how a careful tester discovers it without causing harm, how they work out what the database is willing to reveal, how the same bug shows up when you read code instead of poking a website, and how it is fixed properly — not papered over, fixed.
 
@@ -13,7 +13,8 @@ This chapter follows one small bug on one ordinary page, all the way from "somet
 
 Before any technique, there is a rule that decides whether the technique is testing or trespassing.
 
-Testing, in the sense used here, means this: someone who has the right to say yes has said yes, in writing, about specific systems, for a specific window of time, and you work inside what they said.
+> [!CAUTION]
+> **The gate:** Testing, in the sense used here, means this: someone who has the right to say yes has said yes, in writing, about specific systems, for a specific window of time, and you work inside what they said.
 
 That written record — the reference this book's skill calls the *scope record* — captures, at minimum:
 
@@ -69,7 +70,7 @@ SELECT * FROM products WHERE id = 1;
 
 Read it left to right: `SELECT *` means "give me all the columns," `FROM products` names the table, and `WHERE id = 1` is the condition — only rows whose `id` column equals 1.
 
-Everything in this chapter is a variation on one question: *who gets to write that sentence?* If the answer is "only the programmer," the page is safe. If a visitor's typing can become part of the sentence, the visitor is, in a small but real way, co-authoring instructions to the database. That co-authorship is SQL injection.
+> Everything in this chapter is a variation on one question: *who gets to write that sentence?* If the answer is "only the programmer," the page is safe. If a visitor's typing can become part of the sentence, the visitor is, in a small but real way, co-authoring instructions to the database. That co-authorship is SQL injection.
 
 ## The vulnerable pattern, seen from the database's chair
 
@@ -79,7 +80,7 @@ The database receives a finished sentence of SQL text. It does not receive the p
 
 Now watch how our page builds its sentence in the unsafe way.
 
-The programmer wants the product number to come from the request. The request carries it as a *parameter* — a named value riding along with the request, here visible in the address itself as `id=1`. The unsafe habit, found in real code in every era of web programming, is to build the SQL sentence by gluing text together: take a fixed piece of SQL, stick the visitor's value into the middle, then add the rest.
+The programmer wants the product number to come from the request. The request carries it as a <mark>parameter</mark> — a named value riding along with the request, here visible in the address itself as `id=1`. The unsafe habit, found in real code in every era of web programming, is to build the SQL sentence by gluing text together: take a fixed piece of SQL, stick the visitor's value into the middle, then add the rest.
 
 In words, the program does this:
 
@@ -100,6 +101,11 @@ That is the whole vulnerability, stated plainly:
 
 Hold onto the database's point of view. Every discovery step below is just a tester asking, politely and in tiny increments: "Was my text treated as data, or did some of it get read as grammar?"
 
+```mermaid
+flowchart TD
+    A["1 · Map the surface, take a baseline"] --> B["2 · First probe: one quote mark"] --> C["3 · True and false: build the oracle"] --> D["4-6 · Read the channel: errors, behaviour, timing"] --> E["7 · UNION: ask for a whole row"] --> F["8 · Find it by reading code"] --> G["9 · The proper fix"] --> H["10 · Retest: prove the fix"]
+```
+
 ## Step 1 — Map the surface and take a clean baseline
 
 Good testing starts boring, on purpose.
@@ -110,7 +116,8 @@ For each place, they list every *input vector*: every route by which a visitor's
 
 For each input they note what kind of value it expects: a whole number, a short code, a date, a choice from a fixed list, or free text. And — this is the part beginners skip and professionals never do — they capture a *baseline*: one clean, honest request and its full response, recorded with its status code, its length, its timing, and the key markers in its body.
 
-Why the baseline matters is simple. Every later claim in this story is a comparison: "the response *changed* when I changed one thing." A change is only visible against a recorded normal. Without a baseline, every observation is a guess about what normal would have looked like.
+> [!TIP]
+> Why the baseline matters is simple. Every later claim in this story is a comparison: "the response *changed* when I changed one thing." A change is only visible against a recorded normal. Without a baseline, every observation is a guess about what normal would have looked like.
 
 The operator also forms an early, humble guess about which database engine — which vendor's database software, such as MySQL, PostgreSQL, Microsoft SQL Server, Oracle, or SQLite — sits behind the page, based on headers, error pages, and technology signals. A guess is labelled a guess. Engines differ in grammar details, and later steps will confirm or correct this one; nothing is built on it yet.
 
@@ -142,7 +149,8 @@ On the page in our story, the answer comes back as an error — and not just any
 
 That sentence is a fingerprint. It is unique to the MySQL family of databases (MySQL and its close relative MariaDB). In one step, the operator has learned two things: the input very likely reaches the SQL sentence as grammar, and the engine on the other side is probably MySQL.
 
-Notice the discipline, though. One error is a *lead*, not a finding. Error pages can be imitated, inputs can be rejected for unrelated reasons, and a single 500 response proves nothing by itself. The skill this chapter follows is blunt about it: a scanner alert alone is a lead, not a finding. So the operator keeps asking smaller, sharper questions.
+> [!WARNING]
+> Notice the discipline, though. One error is a *lead*, not a finding. Error pages can be imitated, inputs can be rejected for unrelated reasons, and a single 500 response proves nothing by itself. The skill this chapter follows is blunt about it: a scanner alert alone is a lead, not a finding. So the operator keeps asking smaller, sharper questions.
 
 The next probes are *balanced* probes — inputs designed to restore the sentence's grammar if the quote really is breaking it:
 
@@ -170,7 +178,7 @@ Expected: the normal product row returns, because the version comment executed a
 
 Pause on why this pair is stronger evidence than the error was.
 
-Error text can be faked by a custom error page. A version comment cannot: no other engine runs it, and no innocent input-validation rule produces "the row appears exactly when the condition is true and vanishes exactly when it is false, through a MySQL-only construct." The page has become an *oracle* — a source that answers yes/no questions — and the answer is controlled by the tester's condition.
+Error text can be faked by a custom error page. A version comment cannot: no other engine runs it, and no innocent input-validation rule produces "the row appears exactly when the condition is true and vanishes exactly when it is false, through a MySQL-only construct." The page has become an <mark>oracle</mark> — a source that answers yes/no questions — and the answer is controlled by the tester's condition.
 
 This is also the moment the operator starts using the vocabulary of *channels*: the routes by which information comes back.
 
@@ -384,7 +392,8 @@ The traps that manufacture false findings here are worth naming, because every o
 
 One engine-specific caution from the skill: MySQL's `SLEEP` inside a query that returns many rows sleeps *per row*, so a "two-second" delay can multiply. Pin the row count with the surrounding context — a single-ID lookup like ours — or the measurement is meaningless.
 
-And the standing rule, again: time-based proofs are the most disruptive blind channel. Prefer boolean or error oracles whenever they exist, use the smallest delay that clears the jitter — typically two to five seconds for a proof, never tens by default — and stop immediately if delays begin to queue up for other users.
+> [!IMPORTANT]
+> And the standing rule, again: time-based proofs are the most disruptive blind channel. Prefer boolean or error oracles whenever they exist, use the smallest delay that clears the jitter — typically two to five seconds for a proof, never tens by default — and stop immediately if delays begin to queue up for other users.
 
 ## Step 7 — Asking for a whole row at once: what UNION really does
 
@@ -597,6 +606,11 @@ Three review lessons deserve emphasis, because each has hidden a real bug behind
 ## Step 9 — The proper fix: separate the sentence from the values
 
 Now the repair, and it is worth understanding *why* it works, because the why is what separates a fix from a filter.
+
+```diff
+- Not a filter and not a blocklist in front of the glued sentence
++ Separating the sentence from the values, so the grammar is fixed before any visitor text arrives
+```
 
 The vulnerable pattern glued the sentence and the values into one text *before* the database saw them, so the database could not tell grammar from data. The proper fix — *parameterized queries*, also called *prepared statements* — reverses the order of events:
 
