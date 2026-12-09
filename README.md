@@ -38,7 +38,7 @@ One master `SKILL.md` at the root maps and routes the entire library. Each speci
 
 ## The scoreboard
 
-Measured head-to-head against the largest comparable library — the incumbent in red, still moving at a snail's pace (full census of every file, December 2026):
+Measured head-to-head against the largest comparable library, **the incumbent in red** (full census of every file, December 2026):
 
 | Metric | **Muse-Red** | The incumbent |
 |---|---:|---:|
