@@ -9921,7 +9921,7 @@ reading.
 
 A minimal client-side sketch, at the level of the native calls involved, looks like this in outline:
 
-```c
+```text
 // Outline only: names and order are the point, not a compilable sample.
 // 1. Describe the connection message (protocol version, requested caps).
 // 2. Initialise an ALPC message-attribute buffer for the connect.
@@ -9935,7 +9935,7 @@ A minimal client-side sketch, at the level of the native calls involved, looks l
 
 And the matching server outline:
 
-```c
+```text
 // Outline only.
 // 1. NtAlpcCreatePort(&connPort, &portName, &portAttrs) publishes
 //    the named connection port under its security descriptor.
