@@ -624,6 +624,394 @@ Validation and lookup:
 - Capability required: verify hashes, signatures, and file identity locally before trusting external reputation.
 - Examples: operating-system signature verification utilities (such as Sigcheck from Sysinternals on Windows), local hash utilities, and your threat intelligence platform of record for indicator context.
 
+## Operations deep dives
+
+The sections above define the investigation method. The sections below are the standing operations that keep the platform trustworthy between incidents: sensor lifecycle, detection content lifecycle, queue operations, per-telemetry investigation workflows with working queries, response tradecraft, the platform protection features (ASR, controlled folder access, exploit protection), multi-tenant patterns, and the failure modes that quietly degrade programmes.
+
+### Sensor deployment rings and version governance
+
+Treat the sensor like production software with a blast radius, because it is one: a defective sensor update can impair thousands of endpoints at once, and a sensor fleet left unpatched carries known detection gaps.
+
+- Ring structure. Maintain at least three rings: a lab ring (test machines and representative images), a pilot ring (IT and security staff workstations plus a sample of each server role, roughly 1–5% of the fleet), and a broad ring (everyone else). Promote on evidence, not on calendar: a ring advances when the pilot ring shows no new sensor-health regressions, no CPU or boot-time regression beyond the agreed threshold, and no spike in tamper or crash events for a defined soak period (48–72 hours is a workable default for client operating systems, longer for servers).
+- Health gates between rings. The gate metrics are queryable, not impressions. On Defender, current state per device is in the DeviceInfo advanced hunting table:
+
+```kusto
+DeviceInfo
+| where Timestamp > ago(1d)
+| summarize arg_max(Timestamp, *) by DeviceId
+| summarize Devices = count() by SensorHealthState, OnboardingStatus
+| order by Devices desc
+```
+
+Healthy fleets show the overwhelming majority as Active and Onboarded. Any growth in "Impaired communications", "Impaired functionality", or "No sensor data" during a ring promotion halts the promotion until explained.
+
+- Version lag as a tracked number. Record median and 90th-percentile sensor version lag against the approved version weekly. A fleet where the median is current but the tail is six months old has a coverage problem concentrated exactly where nobody looks: rarely used servers, lab machines, and laptops that are offline during update windows.
+- Rollback and pause. Know, before you need it, how your platform pauses a rollout and whether sensor downgrade is supported or requires reinstall. Record the procedure in the runbook; discovering it during a bad update doubles the incident.
+- Change records. Every ring promotion is a change with a ticket, so that when an incident timeline crosses a sensor update, the operator can distinguish "the sensor changed" from "the adversary acted" — the two produce superficially similar health and telemetry gaps.
+
+### Tamper protection management
+
+Tamper protection is the control that keeps endpoint policy endpoint-proof: with it on, local administrators (and malware running as one) cannot disable real-time protection, modify exclusions, or change security settings outside the management plane. Operating it well is mostly about the exceptions process.
+
+- Default posture: on, everywhere, managed centrally (Intune, Group Policy, or the Defender portal for Defender; console policy for other platforms). A device where tamper protection is off is a finding, reported alongside sensor health, not a configuration footnote.
+- Troubleshooting mode is the sanctioned exception. Defender's troubleshooting mode lets an authorised administrator make temporary local changes on a device for diagnosis; it is time-boxed (up to 12 hours) and requested through the Defender portal. The operational rule: troubleshooting mode is granted per device, per ticket, and its expiry is verified. A device still in troubleshooting mode at the next health review is escalated, because the window it opens is exactly the window an intruder needs.
+- Tamper attempts are telemetry. Attempts to stop the sensor or modify protected settings surface as tamper and health events in the console. Triage them like detections: most are curious administrators or broken scripts, but the pattern — repeated attempts from one host or one account — is an impairment precursor and maps to ATT&CK T1562.001 when adversarial.
+- Build and recovery edge cases. Devices reimaged, restored from backup, or migrated between tenants can silently lose tamper protection state. Add "tamper protection verified on" to the post-build checklist and to the recovery validation phase of any incident that touched the host.
+
+### Exclusion governance as a risk process
+
+The Techniques section states the discipline rules; this is the operating process that enforces them at scale.
+
+1. Intake. Exclusion requests arrive on a form, not in chat: requester, business justification, exact path, process, hash, or signer, device group scope, protection layers affected, expected duration, and the vendor or engineering evidence that the exclusion is required. Incomplete forms are returned, not negotiated in the console.
+2. Risk scoring. Score each request on three axes before approval: writability (can standard users write to the excluded path?), executability (can the excluded item run arbitrary code — interpreters, shells, and script hosts score maximum), and scope (single device group versus fleet-wide). Any request scoring maximum on writability or executability requires senior security approval with written risk acceptance, regardless of the requester's seniority.
+3. Compensating monitoring. Every approved broad exclusion ships with a watch: a scheduled hunt over the excluded territory (see the hunting integration section) searching for processes other than the intended one writing to or executing from the excluded path. An exclusion without a watch is an unmonitored blind spot.
+4. Expiry mechanics. Exclusions are created with an expiry or review date, and the register — not memory — drives renewal reviews. Renewal requires the requester to re-justify; silence expires the exclusion. Track "exclusions expired without review" as a defect count, not an administrative statistic.
+5. Register reconciliation. Monthly, export the platform's actual exclusion set and diff it against the approved register. Differences in either direction are findings: unregistered exclusions are unauthorised blind spots; registered-but-absent exclusions mean the business problem silently returned as alert noise or broken software.
+
+### Detection content lifecycle
+
+Detections are content with a lifecycle, and operations owns most of it. Rule authoring syntax and Sigma conversion belong to the detection-engineering skill; this section is the operational lifecycle wrapped around that work.
+
+- Intake of detection ideas. Sources: incident findings (the Phase 7 feedback loop), hunt promotions, threat intelligence behaviours, and vendor gaps observed in validation exercises. Each idea is recorded with the behaviour it targets, the ATT&CK technique it maps to, the telemetry it needs, and the benign triggers expected in this fleet — a detection whose benign triggers nobody listed will be tuned blind later.
+- Authoring workflow. Detections are managed as code (detection-as-code): the rule lives in version control, is reviewed like code, is tested against recorded benign and malicious telemetry samples before deployment, and ships first in alert-only or low-severity mode where the platform supports staged rollout. The deployment record links rule version, author, reviewer, test evidence, and the incident or intelligence that motivated it.
+- False-positive taxonomy. Disposition every closed alert into exactly one class, because each class has a different fix:
+  - True positive, malicious: the behaviour occurred and was hostile. Fix: none to the rule; record it as detection success.
+  - True positive, benign: the behaviour occurred exactly as the rule describes and is legitimate here (an administration tool doing administration things). Fix: scope an entity-level exception or add environment context to the rule; do not weaken the logic for everyone.
+  - False positive, logic error: the rule matched something its author did not intend — an over-broad path match, a missing parent-process constraint. Fix: correct the rule. An exception here papers over a defect that will recur in new shapes.
+  - False positive, telemetry artefact: the event matched because of how the sensor records the world — a brokered parent process, a system binary renamed during servicing. Fix: rule or platform context, documented so the next operator recognises the artefact class.
+- Tuning backlog. Maintain a ranked backlog: detections ordered by alert volume × benign rate × analyst minutes per disposition. Work the top of the list weekly. A detection generating 400 benign alerts a month at 6 minutes each consumes roughly 40 analyst-hours a month; that arithmetic, not frustration, is the case for tuning it first.
+- Retirement. Detections whose telemetry source vanished, whose threat is obsolete, or whose signal is fully duplicated by a platform detection are retired through the same review as creation. Unowned zombie rules still fire, still page, and still teach analysts to ignore the queue.
+- Validation. Periodically re-test production detections against known-bad behaviour in a lab (Atomic Red Team-style technique tests are the common pattern) and confirm the alert fires, routes to the right queue, and carries enough evidence to triage. A detection that exists but no longer fires is worse than none: it is still counted in coverage reporting.
+
+### Alert queue operations and SLA design
+
+- Queue segmentation. Work the queue by severity lanes, not as one list. Critical and high alerts get a named owner on receipt; medium alerts are batched into triage blocks; low and informational alerts are reviewed in aggregate for pattern — a rising low-severity trend is often a tuning problem or intrusion probing, and is invisible if each alert is closed individually.
+- SLA design (a starting point; adjust to staffing reality and record the adjustment). Critical: triage verdict within 15 minutes, containment decision within 1 hour. High: verdict within 1 hour, containment decision within 4 hours. Medium: verdict within 1 business day. Low: disposition within 5 business days, or governed auto-closure with sampled human review. The SLAs that matter are time-to-verdict and time-to-containment-decision, not time-to-close: closing is paperwork, verdicts are safety.
+- Measure from platform timestamps, not ticket edits: alert creation to first recorded disposition for verdict time; malicious-verdict timestamp to verified containment action for containment time. On Defender XDR the raw material is the AlertInfo table; a queue-shape view starts as:
+
+```kusto
+AlertInfo
+| where Timestamp > ago(30d)
+| summarize Alerts = count() by Severity, Category, DetectionSource
+| order by Severity asc, Alerts desc
+```
+
+- Handoff discipline. Alerts do not hand off as "still looking at it". A handoff carries: current verdict and confidence, evidence gathered, searches already run (so they are not repeated), containment state, and the specific next question. Across shifts and time zones this is the difference between an investigation and a relay race that drops the baton nightly.
+- Queue hygiene metrics: alerts awaiting first touch older than their lane SLA (the ageing count), alerts reopened after closure, and percentage of alerts closed without disposition. All three are reviewed weekly by the queue lead; all three predict alert fatigue before analysts report it.
+
+### Investigation workflow: process tree and command-line analytics
+
+Given a suspicious process instance, the workflow is mechanical:
+
+1. Anchor the instance by its unique process identifier and creation time, then pull the full descendant set for the session window, not just direct children — payload chains hide at grandchild depth.
+2. Extract every distinct command line in the tree and read them as the intruder's script: discovery commands reveal what they were looking for; encoded or concatenated strings reveal what they were hiding.
+3. For each node, record signer, path class (system directory, program files, user-writable, temporary), and fleet prevalence of the exact command line, not just the binary: `powershell.exe` is everywhere, while `powershell.exe -nop -w hidden -enc` followed by a long base64 string is a fingerprint.
+
+Command-line analytics that pay rent as standing queries. Encoded and download-cradle PowerShell across the fleet:
+
+```kusto
+DeviceProcessEvents
+| where Timestamp > ago(7d)
+| where FileName in~ ("powershell.exe", "pwsh.exe")
+| where CommandLine has_any ("-EncodedCommand", "-enc ", "FromBase64String", "DownloadString", "DownloadFile", "Invoke-Expression", "Net.WebClient")
+| project Timestamp, DeviceName, AccountName, CommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine
+| order by Timestamp desc
+```
+
+Office applications spawning execution children — the delivery pattern behind most attachment-borne intrusions:
+
+```kusto
+DeviceProcessEvents
+| where Timestamp > ago(7d)
+| where InitiatingProcessFileName in~ ("winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "msaccess.exe", "visio.exe")
+| where FileName in~ ("cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "certutil.exe")
+| summarize Executions = count(), Devices = dcount(DeviceName), FirstSeen = min(Timestamp), LastSeen = max(Timestamp) by InitiatingProcessFileName, FileName, CommandLine
+| order by Devices asc, Executions desc
+```
+
+Reading the output: the high-device-count rows are the fleet's software baseline; the single-device rows with interpreter children are investigations. Record the baseline rows into the benign-pattern register rather than re-deriving them on every run.
+
+### Investigation workflow: network connection correlation
+
+The endpoint's decisive advantage is attribution: every connection has an owning process. The workflow:
+
+1. From the process tree, list every external destination the tree touched, with first and last connection time per process. A process that connected before it wrote its payload file tells a download story; one that connected only after tells a command-and-control or exfiltration story. The file/network ordering is the finding.
+2. Check destination prevalence fleet-wide. A domain contacted by 40% of the fleet is infrastructure; a domain contacted by one host, first seen today, is a lead.
+3. Assess periodicity and volume shape. Regular-interval small connections from a non-browser process are beacon-shaped; a single large outbound transfer shortly after archive-file creation is exfiltration-shaped. State the shape in the finding rather than asserting the conclusion outright.
+
+Rare-destination screen — public destinations touched by very few devices, per owning process:
+
+```kusto
+DeviceNetworkEvents
+| where Timestamp > ago(7d)
+| where RemoteIPType == "Public"
+| where ActionType == "ConnectionSuccess"
+| summarize Devices = dcount(DeviceName), Connections = count(), FirstSeen = min(Timestamp), LastSeen = max(Timestamp) by InitiatingProcessFileName, RemoteIP, RemotePort
+| where Devices <= 3
+| order by Devices asc, Connections desc
+```
+
+Beacon-shape screen — many connections spread over hours from one process to one destination:
+
+```kusto
+DeviceNetworkEvents
+| where Timestamp > ago(24h)
+| where RemoteIPType == "Public"
+| where ActionType == "ConnectionSuccess"
+| summarize Connections = count(), First = min(Timestamp), Last = max(Timestamp) by DeviceName, InitiatingProcessFileName, RemoteIP, RemotePort
+| extend WindowMinutes = datetime_diff("minute", Last, First)
+| where Connections >= 20 and WindowMinutes >= 120
+| extend MeanIntervalMinutes = round(WindowMinutes * 1.0 / Connections, 1)
+| order by Connections desc
+```
+
+Caveat recorded with any beacon finding: update checks, product telemetry, and presence clients are legitimately periodic. The discriminator is the owning process and the destination's baseline, not periodicity alone.
+
+### Investigation workflow: file and registry timeline building
+
+When the question is "what did this host do between T1 and T2", build one merged timeline instead of four separate console views. In advanced hunting the union pattern is:
+
+```kusto
+let TargetDevice = "WS-1042";
+let WindowStart = datetime(2026-03-14T08:00:00Z);
+let WindowEnd = datetime(2026-03-14T12:00:00Z);
+union
+    (DeviceProcessEvents
+     | where DeviceName == TargetDevice and Timestamp between (WindowStart .. WindowEnd)
+     | project Timestamp, Source = "Process", Detail = strcat(FileName, "  ::  ", CommandLine), Actor = InitiatingProcessFileName),
+    (DeviceFileEvents
+     | where DeviceName == TargetDevice and Timestamp between (WindowStart .. WindowEnd)
+     | project Timestamp, Source = ActionType, Detail = strcat(FolderPath, FileName), Actor = InitiatingProcessFileName),
+    (DeviceRegistryEvents
+     | where DeviceName == TargetDevice and Timestamp between (WindowStart .. WindowEnd)
+     | project Timestamp, Source = ActionType, Detail = strcat(RegistryKey, " \\ ", RegistryValueName, " = ", RegistryValueData), Actor = InitiatingProcessFileName),
+    (DeviceNetworkEvents
+     | where DeviceName == TargetDevice and Timestamp between (WindowStart .. WindowEnd)
+     | project Timestamp, Source = ActionType, Detail = strcat(RemoteIP, ":", tostring(RemotePort), " ", RemoteUrl), Actor = InitiatingProcessFileName)
+| order by Timestamp asc
+```
+
+Read the merged output for causality seams: a registry value set immediately followed by a process start of the value's target proves a persistence mechanism fired; a file created in a startup path followed at next logon by that file executing proves the mechanism end to end. Mark each seam in the written timeline — seams are what eradication checklists are built from.
+
+The hash pivot that starts most fleet scoping is the same shape in every hunting interface. The hash below is the SHA-256 of the EICAR anti-malware test file, used so the pattern can be validated safely; substitute the investigation's hash in real work:
+
+```kusto
+DeviceFileEvents
+| where Timestamp > ago(30d)
+| where SHA256 == "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
+| project Timestamp, DeviceName, FileName, FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine
+| order by Timestamp asc
+```
+
+### Vendor-neutral query patterns: CrowdStrike Event Search (SPL)
+
+CrowdStrike's Event Search uses Splunk-style SPL over named event classes; the durable skill is the field model. `event_simpleName` selects the event class (ProcessRollup2 for process execution, DnsRequest for DNS queries, NetworkConnectIP4 for IPv4 connections), and fields such as ComputerName, UserName, FileName, CommandLine, and SHA256HashData carry the record. The same encoded-PowerShell hunt as the KQL above, in SPL:
+
+```
+event_simpleName=ProcessRollup2 FileName=powershell.exe (CommandLine="*EncodedCommand*" OR CommandLine="*DownloadString*" OR CommandLine="*FromBase64String*")
+| stats count AS executions, dc(aid) AS hosts, earliest(_time) AS first_seen, latest(_time) AS last_seen BY ComputerName, UserName, CommandLine
+| sort - executions
+```
+
+Rare-domain screen over DNS telemetry — domains resolved by very few hosts in the fleet:
+
+```
+event_simpleName=DnsRequest
+| stats dc(aid) AS hosts, count AS queries BY DomainName
+| where hosts <= 3
+| sort - queries
+```
+
+Hash prevalence — the first question for any artefact, in any console (again the EICAR test hash, for safe validation of the pattern):
+
+```
+SHA256HashData=275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
+| stats dc(aid) AS hosts, count AS events, values(event_simpleName) AS event_types BY ComputerName
+```
+
+Note: Falcon's newer LogScale-based search uses a different query language over the same event model. Verify which search your console exposes and translate the field logic, not the syntax, between them.
+
+### Response tradecraft: host isolation decision criteria
+
+Work these signals explicitly in the incident record; they convert the containment discussion from instinct into a reviewable decision.
+
+- Destructive behaviour in progress (mass file modification, shadow-copy deletion commands already run): isolate the host and terminate the encrypting process in parallel, immediately, on pre-authorised authority. Evidence collection does not precede this.
+- Interactive intruder session active (hands-on-keyboard process tree, live external connections) on a workstation: isolate now; collect volatile evidence through live response first only if it can start within minutes and the threat is not destructive.
+- Credential access plausibly succeeded and the host holds privileged logon sessions: isolate, and start the account disablement sequence below in the same hour — the host is contained but the identity is not.
+- Host is a domain controller or tier-zero server: do not isolate on a single operator's call. Isolation has estate-wide effects, and compromise at this tier is already an identity incident; escalate to the incident lead and follow the identity recovery plan.
+- Evidence is a single reputation or intelligence hit on a file that telemetry shows was never executed: do not isolate. Scope the fleet, monitor the host, and set a short review clock.
+- Know what isolation does not do before relying on it: it does not stop local destructive activity already running, does not remove persistence, and on some platforms restricts the sensor's own telemetry upload. Release from isolation is also a decision: it requires eradication verified, exposed credentials handled, and a defined watch period after release — not merely "the ticket is old".
+
+### Response tradecraft: account disablement sequencing
+
+Order matters; performing these steps out of sequence leaves the intruder a working session.
+
+1. Identify every account in scope from host logon and process telemetry: the interactive user, administrative accounts that logged on during the exposure window, and service accounts running on the host.
+2. Disable the account in the identity provider (or in Active Directory for on-premises accounts). This stops new authentications.
+3. Revoke existing sessions and refresh tokens — in Microsoft Entra ID, revoke the user's sign-in sessions. Disabling alone does not kill sessions already issued; an intruder mid-session keeps working until token expiry if this step is skipped.
+4. Reset the password, coordinated with identity operations. Where directory-level compromise is suspected, deeper resets (such as the double KRBTGT password reset in Active Directory recovery) are identity-team actions under the identity incident plan — the endpoint operator's job is to deliver the exposed-account list with its evidence, not to improvise directory recovery from the EDR console.
+5. Hunt the account, not just the host: search identity logons and endpoint telemetry for the account on every host in the window. A disabled account's failed logon attempts afterwards are a scoping gift — they reveal where the intruder tries next.
+6. Re-enable only through the identity team's process, with the legitimate user verified out of band, and record who approved re-enablement and when.
+
+### Live response sessions: documented command patterns
+
+Defender Live Response. Sessions run basic commands and library scripts on the device; scripts and files must first be uploaded to the Live Response library, and whether unsigned scripts may run is a tenant setting. Core documented commands and their investigative use:
+
+```
+connections                                   :: list the device's active network connections
+persistence                                   :: enumerate common persistence locations
+drivers                                       :: list loaded drivers
+findfile update.exe                           :: locate a file by name across the device
+getfile C:\Users\jdoe\Downloads\update.exe    :: download a file for analysis; hash it on receipt and record the hash
+putfile Collect-Triage.ps1                    :: upload a library file to the device
+run Collect-Triage.ps1 -parameters "-HostName WS-1042"   :: run a library script with parameters
+remediate C:\Users\jdoe\Downloads\update.exe  :: remediate a file through the platform's remediation action
+registry HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run   :: inspect a registry key's values
+```
+
+CrowdStrike Real Time Response. The documented command set covers files, registry, processes, and network state within the operator's role permissions:
+
+```
+ps                                                        :: list running processes
+netstat                                                   :: active connections with owning processes
+reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"   :: read a Run key
+filehash C:\Users\jdoe\Downloads\update.exe               :: hash a file in place before touching it
+get C:\Users\jdoe\Downloads\update.exe                    :: retrieve the file to the console
+runscript -CloudFile="Collect-Triage"                     :: run a script stored in the RTR script library
+kill 4812                                                 :: terminate a process by PID
+```
+
+Session hygiene for both platforms: one operator drives while a second logs, where staffing allows; every command and its purpose goes into the incident record alongside the platform's own session transcript; uploaded files are removed before the session closes and removal is verified by listing the target directory; sessions are closed explicitly, never left open on a compromised host.
+
+### Forensic package collection and handover
+
+- What the platform package is, and is not. Defender's investigation package, collected from the device page or through Live Response, bundles system information, process and network state, drivers, scheduled tasks, registry data, event logs, and forensic-relevant artefacts into a downloadable archive; CrowdStrike and SentinelOne offer equivalent collection through their response tooling. It is a triage package: excellent for scoping and sufficient for most investigations, but it is not a bit-for-bit forensic image, and it does not capture full memory unless the platform and your procedure specifically do so.
+- Collection order under time pressure. First, start package collection early — it takes minutes and runs while you think. Second, where severity justifies it, capture volatile data (memory, live connection and session state) before any process termination or isolation that would destroy it. Third, retrieve identified artefacts individually with getfile-style collection, hashing each on receipt.
+- Chain of custody basics that survive review: record who collected, from which device (the console device ID, not only the hostname), at what UTC time, and by which console action; hash every retrieved file with SHA-256 at receipt and record the hash in the case; store packages in access-controlled evidence storage, never on an analyst's workstation or in a chat thread; log every subsequent access or copy.
+- Retention alignment. Console-side packages and session artefacts expire on platform schedules that know nothing about your legal hold. Export what the case needs into evidence storage before closure; a package that aged out of the console is evidence lost by process, not by adversary.
+
+### Threat hunting integration
+
+Hunting is a scheduled programme fed by EDR telemetry, not an incident afterthought. The operating pattern:
+
+- Hunt calendar. Maintain a rolling calendar of hypothesis-driven hunts. Each entry names the hypothesis in observable terms, the ATT&CK techniques it tests, the telemetry and saved query, the window, and the owner. A small number of deep hunts weekly beats a daily shallow sweep; intelligence triggers — a new technique write-up matching your stack — insert ad-hoc hunts with priority.
+- Standing hunt set, drawn from this skill's patterns: rare parent-child pairings; encoded-interpreter command lines; LSASS-pattern process access; new persistence artefacts fleet-wide; execution from excluded paths; rare external destinations per process; and sensor-health anomalies — hosts whose telemetry volume drops sharply against their own baseline are a hunting signal for impairment, not only an operations ticket.
+- Hunt outputs are routed, not filed. True activity becomes an incident. Baseline noise becomes a tuning input, with the baseline recorded. A hypothesis that cannot be tested becomes a telemetry gap with an owner (sensor configuration, retention, or a new log source). A hunt producing none of the three was not written tightly enough — rewrite the hypothesis.
+- Promotion rule. A hunt that finds real risk twice, or once with high impact, is promoted to a candidate detection through the detection content lifecycle above, with the hunt evidence attached. Hunts that stay manual forever are a staffing leak; detections that were never hunt-validated are a fidelity risk. The two programmes feed each other, or both decay.
+
+### XDR correlation: what it joins, and where it fails
+
+XDR correlation joins endpoint events to identity, email, and cloud events on shared keys: user principal, device identity, session and sign-in identifiers, and time. Understanding the join keys is understanding the failure modes.
+
+- Identity resolution mismatch. The endpoint records a local or on-premises account name; the identity plane knows a cloud principal. Where the mapping between them is incomplete — shared workstations, local administrator accounts, service accounts with no cloud twin — correlation silently drops events instead of erroring. Symptom: an incident timeline showing endpoint activity with no identity context for exactly the account that matters. Counter: maintain the account-mapping table as operations data, and treat unmapped accounts appearing in incidents as a finding in their own right.
+- Device identity mismatch. The same physical host can exist as an EDR device record, a directory computer object, an identity-provider device record, and an MDM record, with different identifiers and sometimes different names after rebuilds and renames. Correlation keyed on any single identifier under-joins. Counter: during scoping, search by every identifier the host has ever had, and record the identifier set in the case.
+- Time and ingestion skew. Sources ingest at different latencies — email and identity events often land minutes to tens of minutes after endpoint events — and host clocks skew. An early correlation pass can miss the email that delivered the payload simply because it has not arrived yet. Counter: re-run correlation at defined intervals during an incident (initial pass, +1 hour, +24 hours) and record which pass produced each link; never close correlation on the first pass for a confirmed intrusion.
+- Session and incident grouping boundaries. Correlation groups by session and incident heuristics; an intruder who changes account, host, or channel mid-operation can split one intrusion into two "unrelated" incidents, each looking smaller than the whole. Counter: the operator's fleet scoping — indicator and account searches — is the backstop, because it does not depend on the platform's grouping. That independence is why this skill treats scoping as a human phase, not a console feature.
+- Where correlation genuinely wins: delivery-to-execution chains (email event → file event → process event on one timeline), identity-driven scoping (every host an account touched), and combinations neither plane proves alone, such as an unusual sign-in followed within minutes by endpoint behaviour change. Build the incident narrative from those joined chains, and cite both planes' evidence for each link.
+
+### Attack surface reduction (ASR) rules: configuration and rollout
+
+ASR rules are Defender's behaviour-blocking layer on Windows: per-rule controls that block specific abusable behaviours — Office child processes, credential stealing from LSASS, WMI-based persistence, script-launched downloads — regardless of file reputation. Each rule is configured independently with a mode: block, audit, warn (the user may bypass after a warning), or off, stored in policy as action values 1, 2, 5, and 0 respectively.
+
+Rollout method, per rule — never all rules, fleet-wide, at once:
+
+1. Inventory the rule's target behaviour in your fleet from telemetry before enabling anything. If the rule blocks Office applications from creating child processes, first find every legitimate line-of-business workflow that spawns one; the Office-children query in the command-line analytics section is the instrument.
+2. Enable the rule in audit mode on a pilot device group. Audit and block outcomes land in advanced hunting (DeviceEvents, with ActionType values beginning "Asr") and in the local Windows Defender Operational log — event ID 1122 for audit mode, 1121 for block mode. Review for an agreed soak period; two weeks covers most monthly business cycles.
+3. Resolve every audit hit. Legitimate workflow: apply a per-rule file-path exclusion, documented through the same exclusion governance as any other exclusion. Suspicious: investigate it as a detection. Do not promote a rule to block carrying unresolved audit hits and a promise to look later.
+4. Promote to block on the pilot group, watch block events (1121) and helpdesk tickets for one cycle, then promote ring by ring under the same deployment-ring discipline as sensor updates.
+5. Use warn mode only where a genuine user-judgement workflow exists. Warn mode on a rule whose bypass becomes habitual is audit mode with extra clicks.
+
+Inspecting current state on a device, via the Defender PowerShell module:
+
+```powershell
+Get-MpPreference | Select-Object -ExpandProperty AttackSurfaceReductionRules_Ids
+Get-MpPreference | Select-Object -ExpandProperty AttackSurfaceReductionRules_Actions
+```
+
+The two arrays are positionally aligned: the action at index n applies to the rule GUID at index n (0 = off or not configured, 1 = block, 2 = audit, 5 = warn). High-value rules to prioritise, by the GUIDs as they appear in policy: be9ba2d9-53ea-4cdc-84e5-9b1eeee46550 (block credential stealing from the Windows local security authority subsystem), d4f940ab-401b-4efc-aadc-ad5f3c50688a (block Office applications from creating child processes), 3b576869-a4ec-4529-8536-b80a7769e899 (block Office applications from creating executable content), 7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c (block Win32 API calls from Office macros), 9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2 (block process creations originating from PSExec and WMI commands), 92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b (block persistence through WMI event subscription), 56a863a9-875e-4185-98a7-b882c64b5ce5 (block execution of potentially obfuscated scripts), and 26190899-1602-49e8-8b27-eb1d0a1ce869 (use advanced protection against ransomware).
+
+Fleet-wide audit-hit review while a rule is soaking:
+
+```kusto
+DeviceEvents
+| where Timestamp > ago(14d)
+| where ActionType startswith "Asr"
+| summarize Events = count(), Devices = dcount(DeviceName) by ActionType, FileName, FolderPath
+| order by Events desc
+```
+
+### Controlled folder access and exploit protection operations
+
+Controlled folder access (CFA) restricts which processes may write to protected folders — user document locations by default, extensible to line-of-business data folders — and is aimed squarely at ransomware-style mass modification. Operate it exactly like ASR: audit mode first (outcomes in DeviceEvents with ActionType beginning "ControlledFolderAccess", and locally in the Defender Operational log — event ID 1124 for audit, 1123 for block), resolve the legitimate writers (backup agents, sync tools, and older line-of-business applications are the usual set), allow-list them by path through exclusion governance, then enable in block mode ring by ring.
+
+- The allow-list is the risk. Every allowed application may write protected folders with no further check, so an allowed application that can be made to execute attacker code — script hosts, updaters with plugin models — re-opens the hole the feature closed. Re-review the CFA allow-list on the exclusion cadence.
+- State and configuration are ordinary MpPreference operations:
+
+```powershell
+Get-MpPreference | Select-Object EnableControlledFolderAccess, ControlledFolderAccessProtectedFolders, ControlledFolderAccessAllowedApplications
+Set-MpPreference -EnableControlledFolderAccess AuditMode
+Add-MpPreference -ControlledFolderAccessAllowedApplications "C:\Program Files\Contoso\LineOfBusiness.exe"
+```
+
+Exploit protection is the per-process and system-wide mitigation layer (DEP, ASLR variants, handle and control-flow checks) inherited from EMET, configured as an XML policy and applied through Group Policy, Intune, or `Set-ProcessMitigation -PolicyFilePath`. Operating discipline: export and version the policy XML like code; grant per-application overrides only after a compatibility test, because a mitigation that breaks a business application gets the whole layer disabled by frustrated IT within a quarter; inspect effective state with `Get-ProcessMitigation -System` and `Get-ProcessMitigation -Name <process name>`. Exploit protection rarely generates alerts — its value appears in intrusions that stop at the exploitation stage — so validate it with lab technique tests rather than waiting for telemetry to praise it.
+
+### Programme metrics that matter
+
+Beyond the programme metrics listed in the Techniques section, run these as standing numbers with named owners:
+
+- MTTD (mean time to detect): from the first malicious telemetry timestamp — established during investigation, not the alert time — to alert creation. This measures the platform itself. The gap between the two timestamps is detection latency, and tracking it exposes rules that fire late in a behaviour chain.
+- MTTR, split and never blended: time-to-verdict, time-to-contain, time-to-eradicate, and time-to-recover, each measured separately per severity. A programme can be fast at verdicts and slow at containment for authority reasons; the blended number hides which lever to fix.
+- Coverage percentage: healthy-sensor devices divided by in-scope inventory, always reported with the unsearchable-host count beside it, so the percentage cannot be improved by quietly shrinking the denominator.
+- Tuning backlog burn: detections in the top-10 noise list, median age of a tuning ticket, and benign-alert minutes consumed per week (benign alerts × mean disposition minutes). Report the minutes — they convert "analysts are busy" into a staffing and tuning argument.
+- Exclusion risk surface: count of fleet-wide exclusions, count of exclusions covering user-writable paths, and median days past review date across the register.
+- Hunt yield: hunts run, hunts producing incidents, hunts producing tuning changes, hunts producing telemetry gaps. A hunt programme with zero yield in all four columns for a quarter is theatre; one yielding only tuning changes is still paying for itself.
+
+### Multi-tenant and MSSP operations patterns
+
+Where one team operates EDR for multiple tenants or business units, the characteristic failure is cross-contamination — of policies, exclusions, indicators, and attention.
+
+- Tenant isolation of content. Policies, exclusions, custom detections, and block lists are per-tenant objects, reviewed per tenant. A block entry or exclusion created during Tenant A's incident is never bulk-copied to Tenant B without B-specific justification; the exclusion register is per tenant, full stop.
+- Platform structures. Defender provides multitenant management in the Defender portal for organisations administering multiple Microsoft 365 tenants. CrowdStrike's Flight Control manages child customer IDs (CIDs) under a parent account. SentinelOne organises management as a Global → Account → Site → Group hierarchy, where policy inheritance flows downward and a change at the wrong level silently re-scopes protection for every site beneath it. In every platform, know which level you are editing before you edit; most multi-tenant EDR accidents are inheritance accidents.
+- Analyst access. Per-tenant role assignments at the smallest scope, plus a break-glass cross-tenant role whose every use is alerted. An analyst's standing access never spans all tenants "for convenience": one phished operator account must not become every customer's incident at once.
+- Queue design. One shared queue with tenant as a first-class filter and per-tenant SLA clocks — not separate inboxes per tenant, which hide the small tenant's ageing critical alert behind the large tenant's noise. SLA reporting is per tenant; blended SLA reporting is how small tenants get neglected invisibly.
+- Evidence separation. Case records, exports, and forensic packages are stored per tenant with no shared folders. It should be technically impossible, not merely procedurally discouraged, to attach one tenant's package to another tenant's case.
+
+### Operational failure modes, and how to detect each
+
+Programmes rarely fail inside incidents; they fail slowly, in operations. Four recurring modes, each with its own detection:
+
+1. Alert fatigue mechanics. Rising alert volume against flat staffing raises disposition-speed pressure; analysts begin closing on pattern recognition ("this detection is always benign") rather than on evidence; eventually a true positive is closed by the pattern. Detection: the disposition-time distribution collapsing toward implausibly fast verdicts, benign rate by detection drifting upward without any tuning change, and the reopened-alert rate rising. Counter: the tuning backlog arithmetic above, plus sampled re-review of closed alerts by a second analyst — the sample audit is the only direct measurement of verdict quality the programme has.
+2. Exclusion creep. Each exclusion is individually justified; the aggregate is a map of blind spots nobody has ever seen whole. Detection: a quarterly exclusion census — total count trend, percentage scoped fleet-wide, percentage with no review in 12 months, and the excluded-territory hunt results. A programme that cannot produce the census on demand is already in this failure mode.
+3. Sensor drift. Devices fall behind on sensor version, fall out of policy through local changes, failed policy application, or tenant-migration residue, or sit in degraded health states indefinitely because the ticket queue treats them as IT chores. Detection: the version-lag and health-state numbers from the deployment-ring section, trended; any device in a degraded state longer than the agreed threshold (7 days is a workable default) auto-escalates from the IT queue to security review.
+4. Unmanaged device blind spots. The inventory the EDR is reconciled against is itself incomplete: network segments, cloud workloads, and acquired companies exist outside it, so "100% coverage of inventory" can coexist with whole populations unmonitored. Detection: reconcile from independent sources — identity-provider device records, DHCP and network access logs, cloud workload inventories, vulnerability-scan discovered assets — against EDR enrolment, and investigate assets appearing in any source but not in the console. A reconciliation that only compares the console to the CMDB proves the CMDB and the console agree, and nothing more.
+
+Each failure mode gets a named owner and a standing report. A failure mode discussed only after an incident is a postmortem item, not a control.
+
+### EDR in block mode and automated investigation operations
+
+Two Defender operating modes change day-to-day operations enough to deserve explicit treatment, because both act on endpoints without an analyst in the loop.
+
+EDR in block mode applies where a third-party antivirus is the primary AV and Defender Antivirus runs in passive mode: Defender for Endpoint's detection capability can then still block malicious artefacts and processes it detects behaviourally, rather than only observing them. Operational consequences: the estate now has two products that can take blocking action, so the incident record must state which product acted (the alert's detection source field carries this); exclusion work splits across both products and must be reconciled in both registers; and a host where the third-party AV is removed silently changes Defender's posture, which belongs in the sensor-health review. Enable block mode deliberately per device group, and record the decision — estates have discovered it was on, or off, only mid-incident.
+
+Automated investigation and response (AIR) is Defender's self-driven triage: on an alert, it collects device data, analyses files, processes, and related entities, reaches verdicts, and — depending on the automation level configured per device group — takes or queues remediation actions such as quarantining files and stopping processes. Operating it well:
+
+- Set automation levels per device group, deliberately: full automation (remediate automatically) suits standard workstation groups; semi-automation (actions require approval in the console's Action center) suits server and sensitive groups. The setting is a risk decision recorded per group, not a tenant-wide default accepted at onboarding.
+- Work the Action center as a queue with the same SLA discipline as alerts: pending approvals that age are incidents waiting — an approved-too-late quarantine is a containment delay with extra steps. Every approval or rejection is recorded with its reason, because AIR's verdict becomes part of the incident evidence chain.
+- Review AIR's verdicts on a sample, like any analyst's: track its true-positive and benign rates from dispositions. Automation that is never sampled drifts unobserved, and its mistakes arrive at machine speed and fleet scale.
+- Know the boundary: AIR investigates alerts; it does not replace Phase 3 scoping. An AIR-remediated host still gets the fleet search for its indicator set, because remediation on one host says nothing about the other hosts the same activity touched.
+
+### Network protection operations
+
+Defender's network protection extends web and network filtering from the browser to any process: connections to destinations with bad reputation — phishing, exploit, and malware infrastructure from Microsoft's reputation service — are blocked or audited at the network layer, attributed to the initiating process. It is configured through the same policy plane as ASR (`Set-MpPreference -EnableNetworkProtection Enabled` or `AuditMode` on a device) and reports locally in the Defender Operational log as event ID 1125 (blocked) and 1126 (audited), with corresponding records in advanced hunting's network events.
+
+Operate it with the same rollout discipline as ASR and CFA: audit mode first, because reputation verdicts occasionally catch line-of-business services hosted on shared or newly re-purposed infrastructure; review audit hits by owning process and destination; resolve false destinations through the platform's indicator allow mechanism, scoped and registered like any exclusion; then enable block mode ring by ring. The recurring operational question is attribution disputes — a user reports "the site is down" and the finding is a block event naming the exact process and destination, which converts a network argument into a five-minute check. Keep block events in the alert queue's aggregate review: a single host accumulating blocks across many destinations is behaving like a host under active direction, not like a user with bad browsing luck.
+
+How the operations interlock: none of these sections stands alone in practice. Sensor rings determine whether the telemetry behind every query in this skill can be trusted; exclusion governance determines how much of the fleet those queries actually see; the detection lifecycle and queue SLAs determine whether findings surface while they are still actionable; ASR, CFA, exploit protection, and network protection determine how much malicious behaviour is stopped before an analyst is involved at all; and the failure-mode census is the audit that the other sections are still true. An EDR programme review should walk the sections in that order — visibility first, then content, then response, then prevention, then the audit — because a weakness in an earlier layer silently taxes every layer after it.
+
+The review cadence that holds it together: sensor health and queue ageing weekly; tuning backlog and exclusion register monthly; ASR, CFA, and network protection audit-hit trends monthly; failure-mode census and detection validation quarterly.
+Each review produces the same artefact — a short list of named defects with owners and dates — filed with the programme metrics.
+A review that produces only reassurance has not looked closely enough.
+
 ## Evidence & reporting
 
 All endpoint work product follows the Evidence -> Finding -> Path structure explicitly.
@@ -701,6 +1089,14 @@ Reporting rules:
 - VMware Carbon Black Cloud documentation: alerts and observations, investigation, and Live Response (vendor documentation portal, access per licence).
 - NIST SP 800-61 Rev. 2, Computer Security Incident Handling Guide: incident preparation, detection and analysis, containment, eradication, and recovery phases.
 - SANS Institute whitepapers and course materials on endpoint threat hunting and Sysmon operationalisation (sans.org).
+- Microsoft Learn, Attack surface reduction rules reference: full rule list with GUIDs, per-rule behaviour, and the audit (1122) and block (1121) event IDs in the Windows Defender Operational log (learn.microsoft.com).
+- Microsoft Learn, Controlled folder access documentation (including event IDs 1124 audit and 1123 block, and protected-folder and allowed-application configuration) and Exploit protection documentation (mitigation policy XML and Set-ProcessMitigation) (learn.microsoft.com).
+- Microsoft Learn, Defender for Endpoint Live Response command reference and investigation package collection; Defender sensor health states and the DeviceInfo advanced hunting schema (learn.microsoft.com).
+- CrowdStrike Falcon documentation: Event Search event classes and field model (ProcessRollup2, DnsRequest, NetworkConnectIP4), Real Time Response command reference, and Flight Control multi-CID management for MSSPs (vendor documentation portal, access per licence).
+- SentinelOne documentation: management hierarchy (Global, Account, Site, Group) and policy inheritance behaviour (vendor documentation portal, access per licence).
+- Sigma specification and rule repository (SigmaHQ): the portable detection rule format that detection-as-code pipelines convert to platform queries (github.com/SigmaHQ/sigma).
+- MITRE D3FEND: knowledge base of defensive countermeasures mapped to ATT&CK techniques, used to check that operational controls correspond to recognised countermeasures (d3fend.mitre.org).
+- Atomic Red Team (Red Canary): technique-level validation tests used for production detection validation (atomicredteam.io).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
