@@ -6,7 +6,7 @@ description: Identify and use UART, JTAG, and SWD debug interfaces for read-only
 Find, characterize, and use exposed debug interfaces on owned hardware without damaging the device, defaulting to read-only work.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 Most embedded devices carry interfaces that were essential during development and manufacturing:
 a serial console for boot logs and diagnostics, a debug port for programming and halt-mode
 debugging, and test points for factory checks. When those interfaces survive into the shipped
@@ -80,10 +80,8 @@ covering physical access, the power source, and where extracted
 data will be stored. If any is missing, authorization comes first.
 
 ## Authorization & scope
-Record the target, the scope, and the permission in writing BEFORE any active step. Opening a
-case, probing pads, connecting power, and attaching a debugger are all active steps.
-Photographing the exterior and reading public documentation are the only activities that may
-precede the record.
+> [!CAUTION]
+> **Authorization gate.** Record the target, the scope, and the permission in writing BEFORE any active step. Opening a case, probing pads, connecting power, and attaching a debugger are all active steps. Photographing the exterior and reading public documentation are the only activities that may precede the record.
 
 Authorization record, completed before Phase 1:
 
@@ -130,6 +128,11 @@ handoff in the record: who receives the image, its hash, and the
 agreed retention period for bench copies.
 
 ## Workflow
+```mermaid
+flowchart TD
+    A["1 · Intake and safety setup"] --> B["2 · External and board survey"] --> C["3 · Electrical identification"] --> D["4 · UART discovery and console observation"] --> E["5 · Console interaction assessment"] --> F["6 · JTAG and SWD discovery"] --> G["7 · Read-only extraction"] --> H["8 · Verification and restoration"] --> I["9 · Handoff"]
+```
+
 The workflow moves from outside inward, and from passive observation toward active connection, in numbered phases. Do not skip identification phases to save time; they are where devices are saved from damage.
 
 ### Phase 0 - Intake and safety setup
@@ -343,10 +346,8 @@ The tables below are the working core. Measure first, then match the observation
 | Voltage too high | Chip damage | Measure and set programmer voltage explicitly |
 
 ## Tooling
-Tooling is described by role and concept. Use current tools from
-their own project sources, prove each on a known board before
-trusting it on case hardware, and record versions and settings in
-the evidence log. No local installation layout is assumed.
+> [!TIP]
+> Tooling is described by role and concept. Use current tools from their own project sources, prove each on a known board before trusting it on case hardware, and record versions and settings in the evidence log. No local installation layout is assumed.
 
 ### Terminal and bench environment
 - A POSIX terminal drives the serial sessions, debugger consoles,

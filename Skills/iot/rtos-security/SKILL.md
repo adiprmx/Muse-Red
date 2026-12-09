@@ -9,7 +9,7 @@ description: Assess the security of real-time operating systems on authorized la
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Field | Value |
 |---|---|
@@ -29,7 +29,7 @@ That shape decides the whole assessment:
 
 This skill is the depth companion to survey-level IoT testing. It covers identifying the RTOS and its configuration from a firmware image, modelling its task and privilege structure, testing the surfaces that structure exposes (network stacks, IPC objects, debug and console interfaces, update paths), proving impact on lab hardware, and writing findings that a firmware team can act on.
 
-Everything here is for authorized engagements on owned lab devices. RTOS-based products include medical, industrial, automotive, and safety-adjacent equipment; the authorization and safety discipline in this skill is not decoration.
+> **The principle:** Everything here is for authorized engagements on owned lab devices. RTOS-based products include medical, industrial, automotive, and safety-adjacent equipment; the authorization and safety discipline in this skill is not decoration.
 
 ## When to use
 
@@ -51,7 +51,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not attach a debugger, open a console, send a crafted packet, or feed a malformed input to a parser until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not attach a debugger, open a console, send a crafted packet, or feed a malformed input to a parser until this record exists.
 
 Record, at minimum:
 
@@ -618,7 +619,8 @@ $ strings -a firmware.bin | grep -i -E 'assert|config|version' | head -50
 
 ## Tooling
 
-Tools are listed by the job they do. Every tool here is used against lab devices and images obtained under the engagement's authorization.
+> [!TIP]
+> Tools are listed by the job they do. Every tool here is used against lab devices and images obtained under the engagement's authorization.
 
 | Job | Tools and notes |
 |---|---|

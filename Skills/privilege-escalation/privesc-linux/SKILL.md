@@ -7,7 +7,7 @@ description: Systematic Linux privilege escalation assessment for authorized lab
 Assess a low-privilege Linux account for safe, provable paths to elevated privilege on owned or lab hosts only.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 Privilege escalation on Linux is the movement from an unprivileged
 or partially privileged account to a higher privilege level, most
 often root, or to another user with materially greater access.
@@ -15,10 +15,7 @@ It is not a single bug. It is a chain of small configuration and
 trust mistakes that compound until an unprivileged process can
 influence code that runs with higher privilege.
 
-This skill treats escalation as an assessment discipline, not a
-race to a root shell. The goal is to enumerate every plausible
-path, validate the safest one at proof-of-concept level, record
-exact evidence, and leave the host in its original state.
+> **The principle:** This skill treats escalation as an assessment discipline, not a race to a root shell. The goal is to enumerate every plausible path, validate the safest one at proof-of-concept level, record exact evidence, and leave the host in its original state.
 
 Core ideas that recur across almost every Linux escalation:
 
@@ -74,9 +71,8 @@ Do not use this skill when:
   data. Report the candidate path and stop.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step.
-No enumeration script, exploit check, or file change runs until
-this record exists in your notes or engagement record.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No enumeration script, exploit check, or file change runs until this record exists in your notes or engagement record.
 
 Record these fields before you begin:
 
@@ -111,6 +107,11 @@ Authorization rules:
 7. Keep a timestamped log of every active step from this point on.
 
 ## Workflow
+```mermaid
+flowchart LR
+    A["1 · Stabilize and record the starting point"] --> B["2 · System and kernel profile"] --> C["3 · Users, groups, and sessions"] --> D["4 · Privilege configuration inventory"] --> E["5 · Filesystem and credential sweep"] --> F["6 · Candidate ranking"] --> G["7 · Proof-of-concept validation"] --> H["8 · Cleanup and reporting"]
+```
+
 Work in numbered phases. Do not skip enumeration to chase a
 single promising lead; real hosts often have several paths and
 the first one found is rarely the intended or safest one.
@@ -332,9 +333,8 @@ Group notes:
 | Kernel or app logs with secrets | Logs readable and contain secrets | Log permissions and sampled content type | Redacted sample only |
 
 ## Tooling
-Use tools already present on the host or provided by the lab
-first. Terminal-native inspection is auditable, leaves little
-trace, and works when no additional tooling may be installed.
+> [!TIP]
+> Use tools already present on the host or provided by the lab first. Terminal-native inspection is auditable, leaves little trace, and works when no additional tooling may be installed.
 
 Terminal fundamentals:
 

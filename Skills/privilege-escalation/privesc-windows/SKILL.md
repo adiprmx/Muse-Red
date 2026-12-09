@@ -7,7 +7,7 @@ description: Systematic Windows privilege escalation assessment for authorized l
 Assess a standard Windows account for safe, provable paths to administrator or SYSTEM on owned or lab hosts only.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 Privilege escalation on Windows is the movement from a standard
 or restricted account to a higher integrity or privilege level,
 most often local administrator, SYSTEM, or a service account with
@@ -16,11 +16,7 @@ boundaries with security identifiers, access tokens, integrity
 levels, privileges, service configuration, and access control
 lists on files, registry keys, and securable objects.
 
-Escalation rarely comes from one dramatic flaw. It comes from a
-writable service binary, an unquoted path, a token privilege left
-enabled, a credential stored where a standard user can read it,
-or an installer that always runs elevated. Each item looks minor
-alone. Together they form a complete path.
+> **The principle:** Escalation rarely comes from one dramatic flaw. It comes from a writable service binary, an unquoted path, a token privilege left enabled, a credential stored where a standard user can read it, or an installer that always runs elevated. Each item looks minor alone. Together they form a complete path.
 
 This skill treats escalation as an assessment discipline:
 
@@ -69,9 +65,8 @@ Do not use this skill when:
   the candidate and stop.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step.
-No service change, token test, registry write, or exploit check
-runs until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No service change, token test, registry write, or exploit check runs until this record exists.
 
 Record these fields before you begin:
 
@@ -108,6 +103,11 @@ Authorization rules:
 8. Keep a timestamped log of every active step from here on.
 
 ## Workflow
+```mermaid
+flowchart LR
+    A["1 · Stabilize and record the starting point"] --> B["2 · System and patch profile"] --> C["3 · Users, groups, and logon sessions"] --> D["4 · Privilege configuration inventory"] --> E["5 · Permission and credential sweep"] --> F["6 · Candidate ranking"] --> G["7 · Proof-of-concept validation"] --> H["8 · Cleanup and reporting"]
+```
+
 Work in numbered phases in order. Privileged components on
 Windows are numerous and interconnected; skipping enumeration
 to chase one lead routinely misses the safest provable path.
@@ -316,8 +316,8 @@ Credential notes:
   other hosts is lateral movement, not local escalation proof.
 
 ## Tooling
-Start with tools built into Windows. They are present on every
-host, leave an auditable trail, and need no installation.
+> [!TIP]
+> Start with tools built into Windows. They are present on every host, leave an auditable trail, and need no installation.
 
 Terminal and built-in tooling:
 

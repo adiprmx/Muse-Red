@@ -8,7 +8,7 @@ description: Coverage-guided fuzzing with libFuzzer, AFL++, and honggfuzz to fin
 Find real bugs by feeding a program millions of mutated inputs and watching coverage and sanitizers, not by guessing payloads one at a time.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Fuzzing is automated negative testing at scale.
 A fuzzer generates or mutates inputs, runs the target, and records failures.
@@ -50,9 +50,7 @@ What fuzzing does not do well:
 - It does not find flaws that need valid credentials and workflow.
 - It does not replace threat modelling or code review.
 
-Use this skill on authorized research targets and owned codebases.
-Build the target, instrument it, seed it well, and let it run.
-Then triage honestly: deduplicate, minimize, root-cause, and report.
+> **The principle:** Use this skill on authorized research targets and owned codebases. Build the target, instrument it, seed it well, and let it run. Then triage honestly: deduplicate, minimize, root-cause, and report.
 
 ## When to use
 
@@ -91,9 +89,8 @@ Good first targets, in rough order of return:
 
 ## Authorization & scope
 
-Record the target, scope, and permission BEFORE any active step.
-Write them down in the engagement notes before building anything.
-Do not fuzz first and justify later.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission BEFORE any active step. Write them down in the engagement notes before building anything. Do not fuzz first and justify later.
 
 Record, at minimum:
 
@@ -130,6 +127,11 @@ Resource safety is part of authorization:
 - Never borrow shared CI capacity for unbounded fuzzing.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Define the target surface"] --> B["2 · Build with instrumentation"] --> C["3 · Write or adapt the harness"] --> D["4 · Build the seed corpus"] --> E["5 · Add a dictionary and structure hints"] --> F["6 · Smoke run"] --> G["7 · Campaign run"] --> H["8 · Triage what the fuzzer found"] --> I["9 · Report and regress"]
+```
 
 ### Phase 1 - Define the target surface
 
@@ -311,9 +313,8 @@ Resource safety is part of authorization:
 
 ## Tooling
 
-Work from a terminal in a Linux or container environment you control.
-Install tools from your distribution or official project sources.
-Do not assume any particular local path layout; verify each tool's location.
+> [!TIP]
+> Work from a terminal in a Linux or container environment you control. Install tools from your distribution or official project sources. Do not assume any particular local path layout; verify each tool's location.
 
 Core toolchain:
 
@@ -925,8 +926,8 @@ Boundary values worth including for integer-heavy formats:
 - Values at power-of-two boundaries in both endiannesses.
 - Negative values in signed encodings, for example `\xff\xff`.
 
-Do not put whole files or long prose into a dictionary.
-Tokens are building blocks, not seeds.
+> [!WARNING]
+> Do not put whole files or long prose into a dictionary. Tokens are building blocks, not seeds.
 
 ## Sanitizer integration matrix
 

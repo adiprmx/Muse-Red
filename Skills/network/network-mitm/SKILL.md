@@ -8,7 +8,7 @@ description: Man-in-the-middle testing for authorized assessments: traffic inter
 > Systematic, authorized proof-of-concept testing for interception, credential relay, and downgrade weaknesses between clients, services, and gateways.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A man-in-the-middle (MITM) position exists when an attacker sits on the
 communication path between two parties and can observe, relay, modify, or
@@ -56,11 +56,7 @@ Key concepts the tester must hold throughout:
 - Detection surface: the proxy logs, certificate transparency signals,
   authentication logs, and anomaly controls that should have noticed.
 
-A finding is only complete when the position, the protocol, the consequence
-proven, the client and service configurations involved, and the state of
-validating controls are all recorded. Captured traffic volume is not impact;
-one proven relay or one accepted forged certificate outweighs gigabytes of
-metadata.
+> **The principle:** A finding is only complete when the position, the protocol, the consequence proven, the client and service configurations involved, and the state of validating controls are all recorded. Captured traffic volume is not impact; one proven relay or one accepted forged certificate outweighs gigabytes of metadata.
 
 Relationship to neighboring work: gaining forwarding position through ARP,
 VLAN, routing, or protocol poisoning is Layer 2/3 attack work. This skill
@@ -105,9 +101,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the
-permission. Do not position, relay, or interfere with a negotiation until
-this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not position, relay, or interfere with a negotiation until this record exists.
 
 Record, at minimum:
 
@@ -358,8 +353,8 @@ sessions. Proofs stay synthetic: lab sessions, agreed test transactions.
 
 ## Tooling
 
-Tooling supports the workflow; no tool output is itself a finding. The
-destination-side log or the peer's recorded negotiation is the evidence.
+> [!TIP]
+> Tooling supports the workflow; no tool output is itself a finding. The destination-side log or the peer's recorded negotiation is the evidence.
 
 | Category | Tooling concepts | Use in this skill |
 |---|---|---|

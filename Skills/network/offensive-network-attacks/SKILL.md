@@ -8,7 +8,7 @@ description: Layer 2 and Layer 3 network attack testing for authorized assessmen
 > Systematic, authorized proof-of-concept testing for ARP, VLAN, routing, and protocol poisoning weaknesses that undermine segmentation and traffic integrity.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Layer 2 and Layer 3 attacks target the control plane and forwarding plane of a local
 network rather than applications. Where an application flaw compromises one service,
@@ -40,9 +40,7 @@ Key concepts the tester must hold throughout:
   snooping, port security, RA Guard, routing authentication) that should have
   observed or blocked the attempt.
 
-A finding is only complete when the protocol, the state changed, the preconditions,
-the observed effect, and the state of deployed countermeasures are all recorded.
-A scanner alert or a tool's success message alone is a lead, not a finding.
+> **The principle:** A finding is only complete when the protocol, the state changed, the preconditions, the observed effect, and the state of deployed countermeasures are all recorded. A scanner alert or a tool's success message alone is a lead, not a finding.
 
 The families covered are:
 
@@ -95,8 +93,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission.
-Do not transmit a single crafted frame until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not transmit a single crafted frame until this record exists.
 
 Record, at minimum:
 
@@ -351,9 +349,8 @@ VLAN to any listener, and devices often trust received announcements.
 
 ## Tooling
 
-Tooling supports the workflow; no tool output is itself a finding. Prefer
-capture-first work: most hypotheses in this skill can be validated by listening
-before any frame is sent.
+> [!TIP]
+> Tooling supports the workflow; no tool output is itself a finding. Prefer capture-first work: most hypotheses in this skill can be validated by listening before any frame is sent.
 
 | Category | Tooling concepts | Use in this skill |
 |---|---|---|

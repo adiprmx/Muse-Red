@@ -8,7 +8,7 @@ description: Classify vulnerabilities in authorized research using a consistent 
 A class name is a promise: it tells the reader what broke, why it broke, and what kind of fix will actually close the hole.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Vulnerability classification is the shared language between the person who
 finds a bug, the engineer who fixes it, and the organization that tracks
@@ -56,9 +56,7 @@ type, and initialization defects); numeric errors; injection; access
 control; input handling; state and logic; cryptography; configuration
 and exposure; resource management; and supply chain defects.
 
-A finding that fits no family cleanly is still classified: record the
-nearest class, mark the fit as approximate, and describe the mismatch.
-An honest approximate label beats a confident wrong one.
+> **The principle:** A finding that fits no family cleanly is still classified: record the nearest class, mark the fit as approximate, and describe the mismatch. An honest approximate label beats a confident wrong one.
 
 ## When to use
 
@@ -80,10 +78,8 @@ belong to the authorization and the owner.
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. Classification
-work often looks passive, because it starts with reading reports and code,
-but it regularly leads to building triggers, testing a deployed version,
-or handling embargoed details. Those steps need authorization first.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Classification work often looks passive, because it starts with reading reports and code, but it regularly leads to building triggers, testing a deployed version, or handling embargoed details. Those steps need authorization first.
 
 Before starting, write down:
 
@@ -117,6 +113,11 @@ disclosure path, and stop conditions. Blank items mean the active work
 has not legitimately started.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake"] --> B["2 · Root cause determination"] --> C["3 · Class assignment"] --> D["4 · Real-world anchoring"] --> E["5 · Severity and priority inputs"] --> F["6 · Deduplication and variant grouping"] --> G["7 · Recording and handover"]
+```
 
 ### Phase 1 - Intake
 
@@ -370,9 +371,8 @@ each mitigation was tested or merely assumed.
 
 ## Tooling
 
-Tooling supports classification by supplying instances, evidence, and
-cross-references. No tool assigns a defensible class on its own; tools
-propose, the analyst disposes.
+> [!TIP]
+> Tooling supports classification by supplying instances, evidence, and cross-references. No tool assigns a defensible class on its own; tools propose, the analyst disposes.
 
 ### Terminal workflow
 

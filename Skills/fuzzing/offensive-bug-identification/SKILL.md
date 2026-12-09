@@ -8,7 +8,7 @@ description: Identify real bugs in authorized codebases through code review patt
 Find the defect first, prove it second, and never call a pattern match a vulnerability until a reachable path and a concrete impact have been shown.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Bug identification is the disciplined front end of offensive security work.
 Before fuzzing, exploitation research, or a formal report, an analyst has to
@@ -22,10 +22,7 @@ This skill covers the manual and tool-assisted review work that answers those
 questions. It is about reading code with an attacker's model of data flow and
 a defender's standard of evidence at the same time.
 
-A bug is not a suspicious function name. A bug is not a linter warning. A bug
-is a specific place where the program's assumptions about input, state, size,
-type, lifetime, or privilege diverge from what can actually occur, in a way
-another party can influence.
+> **The principle:** A bug is not a suspicious function name. A bug is not a linter warning. A bug is a specific place where the program's assumptions about input, state, size, type, lifetime, or privilege diverge from what can actually occur, in a way another party can influence.
 
 Key distinctions used throughout this skill:
 
@@ -82,9 +79,8 @@ Do not use this skill as a substitute for:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. No exceptions.
-Reading code you were given is low risk; running triggers, building modified
-binaries, scanning a deployed service, or sharing findings is not.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No exceptions. Reading code you were given is low risk; running triggers, building modified binaries, scanning a deployed service, or sharing findings is not.
 
 Before starting, write down:
 
@@ -123,6 +119,11 @@ data handling, disclosure path, and stop conditions. If any item is blank,
 the active part of the work has not started, however much reading is done.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake and inventory"] --> B["2 · Threat model in miniature"] --> C["3 · Pattern-driven manual review"] --> D["4 · Static analysis"] --> E["5 · Confirmation"] --> F["6 · Classification and severity"] --> G["7 · Reporting and handover"]
+```
 
 ### Phase 1 - Intake and inventory
 
@@ -341,8 +342,8 @@ Variant analysis is often the highest-value hour in a whole review.
 
 ## Tooling
 
-Tooling supports review; it does not replace it. Keep the toolchain small,
-versioned, and reproducible, and record exact invocations in the log.
+> [!TIP]
+> Tooling supports review; it does not replace it. Keep the toolchain small, versioned, and reproducible, and record exact invocations in the log.
 
 ### Terminal workflow
 
@@ -780,10 +781,8 @@ Review procedure:
    rotation path are findings about the system even when the primitive
    use is correct.
 
-Do not overclaim in this class. A weak construction protecting a
-low-value, non-sensitive value may be a hygiene note, not a
-vulnerability. State what the value protects and what an attacker gains
-from the weakness; if that cannot be stated, the finding is not ready.
+> [!WARNING]
+> Do not overclaim in this class. A weak construction protecting a low-value, non-sensitive value may be a hygiene note, not a vulnerability. State what the value protects and what an attacker gains from the weakness; if that cannot be stated, the finding is not ready.
 
 CWE anchors: CWE-327 (use of a broken or risky cryptographic
 algorithm), CWE-328 (use of weak hash), CWE-916 (password hash with

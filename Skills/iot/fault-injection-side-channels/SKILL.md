@@ -7,7 +7,7 @@ Break a device's assumptions about its own physics, or listen to what its physic
 reveals, under laboratory conditions and with the device owner's written permission.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Every program rests on two physical assumptions that software alone cannot guarantee.
 The first is that the processor executes the instructions it fetched, in order, with the
@@ -19,13 +19,7 @@ second: power consumption, execution time, and electromagnetic emanation all var
 the data being processed, and measured carefully they leak secrets that the algorithm
 was designed to hide.
 
-Neither attack needs a software vulnerability. A secure-boot check that is logically
-correct still fails if the comparison instruction is skipped at the moment it executes.
-An AES implementation that is mathematically correct still leaks its key if the power
-drawn while it processes each byte correlates with a key-dependent intermediate value.
-This is why these methods sit at the end of the hardware assessment path: they are what
-remains when the debug interfaces are locked, the firmware is signed, and the
-cryptography is sound.
+> **The principle:** Neither attack needs a software vulnerability. A secure-boot check that is logically correct still fails if the comparison instruction is skipped at the moment it executes. An AES implementation that is mathematically correct still leaks its key if the power drawn while it processes each byte correlates with a key-dependent intermediate value. This is why these methods sit at the end of the hardware assessment path: they are what remains when the debug interfaces are locked, the firmware is signed, and the cryptography is sound.
 
 This skill covers both families as laboratory methodologies:
 
@@ -118,10 +112,8 @@ test, the sacrificial units available, and the laboratory controls for the energ
 you plan to use. If any is missing, authorization comes first.
 
 ## Authorization & scope
-Record the target, the scope, and the permission in writing BEFORE any fault is injected
-or any trace set is collected against a protection. Characterization reading, datasheet
-study, and work on your own sacrificial development boards may precede the record; the
-first glitch against the target unit may not.
+> [!CAUTION]
+> **Authorization gate.** Record the target, the scope, and the permission in writing BEFORE any fault is injected or any trace set is collected against a protection. Characterization reading, datasheet study, and work on your own sacrificial development boards may precede the record; the first glitch against the target unit may not.
 
 Authorization record, completed before Phase 1:
 
@@ -163,6 +155,11 @@ Scope rules that apply to every engagement under this skill:
    fault reaches is a new scope line, agreed before it is attempted.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Threat model and target decision"] --> B["2 · Target characterization"] --> C["3 · Observable and trigger"] --> D["4 · Fault parameter search"] --> E["5 · Confirmation and statistics"] --> F["6 · Leakage collection (side-channel path)"] --> G["7 · Analysis and confirmation"] --> H["8 · Defence validation"] --> I["9 · Reporting and disposition"]
+```
 
 ### Phase 0 - Threat model and target decision
 Name the single security decision or secret under test before any equipment is chosen.

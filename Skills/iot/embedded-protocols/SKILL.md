@@ -8,7 +8,7 @@ description: Attack and assess ICS and embedded protocols and buses in authorize
 Methodology for assessing industrial and embedded protocols and buses at proof-of-concept level, in a lab or on in-scope plant systems, without endangering a live process.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Embedded and industrial protocols were designed for reliability on
 isolated networks, not for hostile networks. Most of them still show it:
@@ -19,9 +19,7 @@ isolated networks, not for hostile networks. Most of them still show it:
 - Trust based purely on network reachability: if you can talk, you are believed.
 - Long service lives: a controller installed today may run for twenty years.
 
-That design history is the whole subject of this skill. The assessor's job
-is to show, with captured evidence, what an actor who reaches the protocol
-can read, change, or stop — and to do it without becoming the incident.
+> **The principle:** That design history is the whole subject of this skill. The assessor's job is to show, with captured evidence, what an actor who reaches the protocol can read, change, or stop — and to do it without becoming the incident.
 
 Scope of this skill:
 
@@ -87,10 +85,8 @@ Outputs this skill produces:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. Passive
-capture on a production network also needs permission: captures contain
-process data, credentials in cleartext protocols, and personal data in
-some building systems.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Passive capture on a production network also needs permission: captures contain process data, credentials in cleartext protocols, and personal data in some building systems.
 
 Record, in writing, before starting:
 
@@ -134,6 +130,11 @@ Stop immediately and contact the process owner if:
 - A capture shows traffic you cannot explain on a safety segment.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Prepare the lab and the record"] --> B["2 · Discover passively"] --> C["3 · Dissect and map the protocol"] --> D["4 · Assess trust and authentication"] --> E["5 · Controlled active validation"] --> F["6 · Robustness at proof-of-concept level"] --> G["7 · Analyse, report, and hand over"]
+```
 
 ### Phase 0 — Prepare the lab and the record
 
@@ -311,9 +312,8 @@ Stop immediately and contact the process owner if:
 
 ## Tooling
 
-Tooling is described by role. Use the versions and builds your
-engagement environment provides; verify a tool against a known-good
-capture before trusting its decoder output.
+> [!TIP]
+> Tooling is described by role. Use the versions and builds your engagement environment provides; verify a tool against a known-good capture before trusting its decoder output.
 
 ### Capture and analysis
 

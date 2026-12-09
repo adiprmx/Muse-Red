@@ -7,7 +7,7 @@ description: Offensive testing of owned IoT and embedded devices across hardware
 > Test an owned embedded device from its debug pads to its cloud messages, proving each weakness on lab hardware.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 An IoT device is several targets stacked in one enclosure: a board with
 debug interfaces, a bootloader with its own trust decisions, firmware
@@ -63,10 +63,7 @@ Key concepts the tester must hold throughout:
   infrastructure with real devices. Scope discipline keeps the proof
   on the lab device even when the weakness is systemic.
 
-A finding is complete only when the layer, the device and firmware
-identity, the access required, the observed behaviour, and the effect
-on the device or its backend are all recorded. A root shell prompt
-without the path that reached it is a photograph, not evidence.
+> **The principle:** A finding is complete only when the layer, the device and firmware identity, the access required, the observed behaviour, and the effect on the device or its backend are all recorded. A root shell prompt without the path that reached it is a photograph, not evidence.
 
 Relationship to neighbouring work: network testing covers the IP
 services once the device is running; firmware analysis continues
@@ -110,9 +107,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the
-permission. Do not open, power through test leads, attach a debugger,
-or send a crafted message until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not open, power through test leads, attach a debugger, or send a crafted message until this record exists.
 
 Record, at minimum:
 
@@ -374,9 +370,8 @@ Technique notes:
 
 ## Tooling
 
-Tooling supports the workflow; no tool output is itself a finding. The
-device behaviour, confirmed on the hardware or the broker, is the
-evidence.
+> [!TIP]
+> Tooling supports the workflow; no tool output is itself a finding. The device behaviour, confirmed on the hardware or the broker, is the evidence.
 
 | Category | Tooling concepts | Use in this skill |
 |---|---|---|

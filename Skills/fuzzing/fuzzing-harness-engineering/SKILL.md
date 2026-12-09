@@ -8,7 +8,7 @@ description: Design and maintain fuzzing harnesses, seed corpora, and crash tria
 Build the harness, corpus, and triage pipeline that decide whether a fuzzing campaign finds deep bugs or just burns CPU on the entry screen.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 The fuzzer is the engine; the harness is the vehicle.
 A harness is the small program that hands fuzzer bytes to target code.
@@ -42,9 +42,7 @@ Design goals, in priority order:
 5. Observability - failures must be attributable and reproducible.
 6. Maintainability - the harness must survive refactors of the target.
 
-A harness that violates the first three goals is not finished.
-A pipeline that loses reproducers is worse than no pipeline.
-Treat both as engineering products with owners and tests.
+> **The principle:** A harness that violates the first three goals is not finished. A pipeline that loses reproducers is worse than no pipeline. Treat both as engineering products with owners and tests.
 
 ## When to use
 
@@ -75,9 +73,8 @@ Signs you need harness work, not more compute:
 
 ## Authorization & scope
 
-Record the target, scope, and permission BEFORE any active step.
-Harness work involves running untrusted-input code at scale.
-That running happens only inside the authorized environment.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission BEFORE any active step. Harness work involves running untrusted-input code at scale. That running happens only inside the authorized environment.
 
 Record, at minimum:
 
@@ -113,6 +110,11 @@ Harness-specific safety notes:
 - Isolate campaign storage so a runaway corpus cannot fill shared disks.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Map the target surface"] --> B["2 · Design the harness contract"] --> C["3 · Implement the minimal harness"] --> D["4 · Prove determinism"] --> E["5 · Build and curate the corpus"] --> F["6 · Add dictionaries and mutators"] --> G["7 · Measure and optimize performance"] --> H["8 · Build the triage pipeline"] --> I["9 · Wire in regression and CI"] --> J["10 · Operate and hand over"]
+```
 
 ### Phase 1 - Map the target surface
 
@@ -323,9 +325,8 @@ Harness-specific safety notes:
 
 ## Tooling
 
-Work from a terminal in an environment you control.
-Install tools from official project or distribution sources.
-Verify locations on your own system; no local path is assumed here.
+> [!TIP]
+> Work from a terminal in an environment you control. Install tools from official project or distribution sources. Verify locations on your own system; no local path is assumed here.
 
 Engines the harness must serve:
 
