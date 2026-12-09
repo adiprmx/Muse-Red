@@ -313,7 +313,7 @@ username[$ne]=&password[$ne]=
 is parsed as:
 
 ```javascript
-{ username: { $ne: "" }, password: { $ne: "" } }
+const parsed = { username: { $ne: "" }, password: { $ne: "" } };
 ```
 
 A login request carrying that shape as a GET query string:
@@ -542,8 +542,8 @@ A `$lookup` proof, at minimum depth, joins a known test collection and shows one
 ```javascript
 // Stage shape used only where the client controls stage content,
 // proven against a test collection holding a single marker document
-{ $lookup: { from: "lab_markers", localField: "_id",
-             foreignField: "ownerId", as: "marker" } }
+const stage = { $lookup: { from: "lab_markers", localField: "_id",
+             foreignField: "ownerId", as: "marker" } };
 ```
 
 Rules for pipeline work:
