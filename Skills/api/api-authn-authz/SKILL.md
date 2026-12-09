@@ -1667,16 +1667,15 @@ generic content discovery lacks.
 ```bash
 # Route discovery against the lab API host
 kiterunner scan https://api.lab.local \
-  --api-file /opt/wordlists/routes-large.kite \
-  --max-requests-per-second 50 \
-  --max-parallel-hosts 1 \
-  --progress
+  -w /opt/wordlists/routes-large.kite \
+  -x 3 -j 1
 
-# Replay a single discovered route with full output
+# Replay a single discovered route with full output.
+# SCAN_LINE is one complete output line copied from the scan
+# above; kb replay rebuilds the request from the wordlist.
 kiterunner kb replay \
-  --url "https://api.lab.local/api/v1/admin/users" \
-  --method GET \
-  --header "Authorization: Bearer lab-token-user-b-41ad"
+  -w /opt/wordlists/routes-large.kite \
+  "$SCAN_LINE"
 ```
 
 Workflow: run discovery with no credentials first (the anonymous
@@ -1684,7 +1683,8 @@ surface), then with a standard token, and diff the two result
 sets. Routes that answer a standard token but are absent from the
 documentation feed the BFLA list; routes that answer anonymously
 feed the unauthenticated list. Respect the scope record's rate
-limits: lower --max-requests-per-second before raising it.
+limits: lower the connection rate (-x, or add --delay) before
+raising it.
 
 ### Arjun: hidden parameter discovery
 
@@ -1700,9 +1700,9 @@ arjun -u "https://api.lab.local/api/v1/orders/1001" \
 
 # Hidden JSON body parameters on an update endpoint
 arjun -u "https://api.lab.local/api/v1/users/2001" \
-  -m POST \
+  -m JSON \
   --headers "Authorization: Bearer lab-token-user-b-41ad" \
-  -i /tmp/update-body.json -oT /tmp/arjun-update.txt
+  --stable -oT /tmp/arjun-update.txt
 ```
 
 Triage every discovered parameter through the mass-assignment and
