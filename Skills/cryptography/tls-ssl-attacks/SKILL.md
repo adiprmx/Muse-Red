@@ -6,12 +6,13 @@ description: Assess TLS and SSL services for protocol downgrade, certificate val
 Methodical, proof-of-concept level assessment of TLS services, covering protocol downgrade, certificate trust failures, and configuration flaws that undermine encrypted transport.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 TLS protects most application traffic, yet its security depends entirely on
 negotiation, certificate validation, and configuration choices made by
-servers and clients. A service can offer strong ciphers and still be broken
-by accepting SSLv3, trusting any certificate, omitting hostname checks,
-or falling back silently to plaintext.
+servers and clients.
+
+> **The principle:** A service can offer strong ciphers and still be broken by accepting SSLv3, trusting any certificate, omitting hostname checks, or falling back silently to plaintext.
+
 This skill covers the assessment of that negotiation and trust layer.
 
 Three failure families dominate real engagements:
@@ -81,9 +82,10 @@ Do not use this skill as the primary method when:
   even if it is reachable from an in-scope host.
 
 ## Authorization & scope
-Record the target, scope, and permission in writing BEFORE any active step.
-Downgrade attempts, interception proxies, and vulnerability probes are
-active techniques and must not run until that record exists.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission in writing BEFORE any active step.
+> Downgrade attempts, interception proxies, and vulnerability probes are
+> active techniques and must not run until that record exists.
 
 Authorization record must contain:
 
@@ -122,8 +124,15 @@ Scope rules for TLS testing:
   exhaust small appliances and embedded listeners.
 
 ## Workflow
-Work in order: inventory and baseline first, active downgrade and
-interception only after passive results are understood.
+
+```mermaid
+flowchart LR
+    A["1 · Endpoint inventory"] --> B["2 · Baseline handshake profiling"] --> C["3 · Protocol and cipher downgrade testing"] --> D["4 · Certificate validation testing"] --> E["5 · Configuration flaw testing"] --> F["6 · Historical weakness verification"] --> G["7 · Confirmation and reporting preparation"]
+```
+
+> [!WARNING]
+> Work in order: inventory and baseline first, active downgrade and
+> interception only after passive results are understood.
 
 ### Phase 1 — Endpoint inventory
 1. Build the endpoint list from scope documents, DNS records, certificate
@@ -302,8 +311,9 @@ authorization record from the scope section to be complete first.
 | Databases | Driver TLS settings | Queries and results exposed on the hop | Driver requires verified TLS, not opportunistic |
 
 ## Tooling
-Work from the terminal with established TLS tooling, and use the proxy
-available in this environment for client validation testing.
+> [!TIP]
+> Work from the terminal with established TLS tooling, and use the proxy
+> available in this environment for client validation testing.
 
 testssl.sh concepts:
 

@@ -7,7 +7,7 @@ description: Authorized Android and iOS application penetration testing using OW
 Android and iOS application testing, structured by OWASP MASTG, for apps you own or are explicitly authorized to assess.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts. The operator is expected to already: read a decoded AndroidManifest and an Info.plist without guidance; decompile an APK to Java-like code and read smali when the decompiler fails; read a Mach-O binary's strings, classes, and linked libraries; attach a runtime instrumentation session to a process on a rooted or jailbroken test device; and read an HTTP request/response pair in an interception proxy. Core concepts the rest of this file builds on: the app sandbox and its per-platform storage classes; the component/IPC model (intents and Binder on Android, URL schemes and app extensions on iOS); the platform key stores (Android Keystore, iOS Keychain and Secure Enclave) and their access-control semantics; transport defaults that depend on the app's target API level or its ATS configuration rather than on the device alone; and server-side attestation (Play Integrity on Android, App Attest on iOS) as the only integrity verdict a client cannot simply lie about. An operator who cannot yet do one of the above pairs with someone who can for that phase; the phases are ordered so static work, which needs no device, comes first.
 
@@ -24,7 +24,11 @@ Work proceeds in layers, cheapest and safest first:
 - Network analysis between the app and its backend, including certificate pinning behaviour.
 - Backend-facing tests driven by what the app reveals, only where the backend is in scope.
 
-Every bypass in this skill, of pinning, root or jailbreak detection, or anti-debugging, exists for one authorized purpose: to let the tester observe the app they are assessing. A bypass is a test enabler, never the finding itself. The finding is what the bypass lets you see: the plaintext traffic, the unprotected storage, the server that accepts a forged request.
+Every bypass in this skill, of pinning, root or jailbreak detection, or anti-debugging, exists for one authorized purpose: to let the tester observe the app they are assessing.
+
+> **The principle:** A bypass is a test enabler, never the finding itself.
+
+The finding is what the bypass lets you see: the plaintext traffic, the unprotected storage, the server that accepts a forged request.
 
 ## When to use
 Use this skill when:
@@ -43,7 +47,8 @@ Do not use this skill when:
 - The build is a personal copy extracted from someone else's device or account. Work only with builds the owner provides or that you obtain through your own test accounts.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step. No installation, instrumentation, interception, or backend request begins until this section is completed in the engagement notes.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No installation, instrumentation, interception, or backend request begins until this section is completed in the engagement notes.
 
 Record all of the following:
 - App identity: package name on Android, bundle identifier on iOS, marketing version and build number, and the source of the build (owner-provided file, internal distribution, or store build obtained with a test account).
@@ -64,6 +69,12 @@ Scope rules:
 5. Delete packages, decompiled sources, captures, and extracted material at the end of the engagement per the data handling record.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake and lab setup"] --> B["2 · Package and static analysis"] --> C["3 · Local storage and data protection review"] --> D["4 · Runtime instrumentation and control validation"] --> E["5 · Network and backend-facing analysis"] --> F["6 · Platform interaction review"] --> G["7 · Resilience and anti-analysis review"] --> H["8 · Reporting and cleanup"]
+```
+
 ### Phase 1 - Intake and lab setup
 1. Complete the Authorization & scope record and confirm the exact build under test.
 2. Prepare one stock device or emulator profile and, separately, one instrumentable profile per platform in scope.
@@ -656,7 +667,8 @@ A retest is a diff, not a rerun of everything. For each original finding, retest
 | Attestation enforced server-side | Replay and missing-verdict cases rejected; legitimate older devices in the user base are not locked out contrary to policy |
 
 ## Tooling
-Use tools on your own workstation and test devices. Record name and version for every tool whose output you cite, and never invent local paths: install locations vary, so refer to tools by name and role.
+> [!TIP]
+> Use tools on your own workstation and test devices. Record name and version for every tool whose output you cite, and never invent local paths: install locations vary, so refer to tools by name and role.
 
 Terminal and device access:
 - A POSIX shell with session logging; the transcript anchors dynamic evidence.

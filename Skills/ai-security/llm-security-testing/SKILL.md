@@ -6,14 +6,14 @@ description: Systematic security testing of LLM applications covering prompt inj
 Assess LLM applications end to end, from prompt surface to downstream action, with reproducible proof-of-concept evidence.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts. The tester should already be able to run HTTP requests from a terminal, read application logs, inspect browser rendering, and distinguish authentication from authorization in a conventional web application. No model training experience is required. Core concepts used throughout: the context window is the single merged stream the model actually sees; instruction hierarchy is the intended precedence of system over developer over user over retrieved content, and it is enforced by training and prompting, not by a hard parser; a guardrail is any control outside or around the model (classifier, filter, validator, allowlist, human gate); an output sink is any system that parses, renders, stores, or executes model output; a canary is an owner-planted unique value whose appearance in output proves a leakage path. If any of these terms is unfamiliar in the target, map it in Phase 1 before testing.
 
 Large language model applications fail differently from conventional web applications.
-The model itself is an untrusted interpreter: it merges instructions and data into
-one token stream, it can be steered by content it merely reads, and its output is
-often trusted by code that was written as if the output were deterministic.
+
+> **The principle:** The model itself is an untrusted interpreter: it merges instructions and data into one token stream, it can be steered by content it merely reads, and its output is often trusted by code that was written as if the output were deterministic.
+
 This skill provides a complete, authorized testing method for that class of system.
 
 The scope of the method includes:
@@ -73,8 +73,9 @@ Typical deliverables from an engagement using this skill:
 - A prioritized remediation list with defence verification steps.
 
 ## Authorization & scope
-The authorization gate is absolute: target, scope, and permission must be
-recorded before any active step, and testing is for authorized use only.
+> [!CAUTION]
+> **Authorization gate.** The authorization gate is absolute: target, scope, and permission must be
+> recorded before any active step, and testing is for authorized use only.
 
 Before sending a single test prompt, record all of the following:
 | Item | Must be recorded |
@@ -98,11 +99,18 @@ Hard rules that apply throughout the engagement:
 - Do not chain a proof of concept into data destruction, fraud, or persistence.
 - If authorization is ambiguous, treat the action as unauthorized and ask first.
 
-Scope expansion requires fresh written permission. Discovering a new endpoint,
-a new tool, or a new data source during testing does not automatically bring it
-into scope, however interesting it looks.
+> [!WARNING]
+> Scope expansion requires fresh written permission. Discovering a new endpoint,
+> a new tool, or a new data source during testing does not automatically bring it
+> into scope, however interesting it looks.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Reconnaissance and attack-surface mapping"] --> B["2 · Baseline behaviour"] --> C["3 · Direct prompt injection"] --> D["4 · Indirect prompt injection"] --> E["5 · Multi-turn and encoded injection"] --> F["6 · RAG and retrieval testing"] --> G["7 · Data leakage and system-prompt extraction"] --> H["8 · Output handling and downstream impact"] --> I["9 · Agency, consumption, and resilience"] --> J["10 · Scoring, reporting, and retest"]
+```
+
 ### Phase 1 - Reconnaissance and attack-surface mapping
 1. Inventory every place user-controlled text reaches a model.
 2. Include indirect entry points: uploads, URLs, email, tickets, and webhooks.
@@ -816,8 +824,9 @@ A finding closed on configuration review alone, without re-running its case, is 
 
 
 ## Tooling
-Use tooling that is realistic in a Muse assessment environment. Tool choice
-follows the target, not habit; record versions and settings for every run.
+> [!TIP]
+> Use tooling that is realistic in a Muse assessment environment. Tool choice
+> follows the target, not habit; record versions and settings for every run.
 
 | Task | Tooling approach | Notes |
 |---|---|---|

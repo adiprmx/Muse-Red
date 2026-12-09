@@ -9,7 +9,7 @@ Attack-surface analysis of decentralised finance protocols, framed as audit and 
 
 ## Overview
 
-Level: Advanced — defi-protocol-attacks
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — defi-protocol-attacks
 
 | Item | Detail |
 |---|---|
@@ -21,7 +21,9 @@ Level: Advanced — defi-protocol-attacks
 | Testing boundary | Local forks and testnets only; never interaction with a live protocol |
 | Historical spine | bZx (Feb 2020), Harvest (Oct 2020), Cream (2021), Beanstalk (Apr 2022), Mango (Oct 2022), Euler (Mar 2023), the 2022 bridge losses (Ronin, Wormhole, Nomad, Harmony) |
 
-Why this skill exists separately from single-contract audit: most nine-figure DeFi losses were not single-line coding bugs. They were compositions — individually plausible functions, oracles, and incentives that together let an attacker move value out. Euler Finance (March 2023, about $197M) was exploited entirely through public functions used in an unintended sequence; no function reverted and no access control failed. Mango Markets (October 2022, about $114M) involved no code bug at all by the protocol's own account: the oracle reported prices correctly from markets too thin to trust. Auditing DeFi therefore means auditing economic invariants and trust assumptions, not only code correctness.
+Why this skill exists separately from single-contract audit: most nine-figure DeFi losses were not single-line coding bugs. They were compositions — individually plausible functions, oracles, and incentives that together let an attacker move value out. Euler Finance (March 2023, about $197M) was exploited entirely through public functions used in an unintended sequence; no function reverted and no access control failed. Mango Markets (October 2022, about $114M) involved no code bug at all by the protocol's own account: the oracle reported prices correctly from markets too thin to trust.
+
+> **The principle:** Auditing DeFi therefore means auditing economic invariants and trust assumptions, not only code correctness.
 
 ### The four questions every analysis answers
 
@@ -72,7 +74,8 @@ Where sources disagree on a figure, this skill gives the range and says why (usu
 
 ## Authorization & scope
 
-Authorization gate — complete all rows before any active step:
+> [!CAUTION]
+> **Authorization gate.** Complete all rows before any active step:
 
 | Gate item | Record before starting |
 |---|---|
@@ -94,6 +97,11 @@ Hard rules:
 | Report attacker-profit and protocol-loss figures with their sources | Unattributed loss numbers are how wrong figures become canonical |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Protocol decomposition"] --> B["2 · Invariant extraction"] --> C["3 · Attack-surface sweep"] --> D["4 · Historical shape matching"] --> E["5 · Fork proof of concept"] --> F["6 · Defence specification and residual risk"]
+```
 
 ### Phase 1 — Protocol decomposition
 
@@ -537,7 +545,8 @@ Blocking the atomic form of an attack does not close the surface. For every conf
 
 ## Tooling
 
-Realistic Muse tooling: a terminal with Foundry and Slither plus public data sources. Every command below is documented behaviour of the named tool.
+> [!TIP]
+> Realistic Muse tooling: a terminal with Foundry and Slither plus public data sources. Every command below is documented behaviour of the named tool.
 
 | Tool | Use in this skill |
 |---|---|

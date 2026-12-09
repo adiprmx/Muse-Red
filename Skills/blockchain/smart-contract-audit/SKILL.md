@@ -9,7 +9,7 @@ Systematic, evidence-backed security review of EVM smart contracts: manual code 
 
 ## Overview
 
-Level: Operator — smart-contract-audit
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — smart-contract-audit
 
 | Item | Detail |
 |---|---|
@@ -21,7 +21,9 @@ Level: Operator — smart-contract-audit
 | Historical anchors | The DAO (June 2016), Parity multisig library incidents (July and November 2017), Curve/Vyper (July 2023) |
 | Out of scope by default | Live interaction with third-party mainnet protocols, unaudited deployment, economic/governance design review beyond code |
 
-An audit is not a guarantee. It is a bounded search for defects under a stated threat model, a stated commit hash, and a stated time budget. Every claim in the final report must be reproducible from the recorded evidence: a failing test, a trace, a detector output that was manually confirmed, or a line-referenced argument about code behaviour.
+An audit is not a guarantee. It is a bounded search for defects under a stated threat model, a stated commit hash, and a stated time budget.
+
+> **The principle:** Every claim in the final report must be reproducible from the recorded evidence: a failing test, a trace, a detector output that was manually confirmed, or a line-referenced argument about code behaviour.
 
 Three facts shape all EVM audit work:
 
@@ -72,7 +74,8 @@ Severity is a function of impact and likelihood under the threat model, not of h
 
 ## Authorization & scope
 
-Authorization gate — complete all rows before any active step:
+> [!CAUTION]
+> **Authorization gate.** Complete all rows before any active step:
 
 | Gate item | Record before starting |
 |---|---|
@@ -98,6 +101,11 @@ Rules that never bend:
 Fork impersonation note: Foundry cheatcodes such as `vm.prank` and `vm.startPrank` alter `msg.sender` only inside the local fork environment. Using them to reproduce a privileged-call bug locally is standard audit practice; the same calls have no effect on the real chain because the fork is a local simulation.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and freeze"] --> B["2 · Architecture and threat model"] --> C["3 · Automated first pass"] --> D["4 · Manual review: entry points"] --> E["5 · Manual review: flaw-class sweep"] --> F["6 · Property and fuzz testing"] --> G["7 · Fork proof of concept"] --> H["8 · Upgrade and deployment review (if applicable)"] --> I["9 · Reporting and re-review"]
+```
 
 ### Phase 1 — Intake and freeze
 
@@ -514,7 +522,8 @@ Transfer-hook and callback implementations (when the audited contract is the tok
 
 ## Tooling
 
-Realistic Muse tooling for this skill: a terminal with the project's own toolchain. No invented utilities; every command below is documented behaviour of the named tool.
+> [!TIP]
+> Realistic Muse tooling for this skill: a terminal with the project's own toolchain. No invented utilities; every command below is documented behaviour of the named tool.
 
 | Tool | What it actually does | Canonical use in this skill |
 |---|---|---|

@@ -7,7 +7,7 @@ description: Assess Chrome and Firefox extensions for permission abuse, message-
 Audit extension architecture, privileges, and trust boundaries to find flaws that turn a browser add-on into a data theft or session hijack vector.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A browser extension is privileged code running inside the browser
 far above ordinary web content. Depending on its permissions, it can
@@ -46,9 +46,9 @@ risks appeared, while the core problems stayed: over-broad host
 permissions, unsafe message handling, and weak storage practices.
 
 This skill works at proof-of-concept level, using a test profile,
-test accounts, and tester-controlled pages. A finding is proven
-when a controlled page, extension, or local process achieves an
-effect the design should have prevented, captured in logs or traffic.
+test accounts, and tester-controlled pages.
+
+> **The principle:** A finding is proven when a controlled page, extension, or local process achieves an effect the design should have prevented, captured in logs or traffic.
 
 ## When to use
 
@@ -81,7 +81,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following:
 
 - Target: the extension name, its store ID or package hash, the
   exact version under test, and the browsers and versions in scope.
@@ -105,14 +106,15 @@ Before any active step, record all of the following:
   of the extension, or any update-channel effect beyond the local
   test profile.
 
-Rules that apply throughout: no proof runs in a profile used for
-real work or holding real sessions; update and supply-chain tests
-use a local or staging endpoint, never the live store listing;
-native messaging tests use a tester-built host stub, never a
-modified production native application; cross-extension proofs use
-tester-controlled extensions only; and the tested package, its
-hash, and all captures stay together so findings can be re-run
-against the identical build.
+> [!WARNING]
+> Rules that apply throughout: no proof runs in a profile used for
+> real work or holding real sessions; update and supply-chain tests
+> use a local or staging endpoint, never the live store listing;
+> native messaging tests use a tester-built host stub, never a
+> modified production native application; cross-extension proofs use
+> tester-controlled extensions only; and the tested package, its
+> hash, and all captures stay together so findings can be re-run
+> against the identical build.
 
 ## Workflow
 
@@ -346,8 +348,9 @@ the test page, the artefact it used, and what a site can infer.
 
 ## Tooling
 
-Use ordinary, realistic tooling; no specialized local setup is
-assumed beyond a test browser and a shell.
+> [!TIP]
+> Use ordinary, realistic tooling; no specialized local setup is
+> assumed beyond a test browser and a shell.
 
 - Terminal and shell: unpack packages, hash builds, diff versions,
   and search bundles for API calls, message action names, storage

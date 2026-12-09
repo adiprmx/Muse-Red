@@ -7,7 +7,7 @@ description: Assess wallet key management, signing UX, approvals and smart accou
 Test how keys are held and how signatures are requested, displayed and spent, so an authorized signature cannot be turned into an unintended transfer.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 This skill covers the security of self-custody and smart-account wallets
 as a signing system, not the security of a single smart contract in
@@ -19,7 +19,8 @@ isolation. The unit of analysis is the path from intent to effect:
 - What a contract accepts as authorization on-chain.
 - What allowance, delegation or ownership state persists afterwards.
 
-A wallet can protect a private key perfectly and still lose all funds.
+> **The principle:** A wallet can protect a private key perfectly and still lose all funds.
+
 The Bybit theft of 21 February 2025 (about $1.5 billion per the FBI),
 Radiant Capital in October 2024 (about $50 million per its post-mortem),
 and WazirX in July 2024 (over $230 million per WazirX reporting) all
@@ -105,9 +106,10 @@ and lost funds", "check our approvals", "assess Permit2 exposure",
 front end could fool our signers".
 
 ## Authorization & scope
-Authorization gate: before any active step, record the target, the
-scope and the permission in writing. No active testing begins until
-all three are recorded and confirmed by the authorizing party.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the
+> scope and the permission in writing. No active testing begins until
+> all three are recorded and confirmed by the authorizing party.
 
 Record, at minimum:
 
@@ -156,9 +158,10 @@ Rules that always apply:
   custody questions to the authorizing party's counsel.
 
 ## Workflow
-Work in numbered phases. Do not skip the inventory and threat-model
-phases to jump to tooling; most signing losses are design and display
-failures, not exotic cryptography failures.
+> [!WARNING]
+> Work in numbered phases. Do not skip the inventory and threat-model
+> phases to jump to tooling; most signing losses are design and display
+> failures, not exotic cryptography failures.
 
 1. Phase 0 - Authorization and safety setup.
    - Confirm the authorization gate above is complete.
@@ -423,9 +426,10 @@ as WazirX and Liminal do, report the dispute rather than resolving it.
 | Poisoning-resistant transfer procedure | USENIX 2025 poisoning measurement plus EIP-55 limits plus wallet warning behaviour | Address-book-only sending, middle-character verification and small test transfers combine into a procedure that addresses generation cost, display truncation and history artefacts together |
 
 ## Tooling
-Use tooling the operator can obtain and verify. Record tool, version
-and configuration for every result; a result without provenance is an
-opinion.
+> [!TIP]
+> Use tooling the operator can obtain and verify. Record tool, version
+> and configuration for every result; a result without provenance is an
+> opinion.
 
 | Tool or class | Real documented behaviour | Use in this skill | Limits |
 |---|---|---|---|

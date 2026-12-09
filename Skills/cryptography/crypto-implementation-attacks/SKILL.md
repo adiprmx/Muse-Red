@@ -6,8 +6,9 @@ description: Test cryptographic implementations for padding oracles, nonce and I
 Systematic, proof-of-concept level testing of how cryptography is implemented in real applications, with emphasis on padding oracles, nonce misuse, and weak randomness.
 
 ## Overview
-Level: Advanced
-Most production cryptography fails in the implementation, not in the mathematics.
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
+> **The principle:** Most production cryptography fails in the implementation, not in the mathematics.
+
 AES, ChaCha20, RSA, and HMAC are strong when used correctly.
 Applications break them by choosing the wrong mode, reusing a nonce, trusting
 unauthenticated ciphertext, generating keys from predictable values, or leaking
@@ -81,9 +82,10 @@ Do not use this skill as the primary method when:
   work only on test accounts, test objects, and supplied samples.
 
 ## Authorization & scope
-Record the target, scope, and permission in writing BEFORE any active step.
-No tampering, decryption attempt, or high-volume oracle query runs until
-that record exists.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission in writing BEFORE any active step.
+> No tampering, decryption attempt, or high-volume oracle query runs until
+> that record exists.
 
 Authorization record must contain:
 
@@ -121,8 +123,15 @@ Scope rules for cryptographic testing:
   scope until the owner confirms it in writing.
 
 ## Workflow
-Follow these phases in order. Do not skip inventory and baseline work;
-oracle results are meaningless without a clean baseline to compare against.
+
+```mermaid
+flowchart LR
+    A["1 · Inventory cryptographic usage"] --> B["2 · Establish baselines"] --> C["3 · Classify the construction"] --> D["4 · Padding oracle validation"] --> E["5 · Nonce, IV, and counter analysis"] --> F["6 · Randomness assessment"] --> G["7 · Adjacent implementation checks"] --> H["8 · Confirmation and retest discipline"]
+```
+
+> [!WARNING]
+> Follow these phases in order. Do not skip inventory and baseline work;
+> oracle results are meaningless without a clean baseline to compare against.
 
 ### Phase 1 — Inventory cryptographic usage
 1. List every observable cryptographic artifact: cookies, tokens, encrypted
@@ -313,8 +322,9 @@ Common oracle channels to test systematically:
 | JWT algorithm confusion context | Application crypto misuse overlaps token handling | Note the overlap; follow token-specific scope if present |
 
 ## Tooling
-Use ordinary terminal tooling, established scanners, and the proxy available
-in this environment. Concepts matter more than any single command spelling.
+> [!TIP]
+> Use ordinary terminal tooling, established scanners, and the proxy available
+> in this environment. Concepts matter more than any single command spelling.
 
 Terminal and scripting:
 

@@ -7,7 +7,9 @@ description: Authorized database security assessment covering exposure, authenti
 A complete methodology for assessing database exposure and configuration across MySQL, PostgreSQL, Microsoft SQL Server, MongoDB, and Redis on authorized engagements.
 
 ## Overview
-Databases hold the data every other control exists to protect, yet they are routinely the least examined layer of an environment. Application testing stops at the login form, network scanning notes that a port is open, and the database itself — its accounts, its privileges, its network bindings, its audit settings, its dangerous features — goes unreviewed for years. This skill is the review that closes that gap.
+> **The principle:** Databases hold the data every other control exists to protect, yet they are routinely the least examined layer of an environment.
+
+Application testing stops at the login form, network scanning notes that a port is open, and the database itself — its accounts, its privileges, its network bindings, its audit settings, its dangerous features — goes unreviewed for years. This skill is the review that closes that gap.
 
 A database security assessment answers five questions, in order:
 
@@ -17,7 +19,7 @@ A database security assessment answers five questions, in order:
 4. **Configuration** — which dangerous features are enabled: remote administration, file read/write from SQL, command execution, external calls, unauthenticated modes, verbose error and log leakage?
 5. **Evidence and audit** — if something went wrong tomorrow, would the logs prove what happened, and are those logs protected from the database's own administrators?
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 Prerequisites and core concepts the assessor must already hold:
 - SQL literacy on every engine in scope: catalog and system views,
   grant and role syntax, and how to read effective (inherited)
@@ -96,7 +98,8 @@ Do not use this skill when:
 - The request is to extract, copy, or exfiltrate real data. That is never an assessment activity under this skill; planted test records prove access paths.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step. No port probe, login attempt, or configuration read begins until this section is completed in the engagement notes.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No port probe, login attempt, or configuration read begins until this section is completed in the engagement notes.
 
 Record all of the following:
 
@@ -117,7 +120,14 @@ Scope rules:
 - If enumeration reveals data suggesting a prior compromise — unknown accounts, unexpected jobs or triggers, unfamiliar linked servers — pause assessment work, preserve the evidence, and notify the engagement lead and owner. Incident response outranks assessment.
 
 ## Workflow
-Work the phases in order for each engine in scope. Later phases assume the inventory and access established earlier; skipping ahead produces findings nobody can reproduce.
+
+```mermaid
+flowchart LR
+    A["1 · Inventory and discovery"] --> B["2 · Exposure and network review"] --> C["3 · Authentication review"] --> D["4 · Authorization and privilege review"] --> E["5 · Configuration review"] --> F["6 · Audit, logging, and monitoring review"] --> G["7 · Controlled validation"] --> H["8 · Reporting and retest"]
+```
+
+> [!WARNING]
+> Work the phases in order for each engine in scope. Later phases assume the inventory and access established earlier; skipping ahead produces findings nobody can reproduce.
 
 ### Phase 1 — Inventory and discovery
 1. Build the target list from the scope record, configuration management data, and owner interviews. Note every claimed instance.
@@ -532,7 +542,8 @@ Drill discipline:
   beats recorded configuration whenever the two disagree.
 
 ## Tooling
-Use the engine's own client and a small set of general tools. Native clients produce evidence in the format administrators recognise, which makes findings easier to confirm and retest.
+> [!TIP]
+> Use the engine's own client and a small set of general tools. Native clients produce evidence in the format administrators recognise, which makes findings easier to confirm and retest.
 
 ### General and network tools
 

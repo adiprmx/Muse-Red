@@ -12,7 +12,7 @@ The core insight is that exposure is not evenly distributed. A small set of recu
 Speed without discipline produces the two failure modes this skill exists to prevent. The first is the rabbit hole: one interesting lead consumes the entire window and the report covers one application deeply and everything else not at all. The second is the scanner dump: thousands of unvalidated alerts, no confirmed findings, and a client who cannot tell what is actually exploitable. Rapid triage avoids both by time-boxing every phase, working breadth-first until a signal justifies depth, capturing minimum viable proof the moment a finding is confirmed, and applying explicit pursue / park / report-now rules instead of gut feeling. Done well, a one-day triage produces a short list of findings a client can act on the same week, plus an honest coverage statement that makes the limits of the work impossible to misread.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -28,7 +28,9 @@ The attacker-value ordering used throughout this skill follows MITRE ATT&CK. Rec
 
 Three properties distinguish triage from both a scan and a full test. First, every reported item is verified: a human confirmed it with a reproducible check, or it is explicitly labelled unverified. Second, coverage is a deliverable: the report states which surfaces were checked, to what depth, and which were not reached, so a clean triage result is never misread as a clean bill of health. Third, triage produces routing: each confirmed finding and each strong-but-unfinished lead is handed to the deep method that owns it, with the evidence captured so far attached, so the follow-on work starts from proof rather than from a rumour.
 
-The expected output of a triage window is deliberately small and sharp: a handful of confirmed findings with evidence, a prioritized list of parked leads with the reason each was parked and the time a full investigation would need, a coverage statement, and — when the window is the opening of a longer engagement — a depth plan that spends the remaining time where triage found signal. A triage that ends with forty unvalidated findings has failed even if some of them are real, because the client cannot act on unvalidated work and the tester cannot defend it.
+The expected output of a triage window is deliberately small and sharp: a handful of confirmed findings with evidence, a prioritized list of parked leads with the reason each was parked and the time a full investigation would need, a coverage statement, and — when the window is the opening of a longer engagement — a depth plan that spends the remaining time where triage found signal.
+
+> **The principle:** A triage that ends with forty unvalidated findings has failed even if some of them are real, because the client cannot act on unvalidated work and the tester cannot defend it.
 
 ## When to use
 
@@ -53,7 +55,8 @@ When NOT to use this skill / what to use instead:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, the permission, and the time-box. Do not send a single probe until this record exists. In rapid work this gate matters more, not less: time pressure is exactly when testers drift onto out-of-scope assets that a quick enumeration surfaced.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, the permission, and the time-box. Do not send a single probe until this record exists. In rapid work this gate matters more, not less: time pressure is exactly when testers drift onto out-of-scope assets that a quick enumeration surfaced.
 
 Record, at minimum:
 
@@ -81,6 +84,11 @@ Authorization rules specific to fast-checking:
 - Treat any real personal data or production secret encountered as sensitive evidence: capture the minimum that proves the finding, redact in reporting, and handle per the engagement data rules.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Set the box (before the clock starts, ~15 minutes of preparation)"] --> B["2 · First 30 minutes: confirm the map and grab the free wins"] --> C["3 · First 2 hours: breadth sweep across every surface"] --> D["4 · Depth on signal (bounded)"] --> E["5 · Verify, score, and complete evidence"] --> F["6 · Report and hand off"]
+```
 
 The workflow below is written for a one-day window and scales down proportionally: a two-hour window keeps the same phases with tighter allocations, and a thirty-minute window is Phases 1, 2, and 6 executed against a single surface. The allocations are ceilings, not entitlements — a phase that finishes early returns its time to the pool.
 
@@ -581,7 +589,8 @@ Two habits protect negative reporting. First, positive controls: where a check m
 
 ## Tooling
 
-Capability first: triage needs (a) asset and subdomain discovery, (b) fast port/service enumeration, (c) template-driven exposure checks, (d) web/TLS inspection, (e) internal directory and protocol queries, (f) cloud posture queries, (g) secret scanning of public code, and (h) a wireless survey. The tools below are examples that provide those capabilities; any equivalent the tester already operates fluently beats a theoretically better tool they are learning inside the window.
+> [!TIP]
+> Capability first: triage needs (a) asset and subdomain discovery, (b) fast port/service enumeration, (c) template-driven exposure checks, (d) web/TLS inspection, (e) internal directory and protocol queries, (f) cloud posture queries, (g) secret scanning of public code, and (h) a wireless survey. The tools below are examples that provide those capabilities; any equivalent the tester already operates fluently beats a theoretically better tool they are learning inside the window.
 
 **Discovery and enumeration**
 

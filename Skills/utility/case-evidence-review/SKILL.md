@@ -8,14 +8,13 @@ Audit a finished or in-progress case package — scope, evidence, custody, hashe
 
 ## Overview
 
-Level: Operator — case-evidence-review is Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — case-evidence-review is Operator
 
 A case review is a read-only audit of someone else's work product: the case
 file an analyst built while investigating, testing, or examining a system.
-The reviewer does not redo the investigation. The reviewer answers a narrower
-and harder question: does this package prove what it claims, was it produced
-inside its authorization, and could an independent analyst follow it to the
-same conclusions?
+The reviewer does not redo the investigation.
+
+> **The principle:** The reviewer answers a narrower and harder question: does this package prove what it claims, was it produced inside its authorization, and could an independent analyst follow it to the same conclusions?
 
 This skill exists because the failure modes of case work are rarely dramatic.
 They are clerical and structural: a finding with no evidence behind it, an
@@ -96,9 +95,10 @@ When not to review — escalate instead:
 
 ## Authorization & scope
 
-Authorization gate — before opening artefacts or running any verification,
-record all three items. The review itself is read-only, but it is still work
-performed under the engagement's authority and confidentiality terms.
+> [!CAUTION]
+> **Authorization gate.** Before opening artefacts or running any verification,
+> record all three items. The review itself is read-only, but it is still work
+> performed under the engagement's authority and confidentiality terms.
 
 | Gate item | What must be recorded |
 |---|---|
@@ -106,8 +106,9 @@ performed under the engagement's authority and confidentiality terms.
 | Scope (of the review) | Which components are in the review (scope record, evidence, findings, timeline, artefacts), the review depth (full / partial / sampled), and any sampling rule |
 | Permission | Who commissioned the review, the reviewer's independence from the work, and the reviewer's authorization to access the evidence the case contains |
 
-Authorized use only. Review access does not extend the underlying
-engagement's testing authorization, and it does not create one.
+> [!WARNING]
+> Authorized use only. Review access does not extend the underlying
+> engagement's testing authorization, and it does not create one.
 
 Reviewer conduct rules:
 
@@ -133,6 +134,11 @@ The scope record being reviewed must itself contain, at minimum:
 | Amendments | Scope changes must appear as dated amendments, not silent edits |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake and package inventory"] --> B["2 · Scope validation"] --> C["3 · Evidence inventory and traceability"] --> D["4 · Custody review"] --> E["5 · Integrity and fixity verification"] --> F["6 · Reproducibility review"] --> G["7 · Findings and reasoning review"] --> H["8 · Verdict, defect list, and handoff"]
+```
 
 ### Phase 1 — Intake and package inventory
 
@@ -504,8 +510,9 @@ priority order for a time-boxed review.
 
 ## Tooling
 
-The review is deliberately tool-light: standard-library scripting and
-ordinary shell tools cover it, which keeps the review itself reproducible.
+> [!TIP]
+> The review is deliberately tool-light: standard-library scripting and
+> ordinary shell tools cover it, which keeps the review itself reproducible.
 
 | Tool class | Use in review |
 |---|---|

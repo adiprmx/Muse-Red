@@ -9,14 +9,15 @@ Assess mobile network security where it can lawfully be assessed: in laboratorie
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Mobile networks are several networks wearing one name. A subscriber standing
 in one place can be served by a 2G-era signalling relationship, a 4G Diameter
 interconnect, a 5G standalone core and an eSIM provisioning system, all at
 once, because operators run generations in parallel and roam across all of
-them. Security assessment that only looks at the newest generation misses
-where the exposure actually lives.
+them.
+
+> **The principle:** Security assessment that only looks at the newest generation misses where the exposure actually lives.
 
 | Generation / domain | Core signalling | Identity over the air (legacy problem / fix) | Interconnect protection model |
 |---|---|---|---|
@@ -140,10 +141,11 @@ is the method, not a preamble to skip.
 
 ## Authorization & scope
 
-Authorization gate: target, scope and permission are recorded before any
-active step. For telecom work the gate is stricter than for most domains,
-because signalling and radio actions can affect third parties and public
-safety services.
+> [!CAUTION]
+> **Authorization gate.** Target, scope and permission are recorded before any
+> active step. For telecom work the gate is stricter than for most domains,
+> because signalling and radio actions can affect third parties and public
+> safety services.
 
 | Field | What must be recorded |
 |---|---|

@@ -7,7 +7,7 @@ description: Assess badges, RFID credentials, readers, controllers and door cont
 Test the full badge-to-door chain, from credential cryptography to reader wiring to panel logic, on sites the owner has authorized for assessment.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 This skill covers physical access control systems (PACS) as an
 end-to-end chain. A badge read is not one event; it is five linked
@@ -21,8 +21,9 @@ assessments, and a failure at any link defeats the others:
 - The door itself: locks, inputs, egress, anti-passback and human
   behaviour such as tailgating.
 
-The recurring lesson of the published record is that strength at one
-link is routinely cancelled by weakness at another. A DESFire EV3
+> **The principle:** The recurring lesson of the published record is that strength at one link is routinely cancelled by weakness at another.
+
+A DESFire EV3
 credential read in UID-only mode is no stronger than a 125 kHz prox
 card. An OSDP link with Secure Channel does not stop a cloned card,
 because cloning happens in front of the reader. A strong credential
@@ -101,9 +102,10 @@ copied", "review our access control", "verify the OSDP install",
 "plan our DESFire migration", and "investigate a cloned fob".
 
 ## Authorization & scope
-Authorization gate: before any active step, record the target, the
-scope and the permission in writing. No active testing begins until
-all three are recorded and confirmed by the authorizing party.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the
+> scope and the permission in writing. No active testing begins until
+> all three are recorded and confirmed by the authorizing party.
 
 Record, at minimum:
 
@@ -151,9 +153,10 @@ Rules that always apply:
   and clarify. Do not assume inclusion.
 
 ## Workflow
-Work in numbered phases. The order matters: identify what a door
-actually is before attempting to defeat it, and establish log
-visibility before active tests so detection can be evaluated.
+> [!WARNING]
+> Work in numbered phases. The order matters: identify what a door
+> actually is before attempting to defeat it, and establish log
+> visibility before active tests so detection can be evaluated.
 
 1. Phase 0 - Authorization and safety setup.
    - Complete the authorization gate above.
@@ -443,8 +446,9 @@ Supporting protocol facts for the assessment:
 | Clone-use detection pack | Practitioner log-analysis guidance plus anti-passback mechanics | Where prevention lags (legacy estates), duplicate-presence, impossible-travel and first-seen-reader analytics over anti-passback data give detection that prevention cannot |
 
 ## Tooling
-Use test equipment with documented behaviour. Record model, firmware
-or software version and settings for every measurement.
+> [!TIP]
+> Use test equipment with documented behaviour. Record model, firmware
+> or software version and settings for every measurement.
 
 | Tool or class | Real documented behaviour | Use in this skill | Limits |
 |---|---|---|---|

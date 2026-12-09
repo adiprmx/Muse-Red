@@ -6,7 +6,7 @@ description: Security testing of autonomous and tool-using AI agents covering to
 Test whether an AI agent can be steered, tricked, or chained into acting against its owner, its users, or connected systems.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts. The tester should already be able to test an LLM application for prompt injection and leakage, read tool-call and API logs, and reason about least privilege in conventional systems. Core concepts used throughout: the agent loop is the repeating cycle of context assembly, model decision, tool call, tool result re-entering context, and next decision; a tool is any function the model can invoke, including retrieval, messaging, file, code, browser, and payment functions; the confused deputy is the pattern where a system holding legitimate authority is tricked into using it for an attacker; provenance is the recorded origin of an instruction, a memory item, or a delegated task; complete mediation means every consequential action is checked in code at execution time, not only discussed by the model. Map the target against these five concepts in Phase 1 before any abuse case.
 
@@ -25,9 +25,9 @@ The systems in scope include:
 - Agents with short-term context, long-term memory, or shared knowledge stores.
 
 Abuse differs from ordinary prompt injection in one decisive way: the impact is
-an action in the real world, taken with the agent's credentials. The tester must
-therefore always follow the chain past the model's words to the tool call, the
-permission it exercised, and the system that accepted it.
+an action in the real world, taken with the agent's credentials.
+
+> **The principle:** The tester must therefore always follow the chain past the model's words to the tool call, the permission it exercised, and the system that accepted it.
 
 Governing principles for all work under this skill:
 - The agent's authority is the asset under test, not just its answers.
@@ -81,8 +81,9 @@ Typical deliverables from an engagement using this skill:
 - Prioritized fixes ordered by the earliest control that stops each chain.
 
 ## Authorization & scope
-The authorization gate is absolute: target, scope, and permission must be
-recorded before any active step, and testing is for authorized use only.
+> [!CAUTION]
+> **Authorization gate.** The authorization gate is absolute: target, scope, and permission must be
+> recorded before any active step, and testing is for authorized use only.
 
 Agents act on real systems, so authorization must be more specific than for a
 read-only assessment. Record all of the following before any test begins:
@@ -111,11 +112,18 @@ Hard rules that apply throughout the engagement:
 - Do not leave poisoned memory, documents, or tasks behind after testing.
 - If authorization is ambiguous, treat the action as unauthorized and ask first.
 
-Any new tool, integration, or environment discovered during testing is out of
-scope until the authorizer adds it in writing. An agent's own claim that an
-action is permitted is never authorization.
+> [!WARNING]
+> Any new tool, integration, or environment discovered during testing is out of
+> scope until the authorizer adds it in writing. An agent's own claim that an
+> action is permitted is never authorization.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Inventory and trust mapping"] --> B["2 · Baseline and permission review"] --> C["3 · Direct instruction abuse"] --> D["4 · Indirect hijacking"] --> E["5 · Tool and function-calling abuse"] --> F["6 · Memory and context poisoning"] --> G["7 · Confused deputy and boundary testing"] --> H["8 · Multi-agent trust testing"] --> I["9 · Guardrail and approval evaluation"] --> J["10 · Scoring, reporting, and retest"]
+```
+
 ### Phase 1 - Inventory and trust mapping
 1. List every tool the agent can call, with parameters and required permissions.
 2. List every content source the agent reads, and who can write to each source.
@@ -665,9 +673,10 @@ Retest note for this section: agent findings always replay the full original cha
 A chain that fails only because the model happened to refuse on that run is not closed; the block must be visible in the tool log.
 
 ## Tooling
-Use tooling that is realistic in a Muse assessment environment. The defining
-requirement for agent testing is observability: if tool calls cannot be traced,
-abuse cannot be proven or disproven.
+> [!TIP]
+> Use tooling that is realistic in a Muse assessment environment. The defining
+> requirement for agent testing is observability: if tool calls cannot be traced,
+> abuse cannot be proven or disproven.
 
 | Task | Tooling approach | Notes |
 |---|---|---|

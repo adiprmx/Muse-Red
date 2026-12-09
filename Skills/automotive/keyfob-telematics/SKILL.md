@@ -9,12 +9,13 @@ Assess vehicle access and connected-car platforms end to end: the radio link at 
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Vehicle access is not one system. It is a stack of systems built in different
 decades, often fitted to the same vehicle at the same time, and each layer
-fails in a different way. An assessor who treats "the key" as a single thing
-will test the wrong layer and report the wrong conclusion.
+fails in a different way.
+
+> **The principle:** An assessor who treats "the key" as a single thing will test the wrong layer and report the wrong conclusion.
 
 | Layer | What it is | Typical carrier | Trust decision it makes |
 |---|---|---|---|
@@ -109,9 +110,10 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Authorization gate: no active step begins until target, scope and permission
-are recorded. Record all of the following before any transmission, pairing
-attempt, API command or key-programming action:
+> [!CAUTION]
+> **Authorization gate.** No active step begins until target, scope and permission
+> are recorded. Record all of the following before any transmission, pairing
+> attempt, API command or key-programming action:
 
 | Field | What must be recorded |
 |---|---|
@@ -407,10 +409,11 @@ Assessment framing (defensive and analytical only):
 | What is the acceptance window behaviour? | Specification / decoder documentation for the identified family |
 | Has the OEM moved to challenge-response or expiring codes? | Model-year documentation and supplier information |
 
-Do not present step-by-step construction or operation of jamming-and-capture
-equipment in assessment reports. The finding is the design property
-(codes remain valid until superseded; no expiry; wide acceptance window),
-not a replication diary.
+> [!WARNING]
+> Do not present step-by-step construction or operation of jamming-and-capture
+> equipment in assessment reports. The finding is the design property
+> (codes remain valid until superseded; no expiry; wide acceptance window),
+> not a replication diary.
 
 ### RollBack-class research, presented as published analysis
 
@@ -583,9 +586,10 @@ Frequency and identification reference (verify by observation per vehicle):
 
 ## Tooling
 
-Tooling principles: receive before transmit; identify before decode;
-prefer tools whose behaviour is documented and reproducible; record tool,
-version and settings with every capture so another assessor can repeat it.
+> [!TIP]
+> Tooling principles: receive before transmit; identify before decode;
+> prefer tools whose behaviour is documented and reproducible; record tool,
+> version and settings with every capture so another assessor can repeat it.
 
 | Tool | Documented role in this work | Limits / notes |
 |---|---|---|

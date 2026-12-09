@@ -8,12 +8,13 @@ Turn authorized testing into a report that executives can decide from, engineers
 
 ## Overview
 
-Level: Foundations — security-reporting is Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — security-reporting is Foundations
 
 A security report is the durable product of an engagement. The testing ends; the
 report is what gets budgeted, ticketed, audited, quoted to customers, and re-read
-during an incident. A brilliant test with a weak report produces no fix. A modest
-test with a precise report produces fixes, funding, and a clean retest.
+during an incident.
+
+> **The principle:** A brilliant test with a weak report produces no fix. A modest test with a precise report produces fixes, funding, and a clean retest.
 
 This skill covers two related but distinct deliverables:
 
@@ -99,10 +100,11 @@ Do not use this skill as a substitute for:
 
 ## Authorization & scope
 
-Authorization gate — before any active step, and before any report or disclosure
-is sent, record all three of the following. If any one is missing, stop at
-documentation of what you already hold and escalate; do not test further and do
-not disclose outward.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, and before any report or disclosure
+> is sent, record all three of the following. If any one is missing, stop at
+> documentation of what you already hold and escalate; do not test further and do
+> not disclose outward.
 
 | Gate item | What must be recorded |
 |---|---|
@@ -126,11 +128,12 @@ Scope interpretation rules:
 | Production data limits stand | Accessing other users' data beyond the minimum needed to prove impact typically breaches program rules even on an in-scope asset |
 | Retest needs permission too | Confirm the original authorization or a retest authorization covers the retest window and assets |
 
-What to do when work unintentionally lands outside scope — see the full
-procedure in the responsible-disclosure part of Techniques. The short version:
-stop, do not exploit further, preserve a minimal private record, notify through
-the proper channel, and delete data obtained beyond what proving the issue
-required, as the receiving policy directs.
+> [!WARNING]
+> What to do when work unintentionally lands outside scope — see the full
+> procedure in the responsible-disclosure part of Techniques. The short version:
+> stop, do not exploit further, preserve a minimal private record, notify through
+> the proper channel, and delete data obtained beyond what proving the issue
+> required, as the receiving policy directs.
 
 Report handling authorization:
 
@@ -143,6 +146,11 @@ Report handling authorization:
 | May any part be published (blog, talk, advisory)? | Only with written permission and after agreed redaction |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Capture reporting material during testing"] --> B["2 · Triage and deduplicate"] --> C["3 · Rate severity"] --> D["4 · Draft the technical findings first"] --> E["5 · Draft the executive layer"] --> F["6 · Quality review"] --> G["7 · Deliver and brief"] --> H["8 · Retest and close"]
+```
 
 ### Phase 1 — Capture reporting material during testing
 
@@ -625,8 +633,9 @@ reports, an executive layer that promises more than the technical layer proves.
 
 ## Tooling
 
-Realistic tooling for this skill is document and evidence tooling, used
-generically. No tool writes the report for you; tools keep facts consistent.
+> [!TIP]
+> Realistic tooling for this skill is document and evidence tooling, used
+> generically. No tool writes the report for you; tools keep facts consistent.
 
 | Tool class | Use in reporting |
 |---|---|

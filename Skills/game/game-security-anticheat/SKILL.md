@@ -6,11 +6,13 @@ description: Assess and design game security and anti-cheat systems covering cli
 Design, assess, and harden anti-cheat systems by treating the client as untrusted and validating every security claim on the server and in telemetry.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Game security is not a single product. It is a layered control system that spans the game client, the operating system, the network protocol, the authoritative server, the economy ledger, and the enforcement process. No single layer stops cheating. The job of the operator is to understand what each layer can and cannot prove, to combine layers so that bypassing one still leaves the others effective, and to measure whether cheating actually pays after all controls are in place.
 
-The foundational principle, stated in Valve Steamworks documentation, in Gabriel Gambetta's client-server game architecture writing, and in every credible anti-cheat engineering source, is: never trust the client. The client binary runs on hardware the player controls, with privileges the player controls, on an operating system the player can modify. Anything the client computes, stores, or reports can be read, altered, or fabricated. Anti-cheat design starts from that assumption, not from the hope that obfuscation will hide the flaw.
+> **The principle:** The foundational principle, stated in Valve Steamworks documentation, in Gabriel Gambetta's client-server game architecture writing, and in every credible anti-cheat engineering source, is: never trust the client.
+
+The client binary runs on hardware the player controls, with privileges the player controls, on an operating system the player can modify. Anything the client computes, stores, or reports can be read, altered, or fabricated. Anti-cheat design starts from that assumption, not from the hope that obfuscation will hide the flaw.
 
 This skill covers the full assessment surface:
 
@@ -89,7 +91,8 @@ If the request mixes a legitimate design question with a request for a live bypa
 
 ## Authorization & scope
 
-Authorization gate: no active step begins until target, scope, and permission are recorded. Record all three before any scanning, testing, instrumentation, or traffic manipulation, even in a lab.
+> [!CAUTION]
+> **Authorization gate.** No active step begins until target, scope, and permission are recorded. Record all three before any scanning, testing, instrumentation, or traffic manipulation, even in a lab.
 
 Required record:
 
@@ -112,6 +115,11 @@ Rules:
 - Legal and policy review: kernel drivers, hardware fingerprinting, and telemetry collection carry privacy and consumer-law obligations that vary by jurisdiction. Flag them for the studio's legal review; do not treat technical feasibility as permission.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Engagement and threat model"] --> B["2 · Architecture review (static)"] --> C["3 · Client trust assessment (lab)"] --> D["4 · Memory manipulation surface review"] --> E["5 · Input and aim automation assessment"] --> F["6 · Network and protocol assessment"] --> G["7 · Server validation and economy integrity review"] --> H["8 · Behavioural detection and telemetry review"] --> I["9 · Enforcement design review"] --> J["10 · Reporting and remediation roadmap"]
+```
 
 Numbered phases. Complete each phase's exit criteria before moving to the next. Record evidence as you go, not at the end.
 
@@ -379,7 +387,8 @@ Rootkit-likeness debate, stated accurately: the ARES 2024 study by Dorner et al.
 
 ## Tooling
 
-Realistic tooling for this work in a Muse environment. All tools below are used through the terminal/shell unless noted. REA is used for binary analysis where the engagement includes a test build of the client or anti-cheat integration surface.
+> [!TIP]
+> Realistic tooling for this work in a Muse environment. All tools below are used through the terminal/shell unless noted. REA is used for binary analysis where the engagement includes a test build of the client or anti-cheat integration surface.
 
 | Task | Tooling | Use |
 |---|---|---|

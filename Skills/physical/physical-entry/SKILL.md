@@ -6,7 +6,7 @@ description: Authorized physical entry and on-site social engineering assessment
 Authorized methodology for testing whether people, process, and physical controls together prevent an unauthorized person from reaching protected assets.
 
 ## Overview
-Level: Operator — physical-entry is Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — physical-entry is Operator
 
 | Dimension | Summary |
 |---|---|
@@ -18,7 +18,9 @@ Level: Operator — physical-entry is Operator
 | What success does not mean | Forced damage, theft, intimidation, or access beyond the agreed objective |
 | Key distinction | Existence of a control is not effectiveness of a control; this skill tests effectiveness under realistic conditions |
 
-Physical security fails as a chain, not as a single product. A badge reader, a lock, a camera,
+> **The principle:** Physical security fails as a chain, not as a single product.
+
+A badge reader, a lock, a camera,
 a reception procedure, and a challenge culture are separate links. The assessor records which
 link held, which link bent, and which link was absent. Findings that name only a device
 ("weak lock") without the surrounding process ("no challenge, no alarm follow-up, visitor badge
@@ -76,7 +78,8 @@ finding is never ambiguous because of vocabulary drift.
 | Office move to shared / multi-tenant building | Shared-entry ambiguity, lift and stairwell zoning, landlord vs tenant controls |
 
 ## Authorization & scope
-No active step in this skill happens before the authorization gate is passed and recorded.
+> [!CAUTION]
+> **Authorization gate.** No active step in this skill happens before the authorization gate is passed and recorded.
 
 | Gate item | Must be recorded before any active step |
 |---|---|
@@ -115,10 +118,11 @@ Authorization gate rules:
 | Objective proof | Photograph of objective marker / retrieval of a planted token / presence log entry; agree a proof that requires no removal of client property |
 | Out-of-hours testing | In scope or out of scope, recorded separately; alarm and guard response differ at night |
 
-On-site physical work proceeds only under the written engagement rules. If an operator is
-challenged by staff, police, or a guard who cannot verify authorization, the operator complies,
-presents the authorization letter, and accepts escort off site. Arguing, evading, or re-attempting
-entry after a failed verification is a breach of the engagement, not persistence.
+> [!WARNING]
+> On-site physical work proceeds only under the written engagement rules. If an operator is
+> challenged by staff, police, or a guard who cannot verify authorization, the operator complies,
+> presents the authorization letter, and accepts escort off site. Arguing, evading, or re-attempting
+> entry after a failed verification is a breach of the engagement, not persistence.
 
 ## Workflow
 1. Phase 0 — Authorization and planning. Pass the authorization gate. Record target, scope,
@@ -412,8 +416,9 @@ culture first, hardware last — the opposite order from a hardware-led report.
 | Psychological load of deception work | Pretext rotation, debrief, right to stop a pretext that feels harmful |
 
 ## Tooling
-All tooling is used only inside the authorization gate. Hardware that interacts with live
-credentials or locks is used only where the scope line for that technique is explicitly agreed.
+> [!TIP]
+> All tooling is used only inside the authorization gate. Hardware that interacts with live
+> credentials or locks is used only where the scope line for that technique is explicitly agreed.
 
 | Tool / item | Real documented behaviour | Use in this skill |
 |---|---|---|

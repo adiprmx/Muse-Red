@@ -6,14 +6,14 @@ description: Test desktop thick client applications for local storage, credentia
 Systematic testing of desktop client/server applications across their local, IPC, network, and update surfaces.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A thick client is a desktop application that does substantial work on
 the endpoint: it stores data locally, talks to servers over custom or
 standard protocols, spawns helper processes, installs services or
-drivers, and updates itself. Unlike a browser application, its code,
-configuration, and data sit on a machine the user controls, so every
-client-side control is a suggestion the server must not rely on.
+drivers, and updates itself.
+
+> **The principle:** Unlike a browser application, its code, configuration, and data sit on a machine the user controls, so every client-side control is a suggestion the server must not rely on.
 
 This skill covers native, managed, and hybrid desktop applications on
 Windows, macOS, and Linux: line-of-business clients, trading and
@@ -67,8 +67,9 @@ Do not use this skill for:
 
 ## Authorization & scope
 
-No installation, interception, or tampering begins until the
-authorization gate is complete and recorded.
+> [!CAUTION]
+> **Authorization gate.** No installation, interception, or tampering begins until the
+> authorization gate is complete and recorded.
 
 Record before any active step:
 
@@ -102,6 +103,11 @@ Authorization rules:
   extension, or cloud console the client connects to.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Inventory and installation review"] --> B["2 · Behavioural observation"] --> C["3 · Local storage and credential review"] --> D["4 · Client-side logic and trust boundary tests"] --> E["5 · IPC and local service testing"] --> F["6 · Network traffic interception and API review"] --> G["7 · Update channel and code signing review"] --> H["8 · Binary review support and reporting"]
+```
 
 ### Phase 1 - Inventory and installation review
 

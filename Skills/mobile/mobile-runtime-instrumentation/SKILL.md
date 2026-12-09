@@ -7,7 +7,7 @@ description: Runtime instrumentation of owned Android and iOS apps with Frida an
 > Observe and alter a running mobile app on an owned device to prove whether its runtime controls actually hold.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Static review shows what an app was built to do. Runtime instrumentation
 shows what it does when it is running, under conditions the tester controls.
@@ -18,11 +18,11 @@ value at a time to see whether a control fails open, fails closed, or was
 never enforced at all.
 
 This skill covers authorized proof-of-concept instrumentation on owned
-devices and owned or licensed applications only. The goal is the smallest
-demonstration that settles a question: one pinned connection that succeeds
-through a test proxy after a bypass, one root check that returns clean on
-a rooted lab device after its logic is neutralised, one key observed at
-the moment the platform cryptography API receives it. It does not cover
+devices and owned or licensed applications only.
+
+> **The principle:** The goal is the smallest demonstration that settles a question: one pinned connection that succeeds through a test proxy after a bypass, one root check that returns clean on a rooted lab device after its logic is neutralised, one key observed at the moment the platform cryptography API receives it.
+
+It does not cover
 instrumenting third-party apps on other people's devices, extracting real
 user data, or building a redistributable bypass for production software.
 
@@ -108,9 +108,10 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the
-permission. Do not attach, spawn, repackage, or proxy traffic until this
-record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the
+> permission. Do not attach, spawn, repackage, or proxy traffic until this
+> record exists.
 
 Record, at minimum:
 
@@ -348,8 +349,9 @@ Technique notes:
 
 ## Tooling
 
-Tooling supports the workflow; no tool output is itself a finding. The
-app behaviour and, where relevant, the backend response are the evidence.
+> [!TIP]
+> Tooling supports the workflow; no tool output is itself a finding. The
+> app behaviour and, where relevant, the backend response are the evidence.
 
 | Category | Tooling concepts | Use in this skill |
 |---|---|---|

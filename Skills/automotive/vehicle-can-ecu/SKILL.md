@@ -6,7 +6,7 @@ description: Vehicle CAN and CAN FD bus and ECU security assessment covering fra
 Assessment methodology for in-vehicle networks: CAN and CAN FD fundamentals, bus access, signal reverse engineering, UDS diagnostics, ECU interfaces, and gateway segmentation.
 
 ## Overview
-Level: Advanced — vehicle-can-ecu is Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — vehicle-can-ecu is Advanced
 
 | Dimension | Summary |
 |---|---|
@@ -19,9 +19,9 @@ Level: Advanced — vehicle-can-ecu is Advanced
 
 A modern vehicle is a set of networked embedded computers (ECUs) — commonly dozens, and over
 100 in high-end vehicles — connected by several buses with different speeds, criticality, and
-exposure. The assessor's job is to map which buses exist, what reaches them, what an actor with
-bus access can cause, and whether gateways, diagnostic controls, and secure-boot / update
-controls actually limit that actor.
+exposure.
+
+> **The principle:** The assessor's job is to map which buses exist, what reaches them, what an actor with bus access can cause, and whether gateways, diagnostic controls, and secure-boot / update controls actually limit that actor.
 
 | Vehicle network (typical) | Standard / notes | Typical role |
 |---|---|---|
@@ -79,8 +79,9 @@ controls actually limit that actor.
 | Firmware handling | Extracted firmware is the manufacturer's intellectual property; storage, analysis rights, and disclosure rules recorded |
 | Disclosure | Coordinated disclosure route for vulnerabilities in production components (OEM PSIRT / Auto ISAC channels) agreed in advance |
 
-Vehicle work is performed only on vehicles and benches the owner owns or is engaged to assess.
-An OBD dongle, a dealer tool, or physical access to a parked car is not authorization.
+> [!CAUTION]
+> **Authorization gate.** Vehicle work is performed only on vehicles and benches the owner owns or is engaged to assess.
+> An OBD dongle, a dealer tool, or physical access to a parked car is not authorization.
 
 | Safety rule | Reason |
 |---|---|

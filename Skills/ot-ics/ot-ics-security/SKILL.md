@@ -6,14 +6,14 @@ description: Assess operational technology and industrial control systems safely
 Passive-first assessment of industrial control environments without changing physical process state.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Operational technology (OT) controls physical processes: pumps, valves,
 turbines, conveyors, chemical dosing, power distribution, and building
 systems. Unlike enterprise IT, an error in OT can stop production, damage
-equipment, harm people, or affect the environment. Security assessment
-therefore follows different rules: observe first, read sparingly, and
-never write to a controller unless a separately approved test plan says so.
+equipment, harm people, or affect the environment.
+
+> **The principle:** Security assessment therefore follows different rules: observe first, read sparingly, and never write to a controller unless a separately approved test plan says so.
 
 This skill covers supervisory control and data acquisition (SCADA),
 distributed control systems (DCS), programmable logic controllers (PLC),
@@ -69,9 +69,10 @@ Do not use this skill for:
 
 ## Authorization & scope
 
-No active step begins until the authorization gate is complete and
-recorded. Passive collection from a client-provided mirror port also
-requires written confirmation that the mirror is authorized.
+> [!CAUTION]
+> **Authorization gate.** No active step begins until the authorization gate is complete and
+> recorded. Passive collection from a client-provided mirror port also
+> requires written confirmation that the mirror is authorized.
 
 Record before any active step:
 
@@ -105,6 +106,11 @@ Authorization rules:
   of operations approver.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Engagement setup and safety briefing"] --> B["2 · Purdue mapping and architecture review"] --> C["3 · Passive asset discovery"] --> D["4 · Configuration and host review"] --> E["5 · Controlled read-only verification"] --> F["6 · Safety boundary review (documents only)"] --> G["7 · Analysis, reporting, and handover"]
+```
 
 ### Phase 1 - Engagement setup and safety briefing
 
@@ -319,8 +325,9 @@ network evidence only, with no SIS interaction in any log.
 
 ## Tooling
 
-Use tooling that favours observation over interaction. All active
-tools are configured to the agreed rate limits before connection.
+> [!TIP]
+> Use tooling that favours observation over interaction. All active
+> tools are configured to the agreed rate limits before connection.
 
 | Task | Tooling | Configuration notes |
 |---|---|---|

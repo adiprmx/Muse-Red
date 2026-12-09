@@ -7,7 +7,7 @@ description: Test Electron and native desktop applications for IPC abuse, unsafe
 Audit desktop applications as local attack surface, where a low-privilege user, a malicious file, or a hostile web page can reach code running with the signed-in user's full rights.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A desktop application runs outside the browser sandbox with the
 full authority of the signed-in user: it can read the user's files,
@@ -40,10 +40,9 @@ Across both families the recurring themes are the same:
 - Update integrity: the mechanism replacing the application itself,
   the highest-value target in the whole product.
 
-Impact scales with the victim's privileges. Code execution inside
-a desktop app is code execution as that user: documents, SSH and
-cloud credentials in the home directory, and the internal network
-the machine can reach all come into scope of a single flaw.
+Impact scales with the victim's privileges.
+
+> **The principle:** Code execution inside a desktop app is code execution as that user: documents, SSH and cloud credentials in the home directory, and the internal network the machine can reach all come into scope of a single flaw.
 
 This skill works at proof-of-concept level, on a test machine or VM
 with a standard-user account and planted canary files: markers show
@@ -80,7 +79,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following:
 
 - Target: the application name, vendor, exact version and build,
   installer hash, and the operating systems and versions in scope.
@@ -104,12 +104,13 @@ Before any active step, record all of the following:
   machine, any contact with a live production update feed used by
   real customers, or any persistence mechanism left behind.
 
-Rules that apply throughout: installer and updater tests run
-against local copies and test feeds, never the live distribution
-channel; privilege proofs use a harmless marker (a file, a benign
-process, a log entry), never credential theft tooling; every planted
-library or service change is recorded so the host can be restored;
-and the installer hash is recorded so findings bind to that build.
+> [!WARNING]
+> Rules that apply throughout: installer and updater tests run
+> against local copies and test feeds, never the live distribution
+> channel; privilege proofs use a harmless marker (a file, a benign
+> process, a log entry), never credential theft tooling; every planted
+> library or service change is recorded so the host can be restored;
+> and the installer hash is recorded so findings bind to that build.
 
 ## Workflow
 
@@ -344,8 +345,9 @@ must say which pattern the app actually implements.
 
 ## Tooling
 
-Use ordinary, realistic tooling on the test machine; no
-specialized local setup is assumed.
+> [!TIP]
+> Use ordinary, realistic tooling on the test machine; no
+> specialized local setup is assumed.
 
 - Terminal and shell: inventory installs, inspect permissions on
   files, services, and directories, compute hashes, and watch
