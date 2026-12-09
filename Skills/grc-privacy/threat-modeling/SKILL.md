@@ -10,7 +10,7 @@ Adam Shostack's *Threat Modeling: Designing for Security* (2014) remains the can
 This skill is the standalone home for that methodology in this library. Secure code review uses STRIDE as one step inside a code-level review; this skill covers the wider, system-level practice: decomposing any system — application, API, platform, data pipeline, or socio-technical process — enumerating what can go wrong against each part, prioritising honestly, and converting the result into tracked mitigations, residual-risk decisions, and test work routed to the library's specialist testing skills.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 | --- | --- |
@@ -89,7 +89,8 @@ When NOT to use this skill — route elsewhere:
 A proportionality rule governs every trigger above: depth follows risk. A small internal tool gets a lightweight model — a diagram, one STRIDE pass, a short register — in under an hour. A payment, identity, health, or internet-facing multi-tenant system gets the full workflow, a PASTA-style business-impact framing, and a LINDDUN pass if it handles personal data. Claiming every system needs the maximum ceremony guarantees the ceremony gets skipped.
 
 ## Authorization & scope
-Threat modeling is analytical work: it reads diagrams, designs, and documentation and reasons about hypothetical attacks. It involves no probing, scanning, or exploitation, and it must never be used as cover for active testing that has not been separately authorised. Its authorisation gate is therefore about scope, stakeholders, and decision authority rather than about permission to touch a target — but the gate is still recorded, because a model built on the wrong boundary or signed off by the wrong person is worse than no model: it creates false assurance.
+> [!CAUTION]
+> **Authorization gate.** Threat modeling is analytical work: it reads diagrams, designs, and documentation and reasons about hypothetical attacks. It involves no probing, scanning, or exploitation, and it must never be used as cover for active testing that has not been separately authorised. Its authorisation gate is therefore about scope, stakeholders, and decision authority rather than about permission to touch a target — but the gate is still recorded, because a model built on the wrong boundary or signed off by the wrong person is worse than no model: it creates false assurance.
 
 Record all of the following before the first workshop:
 
@@ -127,6 +128,11 @@ Stop conditions — halt and escalate if:
 | The exercise is asked to certify the system as "secure" | Refuse the framing: the output is a register and decisions, not a security guarantee |
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Frame the exercise"] --> B["2 · Decompose the system"] --> C["3 · Identify assets and security objectives"] --> D["4 · Enumerate threats systematically"] --> E["5 · Analyse and document each threat"] --> F["6 · Prioritise honestly"] --> G["7 · Decide mitigations and dispositions"] --> H["8 · Validate the model and the mitigations"] --> I["9 · Sign off residual risk and hand over"]
+```
 Nine phases. Each phase lists its core actions and its exit artefact. Phases 1–3 answer "what are we building", Phases 4–5 answer "what can go wrong", Phases 6–7 answer "what are we doing about it", and Phases 8–9 answer "did we do a good job".
 
 ### Phase 1 — Frame the exercise
@@ -686,7 +692,8 @@ The model routes validation; it does not perform it. Routing names the library s
 After mitigation, TM-05 retains a recorded residual: emailed invoice links remain bearer tokens by business choice (customers forward invoices to their accountants). The risk owner accepted a reduced form — 30-day expiry, per-invoice tokens, download logging, and a customer-facing notice — with a 12-month review trigger and a standing alternative (authenticated portal download) costed for the next cycle. TM-10's analytics sharing was eliminated by redesign (pseudonymous export identifiers and a collection notice), not accepted. Both decisions, with names and dates, sit in the residual-risk statement — which is what "decisions, not documents" means in practice.
 
 ## Tooling
-Capability first, tools second. Any tool that cannot export the register and diagram in open formats is a liability, whatever its workshop features.
+> [!TIP]
+> Capability first, tools second. Any tool that cannot export the register and diagram in open formats is a liability, whatever its workshop features.
 
 | Capability needed | What good looks like | Tooling notes |
 | --- | --- | --- |

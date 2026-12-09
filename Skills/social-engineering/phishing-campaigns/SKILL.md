@@ -8,13 +8,9 @@ description: Design, run, and measure authorized phishing simulation campaigns a
 Authorized phishing simulation only: design, infrastructure, and measurement for a named test population, with simulated pages that discard secrets and results reported in aggregate without blame.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
-A phishing simulation is a measurement exercise, not a trap. Its
-purpose is to answer specific, pre-agreed questions about how an
-organization detects, reports, and responds to deceptive mail, and
-how its technical controls perform against realistic lures. It is
-not a test of individual worth, and it must never be run as one.
+> **The principle:** A phishing simulation is a measurement exercise, not a trap. Its purpose is to answer specific, pre-agreed questions about how an organization detects, reports, and responds to deceptive mail, and how its technical controls perform against realistic lures. It is not a test of individual worth, and it must never be run as one.
 
 This skill covers the full life cycle of a simulation campaign:
 
@@ -119,10 +115,11 @@ preserve evidence of what was sent, and escalate to the sponsor.
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. No
-domain is registered, no template is built for sending, and no test
-message is sent until the scope record below is complete and signed
-off by the sponsor named in it.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No
+> domain is registered, no template is built for sending, and no test
+> message is sent until the scope record below is complete and signed
+> off by the sponsor named in it.
 
 The scope record must contain:
 
@@ -1240,8 +1237,9 @@ thing that actually loses organizations money.
 
 ## Tooling
 
-Use well-understood, programme-controlled tooling. The categories
-below matter more than any single product name.
+> [!TIP]
+> Use well-understood, programme-controlled tooling. The categories
+> below matter more than any single product name.
 
 | Category | Purpose | Selection notes |
 |---|---|---|

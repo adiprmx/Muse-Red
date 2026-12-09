@@ -6,7 +6,7 @@ description: Authorized vishing and smishing simulation for named test populatio
 Simulate voice and SMS social engineering against a named, consented test population to measure human risk without capturing real credentials.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 Vishing is social engineering by voice call.
 Smishing is social engineering by SMS or messaging text.
 Both rely on the same human factors as email phishing, but
@@ -16,11 +16,7 @@ A text message looks short, official, and easy to act on without thinking.
 This skill covers authorized simulation of both channels only.
 It does not cover real fraud, real credential theft, or contact
 with people outside a named test population.
-The purpose of a simulation is measurement and education.
-You measure who engaged, who reported, and how fast the
-organization detected and responded.
-You do not measure success by how much sensitive data you collected.
-In a well-run simulation, no real credential is ever captured.
+> **The principle:** The purpose of a simulation is measurement and education. You measure who engaged, who reported, and how fast the organization detected and responded. You do not measure success by how much sensitive data you collected. In a well-run simulation, no real credential is ever captured.
 Flows are simulated: a target who follows a link or follows a
 script reaches a safe landing that records the action and stops.
 That design protects the target, the tester, and the sponsor.
@@ -86,9 +82,10 @@ If any of those conditions apply, stop and escalate to the sponsor.
 Do not adapt the exercise informally to work around them.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step.
-No call is placed, no message is sent, and no number is tested
-until this section is completed in the engagement record.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step.
+> No call is placed, no message is sent, and no number is tested
+> until this section is completed in the engagement record.
 
 Record the following before any active step:
 | Field | What to record |
@@ -144,6 +141,11 @@ Obtain script approval in scope:
 - Landing page wording is part of the script and is approved too.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and authorization"] --> B["2 · Objective and measurement design"] --> C["3 · Scenario and script design"] --> D["4 · Simulated infrastructure build"] --> E["5 · Pilot"] --> F["6 · Execution"] --> G["7 · Reporting behaviour support"] --> H["8 · Debrief and education"] --> I["9 · Reporting and closure"]
+```
 Work through these phases in order.
 Do not skip the design and approval phases to start calling sooner.
 
@@ -310,9 +312,10 @@ Each entry states the simulated form and the defensive cue it teaches.
 | Desk inbound test then staff outbound test | Separates procedure weakness from individual susceptibility | Report the two populations separately, never blended |
 
 ## Tooling
-Tooling is described as concepts and terminal habits.
-Select specific products only from the sponsor's approved
-environment, under the engagement's legal and privacy review.
+> [!TIP]
+> Tooling is described as concepts and terminal habits.
+> Select specific products only from the sponsor's approved
+> environment, under the engagement's legal and privacy review.
 
 ### Telephony and messaging concepts
 | Concept | Purpose in simulation | Control |

@@ -7,7 +7,7 @@ description: Structured incident response from preparation through lessons learn
 Run a security incident as a disciplined, evidence-preserving operation from first alert to lessons learned, anchored to NIST SP 800-61 and SANS PICERL.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -78,7 +78,8 @@ Level: Operator
 
 ## Authorization & scope
 
-Authorization gate: no active response step beyond passive log review begins until the items below are recorded in the incident record.
+> [!CAUTION]
+> **Authorization gate.** No active response step beyond passive log review begins until the items below are recorded in the incident record.
 
 | Gate item | Must record | Blocks what if missing |
 |---|---|---|
@@ -105,6 +106,11 @@ Scope rules:
 | Change freeze awareness | Response changes are logged as incident actions, separate from normal change management, so they can be reversed or audited |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Preparation (before any incident)"] --> B["2 · Declaration and activation"] --> C["3 · Detection, analysis, and triage"] --> D["4 · Scoping and investigation"] --> E["5 · Containment"] --> F["6 · Eradication"] --> G["7 · Recovery"] --> H["8 · Closure and post-incident activity"]
+```
 
 ### Phase 0: Preparation (before any incident)
 
@@ -458,7 +464,8 @@ Synthesis (cross-source): combine the double-extortion model with backup trust a
 
 ## Tooling
 
-Tooling is described by function and documented behaviour. No tool substitutes for the decision process above.
+> [!TIP]
+> Tooling is described by function and documented behaviour. No tool substitutes for the decision process above.
 
 | Function | Tool class | Documented behaviour relied on | Cautions |
 |---|---|---|---|

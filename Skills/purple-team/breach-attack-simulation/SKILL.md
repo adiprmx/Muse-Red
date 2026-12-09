@@ -11,7 +11,7 @@ assume — that its prevention and detection stack actually works.
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -160,11 +160,12 @@ supposed to trip the same controls an actual intrusion trips. That makes
 authorisation the gate for the entire discipline, not a formality in front
 of it.
 
-Written authorisation. Before the first agent is deployed, obtain written
-authorisation that names the platform, the technique categories in scope,
-the environments in scope, and the accountable owner. Verbal approval from
-a team lead is not sufficient for a tool whose normal operation is
-"run attacker behaviour on production endpoints."
+> [!CAUTION]
+> **Authorization gate.** Written authorisation. Before the first agent is deployed, obtain written
+> authorisation that names the platform, the technique categories in scope,
+> the environments in scope, and the accountable owner. Verbal approval from
+> a team lead is not sufficient for a tool whose normal operation is
+> "run attacker behaviour on production endpoints."
 
 Defined scope. Scope is expressed in concrete terms:
 
@@ -220,6 +221,11 @@ date, whichever comes first. An expired authorisation means runs stop,
 however inconvenient the timing.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Scope and safety setup"] --> B["2 · Agent deployment"] --> C["3 · Baseline library run"] --> D["4 · Result triage"] --> E["5 · Remediation"] --> F["6 · Retest and verification"] --> G["7 · Continuous scheduling"] --> H["8 · Reporting"]
+```
 
 ### Phase 0 - Scope and safety setup
 
@@ -754,8 +760,9 @@ cannot interrogate.
 
 ## Tooling
 
-Capability first. Whatever the platform, the programme needs these
-capabilities; evaluate any product against the list, in this order:
+> [!TIP]
+> Capability first. Whatever the platform, the programme needs these
+> capabilities; evaluate any product against the list, in this order:
 
 - A simulation library mapped to ATT&CK, with a documented update process
   and cadence, covering at least the endpoint, network, exfiltration, and

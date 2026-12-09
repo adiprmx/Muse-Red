@@ -7,7 +7,7 @@ description: Query-driven log analysis across Splunk SPL, Microsoft Sentinel KQL
 Turn a vague alert or hunting idea into a precise, rerunnable query, validate it against raw events, and record what the telemetry actually proves.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -19,7 +19,7 @@ Level: Operator
 | Core tension | Breadth versus precision: a wide query finds the signal but is slow, expensive, and noisy; a narrow query is fast but silently misses variants, late logs, and unparsed fields. |
 | Core discipline | Frame the question first, name the sources that can answer it, build the smallest query that tests it, validate hits against raw events, and document the query so another analyst can rerun it and get the same result. |
 
-A SIEM centralises telemetry from endpoints, identity systems, servers, network devices, and cloud control planes so an analyst can ask one question across many hosts at once. The value is correlation and scale. The risk is false confidence: the SIEM only contains what was collected, parsed, normalised, and retained, and every one of those stages can fail silently.
+> **The principle:** A SIEM centralises telemetry from endpoints, identity systems, servers, network devices, and cloud control planes so an analyst can ask one question across many hosts at once. The value is correlation and scale. The risk is false confidence: the SIEM only contains what was collected, parsed, normalised, and retained, and every one of those stages can fail silently.
 
 Three facts shape all work in this skill:
 
@@ -63,7 +63,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Authorization for SIEM work is an organisational mandate, not a personal judgement call. Record it before querying.
+> [!CAUTION]
+> **Authorization gate.** Authorization for SIEM work is an organisational mandate, not a personal judgement call. Record it before querying.
 
 Before any investigation or hunt, record all of the following:
 
@@ -94,6 +95,11 @@ Privacy and data-handling limits to state explicitly in the hunt or incident rec
 | Cross-border or cross-tenant data | Confirm the workspace you are querying is the one the mandate names. |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Frame the question"] --> B["2 · Pick sources"] --> C["3 · Build the query"] --> D["4 · Iterate and pivot"] --> E["5 · Validate against raw events"] --> F["6 · Record findings"]
+```
 
 ### Phase 0 - Frame the question
 

@@ -7,7 +7,7 @@ description: Engineer, test, tune and retire portable detections using Sigma rul
 Build detections as tested, versioned software: behaviour first, evidence for every claim of coverage, and a lifecycle that retires rules as deliberately as it ships them.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Element | Definition in this skill |
 |---|---|
@@ -96,8 +96,9 @@ Level: Operator
 
 ## Authorization & scope
 
-Detection work is defensive, but its validation half executes real adversary
-behaviour. The authorisation gate separates writing logic from running techniques.
+> [!CAUTION]
+> **Authorization gate.** Detection work is defensive, but its validation half executes real adversary
+> behaviour. The authorisation gate separates writing logic from running techniques.
 
 | Gate item | Record before starting |
 |---|---|
@@ -121,6 +122,11 @@ behaviour. The authorisation gate separates writing logic from running technique
 | Suppressing or disabling a production rule | Same change control as deployment; a suppression is a detection change |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Requirements and prioritisation"] --> B["2 · Research and data validation"] --> C["3 · Development"] --> D["4 · Testing and validation"] --> E["5 · Deployment through detection-as-code"] --> F["6 · Tuning and maintenance"] --> G["7 · Retirement"]
+```
 
 ### Phase 1 - Requirements and prioritisation
 

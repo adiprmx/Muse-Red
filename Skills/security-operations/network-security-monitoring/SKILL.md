@@ -7,7 +7,7 @@ description: Reading network traffic for intrusions with Zeek logs, Suricata ale
 Read a network segment for intrusions by working Zeek logs, Suricata alerts, and flow records as one dataset: establish visibility, baseline what is normal, then prove or disprove each lead across logs before calling it a finding.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -19,12 +19,7 @@ Level: Operator
 | Core tension | Encryption hides payloads, volume hides signal, and a sensor only sees the traffic routed past it - so absence of evidence is often a placement or retention problem, not proof of absence |
 | Core discipline | Visibility first, baseline second, alerts third: never interpret a log you have not confirmed the sensor actually saw, and never promote an alert to a finding without a second, independent record of the same activity |
 
-Network security monitoring (NSM) pairs full packet capture with
-session data, transaction logs, and signature alerts, and treats
-analysis - not alerting - as the product. A signature engine tells
-you a pattern matched. NSM tells you what a host actually did, for
-how long, with whom, and how much data moved, whether or not any
-signature fired.
+> **The principle:** Network security monitoring (NSM) pairs full packet capture with session data, transaction logs, and signature alerts, and treats analysis - not alerting - as the product. A signature engine tells you a pattern matched. NSM tells you what a host actually did, for how long, with whom, and how much data moved, whether or not any signature fired.
 
 Three data families do most of the work in this skill:
 
@@ -67,10 +62,11 @@ Do not use this skill when:
   instead of reasoning from silence.
 ## Authorization & scope
 
-Authorization is the first control in this discipline, and it is
-not a formality: network monitoring observes other people's
-communications, so the mandate defines what may be collected,
-where, and for how long.
+> [!CAUTION]
+> **Authorization gate.** Authorization is the first control in this discipline, and it is
+> not a formality: network monitoring observes other people's
+> communications, so the mandate defines what may be collected,
+> where, and for how long.
 
 Record before any sensor is placed or any log is queried for an
 investigation:
@@ -107,6 +103,11 @@ Rules that apply throughout:
   capture and any form of TLS interception need their own explicit
   justification in the mandate, not a general monitoring clause.
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Sensor placement and visibility"] --> B["2 · Baseline the segment"] --> C["3 · Work the alert or lead"] --> D["4 · Pivot across logs"] --> E["5 · Confirm with endpoint or host evidence"] --> F["6 · Record and feed back"]
+```
 
 1. Phase 1 - Sensor placement and visibility.
    - Map the segment before trusting any log: address ranges,

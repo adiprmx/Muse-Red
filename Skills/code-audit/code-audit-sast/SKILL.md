@@ -8,7 +8,7 @@ description: Threat-model-driven source code security audit with Semgrep and Cod
 Plan, run, and manually verify a static-analysis-led security audit of source code you own or are engaged to assess, from threat-model scoping through scanner triage to evidence-backed findings.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A source code security audit is a white-box assessment: the reviewer reads the code
 itself instead of probing a running system. That access changes what can be found.
@@ -16,11 +16,7 @@ Instead of guessing inputs and observing responses, the auditor traces data from
 entry points to dangerous operations, reads the authorization logic directly, and
 checks whether a control the scanner assumes actually exists in the code.
 
-Static Application Security Testing (SAST) is the automated layer of that audit.
-It does not replace reading code. Its job is to cover ground at machine speed,
-surface candidate weaknesses with file and line evidence, and give the human
-reviewer a prioritized queue. The human job is reachability, exploitability,
-and business impact — the three questions no pattern matcher can answer alone.
+> **The principle:** Static Application Security Testing (SAST) is the automated layer of that audit. It does not replace reading code. Its job is to cover ground at machine speed, surface candidate weaknesses with file and line evidence, and give the human reviewer a prioritized queue. The human job is reachability, exploitability, and business impact — the three questions no pattern matcher can answer alone.
 
 This skill covers the full audit loop:
 
@@ -104,8 +100,9 @@ Trigger phrases that should start this workflow:
 
 ## Authorization & scope
 
-No active step — no clone, no scan, no query, no test payload — happens before
-the authorization gate below is completed and recorded.
+> [!CAUTION]
+> **Authorization gate.** No active step — no clone, no scan, no query, no test payload — happens before
+> the authorization gate below is completed and recorded.
 
 ### Authorization gate
 
@@ -152,6 +149,11 @@ Report to:         <recipients and channel>
 ```
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and inventory"] --> B["2 · Threat-model-driven scoping"] --> C["3 · Baseline automated scans"] --> D["4 · Hotspot and dangerous-API sweep"] --> E["5 · Custom query and rule strategy"] --> F["6 · Authentication and authorization logic review"] --> G["7 · Triage"] --> H["8 · Manual deep dive on confirmed and high-risk areas"] --> I["9 · Fix verification"] --> J["10 · Reporting and tuning handoff"]
+```
 
 The workflow has ten phases. Each phase produces an artifact the next phase
 consumes; skipping a phase is a recorded decision, not an accident.

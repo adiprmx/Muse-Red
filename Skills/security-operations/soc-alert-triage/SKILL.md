@@ -7,7 +7,7 @@ description: Front-door SOC work: judging alert fidelity and severity, working c
 Decide what an alert is worth, prove it with evidence, and hand it on cleanly — or close it honestly — so real incidents are never lost in queue noise.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -73,7 +73,8 @@ Level: Foundations
 
 ## Authorization & scope
 
-Authorization is the mandate that defines which queues an analyst may work, which actions they may take on their own authority, and which actions always need a named approver. Work outside that mandate is not initiative; it is unrecorded risk.
+> [!CAUTION]
+> **Authorization gate.** Authorization is the mandate that defines which queues an analyst may work, which actions they may take on their own authority, and which actions always need a named approver. Work outside that mandate is not initiative; it is unrecorded risk.
 
 ### The analyst mandate
 
@@ -127,6 +128,11 @@ Authorization is the mandate that defines which queues an analyst may work, whic
 | The case may involve child safety or imminent harm material | Do not view or copy content; follow the organisation's immediate escalation route for that category |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake and claim"] --> B["2 · Fidelity check"] --> C["3 · Context assembly"] --> D["4 · Severity judgement"] --> E["5 · Disposition"] --> F{"6 · Escalation or closure"} --> G["7 · Documentation"] --> H["8 · Feedback into tuning"]
+```
 
 The workflow has eight phases. Phases 1 to 6 run per alert; phases 7 and 8 close the loop per case and per rule.
 
@@ -632,7 +638,8 @@ Self-protection practices that are also quality practices:
 
 ## Tooling
 
-Tooling is described by function and documented behaviour. No console closes a case; the analyst's recorded judgement does.
+> [!TIP]
+> Tooling is described by function and documented behaviour. No console closes a case; the analyst's recorded judgement does.
 
 | Function | Tool class | Documented behaviour relied on | Cautions |
 |---|---|---|---|

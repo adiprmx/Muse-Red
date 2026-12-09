@@ -6,7 +6,7 @@ description: Build defensible risk registers and assessments using ISO 27005, NI
 Turn scattered threats, controls and business context into a risk register and treatment plan that owners can sign and auditors can test.
 
 ## Overview
-Level: Foundations — grc-risk-assessment is Foundations, privacy-engineering is Operator.
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — grc-risk-assessment is Foundations, privacy-engineering is Operator.
 
 | Item | Detail |
 | --- | --- |
@@ -72,7 +72,8 @@ Do not use this skill as a substitute for:
 | Incident response | Incident process; assessment follows after containment |
 
 ## Authorization & scope
-Authorization gate — target, scope, and permission recorded before any active step; assessment work only for organizations the owner belongs to or is engaged by; personal data handled per the privacy principles the skill itself teaches.
+> [!CAUTION]
+> **Authorization gate.** Target, scope, and permission recorded before any active step; assessment work only for organizations the owner belongs to or is engaged by; personal data handled per the privacy principles the skill itself teaches.
 
 Record all of the following before interviews, evidence requests or any system inspection:
 
@@ -532,7 +533,8 @@ Honesty requirements:
 | Comparison to prior period | Movement explained by real change vs. method change, labelled as such |
 
 ## Tooling
-Realistic tooling for a Muse-assisted engagement. All tooling is generic; adapt to the organisation's approved stack.
+> [!TIP]
+> Realistic tooling for a Muse-assisted engagement. All tooling is generic; adapt to the organisation's approved stack.
 
 | Task | Tooling | Notes |
 | --- | --- | --- |

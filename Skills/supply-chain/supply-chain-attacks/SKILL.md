@@ -6,7 +6,7 @@ description: Assess software supply chain attacks including dependency confusion
 Test how an attacker could enter through dependencies, build systems, and distribution, and prove whether integrity controls would stop them.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 A supply chain attack does not start by breaking the application.
 It starts by becoming part of the application.
 The attacker poisons, replaces, or impersonates something the
@@ -35,9 +35,7 @@ A good assessment answers four questions with evidence:
 2. Could they get it executed during install, build, or update?
 3. Would any control detect, block, or attribute that event?
 4. If the artifact shipped, could anyone prove where it came from?
-If the answer to the last question is no, the organization does
-not have a supply chain incident response problem later.
-It has one now, before anything has happened.
+> **The principle:** If the answer to the last question is no, the organization does not have a supply chain incident response problem later. It has one now, before anything has happened.
 
 Core vocabulary used throughout:
 - Dependency confusion: a build resolves a private package name
@@ -100,9 +98,10 @@ When a real compromise is discovered mid-assessment, stop active
 testing on that path, preserve evidence, and escalate at once.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step.
-No canary is published, no build is triggered, and no registry
-configuration is probed until this section is complete.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step.
+> No canary is published, no build is triggered, and no registry
+> configuration is probed until this section is complete.
 
 Record the following before any active step:
 | Field | What to record |
@@ -148,6 +147,11 @@ Scope rules:
    and the removal is verified and logged.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and authorization"] --> B["2 · Inventory and mapping"] --> C["3 · Resolver and registry analysis"] --> D["4 · Canary dependency confusion test"] --> E["5 · Build integrity assessment"] --> F["6 · Pipeline assessment"] --> G["7 · SBOM and SCA verification"] --> H["8 · Package and update channel review"] --> I["9 · Reporting and closure"]
+```
 Work through these phases in order.
 Later phases depend on the inventory built in the early ones.
 
@@ -308,9 +312,10 @@ makes it possible, and the control whose presence defeats it.
 | Suppression without expiry | Findings are muted permanently with no review date | Accepted risk quietly becomes forgotten risk |
 
 ## Tooling
-Tooling is described by category and terminal habit.
-Choose specific products in the sponsor's environment and
-record versions used, because results vary by version and data feed.
+> [!TIP]
+> Tooling is described by category and terminal habit.
+> Choose specific products in the sponsor's environment and
+> record versions used, because results vary by version and data feed.
 
 ### SBOM generation concepts
 | Category | Purpose | Notes |

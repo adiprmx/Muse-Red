@@ -9,7 +9,7 @@ Collaborative, threat-informed exercises where red emulation and blue detection 
 
 ## Overview
 
-Level: Advanced — purple-team-operations
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — purple-team-operations
 
 Purple teaming is a function, not a colour and not a single team.
 In the Purple Team Exercise Framework (PTEF) associated with Jorge Orchilles
@@ -98,9 +98,10 @@ Exercise formats, from lowest to highest fidelity:
 
 ## Authorization & scope
 
-Authorization gate: no active step runs until target, scope, and permission
-are recorded in writing and acknowledged by the exercise coordinator, the
-red lead, and the blue lead. The record must contain:
+> [!CAUTION]
+> **Authorization gate.** No active step runs until target, scope, and permission
+> are recorded in writing and acknowledged by the exercise coordinator, the
+> red lead, and the blue lead. The record must contain:
 
 | Field | Required content |
 |---|---|

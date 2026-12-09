@@ -6,7 +6,7 @@ description: Engineer privacy into systems with data-flow mapping, Hoepman and C
 Build and review systems so personal data is minimised, purposeful, visible to the people it describes, and deletable on schedule — by design, not by policy alone.
 
 ## Overview
-Level: Operator — grc-risk-assessment is Foundations, privacy-engineering is Operator.
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — grc-risk-assessment is Foundations, privacy-engineering is Operator.
 
 | Item | Detail |
 | --- | --- |
@@ -73,7 +73,8 @@ Do not use this skill to:
 | Test security controls in depth | Security assessment; privacy review consumes its results |
 
 ## Authorization & scope
-Authorization gate — target, scope, and permission recorded before any active step; assessment work only for organizations the owner belongs to or is engaged by; personal data handled per the privacy principles the skill itself teaches.
+> [!CAUTION]
+> **Authorization gate.** Target, scope, and permission recorded before any active step; assessment work only for organizations the owner belongs to or is engaged by; personal data handled per the privacy principles the skill itself teaches.
 
 Record before inspecting any system, log, tag manager, SDK list or data store:
 
@@ -108,6 +109,11 @@ Stop conditions:
 | Request to access a named individual's data without necessity and authority | Decline; structural evidence suffices for engineering review |
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Mandate, scope and roles"] --> B["2 · Build the data inventory"] --> C["3 · Map data flows"] --> D["4 · Inventory tracking surfaces"] --> E["5 · Privacy threat modelling (LINDDUN)"] --> F["6 · Apply privacy-by-design review"] --> G["7 · DPIA screening and, where triggered, DPIA execution"] --> H["8 · Notice and consent review"] --> I["9 · Minimisation and retention engineering"] --> J["10 · Report, remediate and re-verify"]
+```
 Numbered phases. Do not start threat modelling or DPIA writing before the flow map exists.
 
 ### Phase 1 — Mandate, scope and roles
@@ -507,7 +513,8 @@ Anonymisation vs pseudonymisation engineering:
 The Privacy Framework is voluntary guidance, not a regulation and not a certification; cite it as structure, never as legal authority.
 
 ## Tooling
-Realistic Muse-assisted tooling; adapt to the organisation's approved stack. No tool output replaces observed-behaviour testing.
+> [!TIP]
+> Realistic Muse-assisted tooling; adapt to the organisation's approved stack. No tool output replaces observed-behaviour testing.
 
 | Task | Tooling | Notes |
 | --- | --- | --- |

@@ -7,7 +7,7 @@ description: Hypothesis-driven threat hunting: hunt planning, data source requir
 Search proactively for adversary behaviour that automated detection missed, using testable hypotheses, adequate data, and a loop that turns findings into durable detections.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -75,7 +75,8 @@ Level: Operator
 
 ## Authorization & scope
 
-Authorization gate: no hunt begins until the items below are recorded in the hunt plan.
+> [!CAUTION]
+> **Authorization gate.** No hunt begins until the items below are recorded in the hunt plan.
 
 | Gate item | Must record | Blocks what if missing |
 |---|---|---|
@@ -100,6 +101,11 @@ Scope rules:
 | Findings are incidents in waiting | A confirmed malicious finding is escalated, not remediated by the hunter acting alone |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Select and prioritise the hunt topic"] --> B["2 · Formulate the hypothesis"] --> C["3 · Plan data and approach"] --> D["4 · Execute the hunt"] --> E["5 · Classify the outcome"] --> F["6 · Act with knowledge"] --> G["7 · Programme review"]
+```
 
 ### Phase 1: Select and prioritise the hunt topic
 
@@ -454,7 +460,8 @@ Synthesis (cross-source): combine TaHiTI's backlog with PEAK's hunt types. Keep 
 
 ## Tooling
 
-Tooling is described by function and documented behaviour. Tool access never substitutes for a hypothesis.
+> [!TIP]
+> Tooling is described by function and documented behaviour. Tool access never substitutes for a hypothesis.
 
 | Function | Tool class | Documented behaviour relied on | Cautions |
 |---|---|---|---|

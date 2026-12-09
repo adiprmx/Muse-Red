@@ -11,7 +11,7 @@ behaviour into a ranked, testable defence roadmap.
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -93,8 +93,9 @@ smaller map that is true beats a larger map that is decorative, every time.
 
 ## Authorization & scope
 
-This skill covers defensive planning and analysis. Apply it only to environments you own or are formally
-engaged to defend.
+> [!CAUTION]
+> **Authorization gate.** This skill covers defensive planning and analysis. Apply it only to environments you own or are formally
+> engaged to defend.
 
 - The coverage mapping, gap analysis, and prioritisation in this skill are performed on your own
   organisation's (or your client's, under engagement) architecture, telemetry, controls, and detection
@@ -115,6 +116,11 @@ engaged to defend.
   coverage assessment covers before collecting architecture or detection inventories.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Frame the assessment"] --> B["2 · Collect the threat picture"] --> C["3 · Select relevant techniques"] --> D["4 · Map current controls and detections"] --> E["5 · Score coverage"] --> F["6 · Run gap analysis"] --> G["7 · Prioritise the work"] --> H["8 · Hand off to engineering and exercises"] --> I["9 · Re-measure and refresh"]
+```
 
 ### Phase 0 - Frame the assessment
 
@@ -815,8 +821,9 @@ new spend, because its detection was tested and the chain offered cheaper, earli
 
 ## Tooling
 
-Tooling is described capability-first. Any tool named is an example of the capability, interchangeable with
-an equivalent; no tool on this list creates coverage by being purchased.
+> [!TIP]
+> Tooling is described capability-first. Any tool named is an example of the capability, interchangeable with
+> an equivalent; no tool on this list creates coverage by being purchased.
 
 ### Capability: technique knowledge base access
 

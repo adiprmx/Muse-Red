@@ -8,7 +8,7 @@ description: Analyse suspect and real email defensively in a sandbox: verify SPF
 Defensive analysis of real and suspect mail in a sandbox: authentication checks, header and payload dissection, BEC classification, and findings a detection team can act on.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Email remains the most common delivery route for credential theft,
 malware, fraud, and business email compromise (BEC). This skill is
@@ -20,12 +20,7 @@ or captured, and answers four questions with evidence:
 - What happens if someone complies? (Payload and destination.)
 - How do we detect, contain, and prevent the next one? (Response.)
 
-The analyst works on copies, in a sandbox, and never re-delivers a
-suspect message to a real user. Links are not clicked on a work
-machine, attachments are not opened outside an isolated analysis
-environment, and no credential is ever entered into a suspect page
-outside a controlled detonation with test credentials owned by the
-analysis team.
+> **The principle:** The analyst works on copies, in a sandbox, and never re-delivers a suspect message to a real user. Links are not clicked on a work machine, attachments are not opened outside an isolated analysis environment, and no credential is ever entered into a suspect page outside a controlled detonation with test credentials owned by the analysis team.
 
 Core objects of analysis:
 
@@ -97,9 +92,10 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. Passive
-reading of a sample lawfully provided for analysis is the baseline;
-anything beyond it needs explicit scope.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Passive
+> reading of a sample lawfully provided for analysis is the baseline;
+> anything beyond it needs explicit scope.
 
 The scope record must contain:
 

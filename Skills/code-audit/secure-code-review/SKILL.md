@@ -8,15 +8,9 @@ description: Manual secure code review mapped to OWASP ASVS, with per-concern ch
 Conduct a human-led security review of source code and code changes — the layer that finds the authorization, business-logic, and design flaws automated scanners structurally miss.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
-Secure code review is the deliberate examination of source code by a person,
-aimed specifically at security: input handling, authentication, authorization,
-session management, cryptography, error handling, logging, and the business
-logic that ties them together. It differs from ordinary peer review in intent
-and in method. Ordinary review asks "does this work and is it maintainable";
-security review asks "how does this fail under an attacker, and what does the
-attacker gain".
+> **The principle:** Secure code review is the deliberate examination of source code by a person, aimed specifically at security: input handling, authentication, authorization, session management, cryptography, error handling, logging, and the business logic that ties them together. It differs from ordinary peer review in intent and in method. Ordinary review asks "does this work and is it maintainable"; security review asks "how does this fail under an attacker, and what does the attacker gain".
 
 The OWASP Secure Code Review Cheat Sheet states the division of labor plainly:
 manual review complements automated testing by focusing where human analysis
@@ -110,9 +104,10 @@ Trigger phrases:
 
 ## Authorization & scope
 
-Human review reads the organization's most sensitive asset — its source code —
-and produces findings that are themselves sensitive. The gate below comes
-before any reading beyond what is needed to scope the request.
+> [!CAUTION]
+> **Authorization gate.** Human review reads the organization's most sensitive asset — its source code —
+> and produces findings that are themselves sensitive. The gate below comes
+> before any reading beyond what is needed to scope the request.
 
 ### Authorization gate
 
@@ -158,6 +153,11 @@ Coverage limits: <what was not read and why>
 ```
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Prepare"] --> B["2 · Map entry points, trust boundaries, and controls"] --> C["3 · Baseline review sequence"] --> D["4 · Diff-focused review sequence"] --> E["5 · Blast radius and sibling check"] --> F["6 · Verify candidate findings before reporting"] --> G["7 · Report and follow through"]
+```
 
 ### Phase 1 — Prepare
 
@@ -549,7 +549,8 @@ applies to coverage decisions as well.
 
 ## Tooling
 
-Tooling supports the reviewer; it never signs the review.
+> [!TIP]
+> Tooling supports the reviewer; it never signs the review.
 
 | Tool class | Realistic use in review | Documented behavior relied on |
 |---|---|---|

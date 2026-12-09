@@ -7,7 +7,7 @@ description: Produce, grade, enrich, verify and operationalise cyber threat inte
 Turn raw observations into graded, verified, machine-readable intelligence that a defender can act on without overstating what the evidence proves.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Element | Definition in this skill |
 |---|---|
@@ -90,9 +90,10 @@ Level: Foundations
 
 ## Authorization & scope
 
-Intelligence work is mostly reading, but reading can still exceed authority: private
-communities, leaked-data sources, personal data and automated collection all carry
-legal, contractual and handling constraints. Record the gate before any active step.
+> [!CAUTION]
+> **Authorization gate.** Intelligence work is mostly reading, but reading can still exceed authority: private
+> communities, leaked-data sources, personal data and automated collection all carry
+> legal, contractual and handling constraints. Record the gate before any active step.
 
 | Gate item | Record before starting |
 |---|---|
@@ -124,6 +125,11 @@ legal, contractual and handling constraints. Record the gate before any active s
 | Respect licence terms | SigmaHQ rules carry Detection Rule License 1.1 attribution duties; MISP core is AGPL-3.0; repository licences bind reuse, not just reading |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Direction: turn a request into a requirement"] --> B["2 · Collection planning"] --> C["3 · Collection"] --> D["4 · Processing and normalisation"] --> E["5 · Analysis"] --> F["6 · Verification before operational use"] --> G["7 · Dissemination"] --> H["8 · Feedback and review"]
+```
 
 ### Phase 1 - Direction: turn a request into a requirement
 

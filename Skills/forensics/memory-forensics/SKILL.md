@@ -8,7 +8,7 @@ description: Acquire and analyse volatile memory to an evidential standard — R
 Capture RAM once, correctly, before it disappears — then rebuild the running system from the image by listing and scanning, and corroborate every claim across independent memory structures.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Memory forensics is the acquisition and analysis of volatile memory (RAM)
 and the state it holds: running and exited processes, loaded modules and
@@ -17,11 +17,7 @@ existed in memory, injected and fileless code, encryption keys, and
 fragments of files, commands, and credentials that may never have been
 written to disk.
 
-It exists because the disk is an incomplete record. A perfectly imaged
-disk can be an encrypted volume whose key exists only in RAM, an implant
-that ran entirely in memory and left no file, or a set of logs that stop
-before the interesting ten minutes. Memory is where the live system told
-the truth about itself.
+> **The principle:** It exists because the disk is an incomplete record. A perfectly imaged disk can be an encrypted volume whose key exists only in RAM, an implant that ran entirely in memory and left no file, or a set of logs that stop before the interesting ten minutes. Memory is where the live system told the truth about itself.
 
 The discipline has two halves, and they are not equally forgiving:
 
@@ -108,9 +104,10 @@ Decision table at the scene:
 
 ## Authorization & scope
 
-The authorisation gate is completed and recorded before any active step.
-Memory capture is an active step: it executes code and loads a driver on
-the target, so it needs explicit cover, not an assumption.
+> [!CAUTION]
+> **Authorization gate.** The authorisation gate is completed and recorded before any active step.
+> Memory capture is an active step: it executes code and loads a driver on
+> the target, so it needs explicit cover, not an assumption.
 
 Record before capture:
 
@@ -148,6 +145,11 @@ Memory-specific rules:
   to only where decryption of that image is within the recorded scope.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Authorise, stage, prepare"] --> B["2 · Capture"] --> C["3 · Verify and set up analysis"] --> D["4 · Build the system model"] --> E["5 · Hunt"] --> F["6 · Timeline and correlate"] --> G["7 · Report and retain"]
+```
 
 ### Phase 0 — Authorise, stage, prepare
 

@@ -8,7 +8,7 @@ description: Preserve, image, and analyse digital evidence to an evidential stan
 Preserve evidence first, analyse copies second, and build a corroborated, time-ordered account of what happened that another examiner can reproduce.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Digital forensics is the disciplined identification, collection, acquisition,
 preservation, examination, analysis, and reporting of digital evidence. The
@@ -101,9 +101,10 @@ Trigger questions that scope the work:
 
 ## Authorization & scope
 
-No active step — no imaging, no live capture, no log export, no mounting
-of another person's data — happens before the authorisation gate below is
-completed and recorded.
+> [!CAUTION]
+> **Authorization gate.** No active step — no imaging, no live capture, no log export, no mounting
+> of another person's data — happens before the authorisation gate below is
+> completed and recorded.
 
 The gate, recorded in the case notes before work starts:
 
@@ -141,9 +142,12 @@ Rules that follow from the gate:
 
 ## Workflow
 
-The workflow follows SP 800-86 (collection, examination, analysis,
-reporting) with an authorisation and a preservation phase made explicit,
-because in practice those are where cases are lost.
+```mermaid
+flowchart LR
+    A["1 · Authorise and open the case"] --> B["2 · Identify and triage"] --> C["3 · Preserve and acquire"] --> D["4 · Examine"] --> E["5 · Analyse"] --> F["6 · Report"] --> G["7 · Retain, hand over, close"]
+```
+
+> **The principle:** The workflow follows SP 800-86 (collection, examination, analysis, reporting) with an authorisation and a preservation phase made explicit, because in practice those are where cases are lost.
 
 ### Phase 0 — Authorise and open the case
 
@@ -670,13 +674,14 @@ direct structural evidence, never as a default explanation for a gap.
 
 ## Tooling
 
-Tooling is chosen for documented behaviour and independent verifiability,
-not familiarity. Prefer tools whose output another examiner can reproduce
-with a different tool (ISO/IEC 27037 reproducibility). Record name,
-version, and source for every tool used; validate tools on known test
-images before casework (the NIST Computer Forensics Tool Testing
-programme, CFTT, publishes test results for write-blockers and imaging
-tools).
+> [!TIP]
+> Tooling is chosen for documented behaviour and independent verifiability,
+> not familiarity. Prefer tools whose output another examiner can reproduce
+> with a different tool (ISO/IEC 27037 reproducibility). Record name,
+> version, and source for every tool used; validate tools on known test
+> images before casework (the NIST Computer Forensics Tool Testing
+> programme, CFTT, publishes test results for write-blockers and imaging
+> tools).
 
 Acquisition and imaging:
 

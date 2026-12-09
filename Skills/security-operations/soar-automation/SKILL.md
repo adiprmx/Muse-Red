@@ -7,7 +7,7 @@ description: Designing SOAR playbooks and SOC automation: enrichment, triage aut
 Connect the SOC's tools into playbooks that enrich, triage, and — only inside explicit guardrails — act, so analysts spend their judgement on the cases that need it instead of on copy-paste labour.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -91,13 +91,14 @@ When NOT to automate:
 
 ## Authorization & scope
 
-Automation is not analysis. A playbook acts on production systems with real,
-standing credentials: it can isolate hosts, disable accounts, reset
-passwords, revoke sessions, block indicators at the perimeter, and close
-cases in the system of record. Every one of those is an action that, done by
-a person without authority, would be a disciplinary or legal problem. The
-authorisation model must therefore be settled before the first playbook is
-built, not retrofitted after the first mistake.
+> [!CAUTION]
+> **Authorization gate.** Automation is not analysis. A playbook acts on production systems with real,
+> standing credentials: it can isolate hosts, disable accounts, reset
+> passwords, revoke sessions, block indicators at the perimeter, and close
+> cases in the system of record. Every one of those is an action that, done by
+> a person without authority, would be a disciplinary or legal problem. The
+> authorisation model must therefore be settled before the first playbook is
+> built, not retrofitted after the first mistake.
 
 The authorisation gate has four parts.
 
@@ -161,6 +162,11 @@ Scope limits to state explicitly for any programme:
   (internal hostnames, user identifiers) must not leave the estate.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Candidate selection"] --> B["2 · Manual process documentation"] --> C["3 · Design"] --> D["4 · Build"] --> E["5 · Test with fixtures"] --> F["6 · Staged rollout"] --> G["7 · Monitoring"] --> H["8 · Review and retirement"]
+```
 
 ### Phase 0 - Candidate selection
 
@@ -824,9 +830,10 @@ required together.
 
 ## Tooling
 
-Capability comes first; platforms are interchangeable examples of how the
-capabilities are packaged. When evaluating or describing any SOAR tooling,
-ask for these capabilities in this order:
+> [!TIP]
+> Capability comes first; platforms are interchangeable examples of how the
+> capabilities are packaged. When evaluating or describing any SOAR tooling,
+> ask for these capabilities in this order:
 
 | Capability | What to verify |
 |---|---|

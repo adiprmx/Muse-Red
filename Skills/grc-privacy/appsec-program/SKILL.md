@@ -32,7 +32,7 @@ or by reference to the framework that defines them.
 
 ## Overview
 
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 | --- | --- |
@@ -100,9 +100,10 @@ Do not use this skill as a substitute for:
 
 ## Authorization & scope
 
-Programme work is governance work: it sets rules other teams must follow and
-it can block releases. That power needs a recorded mandate, or the programme
-degenerates into either a rubber stamp or an unaccountable veto.
+> [!CAUTION]
+> **Authorization gate.** Programme work is governance work: it sets rules other teams must follow and
+> it can block releases. That power needs a recorded mandate, or the programme
+> degenerates into either a rubber stamp or an unaccountable veto.
 
 Record all of the following before designing gates or changing SLAs:
 
@@ -138,6 +139,11 @@ Stop conditions — halt and escalate if:
 | Vulnerability data is requested for purposes outside the mandate (performance punishment, blame) | Decline and escalate; misuse of finding data destroys reporting honesty programme-wide |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Charter and architecture"] --> B["2 · Define the secure SDLC and its gates"] --> C["3 · Build the paved road"] --> D["4 · Stand up the vulnerability lifecycle"] --> E["5 · Operate triage and remediation"] --> F["6 · Run the human layer"] --> G["7 · Measure honestly"] --> H["8 · Assess maturity and plan the next increment"]
+```
 
 Numbered phases. Each phase lists entry condition, core actions and exit
 artefact. Phases 1–4 build the programme; phases 5–8 are its steady-state
@@ -834,8 +840,9 @@ assessment is.
 
 ## Tooling
 
-Capability first, product second. Any tool named in a programme document
-should be replaceable without rewriting the programme.
+> [!TIP]
+> Capability first, product second. Any tool named in a programme document
+> should be replaceable without rewriting the programme.
 
 | Capability class | What it must do for the programme | Selection notes |
 | --- | --- | --- |

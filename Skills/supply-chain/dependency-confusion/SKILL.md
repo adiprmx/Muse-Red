@@ -8,7 +8,7 @@ description: Test dependency confusion and namespace hijacking safely across pac
 Safely prove whether a build resolves an internal package name from a public registry instead of its private source, using only names you own and inert markers.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Dependency confusion, also called namespace confusion or substitution attack,
 occurs when a package manager is offered the same package name from two
@@ -49,10 +49,7 @@ What a good test does not do:
 - It does not leave marker packages published after the test window without an owner, an expiry note, and a cleanup plan.
 - It does not treat a successful resolution in a lab mirror as proof that production CI behaves the same way.
 
-The core discipline is substitution without harm: replace the dangerous
-question "could an attacker take this name?" with the safe, answerable
-question "does this resolver, in this configuration, prefer the source
-we control for a name we control?"
+> **The principle:** The core discipline is substitution without harm: replace the dangerous question "could an attacker take this name?" with the safe, answerable question "does this resolver, in this configuration, prefer the source we control for a name we control?"
 
 ## When to use
 
@@ -91,10 +88,11 @@ Typical triggers that justify opening a test case:
 
 ## Authorization & scope
 
-Record the target, scope, and permission BEFORE any active step.
-No inventory query against a live build, no marker publication,
-and no resolver probe happens until this section is complete
-in the engagement notes.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission BEFORE any active step.
+> No inventory query against a live build, no marker publication,
+> and no resolver probe happens until this section is complete
+> in the engagement notes.
 
 Record, at minimum:
 
@@ -138,6 +136,11 @@ Scope worksheet:
 | Cleanup deadline | Date and responsible person |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Inventory the names"] --> B["2 · Map resolver configuration"] --> C["3 · Design the inert marker"] --> D["4 · Publish in a controlled window"] --> E["5 · Exercise the builds"] --> F["6 · Test the controls"] --> G["7 · Clean up and close"]
+```
 
 ### Phase 1 - Inventory the names
 
@@ -282,9 +285,10 @@ Scope worksheet:
 
 ## Tooling
 
-Tooling here is described by category and concept. Use the package
-manager's own commands and the registry's own console; do not rely
-on memorised local paths or unofficial mirrors.
+> [!TIP]
+> Tooling here is described by category and concept. Use the package
+> manager's own commands and the registry's own console; do not rely
+> on memorised local paths or unofficial mirrors.
 
 Core categories:
 

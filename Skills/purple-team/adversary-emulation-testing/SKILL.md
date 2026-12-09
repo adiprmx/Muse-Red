@@ -9,7 +9,7 @@ Turn threat intelligence about a real actor into an ordered, safety-reviewed set
 
 ## Overview
 
-Level: Operator — adversary-emulation-testing
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd> — adversary-emulation-testing
 
 Adversary emulation is the disciplined replication of a specific, documented
 adversary's behaviour. It differs from neighbouring methods:
@@ -87,8 +87,9 @@ or when the host is out of scope. Tabletop the technique instead.
 
 ## Authorization & scope
 
-Authorization gate — target, scope, and permission recorded before any
-active step:
+> [!CAUTION]
+> **Authorization gate.** Target, scope, and permission recorded before any
+> active step:
 
 | Field | Required content |
 |---|---|
@@ -125,6 +126,11 @@ Safety and deconfliction rules for live environments:
   with an agent that has executed a payload.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Select the threat profile"] --> B["2 · Extract and map techniques"] --> C["3 · Build the emulation plan document"] --> D["4 · Vet atomics (Atomic Red Team path)"] --> E["5 · Vet abilities and build the adversary (CALDERA path)"] --> F["6 · Lab run"] --> G["7 · Coordinated execution"] --> H["8 · Cleanup and agent recovery"] --> I["9 · Map results to detection coverage"] --> J["10 · Retest and regression"]
+```
 
 ### Phase 1 — Select the threat profile
 

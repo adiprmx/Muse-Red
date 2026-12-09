@@ -9,7 +9,7 @@ Operate endpoint detection platforms as an investigation system, not an alert qu
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -52,7 +52,8 @@ When NOT to use this skill / what to use instead:
 
 ## Authorization & scope
 
-The authorization gate for this skill is explicit: operate only consoles, tenants, and endpoints you are authorised to administer or investigate. EDR consoles are among the most powerful tools in an estate. From one console an operator can typically view process command lines and file activity for every enrolled host, isolate machines from the network, terminate processes, delete or quarantine files, and open remote shells on endpoints. That reach is justified by the defensive mission and by nothing else.
+> [!CAUTION]
+> **Authorization gate.** The authorization gate for this skill is explicit: operate only consoles, tenants, and endpoints you are authorised to administer or investigate. EDR consoles are among the most powerful tools in an estate. From one console an operator can typically view process command lines and file activity for every enrolled host, isolate machines from the network, terminate processes, delete or quarantine files, and open remote shells on endpoints. That reach is justified by the defensive mission and by nothing else.
 
 Before investigating:
 
@@ -80,6 +81,11 @@ Scope limits:
 - Cloud workloads, containers, and mobile devices expose related but distinct telemetry. Confirm what your sensor actually collects on each platform before drawing conclusions from absent data.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Preparation and platform readiness"] --> B["2 · Alert intake and scoping"] --> C["3 · Telemetry triage"] --> D["4 · Host investigation"] --> E["5 · Containment decision"] --> F["6 · Eradication support"] --> G["7 · Recovery validation"] --> H["8 · Tuning feedback"]
+```
 
 ### Phase 0 - Preparation and platform readiness
 
@@ -597,7 +603,8 @@ The correlation is written into the Path section of the report: which external v
 
 ## Tooling
 
-Capability first, example tools second. Any platform or tool listed must be validated against your environment, licensing, and documentation before operational use.
+> [!TIP]
+> Capability first, example tools second. Any platform or tool listed must be validated against your environment, licensing, and documentation before operational use.
 
 Endpoint detection and response platforms (the console of record):
 
