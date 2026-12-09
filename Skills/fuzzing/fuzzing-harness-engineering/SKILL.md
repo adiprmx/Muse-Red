@@ -371,8 +371,10 @@ Example shapes, to adapt to your installed versions:
 # Run the harness over the whole regression corpus
 ./fuzz_target REGRESSION_CORPUS_DIR -runs=0
 
-# Minimize a corpus directory in place (engine-specific flags)
-./fuzz_target CORPUS_DIR -merge=1 NEW_CORPUS_DIR
+# Merge a corpus into a new, coverage-minimized corpus directory
+# (libFuzzer form: the first directory after -merge=1 is the
+# destination, the remaining directories are the sources)
+./fuzz_target -merge=1 NEW_CORPUS_DIR CORPUS_DIR
 ```
 
 Flags and interfaces differ between engines and releases.
