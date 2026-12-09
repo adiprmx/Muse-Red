@@ -1479,7 +1479,7 @@ Instance discipline:
 afl-whatsup out
 
 # Coverage check for one interesting input:
-afl-showmap -o - -- ./imgx_decode path/to/input
+afl-showmap -o showmap.txt -- ./imgx_decode seeds/example.imgx
 ```
 
 Watch, in order: executions per second per instance, total
@@ -1496,10 +1496,10 @@ more instances will help.
 ls out/main/crashes/
 
 # Replay one crash on the ASan build:
-./imgx_decode_asan out/main/crashes/<crash-file>
+./imgx_decode_asan 'out/main/crashes/id:000000,sig:11,src:000123,time:4521,execs:30122,op:havoc,rep:8'
 
 # Minimise it while preserving the crash:
-afl-tmin -i out/main/crashes/<crash-file> -o minimised.imgx -- ./imgx_decode @@
+afl-tmin -i 'out/main/crashes/id:000000,sig:11,src:000123,time:4521,execs:30122,op:havoc,rep:8' -o minimised.imgx -- ./imgx_decode @@
 ```
 
 Deduplicate by the sanitizer report's top frames, replay each
@@ -1602,7 +1602,7 @@ on any sanitizer report.
 
 ```text
 # Minimise a crash artifact:
-./fuzz_imgx -minimize_crash=1 -runs=100000 crash-<hash>
+./fuzz_imgx -minimize_crash=1 -runs=100000 crash-da39a3ee5e6b4b0d3255bfef95601890afd80709
 
 # Merge a campaign corpus back into the curated corpus:
 ./fuzz_imgx -merge=1 corpus_curated corpus_new
@@ -1621,10 +1621,36 @@ If profiling shows most mutants die at the format's checksum:
 #include <stddef.h>
 #include <string.h>
 
-// Outline: libFuzzer calls this instead of its built-in mutator
-// when the symbol is present in the target.
+// libFuzzer's built-in mutator, declared so the custom mutator
+// can delegate the generic byte-level work to it.
+size_t LLVMFuzzerMutate(uint8_t *data, size_t size, size_t max_size);
+
+// Custom mutator for the IMGX container. libFuzzer calls this
+// instead of its built-in mutator when the symbol is present in
+// the target. It delegates to LLVMFuzzerMutate first, then
+// repairs the fields random mutation almost always destroys --
+// the 4-byte magic, and usually the version -- so mutants reach
+// the chunk parser instead of dying at the header check.
 size_t LLVMFuzzerCustomMutator(uint8_t *data, size_t size,
-                               size_t max_size, unsigned int seed);
+                               size_t max_size, unsigned int seed) {
+    size = LLVMFuzzerMutate(data, size, max_size);
+
+    // xorshift32 on the caller's seed: every extra choice below
+    // is a function of the seed, so a failing mutant replays.
+    uint32_t rng = seed ? seed : 0x9e3779b9u;
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+
+    if (size >= 8) {
+        memcpy(data, "IMGX", 4);              // restore the magic
+        if ((rng & 1u) && size > 8) {         // half the time, also
+            data[4] = 0x00;                   // pin the version
+            data[5] = 0x01;                   // field to v1
+        }
+    }
+    return size;
+}
 ```
 
 Implementation obligations:
