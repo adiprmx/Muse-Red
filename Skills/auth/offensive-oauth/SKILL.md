@@ -394,6 +394,836 @@ Use ordinary tooling, driven carefully. No exotic kit is required.
 - Never point automated scanning at a live identity provider.
   Mutations in this skill are manual, single-request, and paced.
 
+## Deep dive: redirect_uri validation failure taxonomy
+RFC 6749 §3.1.2 already required the authorization server to
+compare a presented redirect_uri against the registered value,
+and RFC 9700 §2.1 hardened that into a simple rule: exact string
+comparison, no exceptions for "close enough". Every failure
+below is a way an implementation drifts from exact comparison.
+Classify the failure precisely, because the fix the client must
+apply — and the residual risk after a partial fix — differs
+per class.
+
+### Class 1: comparison-operator failures
+The server compares, but with the wrong operator.
+- Prefix match: the presented URI must merely start with the
+  registered string. Registered `https://client.lab.local/cb`
+  also matches `https://client.lab.local/cb.evil.lab.local/`
+  when the comparison ignores the host/path boundary, and
+  matches `https://client.lab.local/cb/../../attacker` before
+  normalisation.
+- Suffix or domain-suffix match: any host ending in the
+  registered domain passes, so `evilclient.lab.local` or
+  `client.lab.local.evil.example` may pass depending on which
+  side of the string the check anchors to.
+- Substring/contains match: the registered string appearing
+  anywhere in the presented URI passes, including inside a
+  query parameter of an attacker host:
+  `https://evil.example/?next=https://client.lab.local/cb`.
+- Regular-expression registrations: a stored pattern with an
+  unescaped dot (`client.lab.local`) matches `clientXlab.local`,
+  and an unanchored pattern matches anywhere in the string.
+Test method: mutate one component at a time and record which
+mutations pass. The pattern of passes reveals the operator:
+prefix failures pass longer paths, suffix failures pass longer
+hosts, contains failures pass the registered string in a query.
+
+### Class 2: normalisation mismatches
+The server and the browser parse the same URI differently, and
+the attacker lives in the gap.
+- Dot segments: `/cb/../attacker` is collapsed by the browser
+  but compared literally by the server, or the reverse.
+- Percent-encoding: `%2e%2e%2f`, double-encoded `%252e`, and
+  encoded host characters are decoded by one side only.
+- Case: scheme and host are case-insensitive, paths usually are
+  not; a server that lowercases the whole URI for comparison
+  can be steered to a case-sensitive path it never registered.
+- Trailing dot and default port: `client.lab.local.` and
+  `client.lab.local:443` denote the same origin to the browser
+  but differ as strings.
+- Backslash and userinfo: browsers accept
+  `https://client.lab.local\@evil.example/` and
+  `https://client.lab.local@evil.example/` forms that naive
+  string checks misread; the real host is after the `@`.
+- Unicode/IDNA: a homograph or a punycode form the server
+  compares in a different normal form than the browser renders.
+For each candidate, the proof is identical: the browser, given
+the server's redirect, lands on the tester-controlled page and
+the page logs the arriving code or token.
+
+### Class 3: structural registration abuse
+The comparison is exact, but what was registered is too broad.
+- Wildcard host or path registered for convenience during
+  development and left in production.
+- A whole tenant domain registered, where any customer of that
+  platform (blog hosts, gist-style services, user pages) can
+  host a capture page under the registered suffix.
+- A registered URI pointing at a page with its own open
+  redirect: the code arrives at the registered address, which
+  forwards it — with the full query string — to a `next`,
+  `return`, or `url` parameter the attacker supplies. This is
+  the open-redirect chain of RFC 9700 §4.11, and it converts a
+  correct exact-match implementation into a capture channel.
+- A registered URI on a subdomain that can be claimed after a
+  dangling DNS record (subdomain takeover): the registration
+  never changed, the owner of the address did.
+- Localhost registrations without a port, per RFC 8252 loopback
+  practice for native apps: legitimate for a desktop client,
+  a finding when the same client ID is used by a web client.
+
+### Class 4: parameter-level delivery tricks
+- Duplicate redirect_uri parameters: the server validates the
+  first occurrence, the framework or browser acts on the last
+  (or the reverse). Send both, observe which receives the code.
+- redirect_uri supplied at authorize time but a different one
+  supplied at token-exchange time: RFC 6749 §4.1.3 requires the
+  token endpoint to verify the exchange redirect_uri is
+  identical to the authorize one when it was present. Test by
+  exchanging with the redirect_uri omitted, then altered.
+- response_mode manipulation: `form_post` versus query/fragment
+  delivery changes where artefacts land and what logs them;
+  a client that accepts both may accept the weaker one.
+- Error-path delivery: even when the server refuses to issue a
+  code to a bad URI, some servers still redirect there with an
+  `error` parameter — and occasionally with state or other
+  values reflected. An error redirect to an attacker URI is
+  itself an open redirector on the authorization server
+  (RFC 9700 §4.11.2) and must be reported as such.
+
+### Assessment notes for this family
+- Record the server's behaviour matrix, not a single success:
+  rows are mutations, columns are reject / error-at-registered /
+  error-at-presented / code-delivered.
+- A code delivered to an attacker URI is not automatically a
+  takeover: PKCE and confidential-client authentication may
+  still block exchange. State which compensating control was
+  tested and what it did. RFC 9700 §4.1.3's countermeasures
+  assume defence in depth, and the report should mirror that.
+- For implicit/hybrid delivery the artefact is the token
+  itself, so the same URI flaw is one severity step higher:
+  there is no token endpoint left to save the flow.
+
+## Deep dive: state, nonce, and login CSRF mechanics
+RFC 6749 §10.12 makes state the CSRF defence for the redirect
+endpoint; the OpenID Connect Core specification makes nonce
+the binding between an authentication request and the ID token
+returned for it. Both fail in the same three ways: absent,
+present but unverified, or verified against the wrong thing.
+
+### How login CSRF actually completes
+1. The attacker starts a flow in their own browser, signs in
+   at the provider as themselves, and stops at the callback
+   URL — code and state in hand, callback not yet visited.
+2. The attacker plants that callback URL where a victim's
+   browser will visit it while holding a session at the
+   client (an image tag, a link, a redirect chain).
+3. The victim's browser calls the callback. If the client
+   does not verify that the state matches a value stored in
+   the victim's own session, it exchanges the attacker's code
+   and creates a session — as the attacker.
+4. Everything the victim now does (uploads, payment details,
+   messages) lands in the attacker's account, retrievable
+   later by signing in normally.
+The mirror image is session swapping in the other direction:
+a victim's code delivered into an attacker-held session is
+code injection (next section). The distinguishing test is
+always the same: start the flow in profile A, complete the
+callback in profile B, and observe whose account B becomes.
+
+### State failure sub-classes worth separating
+- Absent from the request and not missed at the callback.
+- Present in the request, stored nowhere, compared to nothing.
+- Compared, but the comparison accepts an empty or missing
+  callback state when the stored value exists (fail-open on
+  absent parameter is the recurring implementation bug).
+- Bound to nothing: verified against a cookie the attacker can
+  also set on the client domain (a sibling subdomain that sets
+  cookies for the parent can fixate both state and session).
+- Low entropy: collected across 20 flows, values that are
+  sequential, timestamp-derived, or shorter than 128 bits of
+  entropy are guessable; Burp Sequencer gives an opinion, but
+  reading the generation code path in traffic (incrementing
+  counters are obvious) is usually decisive.
+- Reusable: the same state accepted for a second callback
+  after a completed flow, so one leaked state has a long life.
+
+### Nonce failure sub-classes
+- ID token accepted when the request carried no nonce and the
+  token carries none — replay of any captured ID token works.
+- Nonce in the token not compared to the request value:
+  mint tokens in two tester flows and present flow A's token
+  to flow B's callback.
+- Nonce checked only in implicit/hybrid delivery and skipped
+  on the code-flow back channel, or the reverse.
+- Nonce stored in a cookie rather than the server session, so
+  the fixation route available against state applies here too.
+Impact framing: a nonce failure is an ID-token replay finding,
+and its severity is set by how a tester obtained a token —
+fragment leakage, logs, or a sibling client of the same IdP
+are the realistic sources; say which one was demonstrated.
+
+## Deep dive: code interception, injection, and replay
+The authorization code is a single-use, short-lived bearer
+artefact whose entire security rests on four bindings: to the
+client, to the redirect URI, to the PKCE challenge (when used),
+and to one redemption. Test each binding independently.
+
+### Code replay
+Redeem a code, then redeem the identical code a second time
+in a separate request. RFC 9700 §2.1.1 expects the server to
+deny the second use and, ideally, to revoke the tokens minted
+by the first when reuse is detected — reuse is evidence the
+code leaked. Record which of three behaviours the server
+shows: silent second issuance (worst), rejection only, or
+rejection plus revocation of the first token set (best).
+Also vary the timing: replay inside the code's stated lifetime
+and after it; a server that enforces single-use but not expiry
+still hands a long window to anyone who logs callback URLs.
+
+### Code injection into a victim session
+RFC 9700 §4.5 describes the attack: the attacker obtains a
+code for their own account, then causes a victim's browser to
+present that code at the client's callback. Without state
+verification — or with PKCE absent so nothing else binds the
+code to the browser that started the flow — the victim is
+signed in as the attacker. The tester proof uses two tester
+accounts and two browser profiles; the write-up must name
+which binding failed, because the fixes differ (state for
+CSRF, PKCE or nonce per §4.5.3 for injection).
+
+### Cross-client and cross-tenant redemption
+- Redeem client A's code at the token endpoint presenting
+  client B's identity. A correct server binds the code to the
+  issuing client and rejects this even when B authenticates
+  properly — B is simply the wrong client.
+- Where one authorization server hosts several tenants or
+  environments, redeem a code across that boundary too;
+  registration drift between staging and production clients
+  is a recurring real-world cause.
+- Swap only the redirect_uri at exchange (see the redirect
+  taxonomy): the §4.1.3 identity check is a separate control
+  from the authorize-time comparison and fails separately.
+
+### Interception channels that make code theft realistic
+Name the demonstrated channel in every code finding; a code
+is only dangerous once it leaves the intended browser.
+- A redirect URI flaw (previous section) delivering the code
+  to an attacker page directly.
+- A mobile custom scheme claimed by two apps, so the OS
+  delivers the callback to the wrong one (RFC 8252 exists
+  precisely because loopback and claimed HTTPS links are the
+  safer native patterns).
+- Callback URLs written to server, proxy, or analytics logs
+  that a lower-privileged audience can read.
+- Referer leakage from the callback page to third-party
+  resources while the code is still in the query string —
+  RFC 9700 §4.2; the code is usually still live when the
+  Referer fires, which is what makes this channel practical.
+- An embedded WebView whose navigation events are visible to
+  the hosting app or to injected JavaScript bridges.
+
+## Deep dive: implicit flow legacy issues
+RFC 9700 §2.1.2 is blunt: clients MUST NOT use the implicit
+grant or any response type that returns tokens from the
+authorization endpoint. Where it survives, assess it as a
+cluster of exposures rather than a single finding.
+- Token in the fragment: never sent to the server, but visible
+  to every script on the callback page, retained in browser
+  history, and carried by any in-page navigation that copies
+  the URL. One XSS anywhere on the callback origin — however
+  minor elsewhere — becomes token theft here.
+- No token-endpoint step means no client authentication and
+  no PKCE: possession of the token is the whole proof, and
+  access token injection (RFC 9700 §4.6) — planting a token
+  obtained for one client into another client's session —
+  has no back-channel check to stop it.
+- Referrer leakage is at its worst here: the fragment is not
+  sent in Referer, but SPA routers commonly rewrite fragment
+  tokens into query strings or paths during routing, after
+  which normal Referer and logging exposure applies. Trace
+  the token through the router, not just to the landing URL.
+- Hybrid variants (`code id_token`, `code token`) split
+  validation: the front-channel ID token is checked in the
+  browser, the code at the server. Test whether the client
+  verifies that both artefacts belong to the same user and
+  the same flow (the `c_hash`/`at_hash` claims exist for
+  exactly this binding and are frequently unverified).
+Assessment output for a legacy implicit client: the migration
+recommendation (code flow with PKCE) plus each demonstrated
+exposure listed separately, since a client that cannot migrate
+immediately can still fix Referrer-Policy, history handling,
+and hash-claim verification one by one.
+
+## Deep dive: PKCE downgrade mechanics
+RFC 7636 defines the mechanism; RFC 9700 §4.8 names the
+attack. The downgrade works because the authorization server,
+not the client, decides whether a challenge is required —
+and an attacker who can strip parameters from a flow they
+intercept (a malicious app handling the redirect, a network
+position on a non-TLS leg, a compromised deep link) removes
+`code_challenge` and `code_challenge_method` from the
+authorization request. If the server issues a code anyway,
+the later exchange needs no verifier, and the interception
+the PKCE was deployed to defeat succeeds silently.
+Test sequence, in order:
+1. Baseline: full flow with S256; confirm exchange requires
+   the correct verifier.
+2. Omit both challenge parameters at authorize. If a code is
+   issued, attempt exchange with no verifier, then with a
+   random verifier. Either success is the finding.
+3. Send `code_challenge_method=plain` with the challenge equal
+   to a known verifier value. Acceptance means interception
+   defeats PKCE completely, since the "challenge" travelling
+   with the request is itself the secret.
+4. Keep S256 but attempt exchange with the verifier of a
+   parallel flow: tests per-code binding rather than presence.
+5. Check the discovery document: `code_challenge_methods_supported`
+   advertising only S256 while plain still works at runtime is
+   a common split between published and enforced behaviour.
+Severity calibration: the finding is strongest for public
+clients (mobile, SPA) where interception channels are real.
+For a confidential client with strong authentication, report
+the downgrade as a defence-in-depth failure, not a takeover.
+
+## Deep dive: device-code flow abuse
+RFC 8628 moves authorization to a second device: the client
+obtains a device_code (kept secret) and a short user_code,
+the user enters the user_code at a verification URI, and the
+client polls the token endpoint until approval. The abuse
+surface follows directly from that shape.
+- Phishing with user codes: the code is short, human-typed,
+  and entered on the genuine provider page, so a lure ("enter
+  this code to verify your account") produces a real consent
+  on the real site for the attacker's waiting client. The
+  tester demonstration is self-contained: start a device flow
+  for a client the tester controls, approve it with a second
+  tester account, and show tokens arriving at the first —
+  the social-engineering precondition is stated, not acted
+  out against anyone.
+- Consent context: check what the verification page shows.
+  A page that names the client clearly, lists scopes, and
+  warns about codes received from third parties resists the
+  lure; a bare code box does not. Record the exact screen.
+- Polling window and code lifetime: a long device_code
+  lifetime with a generous polling interval gives a phished
+  approval a long collection window. Note `expires_in` and
+  `interval` from the device authorization response and test
+  that polling faster than the interval yields `slow_down`,
+  and that polling after expiry yields `expired_token`.
+- Error-oracle behaviour: `authorization_pending`, `slow_down`,
+  `access_denied`, and `expired_token` are the RFC 8628 §3.5
+  answers; a server that distinguishes "code never existed"
+  from "code exists, pending" leaks which user codes are live,
+  shrinking a brute-force search over the code space. Check
+  the user_code entropy implied by its character set and
+  length, and whether the verification endpoint rate-limits
+  guesses per code and per account.
+- Client binding: device flows are for public clients, so the
+  device_code is a bearer secret. Test whether a device_code
+  obtained by one client instance can be redeemed presenting
+  a different client_id, and whether approval by any signed-in
+  user completes the flow with no binding to an intended
+  account — that absence is what makes the phishing variant
+  work, and it belongs in the finding text.
+
+## Deep dive: client authentication, secrets, and assertions
+How a confidential client proves itself at the token endpoint
+decides whether stolen codes and refresh tokens are usable by
+anyone else. RFC 9700 §2.5 expects strong client
+authentication wherever the client type allows it.
+- client_secret provenance questions that drive the tests:
+  Is one secret shared across every installation of a mobile
+  or desktop app (extractable from one copy, valid for all)?
+  Is the secret committed in a public repository, shipped in
+  a JavaScript bundle, or printed in support documentation?
+  Is rotation possible without downtime, and has it ever
+  happened? A secret that cannot be rotated is a permanent
+  credential and should be reported as such.
+- Authentication method confusion: test each of
+  `client_secret_basic`, `client_secret_post`, and no
+  authentication against the same code. Servers that accept a
+  weaker method than the client's registered
+  `token_endpoint_auth_method` — including accepting the
+  secret in the body when only Basic is registered — widen
+  where the secret is logged and cached.
+- JWT client assertions (`private_key_jwt`): the client signs
+  a short-lived assertion instead of sending a shared secret.
+  Assessment targets the verification, not the cryptography:
+  does the server check `aud` equals the token endpoint, `exp`
+  is near-term, `jti` is not replayed within its validity,
+  `iss` and `sub` both equal a registered client_id, and the
+  verification key comes only from that client's registered
+  JWKS/JWKS URI? A self-signed assertion built by the tester
+  with an unregistered key must fail; if the server fetches
+  keys from an assertion-supplied `jku`/`x5u` header, that is
+  a key-substitution finding on its own.
+- Symmetric assertion methods (`client_secret_jwt`) inherit
+  the shared-secret problems above; note which is in use.
+- Public client misregistered as confidential (or the reverse)
+  shows up as a token endpoint that accepts no authentication
+  from a client that also holds a secret — test both shapes.
+
+## Deep dive: token leakage channels in depth
+Beyond the leakage table, three channels deserve procedure.
+### Browser-side channels
+- History: any artefact in a URL (query code, fragment token)
+  persists in history on shared or managed devices. Prove by
+  completing a flow, closing the tab, and recovering the full
+  callback URL from history in the same profile.
+- Referer: load the callback page and watch outbound requests
+  in the proxy. With no Referrer-Policy, browsers send the
+  full URL — query included — to third-party origins the page
+  loads. `Referrer-Policy: no-referrer` or `same-origin` on
+  the callback response is the control; its absence on an
+  authorization server's own pages is covered by RFC 9700
+  §4.2.2 as well as on the client's.
+- Logs and telemetry: full-URL logging at the client, its CDN,
+  its error tracker, and its analytics pipeline each create a
+  copy of the artefact with a different audience and retention.
+  Ask for, or test with a canary code value, each destination.
+### postMessage and in-browser flows
+RFC 9700 §4.17 covers communication between windows and frames,
+the pattern behind popup and embedded OAuth widgets.
+- A widget that sends the result with
+  `postMessage(result, '*')` delivers tokens to whatever
+  origin currently hosts the frame; a page that embeds the
+  widget after an attacker-influenced navigation receives it.
+- A receiver that checks `event.origin` against a list but
+  compares by substring accepts `https://client.lab.local.evil.example`.
+- A receiver that performs no origin check accepts a token or
+  code message injected by any other frame or window on the
+  page — the injection variant of §4.17.1.3.
+Tester harness: a page under tester control that embeds the
+target widget, listens for every message, and logs origin and
+payload. The listener itself is three lines of ordinary page
+script, run in the tester's own browser:
+```javascript
+window.addEventListener('message', (event) => {
+  console.log('origin:', event.origin, 'data:', event.data);
+});
+```
+A token arriving at this harness from an origin the widget
+should not have trusted — or a token the harness can inject
+into the widget and have accepted — is the proof artefact.
+
+## Deep dive: account takeover via OAuth identity trust
+The most damaging OAuth failures are often not in the
+protocol mechanics but in what the client believes about the
+claims the provider returns.
+- Email-claim trust: a client that finds-or-creates a local
+  account by the `email` claim alone inherits the provider's
+  email-verification discipline — or its absence. If the IdP
+  lets a user set an unverified email, or returns
+  `email_verified: false` that the client ignores, registering
+  at the IdP with a victim's email yields the victim's local
+  account. Test by creating a tester IdP identity whose email
+  is a second tester address, with verification deliberately
+  left incomplete, and observing whether the local account is
+  matched, created, or refused.
+- Pre-account takeover: the attacker first creates a local
+  password account using the victim's email, then the victim
+  arrives and signs in with a social provider using the same
+  email. If the client silently links the social identity to
+  the pre-existing account and leaves the attacker's password
+  credential active, the attacker keeps access to what is now
+  the victim's account. The secure behaviours are: refuse the
+  link, force a merge with proof of both credentials, or
+  invalidate the pre-existing credential on link. Record
+  which one the client does — with tester addresses only.
+- IdP linking from an authenticated session: adding a new
+  provider identity to a signed-in account must require fresh
+  authentication; without it, any session theft (or a shared
+  computer with a live session) becomes permanent by linking
+  an attacker-controlled IdP identity. Also test the reverse:
+  unlinking the last safe credential, and whether linking a
+  second identity that asserts an email belonging to another
+  local account merges two accounts or is refused.
+- Identifier choice: matching on `sub` (stable, pairwise or
+  public per client) is sound; matching on `preferred_username`
+  or `name` — both mutable at many providers — is not. Check
+  what the client actually keys on by changing a mutable claim
+  on a tester IdP profile and signing in again.
+- Mix-up between providers: a client accepting ID tokens from
+  several issuers must distinguish them by `iss` and use
+  per-issuer keys and redirect URIs; RFC 9700 §4.4's mix-up
+  attack is the multi-IdP form of code/token injection, and
+  the test is presenting provider A's artefacts at provider
+  B's callback within the same client.
+
+## Deep dive: scope escalation and audience confusion
+RFC 9700 §2.3 expects access tokens to be privilege-restricted:
+the client gets the scopes it was registered and approved for,
+bound to the audience it will use them at.
+- Escalation points are the three requests that carry scope:
+  authorize, token exchange, and refresh. A correct server can
+  grant at most what was consented at authorize, and at most
+  what was originally granted at refresh (RFC 6749 §6 permits
+  only narrowing or restating the original scope). Mutate one
+  request at a time and diff the `scope` value returned; the
+  granted scope in the token response — or the claims inside a
+  JWT access token — is the ground truth, not the request.
+- Consent-screen drift: the screen lists scopes in friendly
+  language while the request carries machine scope names.
+  Request a scope the screen never mentioned and see whether
+  consent is re-sought; silent widening for an already-approved
+  client (`prompt` suppressed by prior consent) is the usual
+  mechanism.
+- Audience confusion: present one API's token to a second API
+  that shares the same authorization server. Where tokens are
+  opaque, the second API's introspection call may return
+  `active: true` without any audience check; where tokens are
+  JWTs, the `aud` claim may list a broad API identifier both
+  services accept. Resource indicators (RFC 8707) are the
+  control: test whether requesting a token for resource A
+  yields a token resource B rejects.
+- Downstream propagation: an API that forwards the caller's
+  token to internal services extends the audience silently;
+  note it when architecture evidence shows it, and scope the
+  finding to the demonstrated token, not the presumed chain.
+
+## Deep dive: PAR, JAR, and RAR assessment
+Newer deployments add request-object mechanisms; each moves
+trust rather than removing the need to test.
+- Pushed Authorization Requests (RFC 9126): the client POSTs
+  the authorization parameters to the PAR endpoint and gets a
+  short-lived `request_uri`, so parameters no longer travel
+  through the browser. Assessment points: is PAR required or
+  merely offered (a client that accepts both can be driven
+  through the weaker front channel)? Is the PAR endpoint
+  authenticated for confidential clients? Is the `request_uri`
+  single-use and short-lived — replay it and reuse it across
+  two flows. Does the server still accept a plain
+  `request_uri` or unsigned `request` parameter from
+  non-PAR sources?
+- JWT-secured Authorization Requests (JAR, RFC 9101): the
+  request is a signed JWT. Check signature enforcement (an
+  unsigned `request` object, or `alg=none`, must fail), key
+  provenance (registered keys only, never `jku` supplied by
+  the request), and parameter precedence: when a parameter
+  appears both inside the object and in the query string,
+  which wins — a redirect_uri outside the signed object that
+  overrides the signed one voids the mechanism.
+- Rich Authorization Requests (RFC 9396): `authorization_details`
+  carries fine-grained, structured permissions (a payment
+  amount, a specific account, a named resource) instead of
+  coarse scopes. Assessment shifts from "which scopes" to
+  "which objects": tamper with the structured fields between
+  consent and issuance — raise an amount, swap an account
+  identifier, widen a date range — and compare what the user
+  consented to with what the token authorizes. Also test
+  whether the resource server enforces the detail or only
+  the coarse scope the detail was attached to.
+
+## Deep dive: sender-constraining — DPoP and mTLS
+Bearer tokens pay out to whoever presents them; sender-
+constrained tokens pay out only to the holder of a key or a
+certificate. RFC 9700 §2.2 and §4.10.1 recommend them where
+token theft is a realistic channel. Assessment asks whether
+the constraint is real, complete, and bound correctly.
+- DPoP (RFC 9449): the client proves possession of a key pair
+  with a signed proof JWT on each request, and the token
+  carries the key's thumbprint in its `cnf.jkt` claim.
+  Tests: present the token with no proof (must fail); with a
+  proof signed by a different key (must fail — this is the
+  core theft simulation, using a tester key); with a replayed
+  proof outside its freshness window or reusing its `jti`;
+  with a proof whose `htm`/`htu` do not match the actual
+  method and URI; and at a second resource server, to see
+  whether the constraint survives audience changes. Check
+  whether the server accepts both DPoP-bound and plain bearer
+  presentation of the same token — a fallback voids the bind.
+- Certificate-bound tokens (RFC 8705, mTLS): the token's
+  `cnf.x5t#S256` claim must match the certificate presented on
+  the TLS connection. Tests: token with a different client
+  certificate (must fail), token over a plain connection where
+  a proxy terminated TLS (the RFC 9700 §4.13 trap: if the
+  resource server trusts a forwarded-certificate header, test
+  who can set that header), and whether the binding is checked
+  at introspection as well as at presentation.
+- Reporting: where sender-constraining is absent, that alone
+  is not a finding — it raises the impact of every leakage
+  finding in the report. Cross-reference explicitly: "this
+  token, leaked via [channel], is usable from any network
+  location because no sender constraint is enforced."
+
+## Deep dive: refresh token rotation failures
+RFC 9700 §2.2.2 gives the server two acceptable designs for
+public clients: sender-constrain refresh tokens, or rotate
+them and detect reuse. Failures hide in the rotation details.
+- No rotation: the same refresh token value works for months;
+  one leak is permanent until revocation. Confirm by using
+  the baseline token twice, days of test-window apart if the
+  engagement allows, or by inspecting whether the refresh
+  response returns a new value at all.
+- Rotation without reuse detection: each refresh returns a new
+  token, but the previous one still works. Two parallel chains
+  now exist — the legitimate client's and anyone who captured
+  an older value — and nothing alarms. Test by refreshing,
+  then refreshing again with the pre-rotation token.
+- Reuse detection without family revocation: the reused token
+  is rejected, but the chain minted from it (and the current
+  legitimate chain) both stay alive. RFC 9700 §4.14.2 expects
+  the whole grant family to be revoked on detected reuse.
+- Scope and client drift on refresh: refresh with a wider
+  scope, a different client authentication, or from a client
+  presenting another registration's credentials (see the scope
+  section); the refreshed token must never exceed or move
+  beyond the original grant.
+- Lifetime and revocation reality: refresh after password
+  change, after consent withdrawal at the provider, and after
+  an explicit revocation call, recording which events actually
+  end the chain. Providers differ by policy; the finding is
+  the gap between the client's documented policy and behaviour.
+
+## Deep dive: real provider patterns
+Provider behaviour is documented; test the client's use of it,
+and expect these provider-specific shapes.
+- Google: authorization codes are exchanged at a single token
+  endpoint for web and installed-app clients, and Google
+  enforces exact redirect URI matching for web clients while
+  allowing loopback redirects with any port for installed apps
+  (the RFC 8252 pattern). `access_type=offline` is what makes
+  a refresh token appear at all, and it is issued on first
+  consent unless `prompt=consent` forces re-issuance — a
+  client that loses refresh tokens usually has a consent-flow
+  bug, not a provider bug. ID tokens are verified against
+  Google's published JWKS with `iss` of
+  `https://accounts.google.com` (the bare `accounts.google.com`
+  form also appears); a client accepting other issuers, or not
+  checking `email_verified` before trusting `email`, is the
+  recurring Google-integration failure.
+- Microsoft (Entra ID): one platform serves personal accounts
+  and work/school accounts, and the tenant in the authority
+  URL decides which: `common` accepts both, `consumers` only
+  personal, a tenant GUID only that organisation. A client
+  registered for one audience that validates tokens from
+  `common` without checking `tid` and issuer per tenant is
+  exposed to cross-tenant token acceptance. The v1 and v2
+  endpoints issue tokens with different issuer and audience
+  shapes for the same app registration, so validation written
+  against one endpoint's tokens silently misfits the other.
+  Reply URLs in the app registration are matched exactly for
+  web flows, but multiple registrations (web, SPA, mobile)
+  under one app create several redirect surfaces to inventory.
+- GitHub: OAuth Apps use a web flow with no PKCE and no
+  `code_challenge` support, and the registered callback URL is
+  matched by prefix on the host and path in GitHub's documented
+  behaviour — sub-paths of the registered callback are accepted,
+  which makes any open redirect or user-content page under the
+  registered callback path a capture channel. GitHub Apps use a
+  separate flow with installation-scoped tokens; confusing the
+  two models in one integration is common. Tokens are classic
+  or fine-grained PATs and OAuth tokens with scope headers
+  (`X-OAuth-Scopes`) that the client should check rather than
+  assume. Because there is no OIDC layer, identity rests on the
+  `/user` and `/user/emails` API responses; trusting an
+  unverified address from the emails list is the GitHub form of
+  the email-claim failure above.
+- Cross-provider constant: every provider publishes a discovery
+  or JWKS document and rotates signing keys. A client with a
+  hard-coded key, a pinned issuer string copied from a tutorial,
+  or a cached JWKS with no refresh path fails open or closed in
+  ways that only appear at rotation — ask when keys last
+  rotated and what the client did.
+
+## Worked lab flow: manual OAuth with curl, end to end
+The sequence below runs against a lab authorization server at
+`https://auth.lab.local` with a registered confidential client
+`lab-web-client` whose registered redirect URI is
+`https://client.lab.local/callback`. It is the manual,
+debugger-style version of the flow: every step is inspectable,
+and every later mutation in this skill is a one-line change to
+one of these commands. Lab user: `labuser` (a tester account).
+
+Step 1 — discovery, and what the server claims to enforce:
+```bash
+curl -s https://auth.lab.local/.well-known/openid-configuration | jq '{issuer, authorization_endpoint, token_endpoint, jwks_uri, code_challenge_methods_supported, grant_types_supported}'
+```
+
+Step 2 — build the PKCE pair exactly as RFC 7636 defines it:
+```bash
+VERIFIER=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=' | cut -c1-43)
+CHALLENGE=$(printf '%s' "$VERIFIER" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=')
+STATE=$(openssl rand -hex 16)
+printf 'verifier=%s\nchallenge=%s\nstate=%s\n' "$VERIFIER" "$CHALLENGE" "$STATE"
+```
+
+Step 3 — sign in as the lab user and keep the session cookies:
+```bash
+curl -s -c lab-cookies.txt -X POST https://auth.lab.local/login \
+  --data-urlencode 'username=labuser' \
+  --data-urlencode 'password=LabPass!2026' -o /dev/null
+```
+
+Step 4 — request authorization; the server replies 302 with a
+code in the Location header (consent assumed already granted
+for this lab client; add `-d` consent handling if the lab
+server presents a consent form instead):
+```bash
+curl -s -b lab-cookies.txt -o /dev/null -D - \
+  'https://auth.lab.local/authorize?response_type=code&client_id=lab-web-client&redirect_uri=https%3A%2F%2Fclient.lab.local%2Fcallback&scope=openid%20profile&state='"$STATE"'&code_challenge='"$CHALLENGE"'&code_challenge_method=S256' \
+  | grep -i '^location:'
+```
+Extract the code from that Location header into `CODE` before
+continuing (it is single-use; if a step fails, restart at
+Step 4 for a fresh code):
+```bash
+CODE='paste-the-code-value-from-the-location-header'
+```
+
+Step 5 — exchange the code at the token endpoint:
+```bash
+curl -s -X POST https://auth.lab.local/token \
+  -u 'lab-web-client:lab-client-secret-2026' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=authorization_code' \
+  --data-urlencode "code=$CODE" \
+  --data-urlencode 'redirect_uri=https://client.lab.local/callback' \
+  --data-urlencode "code_verifier=$VERIFIER" | tee token-response.json | jq '{token_type, expires_in, scope}'
+```
+
+Step 6 — replay the same code; a correct server answers
+`invalid_grant` and, ideally, the Step 5 tokens stop working:
+```bash
+curl -s -X POST https://auth.lab.local/token \
+  -u 'lab-web-client:lab-client-secret-2026' \
+  --data-urlencode 'grant_type=authorization_code' \
+  --data-urlencode "code=$CODE" \
+  --data-urlencode 'redirect_uri=https://client.lab.local/callback' \
+  --data-urlencode "code_verifier=$VERIFIER"
+```
+
+Step 7 — use the access token, then refresh with rotation:
+```bash
+ACCESS=$(jq -r .access_token token-response.json)
+REFRESH=$(jq -r .refresh_token token-response.json)
+curl -s https://api.lab.local/me -H "Authorization: Bearer $ACCESS" | jq
+curl -s -X POST https://auth.lab.local/token \
+  -u 'lab-web-client:lab-client-secret-2026' \
+  --data-urlencode 'grant_type=refresh_token' \
+  --data-urlencode "refresh_token=$REFRESH" | tee refresh-response.json | jq '{expires_in, scope}'
+```
+Re-running the refresh with the same `$REFRESH` value after a
+successful rotation is the reuse test from the refresh-token
+section: success on the second use is the finding.
+
+Step 8 — device flow against the same server, for a public
+device client `lab-device-client`:
+```bash
+curl -s -X POST https://auth.lab.local/device/code \
+  --data-urlencode 'client_id=lab-device-client' \
+  --data-urlencode 'scope=openid profile' | tee device.json | jq
+DEVICE_CODE=$(jq -r .device_code device.json)
+curl -s -X POST https://auth.lab.local/token \
+  --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:device_code' \
+  --data-urlencode "device_code=$DEVICE_CODE" \
+  --data-urlencode 'client_id=lab-device-client'
+```
+Before the user code is approved at
+`https://auth.lab.local/device` this returns
+`authorization_pending`; after approval by the lab user it
+returns tokens. Poll no faster than the `interval` value in
+`device.json` or the server answers `slow_down`.
+
+Step 9 — PAR: push the request, then authorize by reference:
+```bash
+curl -s -X POST https://auth.lab.local/par \
+  -u 'lab-web-client:lab-client-secret-2026' \
+  --data-urlencode 'response_type=code' \
+  --data-urlencode 'client_id=lab-web-client' \
+  --data-urlencode 'redirect_uri=https://client.lab.local/callback' \
+  --data-urlencode 'scope=openid profile' \
+  --data-urlencode "state=$STATE" \
+  --data-urlencode "code_challenge=$CHALLENGE" \
+  --data-urlencode 'code_challenge_method=S256' | jq
+```
+Take the returned `request_uri`, then call the authorize
+endpoint with only `client_id` and `request_uri` in the
+browser session from Step 3, and continue from Step 5.
+
+## JWT inspection with real commands
+Decoding is inspection only — but it must be exact, because
+claim values are evidence. A small shell helper that handles
+base64url padding correctly:
+```bash
+b64url_decode() {
+  local s="$1"
+  s=$(printf '%s' "$s" | tr '_-' '/+')
+  while [ $(( ${#s} % 4 )) -ne 0 ]; do s="${s}="; done
+  printf '%s' "$s" | base64 -d
+}
+ID_TOKEN=$(jq -r .id_token token-response.json)
+b64url_decode "$(printf '%s' "$ID_TOKEN" | cut -d. -f1)" | jq
+b64url_decode "$(printf '%s' "$ID_TOKEN" | cut -d. -f2)" | jq '{iss, aud, exp, iat, nonce, sub}'
+```
+Read `alg` and `kid` from the header, then fetch the server's
+keys and select the matching one:
+```bash
+curl -s https://auth.lab.local/jwks.json | jq '.keys[] | {kid, kty, alg, use}'
+```
+Where the JWKS entry carries an `x5c` certificate chain,
+verify the signature by hand to ground a validation finding:
+```bash
+KID=$(b64url_decode "$(printf '%s' "$ID_TOKEN" | cut -d. -f1)" | jq -r .kid)
+curl -s https://auth.lab.local/jwks.json | jq -r --arg kid "$KID" \
+  '.keys[] | select(.kid == $kid) | .x5c[0]' > cert-body.txt
+{ echo '-----BEGIN CERTIFICATE-----'; cat cert-body.txt; echo '-----END CERTIFICATE-----'; } > signing-cert.pem
+openssl x509 -in signing-cert.pem -pubkey -noout > signing-pubkey.pem
+printf '%s' "$ID_TOKEN" | awk -F. '{print $1"."$2}' > signing-input.txt
+b64url_decode "$(printf '%s' "$ID_TOKEN" | cut -d. -f3)" > signature.bin
+openssl dgst -sha256 -verify signing-pubkey.pem -signature signature.bin signing-input.txt
+```
+`Verified OK` means the token genuinely came from the holder
+of that key; a client that accepts the same token after a
+claim is edited and the payload re-encoded (signature now
+invalid) has the signature-verification failure from the ID
+token table — prove it by editing one claim, re-encoding
+segment 2 with the same helper in reverse
+(`base64 | tr '/+' '_-' | tr -d '='`), and presenting the
+result to the client's callback or token consumer.
+
+Expiry and clock checks from the same claims:
+```bash
+date -u -d "@$(b64url_decode "$(printf '%s' "$ID_TOKEN" | cut -d. -f2)" | jq -r .exp)" '+%Y-%m-%dT%H:%M:%SZ'
+```
+
+## Detection and defence mapping (per RFC 9700)
+For each attack class in this skill, the control the BCP
+requires and the evidence that the control is actually live.
+A control that exists in configuration but was not observed
+under test is recorded as unverified, not as a defence.
+
+| Attack class | RFC 9700 anchor | Required control | Live evidence to collect |
+|---|---|---|---|
+| Redirect URI manipulation | §2.1, §4.1 | Exact string comparison against registered URIs | Mutation matrix: every variant rejected or error at registered URI only |
+| Referer credential leakage | §4.2 | Referrer-Policy suppressing full URLs on AS and client pages | Proxy capture of outbound requests from the callback page |
+| Browser history exposure | §4.3 | No tokens in URLs; codes short-lived and single-use | History recovery attempt in the test profile |
+| Mix-up across issuers | §4.4 | Issuer identification in responses; per-issuer redirect URIs | Provider A's artefacts refused at provider B's callback |
+| Code injection | §4.5 | PKCE, nonce, or equivalent binding of code to the initiating browser | Cross-profile callback completion refused |
+| Access token injection | §4.6 | Audience/issuer validation before a token creates a session | Foreign token presented to the client is refused |
+| Login CSRF | §4.7 | state bound to the session, verified, single-use | Attacker-started callback fails in a victim profile |
+| PKCE downgrade | §4.8 | Server refuses authorization requests without a challenge for PKCE-registered clients | Challenge-stripped request rejected at authorize |
+| Token leakage at resource server | §4.9 | Tokens never logged or forwarded by the API | Canary token absent from API logs and downstream calls |
+| Stolen token misuse | §4.10 | Sender-constraining (DPoP/mTLS) or audience restriction | Stolen-token replay from a second key/certificate fails |
+| Open redirection chains | §4.11 | No unvalidated redirect parameters on registered URIs or error paths | Chained redirect refused; error redirects stay on registered URIs |
+| 307 redirect credential forwarding | §4.12 | 307 avoided where credentials are POSTed through the flow | Redirect chain inspected for method/body preservation |
+| TLS proxy header spoofing | §4.13 | Forwarded-certificate headers trusted only from the known proxy | Header set from an untrusted position is ignored |
+| Refresh token theft | §4.14, §2.2.2 | Rotation with reuse detection and family revocation, or sender-constraining | Reused old refresh token rejected and the family revoked |
+| Client impersonating user | §4.15 | ROPC disabled; user-context grants require the user | Password grant refused for the client |
+| Clickjacked consent | §4.16 | Frame denial on authorization and consent pages | Consent page refuses framing in a tester page |
+| In-browser flow injection | §4.17 | Strict origin validation on both postMessage ends | Harness page can neither receive nor inject flow messages |
+
+Blue-side detection signals worth handing to the client with
+the report: authorization requests rejected for redirect_uri
+mismatch in bursts (probing), token-endpoint `invalid_grant`
+spikes for one client (replay attempts), refresh-token reuse
+events (treat as compromise until disproved), consent grants
+for scopes a client never previously requested, device-flow
+approvals geographically distant from the polling client, and
+PAR or request-object validation failures. Each maps to a
+test in this skill, so detection coverage can be checked
+against the same list.
+
 ## Evidence & reporting
 Report in the form: Evidence -> Finding -> Path.
 
@@ -515,6 +1345,54 @@ Before closing any OAuth or OIDC engagement, confirm each item:
 - [ ] Preconditions and residual controls are stated honestly.
 - [ ] All captured codes and tokens were redacted and revoked.
 - [ ] No real user's account, code, or token was used or retained.
+
+## Sources & references
+Primary specifications and guidance this skill is built on:
+- RFC 6749 — The OAuth 2.0 Authorization Framework. The base
+  protocol: roles, grants, redirect URI registration and
+  comparison (§3.1.2), code exchange identity checks (§4.1.3),
+  refresh scope rules (§6), and the state/CSRF requirement
+  (§10.12).
+- RFC 7636 — Proof Key for Code Exchange by OAuth Public
+  Clients (PKCE). The code verifier/challenge mechanism, the
+  S256 and plain methods, and the interception model it
+  defends against.
+- RFC 9700 — Best Current Practice for OAuth 2.0 Security
+  (January 2025). The current security baseline; obsoletes
+  the RFC 6819 threat-model guidance. Source of the attack
+  catalogue mapped in the detection and defence table:
+  redirect validation (§4.1), Referer and history leakage
+  (§4.2–4.3), mix-up (§4.4), code injection (§4.5), PKCE
+  downgrade (§4.8), refresh token protection (§4.14), and
+  in-browser communication flows (§4.17).
+- RFC 8628 — OAuth 2.0 Device Authorization Grant. The
+  device_code/user_code split, polling behaviour, and the
+  §3.5 error set (authorization_pending, slow_down,
+  access_denied, expired_token).
+- RFC 9126 — OAuth 2.0 Pushed Authorization Requests (PAR).
+  The request_uri pattern assessed in the PAR section.
+- RFC 9396 — OAuth 2.0 Rich Authorization Requests (RAR).
+  The authorization_details structure assessed in the RAR
+  section.
+- RFC 9449 — OAuth 2.0 Demonstrating Proof of Possession
+  (DPoP). The proof JWT, cnf.jkt binding, and replay
+  protections assessed in the sender-constraining section.
+- OWASP Cheat Sheet Series — OAuth2 Cheat Sheet. Practical
+  implementation guidance for client and server developers,
+  used here as the remediation cross-check for the defence
+  notes.
+Supporting specifications cited in the deep dives:
+- RFC 8252 — OAuth 2.0 for Native Apps (loopback redirects,
+  custom-scheme risks).
+- RFC 8705 — OAuth 2.0 Mutual-TLS Client Authentication and
+  Certificate-Bound Access Tokens (cnf.x5t#S256).
+- RFC 8707 — Resource Indicators for OAuth 2.0 (audience
+  restriction requests).
+- RFC 9101 — The OAuth 2.0 Authorization Framework:
+  JWT-Secured Authorization Request (JAR).
+- OpenID Connect Core 1.0 — ID token claims and validation
+  rules, nonce, and the c_hash/at_hash binding claims for
+  hybrid flows.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
