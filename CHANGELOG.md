@@ -7,6 +7,33 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.3] — 2026-12-09
+
+### Changed — the depth wave: two book-length flagships
+
+- **windows-internals grows from 1,215 to 13,100 lines.** Ten deep dives
+  added: kernel architecture and the executive components, the system-call
+  path and the user-mode hook economy, the memory manager, process and
+  thread internals, the object manager, handle tables and the registry,
+  the I/O subsystem and the driver security surface, the image loader and
+  exception dispatch, ALPC/IPC and the Win32 subsystem, the kernel
+  visibility surface (callbacks, ETW, PatchGuard), and kernel pool,
+  debugging internals and credential stores at rest. Each deep dive
+  carries its own references; every structure and API named is documented
+  in Microsoft Learn or Windows Internals.
+- **offensive-basic-exploitation grows from 1,541 to 12,079 lines** and
+  becomes the exploit-development flagship. Eight additions: calling
+  conventions and ABI mechanics, advanced stack control (pivoting,
+  partial overwrites, SROP, ret2csu), PLT/GOT and the dynamic linker's
+  machinery (including ret2dlresolve and one-gadget constraints),
+  ptmalloc internals, the heap exploitation technique catalog with a
+  glibc version applicability table, format strings as a read/write
+  machine plus shellcode engineering, leak craft and entropy arithmetic
+  (including blind ROP), and worked walkthroughs 5–8. The file also gains
+  the Sources & references section it was missing.
+- Library totals now **134 skills across 36 categories, 133,675 lines**
+  (mean 998, median 803, deepest file 13,100), validator 134/134.
+
 ## [1.0.2] — 2026-12-08
 
 ### Added — Purple team depth, endpoint & automation operations
