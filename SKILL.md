@@ -28,9 +28,9 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 3. If a task spans categories, start with `Skills/infrastructure/offensive-advanced-redteam` for multi-stage operations, or `Skills/reverse-engineering/reverse-engineering-general` for analysis-first work.
 4. Report conclusions as Evidence -> Finding -> Path.
 
-## Skill index — 151 skills, 36 categories
+## Skill index — 155 skills, 36 categories
 
-### Web Application — `Skills/web/` (22)
+### Web Application — `Skills/web/` (24)
 
 | Skill | Focus |
 |---|---|
@@ -56,6 +56,8 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [offensive-nosql-injection](Skills/web/offensive-nosql-injection/SKILL.md) | Operator injection, blind regex extraction, Mongoose contexts |
 | [offensive-ldap-xpath-injection](Skills/web/offensive-ldap-xpath-injection/SKILL.md) | Filter injection, blind LDAP/XPath inference, AD contexts |
 | [offensive-cache-deception](Skills/web/offensive-cache-deception/SKILL.md) | Path-confusion deception, unkeyed-input poisoning, cache keys |
+| [offensive-http3-attacks](Skills/web/offensive-http3-attacks/SKILL.md) | QUIC version negotiation & downgrade, 0-RTT replay, connection migration, gateway smuggling |
+| [offensive-websocket-security](Skills/web/offensive-websocket-security/SKILL.md) | CSWSH, upgrade-handshake auth, per-message authorization, socket injection |
 
 ### API Security — `Skills/api/` (4)
 
@@ -85,7 +87,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [kerberos-attacks](Skills/active-directory/kerberos-attacks/SKILL.md) | AS-REP roasting, ticket forgery, delegation abuse |
 | [windows-internals](Skills/active-directory/windows-internals/SKILL.md) | Tokens, integrity levels, AppContainer, UAC, WDAC, CFG/CET, VBS/Credential Guard, boundary model |
 
-### Reconnaissance — `Skills/recon/` (4)
+### Reconnaissance — `Skills/recon/` (5)
 
 | Skill | Focus |
 |---|---|
@@ -93,6 +95,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [offensive-osint-methodology](Skills/recon/offensive-osint-methodology/SKILL.md) | Structured intelligence collection and analysis |
 | [social-reconnaissance](Skills/recon/social-reconnaissance/SKILL.md) | People and social-media profiling, username enumeration, organisational mapping |
 | [offensive-dns-attacks](Skills/recon/offensive-dns-attacks/SKILL.md) | AXFR, NSEC walking, dangling-record takeover |
+| [persona-development](Skills/recon/persona-development/SKILL.md) | Resource-development personas: design, backstopping, aging, OPSEC, burn criteria |
 
 ### Network Attacks — `Skills/network/` (3)
 
@@ -135,7 +138,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [offensive-mobile](Skills/mobile/offensive-mobile/SKILL.md) | Android and iOS application testing, OWASP MASTG |
 | [mobile-runtime-instrumentation](Skills/mobile/mobile-runtime-instrumentation/SKILL.md) | Frida/Objection, pinning and root-detection bypass |
 
-### IoT, Firmware & Hardware — `Skills/iot/` (5)
+### IoT, Firmware & Hardware — `Skills/iot/` (6)
 
 | Skill | Focus |
 |---|---|
@@ -144,6 +147,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [hardware-interfaces](Skills/iot/hardware-interfaces/SKILL.md) | UART/JTAG/SWD, read-only extraction, handoff |
 | [embedded-protocols](Skills/iot/embedded-protocols/SKILL.md) | ICS/embedded protocols, bus analysis |
 | [fault-injection-side-channels](Skills/iot/fault-injection-side-channels/SKILL.md) | Voltage/EM glitching, power analysis, secure-boot bypass |
+| [rtos-security](Skills/iot/rtos-security/SKILL.md) | Task/privilege models, MPU isolation, bundled network stacks, RTOS firmware analysis |
 
 ### Infrastructure & Red Team Ops — `Skills/infrastructure/` (7)
 

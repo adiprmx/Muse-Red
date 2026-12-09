@@ -3,7 +3,7 @@
 ```mermaid
 mindmap
   root((Muse-Red))
-    Web Application (22)
+    Web Application (24)
       SQL Injection
       Cross-Site Scripting
       Server-Side Request Forgery
@@ -26,6 +26,8 @@ mindmap
       NoSQL Injection
       LDAP & XPath Injection
       Web Cache Deception & Poisoning
+      HTTP/3 & QUIC Attacks
+      WebSocket Security
     API Security (4)
       API Discovery & Recon
       API Authentication & Authorization
@@ -42,11 +44,12 @@ mindmap
       AD CS Abuse
       Kerberos Attacks
       Windows Internals & Mitigations
-    Reconnaissance (4)
+    Reconnaissance (5)
       OSINT Tooling
       OSINT Methodology
       Social Reconnaissance
       DNS Attacks: Zone Transfer & Subdomain Takeover
+      Persona Development
     Network Attacks (3)
       Layer 2/3 Network Attacks
       Man-in-the-Middle
@@ -72,12 +75,13 @@ mindmap
     Mobile (2)
       Mobile App Pentesting
       Mobile Runtime Instrumentation
-    IoT, Firmware & Hardware (5)
+    IoT, Firmware & Hardware (6)
       IoT & Embedded Attacks
       Firmware Pentesting
       Hardware Debug Interfaces
       Embedded Protocol Attacks
       Fault Injection & Side-Channel Attacks
+      RTOS Security Assessment
     Infrastructure & Red Team Ops (7)
       Initial Access
       Advanced Red Team Operations

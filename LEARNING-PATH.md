@@ -16,13 +16,15 @@ Then: `offensive-ssti` (Operator) -> `offensive-xxe` (Operator) -> `offensive-fi
 
 Wave-2 web depth: `offensive-csrf` (Operator) -> `offensive-cors` (Operator) -> `offensive-cache-deception` (Operator) -> `offensive-nosql-injection` (Operator) -> `offensive-ldap-xpath-injection` (Operator) -> `offensive-prototype-pollution` (Advanced)
 
+Protocol depth: `offensive-http3-attacks` (Operator) -> `offensive-websocket-security` (Operator)
+
 API: `api-discovery-recon` (Foundations) -> `api-authn-authz` (Operator) -> `api-abuse-rate-limit` (Operator) -> `grpc-security-testing` (Operator)
 
 Identity: `session-cookie-security` (Foundations) -> `offensive-jwt` (Operator) -> `offensive-oauth` (Operator) -> `identity-federation` (Advanced) -> `offensive-idp-attacks` (Advanced)
 
 ## Block 2 — Recon, network & Active Directory
 
-Start: `offensive-osint-methodology` (Foundations) -> `offensive-osint` (Operator) -> `social-reconnaissance` (Operator) -> `offensive-dns-attacks` (Operator) -> `offensive-network-attacks` (Operator) -> `network-mitm` (Operator) -> `edge-device-exploitation` (Advanced)
+Start: `offensive-osint-methodology` (Foundations) -> `offensive-osint` (Operator) -> `social-reconnaissance` (Operator) -> `persona-development` (Advanced) -> `offensive-dns-attacks` (Operator) -> `offensive-network-attacks` (Operator) -> `network-mitm` (Operator) -> `edge-device-exploitation` (Advanced)
 
 Active Directory: `offensive-active-directory` (Operator) -> `kerberos-attacks` (Advanced) -> `adcs-abuse` (Advanced) -> `windows-internals` (Advanced)
 
@@ -40,7 +42,7 @@ SaaS suites: `offensive-m365` (Operator) -> `offensive-google-workspace` (Operat
 
 Mobile: `offensive-mobile` (Operator) -> `mobile-runtime-instrumentation` (Advanced)
 
-IoT: `offensive-iot` (Foundations) -> `firmware-pentest` (Operator) -> `hardware-interfaces` (Operator) -> `embedded-protocols` (Advanced) -> `fault-injection-side-channels` (Advanced)
+IoT: `offensive-iot` (Foundations) -> `firmware-pentest` (Operator) -> `hardware-interfaces` (Operator) -> `embedded-protocols` (Advanced) -> `fault-injection-side-channels` (Advanced) -> `rtos-security` (Advanced)
 
 ## Block 5 — Operations: initial access to post-exploitation
 

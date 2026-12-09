@@ -4,13 +4,13 @@
 
 # MUSE-RED
 
-### 151 security skills. 36 categories. Zero filler.
+### 155 security skills. 36 categories. Zero filler.
 
 **The full-spectrum security arsenal for Muse: offensive, reverse-engineering, and defensive `SKILL.md` files that turn an AI agent into an operator who has done this before.**
 
-[![Skills](https://img.shields.io/badge/SKILLS-151-b91c1c?style=for-the-badge)](SKILL.md)
+[![Skills](https://img.shields.io/badge/SKILLS-155-b91c1c?style=for-the-badge)](SKILL.md)
 [![Categories](https://img.shields.io/badge/CATEGORIES-36-d97706?style=for-the-badge)](SKILL.md)
-[![Lines](https://img.shields.io/badge/METHODOLOGY-107K%2B%20LINES-111827?style=for-the-badge)](TESTING.md)
+[![Lines](https://img.shields.io/badge/METHODOLOGY-197K%2B%20LINES-111827?style=for-the-badge)](TESTING.md)
 [![License](https://img.shields.io/badge/LICENSE-MUSE--RED%20(MRL)-2563eb?style=for-the-badge)](LICENSE)
 
 [![Quickstart](https://img.shields.io/badge/QUICKSTART-0f766e?style=flat-square)](#quickstart)
@@ -42,15 +42,15 @@ Head-to-head vs. **the incumbent in red** (full census, Dec 2026):
 
 | Metric | **Muse-Red** | The incumbent |
 |---|---:|---:|
-| Skills | **151** | 79 |
+| Skills | **155** | 79 |
 | Categories | **36** | 23 |
-| Total methodology lines | **190,051** | 95,808 |
-| Median skill depth | **899 lines** | 519 lines |
-| Files at 1,000+ lines | **57** | 11 |
+| Total methodology lines | **197,091** | 95,808 |
+| Median skill depth | **900 lines** | 519 lines |
+| Files at 1,000+ lines | **59** | 11 |
 | Files below the 350-line depth floor | **0** | 19 |
 
 ```diff
-+ 151 skills across 36 categories: web, API, AD, wireless, cloud, exploit dev,
++ 155 skills across 36 categories: web, API, AD, wireless, cloud, exploit dev,
 +   a 15-skill reverse-engineering block, malware, security operations, forensics, threat hunting,
 +   purple team, blockchain, physical, automotive, telecom, game security
 + Every topic the incumbent covers is covered — then the map keeps going where theirs stops
@@ -59,7 +59,7 @@ Head-to-head vs. **the incumbent in red** (full census, Dec 2026):
 - 0 invented techniques: every claim is anchored to a public, checkable source
 ```
 
-The Muse-native pack that existed before this one ships 31 skills. **This ships 151.**
+The Muse-native pack that existed before this one ships 31 skills. **This ships 155.**
 
 ## Who gets to use it (in priority order)
 
@@ -108,16 +108,16 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 
 | Category | Skills | Contents |
 |---|---:|---|
-| Web Application | 22 | SQL Injection, Cross-Site Scripting, Server-Side Request Forgery, Server-Side Template Injection, XML External Entity, Insecure Direct Object References, File Upload Attacks, Remote Code Execution, Insecure Deserialization, Race Conditions, HTTP Request Smuggling, Open Redirect, HTTP Parameter Pollution, GraphQL Attacks, WAF Bypass, Business Logic Abuse, Cross-Site Request Forgery, CORS Misconfiguration Attacks, Prototype Pollution, NoSQL Injection, LDAP & XPath Injection, Web Cache Deception & Poisoning |
+| Web Application | 24 | SQL Injection, Cross-Site Scripting, Server-Side Request Forgery, Server-Side Template Injection, XML External Entity, Insecure Direct Object References, File Upload Attacks, Remote Code Execution, Insecure Deserialization, Race Conditions, HTTP Request Smuggling, Open Redirect, HTTP Parameter Pollution, GraphQL Attacks, WAF Bypass, Business Logic Abuse, Cross-Site Request Forgery, CORS Misconfiguration Attacks, Prototype Pollution, NoSQL Injection, LDAP & XPath Injection, Web Cache Deception & Poisoning, HTTP/3 & QUIC Attacks, WebSocket Security |
 | API Security | 4 | API Discovery & Recon, API Authentication & Authorization, API Abuse & Rate Limiting, gRPC Security Testing |
 | Auth & Identity | 5 | JWT Attacks, OAuth / OIDC Abuse, SAML / SSO Federation, Session & Cookie Security, Identity Provider Attacks |
 | Active Directory & Windows | 4 | Active Directory Methodology, AD CS Abuse, Kerberos Attacks, Windows Internals & Mitigations |
-| Reconnaissance | 4 | OSINT Tooling, OSINT Methodology, Social Reconnaissance, DNS Attacks: Zone Transfer & Subdomain Takeover |
+| Reconnaissance | 5 | OSINT Tooling, OSINT Methodology, Social Reconnaissance, DNS Attacks: Zone Transfer & Subdomain Takeover, Persona Development |
 | Network Attacks | 3 | Layer 2/3 Network Attacks, Man-in-the-Middle, Edge & Network Device Exploitation |
 | Wireless & RF | 11 | Wi-Fi Security Overview, Wi-Fi Reconnaissance, WPA2-PSK Attacks, WPA3-SAE Attacks, WPA Enterprise / 802.1X, WPS Attacks, Evil Twin Attacks, Bluetooth & BLE Attacks, Zigbee / Z-Wave / Mesh, LoRaWAN, Sub-GHz & SDR, GPS & GNSS Spoofing |
 | Cloud & Kubernetes | 5 | Multi-Cloud Attacks, Container Escape, Kubernetes Security, Microsoft 365 Workload Attacks, Google Workspace Attacks |
 | Mobile | 2 | Mobile App Pentesting, Mobile Runtime Instrumentation |
-| IoT, Firmware & Hardware | 5 | IoT & Embedded Attacks, Firmware Pentesting, Hardware Debug Interfaces, Embedded Protocol Attacks, Fault Injection & Side-Channel Attacks |
+| IoT, Firmware & Hardware | 6 | IoT & Embedded Attacks, Firmware Pentesting, Hardware Debug Interfaces, Embedded Protocol Attacks, Fault Injection & Side-Channel Attacks, RTOS Security Assessment |
 | Infrastructure & Red Team Ops | 7 | Initial Access, Advanced Red Team Operations, EDR Evasion, Shellcode Development, C2 Infrastructure, Red Team OPSEC, Keylogger Development |
 | Exploit Development & Pwn | 5 | Exploit Development, Basic Binary Exploitation, Crash Analysis, Exploit Mitigations, RE to Exploit Chain (Pwn) |
 | Fuzzing & Vulnerability Research | 4 | Fuzzing, Fuzzing Harness Engineering, Bug Identification, Vulnerability Classes |
@@ -158,7 +158,7 @@ One standard, no exceptions (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 ✓ Sources & references anchoring every specific claim
 ✓ Closing self-check, including one line that matters: *every named technique in this file is real and sourceable; nothing is invented for length*
 
-Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 10,030 to 16,012 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **151/151 passing, zero below the floor**.
+Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 10,044 to 16,012 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **155/155 passing, zero below the floor**.
 
 ## Roadmap
 

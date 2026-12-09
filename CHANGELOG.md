@@ -7,6 +7,67 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.8] — 2026-12-09
+
+### Added — the leftovers wave: last census topics and shallow partials closed
+
+Four new skills and five deepened files close every remaining item from
+the internal gap census: the last missing topics and the topics that
+were mapped but shallow.
+
+New skills:
+
+- **offensive-http3-attacks** (web, 974 lines) — the HTTP/3 and QUIC
+  attack surface: version negotiation and downgrade, 0-RTT replay,
+  connection migration, connection-ID and QUIC-LB routing, Alt-Svc
+  attacks, translation-gateway smuggling, QPACK issues, and the QUIC
+  implementation bug classes, each labelled demonstrated, specified
+  risk, or theoretical.
+- **offensive-websocket-security** (web, 800 lines) — WebSocket testing
+  as a standalone methodology: upgrade-handshake authentication,
+  Cross-Site WebSocket Hijacking, origin-validation bypass matrices,
+  per-message authorization, socket-delivered injection, and
+  GraphQL-over-WebSocket transport parity.
+- **persona-development** (recon, 877 lines) — resource-development
+  persona tradecraft (ATT&CK TA0042): persona design, backstopping,
+  photo sourcing and its detection problem, account establishment and
+  aging, OPSEC separation, and burn criteria.
+- **rtos-security** (iot, 783 lines) — dedicated RTOS assessment:
+  single-address-space security models, task and privilege models,
+  MPU isolation honestly assessed, the bundled-network-stack
+  disclosure record (URGENT/11, Ripple20, AMNESIA:33, the 2018
+  FreeRTOS set), IPC abuse, and monolithic-image analysis.
+
+Deepened:
+
+- **phishing-campaigns** 800 → 1,660 — browser-in-the-browser (BitB)
+  phishing as a full deep dive (construction, per-OS templates, the
+  detection tests that actually work) and business email compromise
+  as an attack operation (compromise-led thread hijacking, mailbox
+  rules, emulation scoping with no real payment movement).
+- **offensive-advanced-redteam** 1,367 → 2,353 — a functional LOLBin
+  catalogue (five families, LOLBAS-verified invocations, detection
+  pairing, WDAC/AppLocker application control) and screen capture as
+  an operator technique (GDI, DXGI Desktop Duplication, PrintWindow,
+  macOS TCC reality, X11 vs Wayland, method × session-state results).
+- **lateral-movement** 1,424 → 2,129 — the NetExec per-protocol
+  reference: all eleven verified protocols, per-protocol
+  authentication forms and options, the module system, and nxcdb,
+  every flag checked against the official wiki.
+- **offensive-initial-access** 1,381 → 1,954 — device-code phishing
+  treated from the defender's chair: the grant mechanics responders
+  must recognise, FOCI token scoping, Entra sign-in-log hunting with
+  schema-verified KQL, the Conditional Access authentication-flows
+  block, and a confirmed-compromise response playbook.
+- **telecom-5g-security** 825 → 1,307 — SIM swap and port-out fraud
+  deep dive: channel-by-channel identity proofing, the attack chain,
+  eSIM variants, the FCC rules (47 CFR 64.2010 / 52.37) and FBI IC3
+  figures as published, and carrier/enterprise defences.
+
+Library census after this wave: **155 skills, 36 categories, 197,091
+total lines, median 900, 59 files at 1,000+ lines, zero below the
+350-line floor.** Validator: 155/155.
+
 ## [1.0.7] — 2026-12-09
 
 ### Verified — the code-verification wave
