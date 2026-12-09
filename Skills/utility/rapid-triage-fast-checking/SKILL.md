@@ -612,7 +612,7 @@ curl -sI https://example.com
 whatweb https://example.com
 
 # TLS configuration assessment (testssl.sh) and a fast sslscan alternative
-testssl.sh --sweet --headers https://example.com
+testssl.sh --sweet32 --headers https://example.com
 sslscan --no-colour example.com:443
 
 # Directory/file exposure spot checks (small, targeted wordlist — not a full brute force)
