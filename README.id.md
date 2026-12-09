@@ -4,6 +4,7 @@
 
 [English](README.md)
 
+> [!IMPORTANT]
 > **Status: privat, sedang dibangun.** Library ini dibangun per batch dan tetap privat sampai setiap skill lolos standar kedalaman dan audit perbandingan melawan library sejenis lolos di semua sisi.
 
 ## Ringkasan
@@ -12,7 +13,8 @@
 
 Total katalog saat ini: **155 skill dalam 36 kategori.** Satu `SKILL.md` induk di root repo memetakan dan mengarahkan seluruh library; setiap file spesialis berdiri sendiri sepenuhnya.
 
-**Kegunaan:** pengujian keamanan berizin (red team), triase bug bounty, riset keamanan, persiapan CTF, dan eksplorasi permukaan serangan secara metodis — hanya pada sistem milik sendiri atau yang izin tertulisnya jelas. Lihat [SECURITY.md](SECURITY.md).
+> [!CAUTION]
+> **Kegunaan:** pengujian keamanan berizin (red team), triase bug bounty, riset keamanan, persiapan CTF, dan eksplorasi permukaan serangan secara metodis — hanya pada sistem milik sendiri atau yang izin tertulisnya jelas. Lihat [SECURITY.md](SECURITY.md).
 
 ## Untuk siapa library ini (urutan prioritas)
 

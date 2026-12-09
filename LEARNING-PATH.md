@@ -6,7 +6,8 @@ Ordered study routes for human readers. Each block runs **start here -> next -> 
 - **Operator** — working practitioner material: full workflows, technique tables, real tooling.
 - **Advanced** — deep specialist topics that assume the Operator material in the same block (and often in neighbouring blocks).
 
-You do not need to read blocks in order — pick the block that matches your goal — but inside a block, follow the route top to bottom. Every skill is self-contained; the route exists so concepts land in the order they build on each other.
+> [!TIP]
+> You do not need to read blocks in order — pick the block that matches your goal — but inside a block, follow the route top to bottom. Every skill is self-contained; the route exists so concepts land in the order they build on each other.
 
 ## Start in the Library (the human wing)
 
@@ -22,7 +23,8 @@ The five tracks below alternate Library chapters with the blocks they unlock. Cl
 - **Reverse-engineering track:** trunk -> [Reading a Binary](Library/reverse-engineering/first-steps/reading-a-binary.md) -> then Block 9 below.
 - **Concepts-first detour (any track):** [Radio Basics, Explained](Library/wireless/radio-basics-explained.md) before Block 3; [What a Crash Really Is](Library/exploit-dev/memory-corruption/what-a-crash-really-is.md) before Block 6.
 
-The Library's own front door — [Library/README.md](Library/README.md) — draws the whole tree and names every chapter still to be grown; as new leaves land, they are woven into these tracks.
+> [!NOTE]
+> The Library's own front door — [Library/README.md](Library/README.md) — draws the whole tree and names every chapter still to be grown; as new leaves land, they are woven into these tracks.
 
 ## Block 1 — Web, API & identity
 

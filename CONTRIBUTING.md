@@ -1,6 +1,7 @@
 # Contributing to Muse-Red
 
-Every skill in this library follows one standard. A contribution that does not meet it will be sent back, however good the content is.
+> [!IMPORTANT]
+> Every skill in this library follows one standard. A contribution that does not meet it will be sent back, however good the content is.
 
 ## The skill standard
 

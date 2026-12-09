@@ -13,10 +13,8 @@ bagian Overview skill itu:
   Operator di blok yang sama (dan sering kali di blok-blok
   tetangga).
 
-Anda tidak perlu membaca blok sesuai urutan — pilih blok yang
-cocok dengan tujuan Anda — tetapi di dalam sebuah blok, ikuti
-rutenya dari atas ke bawah. Setiap skill berdiri sendiri; rute ada
-agar konsep-konsep mendarat dalam urutan mereka saling membangun.
+> [!TIP]
+> Anda tidak perlu membaca blok sesuai urutan — pilih blok yang cocok dengan tujuan Anda — tetapi di dalam sebuah blok, ikuti rutenya dari atas ke bawah. Setiap skill berdiri sendiri; rute ada agar konsep-konsep mendarat dalam urutan mereka saling membangun.
 
 ## Mulai di Library (sayap manusia)
 
@@ -43,7 +41,8 @@ Anda pilih:
 - **Jalur rekayasa balik:** batang -> [Membaca Biner](Library/reverse-engineering/first-steps/reading-a-binary.id.md) -> lalu Blok 9 di bawah.
 - **Penyimpangan konsep-dulu (jalur mana pun):** [Dasar-Dasar Radio, Dijelaskan](Library/wireless/radio-basics-explained.id.md) sebelum Blok 3; [Apa Sebenarnya Crash Itu](Library/exploit-dev/memory-corruption/what-a-crash-really-is.id.md) sebelum Blok 6.
 
-Pintu depan Library sendiri — [Library/README.id.md](Library/README.id.md) — menggambar seluruh pohon dan menyebutkan nama setiap bab yang masih harus ditumbuhkan; ketika daun baru mendarat, mereka dijalin ke dalam jalur-jalur ini.
+> [!NOTE]
+> Pintu depan Library sendiri — [Library/README.id.md](Library/README.id.md) — menggambar seluruh pohon dan menyebutkan nama setiap bab yang masih harus ditumbuhkan; ketika daun baru mendarat, mereka dijalin ke dalam jalur-jalur ini.
 
 ## Blok 1 — Web, API & identitas
 

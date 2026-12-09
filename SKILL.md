@@ -9,7 +9,8 @@ description: Master router for the Muse-Red security skill library. Routes any a
 
 ## Authorization gate (applies to every skill in this library)
 
-Before any active testing: record the target, the scope, and the authorization (own system or explicit written permission) in the working notes. No authorization recorded = no active action. Local offline samples use an explicit offline-sample scope.
+> [!CAUTION]
+> **Authorization gate.** Before any active testing: record the target, the scope, and the authorization (own system or explicit written permission) in the working notes. No authorization recorded = no active action. Local offline samples use an explicit offline-sample scope.
 
 ## The hat spectrum — how this library frames technique
 

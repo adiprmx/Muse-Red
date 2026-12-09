@@ -2,9 +2,10 @@
 
 ## Authorized use only
 
-Muse-Red is a methodology library for **authorized** security work: engagements on systems you own, systems you have explicit written permission to test, bug-bounty programs within their published scope, security research in controlled environments, and CTFs.
-
-Using these skills against targets without authorization is misuse and is not supported by this project.
+> [!CAUTION]
+> Muse-Red is a methodology library for **authorized** security work: engagements on systems you own, systems you have explicit written permission to test, bug-bounty programs within their published scope, security research in controlled environments, and CTFs.
+>
+> Using these skills against targets without authorization is misuse and is not supported by this project.
 
 ## Every skill carries an authorization gate
 

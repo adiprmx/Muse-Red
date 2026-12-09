@@ -2,8 +2,8 @@
 
 Evidence of the checks this library actually runs, with the results from the
 most recent full run (2026-12-08, against the complete 127-skill catalogue).
-Re-run them yourself with the commands shown — nothing here requires private
-infrastructure.
+> [!NOTE]
+> Re-run them yourself with the commands shown — nothing here requires private infrastructure.
 
 ## 1. Skill-standard validation (runs in CI)
 
