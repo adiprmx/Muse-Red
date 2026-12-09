@@ -667,8 +667,8 @@ measurement:
 ```powershell
 Get-AdfsProperties | Select-Object `
     ExtranetLockoutEnabled, ExtranetLockoutThreshold, `
-    ExtranetLockoutFailureObservationWindow, `
-    EnableExtranetSmartLockout
+    ExtranetObservationWindow, `
+    ExtranetLockoutMode
 ```
 
 - Whether WAP distinguishes extranet from intranet requests for the tested endpoint at all — lockout
