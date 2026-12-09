@@ -38,9 +38,9 @@ One master `SKILL.md` at the root maps and routes the entire library. Each speci
 
 ## The scoreboard
 
-Measured head-to-head against the largest comparable library, **Claude-Red** (census of every file, December 2026):
+Measured head-to-head against the largest comparable library — the incumbent in red, still moving at a snail's pace (full census of every file, December 2026):
 
-| Metric | **Muse-Red** | Claude-Red |
+| Metric | **Muse-Red** | The incumbent |
 |---|---:|---:|
 | Skills | **134** | 79 |
 | Categories | **36** | 23 |
@@ -53,7 +53,7 @@ Measured head-to-head against the largest comparable library, **Claude-Red** (ce
 + 134 skills across 36 categories: web, API, AD, wireless, cloud, exploit dev,
 +   a 15-skill reverse-engineering block, malware, security operations, forensics, threat hunting,
 +   purple team, blockchain, physical, automotive, telecom, game security
-+ Every Claude-Red topic is covered, then the map keeps going where theirs stops
++ Every topic the incumbent covers is covered — then the map keeps going where theirs stops
 - 0 filler skills
 - 0 files below the depth floor
 - 0 invented techniques: every claim is anchored to a public, checkable source
