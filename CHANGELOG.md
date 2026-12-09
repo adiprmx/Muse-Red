@@ -7,6 +7,57 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.7] — 2026-12-09
+
+### Verified — the code-verification wave
+
+Every fenced code block in the library was audited against the rule
+that code here is real, working code: **1,037 blocks checked, 82
+changed, 0 removed**. The automated pass (bash -n, Python compile,
+node --check over the 368 machine-checkable blocks) went from 8
+failures to 0; the rest was human review against tool documentation,
+vendor schemas, and the tools' own source where it mattered.
+
+What the audit caught, by pattern:
+
+- **Invented tool surface** — flags and subcommands that never
+  existed: objection `--gadget-host`, kiterunner `--api-file`,
+  halfempty's `%s` substitution and `--threads`, creduce/cvise
+  `--test` (a transplant from llvm-reduce), mythic-cli `service …`,
+  Sliver `--format elf`, Malleable C2 `header_remove`, testssl.sh
+  `--sweet`.
+- **Code that parses but can never work** — a JWT whose signature was
+  copied from a public demo token over different payloads (both
+  tokens re-signed so the crack/verify examples now succeed), a
+  sigreturn frame layout table with the register slots in the wrong
+  order (rewritten to the real greg order), a tcache poisoning
+  section that used the fastbin pointer model (tcache links store
+  user pointers; the `+ 0x10` shift is gone), a GDB Python script
+  arming a finish breakpoint from the wrong event, a Zeek handler
+  reading headers before they are parsed, an LDAP bypass example
+  unbalanced by one parenthesis, an Oracle delay built on a PL/SQL
+  procedure that SQL cannot call, a 27-row SQLite "heavy query"
+  sold as a timing oracle (measured at 0.3 ms; replaced with a
+  recursive-CTE form measured at seconds), and a PostgreSQL cast
+  that could only ever raise.
+- **Wrong names for real things** — `CommandLine` on
+  DeviceProcessEvents (it is `ProcessCommandLine`), numeric
+  comparisons against the string column `SigninLogs.ResultType`,
+  invented AD FS property names, invented hashcat mode rows for
+  IKE-PSK, a `Host` header inside an HTTP response, placeholder
+  payloads (`{ /* test bytes */ }`) in two shellcode harnesses —
+  replaced with the book's own worked bytes and compiled.
+- One flag that did the opposite of its promise: the NSE
+  `modbus-discover.aggressive=false` argument, whose string value is
+  truthy in Lua and enabled the aggressive scan in a section titled
+  "read-only". Removed, with the trap documented.
+
+Nothing was deleted to make the numbers look clean: dummy blocks
+were rewritten into working code (a complete AFL custom mutator
+replaces a lone prototype) or, where a block was an outline all
+along, re-fenced as plain text to say so. The library now totals
+**190,051 lines** across 151 skills.
+
 ## [1.0.6] — 2026-12-09
 
 ### Deepened — wave 3: book attacks

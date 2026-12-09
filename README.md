@@ -44,7 +44,7 @@ Head-to-head vs. **the incumbent in red** (full census, Dec 2026):
 |---|---:|---:|
 | Skills | **151** | 79 |
 | Categories | **36** | 23 |
-| Total methodology lines | **189,961** | 95,808 |
+| Total methodology lines | **190,051** | 95,808 |
 | Median skill depth | **899 lines** | 519 lines |
 | Files at 1,000+ lines | **57** | 11 |
 | Files below the 350-line depth floor | **0** | 19 |
