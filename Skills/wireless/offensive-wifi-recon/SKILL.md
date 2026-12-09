@@ -396,6 +396,959 @@ authorization is recorded separately.
 | Location note | Zone, dwell point, or physical sighting |
 | Disposition | Expected, neighbour, unknown, or escalated |
 
+## Monitor mode and radiotap fundamentals
+
+Monitor mode is not "promiscuous mode for Wi-Fi". The distinction
+matters for interpreting every capture that follows.
+
+In managed mode the adapter associates to one BSSID on one channel,
+filters frames in firmware to that BSS and that channel, decrypts
+with keys it holds, and hands 802.3 Ethernet frames to the host.
+Almost everything an assessor needs — other networks, other clients,
+management frames, frames the adapter would normally discard — never
+reaches the operating system.
+
+In monitor mode (IEEE 802.11 calls the underlying concept the
+monitor service; Linux exposes it as an interface type) the adapter:
+
+- Stays unassociated and transmits nothing by itself.
+- Tunes to exactly one channel and one width at a time. It cannot
+  listen on two channels simultaneously; "seeing everything" always
+  means hopping or multiple radios.
+- Passes received 802.11 frames up with their native 802.11 headers
+  intact, including frames addressed to other stations, frames with
+  FCS errors on some drivers, and management and control frames that
+  managed mode hides entirely.
+- Prepends a radiotap header (on Linux/macOS captures) carrying
+  per-frame radio metadata that was never part of the over-the-air
+  frame itself.
+
+A wired promiscuous capture sees every frame on the segment. A
+monitor-mode capture sees every frame the radio happened to be tuned
+to, at a decodable rate, above the noise floor, during the dwell.
+Every inventory claim is therefore a claim about tuning, timing, and
+position — not just about what exists.
+
+### What radiotap actually records
+
+Radiotap is a de facto standard header, not part of IEEE 802.11.
+Fields are present only if the driver supplies them; absence of a
+field means "driver did not report it", never "value was zero".
+
+| Radiotap field | What it tells the analyst | Recon use |
+|----------------|---------------------------|-----------|
+| TSFT | MAC timestamp in microseconds from the adapter clock | Inter-frame timing, beacon interval checks, uptime inference |
+| Flags | Short preamble, WEP, fragmentation, FCS-at-end, bad FCS | Spotting corrupt or truncated captures |
+| Rate | Transmit rate of this frame in 500 kbit/s units | Legacy-client detection, rate profile per BSSID |
+| Channel | Centre frequency, channel number, and flags (CCK/OFDM, 2/5 GHz, DFS, passive scan) | Proving which channel a frame was really heard on |
+| FHSS | Hopping pattern for legacy FHSS PHYs | Rarely seen on modern estates; ignore unless present |
+| Antenna signal (dBm) | RSSI for this frame on the reporting antenna | Signal comparison within one adapter and antenna only |
+| Antenna noise (dBm) | Noise floor at reception, when reported | SNR estimation: signal minus noise |
+| Antenna index | Which antenna chain received the frame | Diversity behaviour on multi-chain adapters |
+| MCS / VHT / HE | Modulation and coding parameters for HT, VHT, HE frames | Capability and generation profiling from data frames |
+| A-MPDU status | Aggregate frame reference and flags | Throughput behaviour on deep captures |
+
+Practical checks on any new capture chain:
+
+```bash
+# Confirm radiotap is present and which fields the driver fills
+tshark -r survey-zone1-01.cap -Y "radiotap" -c 5 \
+  -T fields -e frame.number -e radiotap.dbm_antsignal \
+  -e radiotap.channel.freq -e wlan.fc.type_subtype
+
+# Frame counts by type: a healthy beacon-rich capture is mostly
+# management frames on a survey hop, not an empty file
+tshark -r survey-zone1-01.cap -q -z io,phs
+```
+
+If `radiotap.dbm_antsignal` is empty for every frame, the driver is
+not reporting signal: record that limitation in the survey method
+instead of inventing signal values from another tool's scale.
+
+### Frame types the recon analyst actually reads
+
+IEEE 802.11 divides frames into three types. Recon lives almost
+entirely in the first.
+
+| Type | Value | Subtypes that matter in recon |
+|------|-------|-------------------------------|
+| Management | 0 | Association request (0), association response (1), reassociation request (2), reassociation response (3), probe request (4), probe response (5), beacon (8), ATIM (9), disassociation (10), authentication (11), deauthentication (12), action (13) |
+| Control | 1 | RTS (11), CTS (12), ACK (14), Block Ack (9) — useful for density and hidden-node hints, rarely inventoried |
+| Data | 2 | Data (0), Null function (4), QoS Data (8), QoS Null (12) — presence and volume only in passive recon; payload is out of scope unless separately authorized |
+
+Two header fields repay attention on every deep capture:
+
+- Retry flag (`wlan.fc.retry`): a retransmitted frame. A high retry
+  proportion on one BSSID suggests contention, interference, or a
+  station at the edge of coverage — an observation, not a verdict.
+- Sequence number (`wlan.seq`): increments per transmitter. Gaps in
+  one transmitter's sequence while hopping usually mean the radio
+  was tuned elsewhere when the missing frames were sent. Sequence
+  analysis is how an assessor proves a capture has holes instead of
+  claiming completeness.
+
+## Channel hopping, dwell time, and band coverage strategy
+
+A single radio hears one channel at a time, so survey design is the
+art of spending dwell time where it buys evidence.
+
+### The beacon arithmetic that sets minimum dwell
+
+Access points beacon by default every 100 time units; one TU is
+1024 microseconds, so the nominal beacon interval is 102.4 ms.
+A dwell shorter than one beacon interval can pass an active AP
+entirely. Working rules derived from that arithmetic:
+
+- Dwell of 250–400 ms per channel catches two to three beacons from
+  a normally beaconing AP and is a reasonable survey default.
+- Dwell of 110 ms is a gamble: it catches a beacon only if the hop
+  lands inside the interval, and it systematically misses APs whose
+  beacon interval was raised to save power.
+- Probe responses and association exchanges are bursty, not periodic.
+  No hop dwell guarantees seeing them; only a fixed-channel lock
+  during client activity does.
+- DFS channels add a second problem: an AP performing a channel
+  availability check or reacting to radar may be silent or absent
+  for a minute or more. One empty pass over a DFS channel proves
+  nothing about that channel.
+
+| Survey goal | Hop behaviour | Typical dwell | Cost |
+|-------------|---------------|---------------|------|
+| First-pass discovery, 2.4 GHz | Hop 1–11 (or 1–13 by regdomain) | 250 ms | About 3 s per full cycle |
+| First-pass discovery, 5 GHz | Hop all non-DFS, then DFS separately | 300 ms | 25+ channels means 8–10 s per cycle |
+| Quiet-device hunt | Slow hop or staged locks | 1–5 s | Minutes per cycle; schedule it deliberately |
+| Client behaviour observation | Fixed lock on the target channel | Continuous | Every other channel is dark meanwhile |
+| 6 GHz discovery | Rely on FILS / reduced-neighbour-report hints plus PSC channels | 300 ms on PSCs first | Full 6 GHz sweep is 59 20-MHz channels in UNII-5–8; nobody hops all of them casually |
+
+Preferred scanning channels (PSCs) in 6 GHz exist precisely because
+the band is too wide to hop blindly: APs concentrate discovery on
+PSCs every fourth 20 MHz channel, and clients probe there first.
+A 6 GHz survey that ignores PSCs and hops sequentially from channel
+1 wastes most of its dwell on channels where discovery traffic is
+least likely.
+
+### Band coverage realities
+
+| Band | Channels to plan for | Width reality | Recon notes |
+|------|----------------------|---------------|-------------|
+| 2.4 GHz | 1–11 (FCC), 1–13 (ETSI), 14 (Japan, DSSS only) | 20 MHz nominal; 40 MHz exists but overlaps heavily | Only 1, 6, 11 are non-overlapping in the FCC plan; energy from adjacent channels bleeds in, so a frame "on channel 3" may be a channel 1 network heard off-tune |
+| 5 GHz | UNII-1 (36–48), UNII-2A (52–64, DFS), UNII-2C (100–144, DFS/TPC), UNII-3 (149–165), UNII-4 (169–177, region-dependent) | 20/40/80/160 MHz; the primary channel is what beacons name | Set capture width to the BSS width or wider on a lock, or high-rate data frames decode as noise while beacons still appear — a classic false "idle network" |
+| 6 GHz | UNII-5–8, channels 1–233 (20 MHz numbering) | 20/40/80/160, 320 MHz with Wi-Fi 7 | Low-power indoor rules in most domains; discovery leans on PSCs, FILS discovery frames, and reduced neighbour reports carried in 2.4/5 GHz beacons |
+
+Hop-pattern discipline that keeps surveys comparable:
+
+1. Record the exact channel list, dwell, and tool settings in the
+   method summary. "Used airodump-ng defaults" is not a method.
+2. Use the same hop pattern on retest. A changed pattern produces a
+   changed inventory for reasons that have nothing to do with the
+   estate.
+3. Separate DFS channels into their own pass with longer dwell and
+   a note that radar-driven absence is expected behaviour.
+4. On dual-adapter rigs, assign roles: one adapter hops for
+   discovery, one stays locked. Swapping roles mid-zone breaks the
+   comparability of both captures.
+
+## Adapter and driver realities for lab work
+
+Chipset marketing ("supports monitor mode and packet injection") is
+not evidence. What matters is the specific chipset revision, the
+in-kernel or out-of-tree driver, and the bands and widths that
+combination actually delivers. Notes below reflect long-standing
+community and vendor documentation for common lab adapters; verify
+the exact revision in hand before travel, because vendors change
+chipsets under an unchanged product name.
+
+| Chipset / example adapter | Linux driver | Bands | Monitor-mode reality |
+|----------------------------|--------------|-------|----------------------|
+| Atheros AR9271 (TP-Link TL-WN722N v1 only) | ath9k_htc, in-kernel | 2.4 GHz only | Rock-solid monitor mode, radiotap signal reported; USB firmware load required; later TL-WN722N revisions (v2/v3) use Realtek silicon and are a different device entirely |
+| Atheros AR9380 / QCA9880 family (many internal cards and AP-class radios) | ath9k / ath10k | 2.4 + 5 GHz | ath9k is the reference monitor-mode driver; ath10k monitor support varies by firmware and some builds strip radiotap fields |
+| MediaTek MT7612U (Alfa AWUS036ACM) | mt76x2u, in-kernel mt76 family | 2.4 + 5 GHz, 802.11ac | Reliable monitor mode with good radiotap; a frequent recommendation precisely because the driver is mainline and maintained |
+| MediaTek MT7610U (many AC600 dongles) | mt76x0u, in-kernel | 2.4 + 5 GHz | Monitor works; single-stream, so signal and rate ceilings are lower — fine for inventory, weaker for busy deep captures |
+| Realtek RTL8812AU (Alfa AWUS036ACH) | rtl88xxau, out-of-tree (aircrack-ng maintained fork) | 2.4 + 5 GHz, 802.11ac | Capable hardware gated by an out-of-tree driver: kernel upgrades can break the build, and monitor behaviour follows the fork, not mainline. Pin the kernel or rebuild deliberately |
+| Realtek RTL8811AU / RTL8812BU dongles | rtl88xxau / vendor drivers, out-of-tree | 2.4 + 5 GHz | Same caveat as RTL8812AU, plus wide variation between vendor driver drops; test the exact dongle, not the chipset name |
+| Ralink RT3070 / RT5370 (older Alfa-class adapters) | rt2800usb, in-kernel | 2.4 GHz only | Dependable legacy monitor mode; blind to the entire modern 5 GHz estate |
+| Intel AX200 / AX210 (internal) | iwlwifi, in-kernel | 2.4 + 5 (+ 6 GHz on AX210) | Monitor mode exists but is constrained: limited channel-width handling in monitor, no frame injection, and firmware may refuse some channels. Usable for a supplementary survey, a poor choice as the primary assessment radio |
+| Broadcom full-MAC internal cards (many laptops) | brcmfmac / proprietary wl | Varies | Monitor mode is frequently unavailable or partial on full-MAC firmware. Discovering this on site wastes the visit; discover it in calibration |
+
+Driver and platform checks to run and record before any survey:
+
+```bash
+# Which PHYs exist, and what each supports (bands, widths, modes)
+iw list
+
+# Regulatory domain currently applied to this machine
+iw reg get
+
+# Driver and firmware behind one interface
+ethtool -i wlan0
+
+# Kernel log for firmware loads, resets, and channel refusals
+dmesg | grep -iE 'firmware|wlan|ath9k|mt76|iwlwifi' | tail -n 40
+```
+
+Failure signatures worth recognising early:
+
+- Interface enters monitor type but no frames arrive: another
+  service still owns the PHY, or the driver silently requires the
+  interface to be down before the type change.
+- Frames arrive but every signal value is identical: the driver is
+  filling a constant, not measuring. Compare against a second tool
+  or a known-distance AP before using any signal figure.
+- Capture works on 20 MHz channels and goes deaf on an 80 MHz BSS:
+  width was never set on the lock. Set width explicitly (see the
+  `iw` examples in the airodump-ng section).
+- Adapter vanishes under sustained capture: USB power or thermal
+  limits, most often with high-gain dual-band adapters on unpowered
+  hubs. Use a short cable, a powered hub, and note the failure in
+  the adapter record if it recurs.
+
+## airodump-ng in depth
+
+airodump-ng is the aircrack-ng suite's survey capture tool: it hops
+or locks channels, renders a live BSSID/client table, and writes
+capture plus tabular output in one run. Used well, one invocation
+produces both the pcap for frame analysis and the CSV that seeds
+the inventory.
+
+### Entering monitor mode the controlled way
+
+```bash
+# Identify interfaces and PHYs
+iw dev
+airmon-ng
+
+# Stop services that reclaim the interface (assessment machine only)
+airmon-ng check kill
+
+# Start monitor mode on a named interface
+airmon-ng start wlan0
+iw dev            # note the monitor interface name, often wlan0mon
+
+# Or the manual route, which makes every step auditable
+ip link set wlan0 down
+iw dev wlan0 set type monitor
+ip link set wlan0 up
+iw dev wlan0 info # type must read: monitor
+```
+
+### Survey invocation, annotated
+
+```bash
+airodump-ng \
+  --band abg \
+  --manufacturer \
+  --uptime \
+  --wps \
+  --output-format pcap,csv,kismet,netxml \
+  --write survey-floor2-2026-12-09 \
+  --write-interval 5 \
+  wlan0mon
+```
+
+What each element does and why it is there:
+
+| Flag | Effect | Recon reason |
+|------|--------|--------------|
+| `--band abg` | Hop 5 GHz (a), 2.4 GHz (b/g), and combined sets as the driver exposes them; `--band a`, `--band bg`, `--band abg` select subsets | One run covers both classic bands; a band-restricted run is a scoped claim and must be labelled as such |
+| `-c 6` / `--channel 6` | Lock to one channel instead of hopping; accepts a list such as `-c 1,6,11` to hop a subset | Fixed lock for deep capture; subset hop for a focused re-sweep |
+| `-c 36` plus width via `iw` | airodump-ng locks the primary channel; width is a PHY property set with `iw` before or alongside | Prevents the narrow-capture-on-wide-BSS failure |
+| `-w` / `--write <prefix>` | Write output files with this prefix: `.cap`, `.csv`, `.kismet.csv`, `.kismet.netxml` per format selection | One prefix per zone keeps the evidence set together |
+| `--output-format pcap,csv,kismet,netxml` | Choose which formats are written (also `ivs`, `gps`, `logcsv`) | `pcap` for frame truth, `csv` for inventory, `netxml` for Kismet-ecosystem tooling; `ivs` keeps only IV-bearing data frames and is wrong for recon |
+| `--write-interval 5` | Flush tabular output every 5 seconds | A crashed or interrupted run still leaves usable partial CSV |
+| `--manufacturer` | Resolve and display vendor from OUI in the live table and CSV | Speeds triage; still a hint, not identity proof |
+| `--uptime` | Display AP uptime derived from beacon timestamps | Reboot and new-device hints across repeat passes |
+| `--wps` | Flag WPS state per BSSID in the display | WPS posture is part of the security snapshot handed onward |
+| `--showack` | Show ACK statistics in the client section | Rough link-quality hint on a locked channel |
+| `--beacon` | Record all beacons in the pcap, not only one per network per period | Beacon-level analysis (interval changes, IE changes) needs the full stream |
+| `--bssid <BSSID>` | Filter display and capture to one AP | Clean single-target deep capture on a busy channel |
+| `--essid <name>` / `--essid-regex <regex>` | Filter to matching SSIDs | Useful for one deployment across many BSSIDs |
+| `-a` | Limit the client table to clients associated with known APs | Cuts unassociated probe noise when the question is associations |
+| `--ignore-negative-one` | Ignore the fixed-channel `-1` ioctl error class on drivers that emit it | Only when that specific error appears; not a default incantation |
+| `--gpsd` | Pull coordinates from a running gpsd and embed them in output | Wardrive and perimeter work where location is evidence |
+| `--berlin 60` | Keep a BSSID in the display for 60 s after its last frame before expiring it | Stops the live table flickering on quiet APs; display only, capture is unaffected |
+
+Setting channel and width explicitly with `iw` when airodump-ng's
+own lock is not enough for a wide BSS:
+
+```bash
+# Lock to channel 6, 20 MHz
+iw dev wlan0mon set channel 6
+
+# Lock to 5 GHz channel 44 with 80 MHz width centred appropriately
+iw dev wlan0mon set freq 5220 80 5210
+
+# Equivalent control-channel form for 2.4 GHz HT40 above channel 6
+iw dev wlan0mon set channel 6 HT40+
+```
+
+### Reading the airodump-ng display like an analyst
+
+The AP table columns carry more than identity:
+
+- `PWR`: signal in dBm as the driver reports it. Compare within the
+  run and adapter; never across different adapters as absolutes.
+- `Beacons`: cumulative beacon count. A BSSID whose count stalls
+  while neighbours climb has gone quiet, moved channel, or died.
+- `#/s`: data frames in the last 10 seconds — the difference between
+  an idle SSID and a working network.
+- `CH`, `MB`, `ENC`, `CIPHER`, `AUTH`: channel, maximum rate class,
+  and the parsed security summary. Treat this summary as a draft:
+  confirm cipher and AKM suites from the RSN information element in
+  the pcap before the inventory is final.
+- `ESSID` and `Lost`: a blank ESSID is a length-zero (hidden) SSID;
+  the `Lost` counter on clients tracks frames missed while hopping,
+  a direct measure of hop-induced blindness for that client.
+
+The station table pairs each client MAC with its BSSID (or
+`(not associated)`), power, rate, lost frames, frame count, and the
+`Probes` column — the directed SSIDs that client has been heard
+asking for. That column is the fastest PNL leak detector in the
+suite and feeds the probe analysis section directly.
+
+### Output-file discipline
+
+- One `--write` prefix per zone and per lock, named before the run,
+  never renamed afterwards except by documented copy.
+- Keep the `.cap` and `.csv` from the same run together; the CSV is
+  an index into the capture, not a replacement for it.
+- Hash both at archive time:
+
+```bash
+sha256sum survey-floor2-2026-12-09-01.cap \
+          survey-floor2-2026-12-09-01.csv | tee survey-floor2.sha256
+```
+
+- Never run two airodump-ng instances against one interface and
+  expect either capture to be complete; the hop patterns fight.
+
+## Kismet as a recon platform
+
+Kismet (Kismet Wireless) is a passive wireless network detector,
+sniffer, and intrusion-detection platform that predates and
+complements the aircrack-ng approach: where airodump-ng is a
+focused capture run, Kismet is a standing observation system with
+multiple concurrent datasources, a web UI, a REST API, structured
+logging, and alerting. For long surveys, multi-radio rigs, and
+wardriving, it is usually the better platform.
+
+### Datasource concepts
+
+Kismet captures through named datasources, one per radio (or per
+remote capture source). A datasource definition names the interface,
+its type, and per-source options. In current Kismet, definitions
+live in `kismet_site.conf` (site overrides) or are passed at launch:
+
+```ini
+# Example datasource lines in kismet_site.conf
+source=wlan0:name=survey-rig-24,type=linuxwifi,channel_hop=true
+source=wlan1:name=survey-rig-5g,type=linuxwifi,channel_hop=false,channel=44
+```
+
+Datasource behaviour the survey plan must state explicitly:
+
+- `channel_hop=true` with the datasource's channel list and hop
+  rate, or a fixed `channel=` for a locked source. Kismet's default
+  hop is fast (multiple channels per second on some configurations),
+  which suits discovery and starves per-channel evidence; slow the
+  hop for survey work and record the value.
+- Channel lists per datasource let a two-radio rig split bands
+  permanently — radio A owns 2.4 GHz, radio B owns 5 GHz — removing
+  cross-band hop blindness entirely.
+- Remote datasources (`kismet_cap_linux_wifi` and siblings) let a
+  small capture node at a location stream frames to a central
+  Kismet server, which is how multi-room standing baselines are
+  built without a laptop in every room.
+
+Launch and first checks:
+
+```bash
+# Start Kismet with the site config in the working directory
+kismet
+
+# Confirm datasources came up and are hopping (REST, local server)
+curl -s http://localhost:2501/datasources/all_datasources.json | head -c 2000
+
+# List devices Kismet has built so far, as JSON
+curl -s http://localhost:2501/devices/all_devices.json | head -c 2000
+```
+
+Kismet requires an initial admin user to be created through its web
+UI on first run and serves on port 2501 by default; on an assessment
+machine, bind and credential choices for that UI are part of the
+machine's own hardening, recorded like any other service.
+
+### Logging and outputs that matter for evidence
+
+Kismet's unified log (configured with `log_types` and `log_title`
+in the config) can emit several products from one run:
+
+| Output | Content | Evidence use |
+|--------|---------|--------------|
+| `.kismet` (SQLite-backed session log) | Devices, frames metadata, GPS, alerts, datasource history | Master record; queryable after the fact, convertible with `kismet_log_to_*` tools |
+| `pcapng` | Full frames with per-packet metadata | Frame-level proof, opens in Wireshark with richer interface metadata than plain pcap |
+| `wiglecsv` | Wigle-compatible CSV of networks with GPS | Direct feed to wardrive processing and Wigle upload where authorized |
+| REST API JSON | Live devices, datasources, alerts, system status | Scripted inventory pulls during a standing survey |
+| Alerts | Configurable detections (for example unexpected new AP behaviour classes) | Defender-facing notes; an assessor records which alerts their own passive presence did or did not trigger — normally none |
+
+Convert and extract without reopening the whole UI:
+
+```bash
+# Export the .kismet session log to CSV and to KML for mapping
+kismet_log_to_csv --in survey.kismet --out survey-devices.csv
+kismet_log_to_kml --in survey.kismet --out survey.kml
+
+# Pull a point-in-time device snapshot from a running server
+curl -s http://localhost:2501/devices/all_devices.json -o devices-snapshot.json
+```
+
+### Kismet versus airodump-ng: an explicit verdict
+
+- For a single-operator, single-zone survey with a pcap deliverable,
+  airodump-ng is lighter and its output set is simpler to archive.
+- For multi-radio, multi-hour, or multi-room observation, Kismet
+  wins outright: datasource management, unified logging, GPS
+  integration, and the REST API remove hand-rolled bookkeeping.
+- For wardriving, Kismet's native `wiglecsv` logging and GPS
+  discipline make it the default choice.
+- Running both against the same radio is always wrong. Running them
+  on separate radios in the same zone is legitimate when the plan
+  says which tool owns which band.
+
+### Wardriving discipline with Kismet
+
+- GPS must show a real fix before the run starts; a log full of
+  0,0 coordinates is worse than no GPS column at all.
+- One log title per outing, started before movement and stopped
+  after, so a log maps to one route on one date.
+- Public-road collection only, within the authorization's neighbour
+  rule; networks observed are metadata, and payload is never the
+  object of a wardrive.
+- Decide the Wigle question before the run (see the wardrive data
+  section): upload, private archive, or client-only retention are
+  three different evidence postures, not an afterthought.
+
+## Probe requests, PNL leakage, and device fingerprinting
+
+Probe requests are the loudest thing most client devices do, and
+the most revealing part of a passive capture. A station probes for
+two reasons: to find any network (broadcast probe, SSID field empty
+or wildcard) and to find a specific remembered network (directed
+probe, SSID field carrying a name from its preferred network list,
+or PNL). Every directed probe is a device announcing, in cleartext,
+somewhere it has been or something its user once joined.
+
+### What a passive analyst may legitimately extract
+
+Under the engagement's client-data rule, probe analysis is done in
+aggregate. The recon-grade outputs are:
+
+- Count of stations emitting directed probes versus broadcast-only.
+- Inventory of distinct directed SSIDs heard in the zone, with
+  counts — this list routinely reveals other sites' SSIDs, home
+  network names, hotel and conference networks, and phone-hotspot
+  naming patterns.
+- Directed SSIDs that match the in-scope estate: clients arriving
+  already hunting for the corporate SSID are expected; clients
+  hunting for a look-alike SSID are an anomaly worth one line in the
+  register.
+- Directed SSIDs that name sensitive places the estate should not
+  be associated with, reported only at the aggregation level the
+  authorization sets.
+
+What probe data must never become in recon: a per-person movement
+history, an attempt to enumerate one named individual's past
+networks for its own sake, or raw material for impersonation.
+Broadcasting a directed SSID copied from a captured client in order
+to lure that client is an active impersonation step (the classic
+Karma pattern, in which a rogue answers every directed probe as if
+it were that network). Observing that the precondition for such an
+attack exists is a recon finding; performing it belongs to a
+separately authorized evil-twin phase, not to this skill.
+
+### Why modern clients leak less — and what still leaks
+
+- MAC randomisation: modern iOS, Android, and Windows rotate the
+  source address used for probing, often per network or per scan
+  burst, which breaks naive per-MAC tracking. Sequence numbers,
+  however, were historically continuous across randomised addresses
+  on some implementations, and the information elements in the probe
+  (supported rates, HT/VHT/HE capabilities, vendor-specific elements,
+  WPS UUID-E where present) form a fingerprint that can re-link
+  bursts. Recon reports the behaviour; defeating randomisation to
+  track individuals is outside scope.
+- PNL suppression: current operating systems probe mostly with
+  broadcast probes and reserve directed probes for hidden networks
+  in the PNL or for moments after a broadcast response suggests the
+  network may be near. A quiet probe environment usually means a
+  modern, well-managed fleet — itself a reportable observation.
+- Hidden-network entries force directed probing forever: every
+  hidden SSID a user ever joins must be probed for by name wherever
+  that device goes. This is the strongest user-awareness argument
+  against deploying hidden SSIDs at all, and recon data proves it
+  with counts, not rhetoric.
+
+### Fingerprinting from probe behaviour
+
+Device class can often be inferred without any association:
+
+| Signal in the probe | What it suggests |
+|---------------------|------------------|
+| Information element order and set | OS and driver family have characteristic IE ordering; the same station keeps it across bursts |
+| Supported rates and HT/VHT/HE capability fields | Chipset generation and whether the device is IoT-class (narrow capabilities, 2.4 GHz only) or a full client |
+| WPS element with UUID-E | A stable per-device identifier on devices that include it — flag its presence in aggregate; it undermines randomisation |
+| Inter-probe timing and burst size | Scan implementation rhythm differs between OS families and between phones and embedded devices |
+| Directed SSID language and naming | Hotspot names often embed device model or owner-chosen names — aggregate and minimise, never publish raw |
+
+## Beacon and probe-response information extraction
+
+Beacons and probe responses carry the AP's self-description. Parsing
+them field by field turns "WPA2 network, channel 6" into a real
+security and capability snapshot.
+
+### Elements to parse on every inventoried BSSID
+
+| Element (802.11 IE) | ID | What to record | What it reveals |
+|---------------------|----|----------------|-----------------|
+| SSID | 0 | Name, or zero-length for hidden | Identity claim; zero-length triggers the hidden-SSID workflow |
+| Supported Rates / Extended Supported Rates | 1 / 50 | Mandatory and supported rates; lowest basic rate | Legacy drag: a 1 Mbit/s basic rate means the cell is configured for ancient clients; management frames sent at that rate eat airtime |
+| DS Parameter Set / HT Operation | 3 / 61 | Primary channel, channel width, secondary channel offset | The real channel plan, including 40 MHz intent in 2.4 GHz |
+| TIM | 5 | DTIM period in beacon header fields | Power-save behaviour; context for IoT-heavy cells |
+| Country | 7 | Country code and per-channel max power triplets | Regdomain the AP believes it is in; mismatches with the site country are a finding |
+| RSN | 48 | Group cipher, pairwise cipher list, AKM list, PMF bits in RSN capabilities | The authoritative security snapshot: see the RSN reading guide below |
+| QBSS Load | 11 | Station count, channel utilisation, available admission capacity, when advertised | The AP's own congestion testimony at capture time |
+| HT Capabilities / HT Operation | 45 / 61 | LDPC, channel width support, short GI, MCS sets | 802.11n capability ceiling of the radio |
+| VHT Capabilities / VHT Operation | 191 / 192 | MCS/NSS sets, channel width, channel centre frequencies | 802.11ac capability and the actual wide-channel geometry |
+| HE Capabilities / HE Operation | 255 ext. 35 / ext. 36 | HE PHY/MAC capabilities, BSS colour, basic HE-MCS/NSS set | 802.11ax presence, BSS colour reuse behaviour, generation proof for Wi-Fi 6 claims |
+| EHT Capabilities / Operation (Wi-Fi 7) | 255 ext. 108 / ext. 106 | Multi-link and 320 MHz indicators where present | Wi-Fi 7 deployment claims verified or contradicted from frames |
+| WPS element (vendor-specific, Microsoft OUI 00:50:F2, type 4) | 221 | WPS state, version, config methods, device name, model, manufacturer | Setup exposure and free device identification: APs routinely broadcast model and firmware-adjacent identity here |
+| Vendor-specific elements generally | 221 | OUI and payload structure per element | Vendor ecosystem features (mesh, roaming assistance, proprietary fast-transition helpers) and fingerprint material |
+| Mobility Domain / RIC / RRM elements | 54 / 57 / 70 | MDID, fast-transition capability, neighbour-report support | Whether 802.11r/k/v roaming assistance is really deployed or merely claimed |
+
+### Reading the RSN element properly
+
+The RSN information element in a beacon or probe response is the
+single most mis-summarised object in wireless reports. Record:
+
+1. Group cipher suite: typically CCMP (AES) on modern estates;
+   TKIP as group cipher betrays a transition configuration.
+2. Pairwise cipher list: CCMP only is the clean modern case;
+   CCMP+TKIP means WPA/WPA2 transition is still alive.
+3. AKM list: PSK (suite type 2), 802.1X (type 1), SAE (type 8),
+   FT variants (types 3, 4, 9), OWE (type 18). The AKM list is how
+   WPA2, WPA3, WPA2/WPA3 transition, enterprise, and open-enhanced
+   networks are distinguished — from frames, not from SSID names.
+4. RSN capabilities: the PMF bits — management frame protection
+   capable (MFPC) and required (MFPR). "PMF required" versus
+   "capable but optional" versus "absent" are three different
+   postures and must not be collapsed into "PMF: yes".
+5. In WPA3 transition mode, expect both PSK and SAE AKMs in one
+   RSN element; in pure WPA3, SAE only with MFPR set. GCMP ciphers
+   appear on some 6 GHz deployments and are mandatory-context
+   there: 6 GHz permits no WPA2-only, no TKIP, and no WEP at all —
+   an RSN anomaly on 6 GHz is therefore a stronger finding than the
+   same anomaly at 2.4 GHz.
+
+Extract it mechanically instead of eyeballing hex:
+
+```bash
+# RSN and capability fields for one BSSID from a deep capture
+tshark -r deep-ch44-01.pcapng -Y "wlan.bssid == 9c:3d:cf:00:11:22 && wlan.fc.type_subtype == 0x08" \
+  -T fields -e wlan.rsn.gcs.type -e wlan.rsn.pcs.type \
+  -e wlan.rsn.akms.type -e wlan.rsn.capabilities \
+  -e wlan.ssid -e wlan_radio.channel | sort -u
+
+# Every distinct security posture in a whole survey capture
+tshark -r survey-floor2-01.cap -Y "wlan.fc.type_subtype == 0x08" \
+  -T fields -e wlan.bssid -e wlan.ssid -e wlan.rsn.akms.type \
+  -e wlan.rsn.pcs.type | sort -u
+```
+
+### Capability mismatches as an impersonation tripwire
+
+Two BSSIDs advertising one SSID should advertise near-identical
+RSN suites, capability sets, and vendor elements if they are one
+managed deployment. A BSSID whose RSN is weaker, whose supported
+rates differ sharply, or whose vendor elements name a different
+manufacturer is escalated as a possible impersonator or an
+unmanaged device — with the standing caveat that mixed-vendor and
+phased-upgrade estates differ legitimately, so the disposition
+requires the wired-side check, not a verdict from the air alone.
+
+## Client-to-AP mapping and roaming behaviour
+
+An inventory of APs without their client population misjudges load,
+coverage quality, and which networks actually matter.
+
+### Building the association map passively
+
+Association state is reconstructed from several frame classes:
+
+- Association and reassociation requests/responses name the client,
+  the target BSSID, and the capabilities the client offered.
+- Authentication frames precede association in open and WPA2 flows;
+  in SAE (WPA3) the authentication exchange carries the commit and
+  confirm elements and is visibly longer.
+- Data frames with correct To DS / From DS semantics confirm an
+  active association even when the original exchange was missed
+  while hopping: the four address fields resolve to AP and client
+  roles once the DS bits are read properly.
+- Disassociation and deauthentication frames close the story; a
+  client that vanishes without either usually walked out of range
+  or slept, and a client that cycles rapidly is telling a coverage
+  or band-steering story.
+
+From a locked-channel capture, extract the working map:
+
+```bash
+# Association and reassociation exchanges, client -> AP
+tshark -r deep-ch6-01.cap -Y "wlan.fc.type_subtype == 0x00 || wlan.fc.type_subtype == 0x02" \
+  -T fields -e frame.time_epoch -e wlan.sa -e wlan.bssid -e wlan.ssid
+
+# Distinct client/AP pairs proven by data frames
+tshark -r deep-ch6-01.cap -Y "wlan.fc.type == 2" \
+  -T fields -e wlan.bssid -e wlan.sa -e wlan.da | sort -u | head -n 100
+```
+
+Reporting rule stands: pairs become counts per BSSID at the agreed
+aggregation level. The frame-level map stays in the evidence, the
+per-person list does not enter the report.
+
+### Roaming behaviour worth recording
+
+- Reassociation requests carry the current-AP field: a reassociation
+  naming a different previous BSSID is direct evidence of a roam
+  between two inventoried radios, and the pair frequency builds the
+  estate's real roam graph.
+- Roam latency context: a client that reassociates within the same
+  ESS on the same channel plan is healthy; a client that drops to
+  probing, scans for seconds, and re-joins a distant BSSID is
+  experiencing the coverage or steering problem users describe as
+  "Wi-Fi drops in the corridor".
+- Band steering evidence: the same client MAC (or randomised
+  successor) appearing on 2.4 GHz, probing, then associating on
+  5 GHz under one SSID shows steering working; a population pinned
+  to 2.4 GHz beside idle 5 GHz radios shows it failing.
+- Sticky clients: legacy and IoT devices that cling to a far AP at
+  minimal rates while a near AP idles are a design finding (power
+  balance, minimum-RSSI features absent), recorded per device class,
+  not per owner.
+- 802.11k/v/r reality check: neighbour reports and BSS transition
+  management frames in the capture prove the assistance suite is
+  live; their total absence on an estate documented as r/v/k
+  enabled is a documentation-versus-reality finding.
+
+## Hidden SSID discovery mechanics
+
+A hidden SSID is suppressed only in beacons, where the SSID element
+is zero-length. The name still exists in cleartext in at least four
+other frame classes, which is why "hidden" is a cosmetic property,
+not a security control:
+
+1. Probe responses: when any station probes for the name (or the AP
+   answers a broadcast probe per its configuration), the AP's probe
+   response carries the full SSID.
+2. Directed probe requests: every client configured for the network
+   must ask for it by name wherever it goes — the clients decloak
+   the network even if the AP never does.
+3. Association and reassociation requests: the joining client names
+   the SSID in the request, in cleartext, before any encryption.
+4. Reassociation and some action frames in roaming flows repeat the
+   name in context.
+
+Passive decloaking workflow for the survey:
+
+```bash
+# All non-beacon frames that carry the hidden network's name,
+# keyed by the BSSID whose beacons are blank
+tshark -r survey-floor2-01.cap \
+  -Y "wlan.bssid == 9c:3d:cf:00:11:33 && wlan.fc.type_subtype != 0x08 && wlan.ssid" \
+  -T fields -e wlan.fc.type_subtype -e wlan.ssid | sort -u
+```
+
+Outcomes and honest reporting:
+
+- Name recovered passively: record it, note the frame class that
+  revealed it, and cite the mechanism in the finding — the estate
+  is paying the client-leak cost of hiding with none of the
+  imagined benefit.
+- Name not recovered during the survey window: report "SSID not
+  observed in probe or association traffic during N hours on
+  channels X" — never "SSID unknown and therefore secure", and
+  never escalate to active probing under a recon-only authorization.
+- The active shortcut (directed probes, or forcing a client to
+  re-join) is transmission into the target environment and belongs
+  to separately authorized phases. Recon waits, or reports the gap.
+
+## Quiet recon and what defenders see
+
+Passive recon transmits nothing, which makes it undetectable at the
+RF layer in the strict sense: a receiver emits no frames to log.
+Detection-awareness still matters, because competent defenders
+detect recon by its edges, and an assessor who understands those
+edges runs a cleaner, more honest survey.
+
+What a mature WLAN monitoring deployment can observe:
+
+| Observable | Source | What it suggests to a defender |
+|------------|--------|-------------------------------|
+| Nothing at all from a purely passive listener | — | Correctly indistinguishable from absence; this is why survey authorization and on-site conduct records matter more than RF stealth |
+| A new station associating, probing with directed names, or requesting unusual services | WIDS association and probe logs | The moment recon stops being passive, it becomes visible; any active step must be the authorized one, at the authorized time |
+| Deauthentication or disassociation bursts | WIDS frame counters | Never a recon product; their presence during a survey window means someone else is active, or a follow-on phase began — either way it is logged and correlated with the survey record |
+| A BSSID answering directed probes for many SSIDs | Karma-pattern detection in WIPS products | Impersonation infrastructure, not recon |
+| Channel-dwell artefacts in client experience (missed frames, roam storms) | Controller telemetry | Aggressive active scanning by any party perturbs clients; passive hopping by a listener does not |
+| Physical presence with antennas in odd places | Cameras, staff, facilities | The realistic detection channel for survey work; escort rules and authorization letters exist for this reason |
+
+Quiet-recon discipline that follows from the table:
+
+- Default to receive-only for the entire recon phase; log the exact
+  moment and reason if any authorized active check is added later.
+- Keep the survey machine's other radios honest: a laptop whose
+  managed interface keeps auto-joining known SSIDs, or whose
+  hotspot is enabled, is transmitting during your "passive" survey.
+  Disable auto-join and tethering on the assessment machine.
+- Do not "test" whether a WIDS notices you. Provoking the defence
+  is an active exercise with its own authorization.
+- If the client's WIDS raises alerts that correlate with the survey
+  window despite passive-only work, record them: false-positive
+  behaviour of the monitoring stack is itself a useful finding, and
+  the correlation is only possible because dwell times and zones
+  were timestamped.
+
+## pcap analysis workflows with tshark and Wireshark
+
+The live tools discover; the capture proves. These workflows turn a
+survey pcap or pcapng into inventory rows and defensible claims.
+All filters below are Wireshark display filters; all commands run
+against files the survey already produced.
+
+### First pass over any capture
+
+```bash
+# Protocol hierarchy: is this capture management-heavy survey
+# traffic, or did a lock capture real data volume?
+tshark -r survey-floor2-01.cap -q -z io,phs
+
+# Capture span and frame count sanity
+capinfos survey-floor2-01.cap
+
+# Every BSSID seen beaconing, with SSID, one line each
+tshark -r survey-floor2-01.cap -Y "wlan.fc.type_subtype == 0x08" \
+  -T fields -e wlan.bssid -e wlan.ssid | sort -u
+```
+
+### Display filters the recon analyst reuses daily
+
+| Purpose | Display filter |
+|---------|----------------|
+| All management frames | `wlan.fc.type == 0` |
+| Beacons only | `wlan.fc.type_subtype == 0x08` |
+| Probe requests | `wlan.fc.type_subtype == 0x04` |
+| Directed probe requests only | `wlan.fc.type_subtype == 0x04 && wlan.ssid != ""` |
+| Probe responses | `wlan.fc.type_subtype == 0x05` |
+| Association requests | `wlan.fc.type_subtype == 0x00` |
+| Authentication frames | `wlan.fc.type_subtype == 0x0b` |
+| Deauthentication frames | `wlan.fc.type_subtype == 0x0c` |
+| Disassociation frames | `wlan.fc.type_subtype == 0x0a` |
+| One network, everything | `wlan.bssid == 9c:3d:cf:00:11:22` |
+| One SSID across all BSSIDs | `wlan.ssid == "ExampleCorp"` |
+| Retransmissions | `wlan.fc.retry == 1` |
+| Frames with bad FCS (driver permitting) | `wlan.fcs.status == 0` |
+| Weak-signal frames on the survey adapter | `radiotap.dbm_antsignal < -75` |
+| WPA2-PSK networks (RSN AKM = PSK) | `wlan.rsn.akms.type == 2` |
+| WPA3-SAE present | `wlan.rsn.akms.type == 8` |
+| Enterprise AKM present | `wlan.rsn.akms.type == 1` |
+| WPS advertised | `wps.state` or filter on the WPS vendor element via `wlan.tag.oui == 00:50:f2 && wps` dissector fields where available |
+| EAPOL handshake frames (presence only in recon) | `eapol` |
+| Data frames for one client | `wlan.fc.type == 2 && (wlan.sa == 48:5f:99:aa:bb:cc \|\| wlan.da == 48:5f:99:aa:bb:cc)` |
+
+Syntax notes that save real time: subtype values are compared as
+integers or hex (`0x08` and `8` both work); `wlan.ssid` on a hidden
+network's beacon is a zero-length field, so presence tests use the
+frame classes from the hidden-SSID section rather than an empty
+string comparison; and radiotap fields exist only on captures that
+carried radiotap — an Ethernet-converted capture has none of them.
+
+### Targeted extraction workflows
+
+```bash
+# Directed SSIDs heard in probes, with counts (PNL survey output)
+tshark -r survey-floor2-01.cap -Y "wlan.fc.type_subtype == 0x04 && wlan.ssid" \
+  -T fields -e wlan.ssid | sort | uniq -c | sort -rn
+
+# Per-BSSID beacon interval reality check (TSFT deltas are a
+# Wireshark-side task; start from the beacon list per BSSID)
+tshark -r deep-ch44-01.pcapng -Y "wlan.fc.type_subtype == 0x08" \
+  -T fields -e wlan.bssid -e wlan.fixed.beacon | sort | uniq -c
+
+# Sequence-gap check for one busy transmitter on a locked channel
+tshark -r deep-ch6-01.cap -Y "wlan.ta == 9c:3d:cf:00:11:22" \
+  -T fields -e wlan.seq | sort -n | uniq -d | head
+
+# Retry proportion per BSSID as an interference hint
+tshark -r deep-ch6-01.cap -Y "wlan.fc.retry == 1" \
+  -T fields -e wlan.bssid | sort | uniq -c | sort -rn
+
+# Export one network's frames to a small evidence pcap
+tshark -r survey-floor2-01.cap -Y "wlan.bssid == 9c:3d:cf:00:11:22" \
+  -w evidence-bssid-1122.pcapng
+```
+
+### Wireshark GUI habits that match the CLI work
+
+- Wireless → WLAN Traffic opens the network summary (SSIDs, BSSIDs,
+  channels, security) — a fast draft of the inventory that must
+  still be verified against raw frames before it is reported.
+- Colouring rules keyed to deauthentication and disassociation
+  subtypes make foreign active activity inside a survey window
+  visible at a glance.
+- The radiotap header in the packet details pane is the authority
+  for channel and signal claims; the Info column is a summary, not
+  evidence.
+- Save display-filter bookmarks per engagement so retest captures
+  are interrogated with byte-identical filters.
+
+## Wardriving, Wigle, and evidence discipline
+
+Wardriving is survey recon in motion: continuous hopping capture
+with GPS, usually from a vehicle on public roads, producing a
+geolocated network census. Wigle (Wireless Geographic Logging
+Engine, wigle.net) is the long-running public database and Android
+client ecosystem that normalised the file formats Kismet and other
+tools emit.
+
+Handling rules that keep wardrive data defensible:
+
+- Formats: keep the native log (Kismet `.kismet`, airodump-ng
+  `.csv` plus `.cap`) as evidence; treat `wiglecsv` as an export,
+  never as the only copy.
+- GPS truth: log fix quality alongside position. A network plotted
+  at the point of strongest signal (Wigle's convention) can sit a
+  street away from the AP; reports say "observed from", not "located
+  at", unless a fixed survey confirmed the position.
+- Upload is publication: pushing a wardrive to Wigle publishes the
+  observed networks, including any in-scope client's, with location.
+  That requires the authorization to name Wigle upload explicitly;
+  absent that line, data stays in the engagement archive.
+- Neighbour rule at scale: a wardrive collects thousands of
+  third-party networks by design. The aggregation and retention
+  rules from the authorization apply to the whole log, not only to
+  rows matching the client's SSIDs.
+- Deduplication across outings uses BSSID plus strongest-signal
+  position; the same BSSID re-observed months apart is a longevity
+  data point, and a BSSID that moved streets is either relocated
+  equipment or a reused address — flag, do not silently merge.
+
+## Regulatory domains and channel availability
+
+What a radio may legally use depends on where it is, and both APs
+and survey adapters carry a regulatory domain setting. Recon that
+ignores domains misreads absence and presence alike.
+
+- The adapter's domain (`iw reg get`) governs which channels it
+  will tune and whether it treats a channel as passive-scan only.
+  A survey laptop still set to a foreign domain can be blind to
+  local channels (for example 2.4 GHz channels 12–13 outside the
+  FCC plan, or parts of UNII-3) and will report an incomplete
+  inventory with total confidence.
+- Setting a domain is a deliberate, recorded act on the assessment
+  machine (`iw reg set ID` for Indonesia, `US`, `DE`, `GB`, `JP`
+  as the site requires) — set it to the site's country at survey
+  start and record the value in the method summary.
+- DFS channels (5 GHz UNII-2A 52–64 and UNII-2C 100–144 in most
+  domains) require the AP to vacate on radar detection and to stay
+  silent during a channel availability check (typically 60 s, up to
+  600 s on some weather-radar channels). APs legitimately vanish
+  from DFS channels; survey timing must tolerate it.
+- 6 GHz operation is low-power-indoor only in many domains, with
+  standard-power operation gated by automated frequency
+  coordination (AFC) where it exists. Weak 6 GHz signal outdoors is
+  the rules working, not necessarily a coverage defect.
+- Transmit power and channel availability printed in an AP's
+  Country element (IE 7) that contradict the site's actual domain
+  indicate misconfigured or imported equipment — a concrete,
+  frame-evidenced finding class.
+- Passive listening is lawful in far more situations than
+  transmitting, but capture content rules (retention, payload
+  minimisation, third-party data) come from the authorization and
+  local law, not from the radio regulations. Keep the two questions
+  separate in the engagement file.
+
+## Building the target picture and handoff to follow-on skills
+
+Recon ends by handing later phases a target picture precise enough
+that no follow-on skill has to re-survey. The handoff package is
+the reconciled inventory plus, per network of interest, the deep
+capture reference and the parameter snapshot below.
+
+Per-target handoff record:
+
+| Field | Source in recon evidence |
+|-------|--------------------------|
+| BSSID, SSID, ESS grouping | Inventory row, beacon and probe-response frames |
+| Band, primary channel, width, centre frequencies | HT/VHT/HE Operation elements |
+| RSN snapshot: ciphers, AKMs, PMF posture | RSN element extraction |
+| WPS state | WPS element / airodump-ng `--wps` flag |
+| Client count and legacy-client presence | Association map, rate profiles |
+| Handshake-relevant observation | Whether EAPOL frames occur naturally on this BSSID (presence noted; capture for its own sake belongs to the follow-on phase) |
+| Signal and leakage summary | Perimeter notes tied to locations |
+| Confidence and gaps | What was not observed, and why |
+
+Routing to follow-on skills — one line each, no duplication:
+
+- WPA2-PSK posture, handshake and passphrase-strength work: hand to
+  the WPA2 assessment skill with the RSN snapshot showing AKM type
+  2 (PSK) and the deep capture for the target BSSID.
+- WPA3 and transition-mode questions (SAE presence, PMF required,
+  downgrade surface): hand to the WPA3 assessment skill with AKM
+  type 8 evidence and the transition-mode RSN element preserved.
+- Enterprise (802.1X/EAP) networks: hand to the enterprise wireless
+  skill with AKM type 1 evidence, any EAP method hints observed in
+  EAPOL exchanges, and the RADIUS-adjacent observations recon made.
+- Suspected impersonation or a client population demonstrably
+  hunting for networks it cannot find: hand to the evil-twin
+  assessment skill with the capability-mismatch notes and the
+  directed-probe aggregate — under its own separate authorization.
+- WPS flagged enabled with external-registrar or PIN methods: hand
+  to the WPS assessment skill with the WPS element contents.
+- Unknown BSSIDs unresolved by airside evidence: hand to the rogue
+  investigation track with the unknown-device register; the decisive
+  check there is wired-side, not more airtime.
+
+Handoff is complete only when the receiving phase can state its
+target as BSSIDs and channels without asking recon to run again —
+and when recon's limitations (bands not covered, hours not sampled,
+DFS gaps) travel with the package instead of being discovered later.
+
+## Detection and defence notes for the recon phase
+
+Defenders reading this skill should be able to build monitoring
+from the same facts the survey used:
+
+- Baseline the airspace: a scheduled passive survey from fixed
+  points, stored like the assessor's inventory, is the ground truth
+  every WIDS alert is judged against. Controller-reported neighbour
+  lists are a convenience sample, not a baseline.
+- Alert on RSN drift: a known SSID whose advertised AKM or cipher
+  set changes between baselines is a higher-fidelity rogue signal
+  than a new BSSID alone, because legitimate changes are planned
+  and rare.
+- Alert on capability drift for the same reason: vendor elements,
+  supported rates, and channel width for a managed BSSID are stable
+  fingerprints; a twin rarely matches all of them.
+- Watch directed-probe aggregates for the estate's own SSIDs coming
+  from unexpected places, and for look-alike SSIDs (one character
+  different) appearing in probe responses.
+- Treat deauthentication volume as a tripwire metric with a known
+  quiet baseline from survey hours; recon itself adds zero, so any
+  spike during business hours is someone's active behaviour.
+- Monitor DFS behaviour: APs that never return after a radar event,
+  or that sit on channels the site's domain forbids, are
+  configuration findings a baseline survey surfaces cheaply.
+- Feed survey leakage maps into sensor placement and into physical
+  decisions (AP relocation, power reduction, directional antennas),
+  and re-survey after each change to prove the leakage actually
+  shrank.
+
 ## Evidence & reporting
 
 Recon reporting follows the same chain as the wider assessment:
@@ -508,6 +1461,66 @@ Confirm every item before handing recon results to the next phase:
 - [ ] Limitations written plainly beside the conclusions.
 - [ ] Captures hashed, stored encrypted, and given deletion dates.
 - [ ] Method summary would let another assessor repeat the survey.
+
+## Sources & references
+
+This skill was synthesised from the public documentation and
+standards below. Frame formats, element IDs, and management
+subtypes follow the standard; tool flags and filter names follow
+each project's own documentation for the versions current at the
+time of writing. Verify flags against the installed tool's help
+output before relying on them in an engagement record.
+
+- IEEE Std 802.11-2020, *IEEE Standard for Information Technology —
+  Telecommunications and Information Exchange between Systems —
+  Local and Metropolitan Area Networks — Specific Requirements —
+  Part 11: Wireless LAN Medium Access Control (MAC) and Physical
+  Layer (PHY) Specifications*. Source for frame types and subtypes,
+  management frame formats, information elements (including RSN,
+  HT/VHT operation), beacon interval timing (1 TU = 1024 µs), and
+  the 802.11k/r/v amendment lineage carried into the rollup.
+- IEEE 802.11ax-2021 and IEEE 802.11be (Wi-Fi 7) amendment material
+  as reflected in the 802.11 rollup drafts and Wi-Fi Alliance
+  certification summaries — source for HE/EHT capability and
+  operation element structure and 6 GHz discovery concepts
+  (preferred scanning channels, FILS, reduced neighbour report).
+- Aircrack-ng project documentation and man pages: `airodump-ng(8)`,
+  `airmon-ng(8)`, and the aircrack-ng.org documentation wiki —
+  source for airodump-ng flags (`--band`, `--channel`, `--write`,
+  `--output-format`, `--write-interval`, `--manufacturer`,
+  `--uptime`, `--wps`, `--beacon`, `--gpsd`, `--berlin`), display
+  column semantics, and output file formats.
+- Kismet Wireless documentation (kismetwireless.net/docs): the
+  Kismet server and datasource guides, configuration references for
+  `kismet_site.conf` and `source=` datasource definitions, logging
+  documentation for the `.kismet` session log and `log_types`, the
+  REST API endpoint documentation, and the `kismet_log_to_csv` /
+  `kismet_log_to_kml` tool references.
+- Wireshark documentation (wireshark.org/docs): the WLAN dissector
+  reference (`wlan`, `wlan_radio`, and `radiotap` field lists in the
+  Display Filter Reference), the `tshark(1)` man page, and the
+  Wireshark User's Guide sections on wireless capture and the WLAN
+  Traffic statistics view — source for every display filter and
+  `tshark -T fields` / `-z io,phs` workflow in this skill.
+- Radiotap header specification (radiotap.org): field definitions
+  for TSFT, Flags, Rate, Channel, antenna signal/noise, and the
+  HT/VHT/HE namespace extensions.
+- Linux wireless stack documentation (wireless.wiki.kernel.org):
+  `iw` user documentation, cfg80211/nl80211 regulatory-domain
+  handling (`iw reg get` / `iw reg set`), and per-driver pages for
+  ath9k, ath10k, mt76, iwlwifi, and rt2800usb monitor-mode support.
+- Wi-Fi Alliance public material (wi-fi.org): WPA3 specification
+  summaries (SAE, PMF requirements, transition mode), Wi-Fi 6/6E/7
+  certification overviews, and the Wi-Fi Easy Connect / WPS public
+  documentation — source for AKM interpretation, 6 GHz operating
+  rules summaries, and WPS state terminology.
+- Wigle (wigle.net) public documentation and file-format notes:
+  the Wigle CSV format emitted by Kismet's `wiglecsv` logging and
+  the strongest-signal positioning convention used in wardrive
+  processing.
+- Linux man pages and distribution documentation for `gpsd`,
+  `capinfos(1)`, `sha256sum(1)`, and `ethtool(8)` as used in the
+  evidence-handling commands.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
