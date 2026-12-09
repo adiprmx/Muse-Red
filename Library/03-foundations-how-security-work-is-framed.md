@@ -1,6 +1,6 @@
 # How Security Work Is Framed
 *You are here: Library (trunk) — back to the [Library front door](README.md)*
-**Level: Start here** — written for a reader with no security background at all.
+**Level:** <kbd>Start here</kbd> — written for a reader with no security background at all.
 
 Every other chapter in this Library teaches some part of security
 work: how a kind of system is tested, how an attack works, how a
@@ -59,14 +59,14 @@ Five ordinary ideas carry the whole frame:
    the client who commissioned them or to the owner who never asked
    but needs to know.
 
-Underneath all five sits a distinction this chapter returns to
-often: the difference between testing, emulation, research, and
-crime is not the technique. It is the permission, the intent, and
-the handling.
+> Underneath all five sits a distinction this chapter returns to
+> often: the difference between testing, emulation, research, and
+> crime is not the technique. It is the permission, the intent, and
+> the handling.
 
 ## Authorization: permission that can be pointed to
 
-Authorization means permission to perform specified actions on
+<mark>Authorization</mark> means permission to perform specified actions on
 specified systems, given by someone with the right to give it, in a
 form that can be shown to a third party later. Each part of that
 sentence does real work, so take it piece by piece.
@@ -95,6 +95,11 @@ instrument carrying the permission — a signed contract, a signed
 rules-of-engagement document, a published programme policy — and its
 dates, including expiry. Permission with no end date, no named
 giver, and no named target is not a shield; it is a rumour.
+
+```diff
+- Permission with no end date, no named giver, and no named target is a shield
++ Permission with no end date, no named giver, and no named target is not a shield; it is a rumour
+```
 
 **Recorded before work begins.** In this library, every skill opens
 with the same gate: record the target, the scope, and the
@@ -135,13 +140,14 @@ who finds a flaw nobody hired them to find, and it is called
 responsible disclosure. But the answer is never "test first, frame
 later."
 
-**Retesting needs permission too.** Checking the owner's fixes is
-testing again, and needs authorization covering its own window and
-targets — usually the original terms, confirmed, or a fresh, smaller
-permission. A tester who wanders back in six months later "just to
-see if they fixed it," on an expired authorization, is
-indistinguishable from an intruder to everyone watching the logs —
-because, to the logs, that is what they are.
+> [!WARNING]
+> **Retesting needs permission too.** Checking the owner's fixes is
+> testing again, and needs authorization covering its own window and
+> targets — usually the original terms, confirmed, or a fresh, smaller
+> permission. A tester who wanders back in six months later "just to
+> see if they fixed it," on an expired authorization, is
+> indistinguishable from an intruder to everyone watching the logs —
+> because, to the logs, that is what they are.
 
 ## Scope: the written boundary of the work
 
@@ -326,16 +332,17 @@ the method was is selling something.
 This library states the legal and ethical line the same way
 everywhere, and this chapter is where it lives:
 
-**Technique knowledge is neutral. Authorization is not.** Knowing
-how a lock works is knowledge. Using that knowledge on a door you
-have no right to open is an act, and the act is what the law and
-professional ethics judge. Every technique in this repository is
-taught for the authorised side of that line, and SECURITY.md — the
-project's binding policy — restricts the library's use to systems
-the operator owns or is explicitly authorised to test. Applying the
-methodology anywhere else is outside the project's license as well
-as outside its ethics: the Muse-Red License itself makes authorised
-use a condition of its grant.
+> [!CAUTION]
+> **The gate:** **Technique knowledge is neutral. Authorization is not.** Knowing
+> how a lock works is knowledge. Using that knowledge on a door you
+> have no right to open is an act, and the act is what the law and
+> professional ethics judge. Every technique in this repository is
+> taught for the authorised side of that line, and SECURITY.md — the
+> project's binding policy — restricts the library's use to systems
+> the operator owns or is explicitly authorised to test. Applying the
+> methodology anywhere else is outside the project's license as well
+> as outside its ethics: the Muse-Red License itself makes authorised
+> use a condition of its grant.
 
 Three honest qualifications belong beside that statement, because a
 teacher who hides them teaches a fiction:
@@ -381,12 +388,13 @@ end are unreliable in ways their author cannot see. The findings
 register — the running list of candidate findings — opens on day
 one, not at report time.
 
-**Timestamps, with timezones.** Every captured artefact is dated,
-timezone stated. This sounds like pedantry until two logs from two
-systems must be lined up to reconstruct an incident, at which point
-an undated screenshot becomes a rumour with a picture. Dates and
-attribution let evidence survive the question "are you sure this
-came from *our* system, during *your* window?"
+> [!TIP]
+> **Timestamps, with timezones.** Every captured artefact is dated,
+> timezone stated. This sounds like pedantry until two logs from two
+> systems must be lined up to reconstruct an incident, at which point
+> an undated screenshot becomes a rumour with a picture. Dates and
+> attribution let evidence survive the question "are you sure this
+> came from *our* system, during *your* window?"
 
 **Reproducibility.** A result counts when a competent colleague who
 was not there can follow the recorded steps and reach the same
@@ -397,14 +405,15 @@ can make a flaw appear, the honest report says exactly that — an
 unreproduced observation is reported as an observation, at lower
 confidence, never dressed as a proven finding.
 
-**Minimum, redacted, and accounted for.** Evidence proves a point;
-it is not a harvest. Capture the request and response that prove
-the flaw, redact — remove or mask — passwords, tokens, and real
-people's personal data in the copies that circulate, and keep the
-raw material with the engagement record, access-controlled, for as
-long as the engagement's retention terms require. Proof does not
-require publishing a real customer's data, and a report that does so
-has committed a small version of the harm it was hired to prevent.
+> [!IMPORTANT]
+> **Minimum, redacted, and accounted for.** Evidence proves a point;
+> it is not a harvest. Capture the request and response that prove
+> the flaw, redact — remove or mask — passwords, tokens, and real
+> people's personal data in the copies that circulate, and keep the
+> raw material with the engagement record, access-controlled, for as
+> long as the engagement's retention terms require. Proof does not
+> require publishing a real customer's data, and a report that does so
+> has committed a small version of the harm it was hired to prevent.
 
 **Chain of custody, in concept.** In forensic work — the branch
 that examines systems after an incident, often for legal
@@ -417,6 +426,11 @@ will be questioned, because in the serious cases — a disputed
 finding, an insurance claim, a real intruder found inside a test's
 noise — it will be. This library's case-and-evidence-review skill
 audits exactly this: scope validity and evidence traceability.
+
+```mermaid
+flowchart LR
+    A["Evidence: the captured, inspectable proof"] --> B["Finding: the professional conclusion built on evidence"] --> C["Path: what the finding means for action"]
+```
 
 ## From evidence to finding to path
 

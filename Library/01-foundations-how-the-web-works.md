@@ -1,7 +1,7 @@
 # How the Web Works
 
 *You are here: Library (trunk) — back to the [Library front door](README.md)*
-**Level: Start here** — written for a reader with no security background at all.
+**Level:** <kbd>Start here</kbd> — written for a reader with no security background at all.
 
 This chapter explains what actually happens, step by step, in the few seconds between you typing an address into a browser and a page appearing on your screen. It is written for someone who uses the web every day but has never been shown what is under the floorboards. By the end you will be able to follow one ordinary request — opening a shop's page, say — through every machine it touches, and you will understand why each of those machines is also a place where things can go wrong. That second part matters: almost everything in the security chapters of this Library happens somewhere along the journey this chapter describes, so this is the map the rest of the book hangs on.
 
@@ -23,7 +23,8 @@ Here is the whole chain in one breath, before we slow it down:
 
 Every step uses a different set of rules, and every step involves at least one machine trusting something another machine told it. Security work, in large part, is the study of what happens when that trust is misplaced. Keep that sentence in mind; we will return to it at every hop.
 
-One honest simplification, flagged now: this chapter describes the most common shape of the modern web. Real sites vary — some skip steps, some add more — but the shape below is the one to learn first, because the variations are variations *of it*.
+> [!NOTE]
+> One honest simplification, flagged now: this chapter describes the most common shape of the modern web. Real sites vary — some skip steps, some add more — but the shape below is the one to learn first, because the variations are variations *of it*.
 
 ## The browser: much more than a window
 
@@ -58,7 +59,7 @@ Second, **the script piece is code that runs on your machine.** A script can rew
 
 Third, **the assembly rules are a security boundary.** Because pieces from many origins are combined into one page, the browser must decide what each piece is allowed to see and touch. The core law — code from one origin may not simply read another origin's pages and data inside your browser — is called the **same-origin policy**, and a surprising share of web security is either enforcing it, working around it deliberately (with permission mechanisms you will meet later), or exploiting the places where a site accidentally exempted itself from it.
 
-Keep the image: your browser is not showing you a page. It is *building* one, live, from parts delivered by many parties, some of which are programs. Everything in the web branch follows from that.
+> Keep the image: your browser is not showing you a page. It is *building* one, live, from parts delivered by many parties, some of which are programs. Everything in the web branch follows from that.
 
 ## The address itself: reading a URL
 
@@ -89,7 +90,7 @@ When your browser needs the number for `www.example-shop.com`, this is what happ
 
 1. **Your browser checks its own notebook first.** If it looked this name up a minute ago, it remembers the answer for a while and skips the whole process. Websites' files already on your machine can also carry hints.
 2. **Your computer's operating system checks its notebook next.** Your computer (Windows, macOS, Linux, your phone's system) keeps a shared cache of recent answers, plus one small hand-written file of permanent entries.
-3. **Your computer asks a resolver.** A *resolver* is a directory-assistance service, usually run by your internet provider or by a company whose resolver you (or your router) chose. Your computer sends it the question: "What number belongs to `www.example-shop.com`?"
+3. **Your computer asks a resolver.** A <mark>resolver</mark> is a directory-assistance service, usually run by your internet provider or by a company whose resolver you (or your router) chose. Your computer sends it the question: "What number belongs to `www.example-shop.com`?"
 4. **The resolver does the legwork.** If it does not already know, it asks a chain of increasingly specific directories. First, one of the world's **root** servers — the top of the directory — which does not know the answer but knows who keeps the list for `.com`. Then that `.com` directory, which knows who keeps the list for `example-shop.com`. Then the shop's own directory server, which finally gives the actual number.
 5. **The answer travels back, with an expiry time.** Each answer carries a **TTL** (time to live — how many seconds the answer may be kept before asking again). Your resolver and your computer cache the answer for that long, which is why the full legwork happens only occasionally.
 
@@ -281,7 +282,8 @@ Lines beginning with `>` are what curl sent (your request, headers and all); lin
 curl -I https://example.com/
 ```
 
-That uses the `HEAD` method from the list above, which is why the answer has headers and no page body. These two commands are the microscope much of the web branch of this Library is built around: before believing any claim about what a server does, you can watch it do it.
+> [!TIP]
+> That uses the `HEAD` method from the list above, which is why the answer has headers and no page body. These two commands are the microscope much of the web branch of this Library is built around: before believing any claim about what a server does, you can watch it do it.
 
 For readers who cannot run it just now, here is the shape of what `curl -v` prints, trimmed and annotated. Your numbers and dates will differ; the structure will not:
 
@@ -381,7 +383,13 @@ Precision here prevents years of confusion, so let us be exact.
 
 **TLS does not make the site itself trustworthy.** A fraudulent site can obtain a perfectly valid certificate for its own name — the certificate proves control of a name, not honesty — which is why the padlock icon means "this conversation is private," never "this site is safe." TLS also does not protect data *before* it is sent or *after* it arrives: a malicious page is delivered to your browser with the same faithful encryption as a good one, and information you type into a page can be sent by that page's code wherever its author wishes — over a perfectly valid encrypted connection. It does not hide *which site* you are visiting from a network observer (the name is revealed during setup, and the address you connect to is visible by design), though it does hide which page on that site you read and what you did there. And it does nothing at all about the server's own behaviour: the shop at the far end still receives your details in plain form, because it must, in order to serve you. What it does with them is a matter of its code and its character, not of TLS.
 
-Hold this shape: **encryption answers "can anyone in the middle read or alter this?" It never answers "should I trust the party at the far end?"** Confusing those two questions is one of the most common beginner errors, and a profitable one for fraudsters.
+> [!WARNING]
+> Hold this shape: **encryption answers "can anyone in the middle read or alter this?" It never answers "should I trust the party at the far end?"** Confusing those two questions is one of the most common beginner errors, and a profitable one for fraudsters.
+
+```mermaid
+flowchart TD
+    A["Your device and browser"] --> B["DNS"] --> C["CDN edge"] --> D["Front door: reverse proxy and load balancer"] --> E["Application server"] --> F["Database"]
+```
 
 ## One request, end to end: the full journey
 
@@ -443,6 +451,11 @@ Teaching is partly the removal of wrong pictures. Here are the ones this chapter
 - **"My request goes straight to the company."** It passes through a resolver, carriers, usually a CDN, and a front door before it reaches anything the company wrote, and the answer is often served by a cache and never reaches the company at all.
 - **"Incognito mode makes me anonymous."** Private-browsing modes mainly stop the browser keeping local notes after you close it. The network, the sites, and their ledgers see you exactly as before.
 - **"Ports and addresses are identities."** An IP address identifies a connection point at a moment in time — often shared by a household, an office, or thousands of a carrier's customers — not a person. A port number is a claim about a service, not a proof of it.
+
+```diff
+- "The padlock means a site is safe."
++ The padlock means the conversation is private and the far end holds a certificate for the name you typed
+```
 
 ## The chapter in one page
 

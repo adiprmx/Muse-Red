@@ -2,7 +2,7 @@
 
 *You are here: Library ▸ Concepts — up to the [Concepts index](README.md) · [Library front door](../README.md)*
 
-**Level: Start here** — the tree's dictionary; written for every reader, from first day to expert.
+**Level:** <kbd>Start here</kbd> — the tree's dictionary; written for every reader, from first day to expert.
 
 Every field has words that carry more meaning than they first appear to. This glossary is the Library's shared dictionary: each term is defined in plain words first, then pinned down precisely, and most entries name the misunderstanding that catches beginners most often. You do not read it front to back — you land here from a chapter that used a word you want to be sure about, read the entry, and go back with the word working for you.
 
@@ -12,13 +12,14 @@ Every field has words that carry more meaning than they first appear to. This gl
 
 Terms are grouped by the kind of work they belong to, in the order a newcomer usually meets them: how computers and the web work, how identity and access work, then attacking, defending, taking programs apart, and finally the language of risk and rules. Within a group, entries run from the everyday toward the specialised. An entry marked *the field uses this word two ways* is not being evasive — some terms genuinely carry two meanings in professional use, and knowing both is the correct knowledge.
 
-Cross-references in italics point to other entries in this glossary. The *Where it matters* line at the end of many entries points to the part of the Library or the Skills where the term does real work.
+> [!TIP]
+> Cross-references in italics point to other entries in this glossary. The *Where it matters* line at the end of many entries points to the part of the Library or the Skills where the term does real work.
 
 ## Computing and web basics
 
 ### Program and process
 
-A *program* is the instructions, sitting in a file, not doing anything. A *process* is that program while it runs: the operating system has loaded it into memory, given it resources, and is carrying out its instructions. The same program can be running as several processes at once, just as the same recipe can be cooking in several kitchens. Beginners often use the words interchangeably; the difference matters the moment you ask what a running thing is doing, because only processes act.
+A <mark>program</mark> is the instructions, sitting in a file, not doing anything. A *process* is that program while it runs: the operating system has loaded it into memory, given it resources, and is carrying out its instructions. The same program can be running as several processes at once, just as the same recipe can be cooking in several kitchens. Beginners often use the words interchangeably; the difference matters the moment you ask what a running thing is doing, because only processes act.
 
 *Where it matters:* everywhere — dynamic analysis, incident response, and system administration all talk about processes, never about programs, when something is happening.
 

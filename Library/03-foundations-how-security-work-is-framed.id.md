@@ -1,6 +1,6 @@
 # Bagaimana Pekerjaan Keamanan Dibingkai
 *Anda di sini: Library (batang) — kembali ke [pintu depan Library](README.id.md)*
-**Tingkat: Mulai dari sini** — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
+**Tingkat:** <kbd>Mulai dari sini</kbd> — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
 
 Setiap bab lain di Library ini mengajarkan sebagian dari pekerjaan
 keamanan: bagaimana suatu jenis sistem diuji, bagaimana sebuah
@@ -66,14 +66,14 @@ Lima gagasan biasa memikul seluruh bingkai:
    kepada klien yang memintanya atau kepada pemilik yang tidak
    pernah meminta tetapi perlu mengetahuinya.
 
-Di bawah kelimanya terdapat perbedaan yang terus dikembalikan oleh
-bab ini: perbedaan antara pengujian, emulasi, penelitian, dan
-kejahatan bukanlah tekniknya. Perbedaan itu adalah izinnya,
-niatnya, dan penanganannya.
+> Di bawah kelimanya terdapat perbedaan yang terus dikembalikan oleh
+> bab ini: perbedaan antara pengujian, emulasi, penelitian, dan
+> kejahatan bukanlah tekniknya. Perbedaan itu adalah izinnya,
+> niatnya, dan penanganannya.
 
 ## Otorisasi: izin yang dapat ditunjuk
 
-Otorisasi berarti izin untuk melakukan tindakan tertentu pada sistem
+<mark>Otorisasi</mark> berarti izin untuk melakukan tindakan tertentu pada sistem
 tertentu, yang diberikan oleh seseorang yang berhak memberikannya,
 dalam bentuk yang dapat ditunjukkan kepada pihak ketiga di kemudian
 hari. Setiap bagian kalimat itu melakukan pekerjaan nyata, jadi
@@ -108,6 +108,11 @@ keterlibatan yang ditandatangani, kebijakan program yang diterbitkan
 — dan tanggalnya, termasuk kapan ia berakhir. Izin tanpa tanggal
 berakhir, tanpa pemberi yang disebutkan, dan tanpa target yang
 disebutkan bukanlah perisai; ia adalah rumor.
+
+```diff
+- Izin tanpa tanggal berakhir, tanpa pemberi yang disebutkan, dan tanpa target yang disebutkan adalah perisai
++ Izin tanpa tanggal berakhir, tanpa pemberi yang disebutkan, dan tanpa target yang disebutkan bukanlah perisai; ia adalah rumor
+```
 
 **Dicatat sebelum pekerjaan dimulai.** Di library ini, setiap skill
 dibuka dengan gerbang yang sama: catat target, ruang lingkup, dan
@@ -154,14 +159,15 @@ mempekerjakan mereka untuk menemukannya, dan jawabannya disebut
 pengungkapan bertanggung jawab. Tetapi jawabannya tidak pernah
 "uji dulu, bingkai kemudian."
 
-**Pengujian ulang juga membutuhkan izin.** Memeriksa perbaikan
-pemilik adalah pengujian lagi, dan membutuhkan otorisasi yang
-mencakup jendela dan targetnya sendiri — biasanya syarat awal, yang
-dikonfirmasi, atau izin baru yang lebih kecil. Penguji yang masuk
-kembali enam bulan kemudian "hanya untuk melihat apakah mereka sudah
-memperbaikinya," dengan otorisasi yang sudah kedaluwarsa, tidak
-dapat dibedakan dari penyusup oleh semua orang yang mengawasi log —
-karena, bagi log, memang itulah mereka.
+> [!WARNING]
+> **Pengujian ulang juga membutuhkan izin.** Memeriksa perbaikan
+> pemilik adalah pengujian lagi, dan membutuhkan otorisasi yang
+> mencakup jendela dan targetnya sendiri — biasanya syarat awal, yang
+> dikonfirmasi, atau izin baru yang lebih kecil. Penguji yang masuk
+> kembali enam bulan kemudian "hanya untuk melihat apakah mereka sudah
+> memperbaikinya," dengan otorisasi yang sudah kedaluwarsa, tidak
+> dapat dibedakan dari penyusup oleh semua orang yang mengawasi log —
+> karena, bagi log, memang itulah mereka.
 
 ## Ruang lingkup: batas tertulis pekerjaan
 
@@ -375,17 +381,18 @@ profesional. Siapa pun yang mengatakan garisnya adalah tentang
 Library ini menyatakan garis hukum dan etika dengan cara yang sama
 di mana-mana, dan bab ini adalah tempat pernyataan itu tinggal:
 
-**Pengetahuan teknik itu netral. Otorisasi tidak.** Mengetahui cara
-kerja kunci adalah pengetahuan. Menggunakan pengetahuan itu pada
-pintu yang tidak berhak Anda buka adalah tindakan, dan tindakan
-itulah yang dinilai hukum dan etika profesional. Setiap teknik di
-repositori ini diajarkan untuk sisi garis yang terotorisasi, dan
-SECURITY.md — kebijakan proyek yang mengikat — membatasi penggunaan
-library pada sistem yang dimiliki operator atau yang secara eksplisit
-terotorisasi untuk diuji olehnya. Menerapkan metodologi di tempat
-lain berada di luar lisensi proyek sekaligus di luar etikanya:
-Muse-Red License sendiri menjadikan penggunaan terotorisasi sebagai
-syarat hibahnya.
+> [!CAUTION]
+> **Gerbangnya:** **Pengetahuan teknik itu netral. Otorisasi tidak.** Mengetahui cara
+> kerja kunci adalah pengetahuan. Menggunakan pengetahuan itu pada
+> pintu yang tidak berhak Anda buka adalah tindakan, dan tindakan
+> itulah yang dinilai hukum dan etika profesional. Setiap teknik di
+> repositori ini diajarkan untuk sisi garis yang terotorisasi, dan
+> SECURITY.md — kebijakan proyek yang mengikat — membatasi penggunaan
+> library pada sistem yang dimiliki operator atau yang secara eksplisit
+> terotorisasi untuk diuji olehnya. Menerapkan metodologi di tempat
+> lain berada di luar lisensi proyek sekaligus di luar etikanya:
+> Muse-Red License sendiri menjadikan penggunaan terotorisasi sebagai
+> syarat hibahnya.
 
 Tiga kualifikasi jujur termasuk di samping pernyataan itu, karena
 guru yang menyembunyikannya mengajarkan sesuatu yang fiktif:
@@ -437,13 +444,14 @@ tidak dapat diandalkan dengan cara yang tidak dapat dilihat oleh
 penulisnya. Daftar temuan — daftar berjalan berisi calon temuan —
 dibuka pada hari pertama, bukan pada waktu pelaporan.
 
-**Stempel waktu, dengan zona waktu.** Setiap artefak yang ditangkap
-diberi tanggal, zona waktunya dinyatakan. Ini terdengar seperti
-kecerewetan hingga dua log dari dua sistem harus disejajarkan untuk
-menyusun ulang sebuah insiden, dan pada titik itu tangkapan layar
-tanpa tanggal menjadi rumor yang disertai gambar. Tanggal dan
-atribusi membuat bukti bertahan menghadapi pertanyaan "apakah Anda
-yakin ini berasal dari sistem *kami*, selama jendela *Anda*?"
+> [!TIP]
+> **Stempel waktu, dengan zona waktu.** Setiap artefak yang ditangkap
+> diberi tanggal, zona waktunya dinyatakan. Ini terdengar seperti
+> kecerewetan hingga dua log dari dua sistem harus disejajarkan untuk
+> menyusun ulang sebuah insiden, dan pada titik itu tangkapan layar
+> tanpa tanggal menjadi rumor yang disertai gambar. Tanggal dan
+> atribusi membuat bukti bertahan menghadapi pertanyaan "apakah Anda
+> yakin ini berasal dari sistem *kami*, selama jendela *Anda*?"
 
 **Dapat direproduksi.** Sebuah hasil dihitung ketika rekan yang
 kompeten yang tidak berada di sana dapat mengikuti langkah yang
@@ -455,15 +463,16 @@ yang jujur menyatakan persis hal itu — pengamatan yang tidak
 tereproduksi dilaporkan sebagai pengamatan, dengan keyakinan yang
 lebih rendah, tidak pernah didandani sebagai temuan yang terbukti.
 
-**Minimum, disunting, dan dapat dipertanggungjawabkan.** Bukti
-membuktikan satu hal; ia bukan panen. Tangkap permintaan dan respons
-yang membuktikan celahnya, sunting — hapus atau samarkan — kata
-sandi, token, dan data pribadi orang nyata dalam salinan yang
-beredar, dan simpan materi mentahnya bersama catatan keterlibatan,
-dengan akses terkendali, selama yang disyaratkan syarat retensi
-keterlibatan. Pembuktian tidak memerlukan penerbitan data pelanggan
-nyata, dan laporan yang melakukannya telah melakukan versi kecil
-dari kerugian yang ia dipekerjakan untuk mencegahnya.
+> [!IMPORTANT]
+> **Minimum, disunting, dan dapat dipertanggungjawabkan.** Bukti
+> membuktikan satu hal; ia bukan panen. Tangkap permintaan dan respons
+> yang membuktikan celahnya, sunting — hapus atau samarkan — kata
+> sandi, token, dan data pribadi orang nyata dalam salinan yang
+> beredar, dan simpan materi mentahnya bersama catatan keterlibatan,
+> dengan akses terkendali, selama yang disyaratkan syarat retensi
+> keterlibatan. Pembuktian tidak memerlukan penerbitan data pelanggan
+> nyata, dan laporan yang melakukannya telah melakukan versi kecil
+> dari kerugian yang ia dipekerjakan untuk mencegahnya.
 
 **Rantai kustodi, sebagai konsep.** Dalam pekerjaan forensik —
 cabang yang memeriksa sistem setelah insiden, sering kali untuk
@@ -479,6 +488,11 @@ ditemukan di dalam kebisingan pengujian — ia memang akan
 dipertanyakan. Skill peninjauan kasus dan bukti di library ini
 mengaudit persis hal ini: validitas ruang lingkup dan ketertelusuran
 bukti.
+
+```mermaid
+flowchart LR
+    A["Bukti: pembuktian yang tertangkap dan dapat diperiksa"] --> B["Temuan: kesimpulan profesional yang dibangun di atas bukti"] --> C["Jalur: arti temuan itu untuk tindakan"]
+```
 
 ## Dari bukti ke temuan ke jalur
 

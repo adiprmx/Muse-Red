@@ -1,7 +1,7 @@
 # Cara Kerja Web
 
 *Anda di sini: Library (batang) — kembali ke [pintu depan Library](README.id.md)*
-**Tingkat: Mulai dari sini** — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
+**Tingkat:** <kbd>Mulai dari sini</kbd> — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
 
 Bab ini menjelaskan apa yang sebenarnya terjadi, langkah demi langkah, dalam beberapa detik antara kamu mengetikkan sebuah alamat di browser dan sebuah halaman muncul di layarmu. Bab ini ditulis untuk orang yang memakai web setiap hari tetapi belum pernah diperlihatkan apa yang ada di balik lantainya. Di akhir bab, kamu akan mampu mengikuti satu permintaan biasa — membuka halaman sebuah toko, misalnya — melewati setiap mesin yang disentuhnya, dan kamu akan memahami mengapa setiap mesin itu juga merupakan tempat di mana sesuatu bisa berjalan salah. Bagian kedua itu penting: hampir semua hal dalam bab-bab keamanan di Library ini terjadi di suatu titik sepanjang perjalanan yang digambarkan bab ini, jadi bab inilah peta tempat seluruh isi buku ini bergantung.
 
@@ -23,7 +23,8 @@ Berikut seluruh rangkaiannya dalam satu napas, sebelum kita melambatkannya:
 
 Setiap langkah memakai seperangkat aturan yang berbeda, dan setiap langkah melibatkan setidaknya satu mesin yang memercayai sesuatu yang dikatakan mesin lain. Pekerjaan keamanan, sebagian besar, adalah studi tentang apa yang terjadi ketika kepercayaan itu salah tempat. Ingatlah kalimat itu; kita akan kembali kepadanya di setiap lompatan.
 
-Satu penyederhanaan yang jujur, ditandai sejak sekarang: bab ini menggambarkan bentuk web modern yang paling umum. Situs-situs nyata bervariasi — sebagian melewati langkah, sebagian menambah langkah — tetapi bentuk di bawah ini adalah bentuk yang harus dipelajari pertama kali, karena semua variasinya adalah variasi *dari bentuk ini*.
+> [!NOTE]
+> Satu penyederhanaan yang jujur, ditandai sejak sekarang: bab ini menggambarkan bentuk web modern yang paling umum. Situs-situs nyata bervariasi — sebagian melewati langkah, sebagian menambah langkah — tetapi bentuk di bawah ini adalah bentuk yang harus dipelajari pertama kali, karena semua variasinya adalah variasi *dari bentuk ini*.
 
 ## Browser: jauh lebih dari sekadar jendela
 
@@ -58,7 +59,7 @@ Kedua, **potongan skrip adalah kode yang berjalan di mesinmu.** Sebuah skrip bis
 
 Ketiga, **aturan perakitannya adalah batas keamanan.** Karena potongan dari banyak asal digabungkan menjadi satu halaman, browser harus memutuskan apa yang boleh dilihat dan disentuh setiap potongan. Hukum intinya — kode dari satu asal tidak boleh begitu saja membaca halaman dan data milik asal lain di dalam browsermu — disebut **kebijakan same-origin** (same-origin policy), dan sebagian mengejutkan besar dari keamanan web adalah menegakkannya, mengakalinya secara sengaja (dengan mekanisme izin yang akan kamu temui nanti), atau mengeksploitasi tempat-tempat di mana sebuah situs secara tidak sengaja membebaskan dirinya dari hukum itu.
 
-Simpan gambaran ini: browsermu tidak sedang menayangkan sebuah halaman kepadamu. Ia *membangun* satu halaman, secara langsung, dari potongan-potongan yang dikirim banyak pihak, sebagian di antaranya adalah program. Semua hal di cabang web mengikuti dari sini.
+> Simpan gambaran ini: browsermu tidak sedang menayangkan sebuah halaman kepadamu. Ia *membangun* satu halaman, secara langsung, dari potongan-potongan yang dikirim banyak pihak, sebagian di antaranya adalah program. Semua hal di cabang web mengikuti dari sini.
 
 ## Alamat itu sendiri: membaca sebuah URL
 
@@ -89,7 +90,7 @@ Ketika browsermu membutuhkan nomor untuk `www.example-shop.com`, inilah yang ter
 
 1. **Browsermu memeriksa buku catatannya sendiri dulu.** Jika ia mencari nama ini semenit yang lalu, ia mengingat jawabannya untuk sementara dan melewati seluruh proses. Berkas-berkas situs yang sudah ada di mesinmu juga bisa membawa petunjuk.
 2. **Sistem operasi komputermu memeriksa buku catatannya berikutnya.** Komputermu (Windows, macOS, Linux, sistem ponselmu) menyimpan cache bersama berisi jawaban-jawaban terbaru, ditambah satu berkas kecil berisi entri permanen yang ditulis tangan.
-3. **Komputermu bertanya kepada sebuah resolver.** *Resolver* adalah layanan bantuan direktori, biasanya dijalankan oleh penyedia internetmu atau oleh perusahaan yang resolvernya kamu (atau routermu) pilih. Komputermu mengirimkan pertanyaan kepadanya: "Nomor apa yang dimiliki `www.example-shop.com`?"
+3. **Komputermu bertanya kepada sebuah resolver.** <mark>Resolver</mark> adalah layanan bantuan direktori, biasanya dijalankan oleh penyedia internetmu atau oleh perusahaan yang resolvernya kamu (atau routermu) pilih. Komputermu mengirimkan pertanyaan kepadanya: "Nomor apa yang dimiliki `www.example-shop.com`?"
 4. **Resolver melakukan pekerjaan kakinya.** Jika ia belum tahu, ia bertanya kepada rantai direktori yang makin spesifik. Pertama, salah satu server **root** dunia — puncak direktori — yang tidak tahu jawabannya tetapi tahu siapa yang menyimpan daftar untuk `.com`. Lalu direktori `.com` itu, yang tahu siapa yang menyimpan daftar untuk `example-shop.com`. Lalu server direktori milik toko itu sendiri, yang akhirnya memberikan nomor sebenarnya.
 5. **Jawabannya berjalan kembali, dengan waktu kedaluwarsa.** Setiap jawaban membawa **TTL** (time to live — berapa detik jawaban itu boleh disimpan sebelum bertanya lagi). Resolvermu dan komputermu menyimpan jawaban itu selama itu, itulah sebabnya pekerjaan kaki lengkap hanya terjadi sesekali.
 
@@ -281,7 +282,8 @@ Baris yang diawali `>` adalah apa yang dikirim curl (permintaanmu, lengkap denga
 curl -I https://example.com/
 ```
 
-Itu memakai metode `HEAD` dari daftar di atas, itulah sebabnya jawabannya punya header dan tanpa body halaman. Kedua perintah ini adalah mikroskop tempat sebagian besar cabang web Library ini dibangun: sebelum memercayai klaim apa pun tentang apa yang dilakukan sebuah server, kamu bisa menyaksikannya melakukannya.
+> [!TIP]
+> Itu memakai metode `HEAD` dari daftar di atas, itulah sebabnya jawabannya punya header dan tanpa body halaman. Kedua perintah ini adalah mikroskop tempat sebagian besar cabang web Library ini dibangun: sebelum memercayai klaim apa pun tentang apa yang dilakukan sebuah server, kamu bisa menyaksikannya melakukannya.
 
 Bagi pembaca yang belum bisa menjalankannya sekarang, berikut bentuk dari apa yang dicetak `curl -v`, dipangkas dan diberi catatan. Angka dan tanggalmu akan berbeda; strukturnya tidak:
 
@@ -381,7 +383,13 @@ Presisi di sini mencegah kebingungan bertahun-tahun, jadi mari kita tepat.
 
 **TLS tidak membuat situs itu sendiri bisa dipercaya.** Situs penipuan bisa memperoleh sertifikat yang sepenuhnya sah untuk namanya sendiri — sertifikat membuktikan kendali atas sebuah nama, bukan kejujuran — itulah sebabnya ikon gembok berarti "percakapan ini privat," tidak pernah "situs ini aman." TLS juga tidak melindungi data *sebelum* dikirim atau *setelah* tiba: halaman jahat diantarkan ke browsermu dengan enkripsi setia yang sama seperti halaman baik, dan informasi yang kamu ketik ke sebuah halaman bisa dikirim oleh kode halaman itu ke mana pun penulisnya kehendaki — lewat koneksi terenkripsi yang sepenuhnya sah. Ia tidak menyembunyikan *situs mana* yang kamu kunjungi dari pengamat jaringan (namanya diungkapkan selama penyiapan, dan alamat yang kamu hubungi terlihat secara desain), walau ia menyembunyikan halaman mana di situs itu yang kamu baca dan apa yang kamu lakukan di sana. Dan ia tidak melakukan apa pun terhadap perilaku server itu sendiri: toko di ujung sana tetap menerima rincianmu dalam bentuk polos, karena memang harus, agar bisa melayanimu. Apa yang dilakukannya dengan rincian itu adalah urusan kodenya dan karakternya, bukan urusan TLS.
 
-Pegang bentuk ini: **enkripsi menjawab "bisakah siapa pun di tengah membaca atau mengubah ini?" Ia tidak pernah menjawab "haruskah aku memercayai pihak di ujung sana?"** Mencampuradukkan dua pertanyaan itu adalah salah satu kesalahan pemula yang paling umum, dan yang menguntungkan bagi para penipu.
+> [!WARNING]
+> Pegang bentuk ini: **enkripsi menjawab "bisakah siapa pun di tengah membaca atau mengubah ini?" Ia tidak pernah menjawab "haruskah aku memercayai pihak di ujung sana?"** Mencampuradukkan dua pertanyaan itu adalah salah satu kesalahan pemula yang paling umum, dan yang menguntungkan bagi para penipu.
+
+```mermaid
+flowchart TD
+    A["Perangkat dan browsermu"] --> B["DNS"] --> C["Tepi CDN"] --> D["Pintu depan: reverse proxy dan penyeimbang beban"] --> E["Server aplikasi"] --> F["Basis data"]
+```
 
 ## Satu permintaan, dari ujung ke ujung: perjalanan lengkap
 
@@ -443,6 +451,11 @@ Mengajar sebagian adalah membuang gambaran yang salah. Berikut yang paling ingin
 - **"Permintaanku langsung pergi ke perusahaan."** Ia melewati resolver, para pembawa, biasanya CDN, dan pintu depan sebelum mencapai apa pun yang ditulis perusahaan, dan jawabannya sering disajikan oleh cache dan tidak pernah mencapai perusahaan sama sekali.
 - **"Mode penyamaran membuatku anonim."** Mode penjelajahan privat terutama menghentikan browser menyimpan catatan lokal setelah kamu menutupnya. Jaringan, situs, dan buku besar mereka melihatmu persis seperti sebelumnya.
 - **"Port dan alamat adalah identitas."** Alamat IP mengidentifikasi titik koneksi pada satu momen — sering dibagi oleh rumah tangga, kantor, atau ribuan pelanggan sebuah operator — bukan seseorang. Nomor port adalah klaim tentang sebuah layanan, bukan buktinya.
+
+```diff
+- "Gembok berarti situs aman."
++ Gembok berarti percakapannya privat dan ujung sana memegang sertifikat untuk nama yang kamu ketik
+```
 
 ## Bab ini dalam satu halaman
 

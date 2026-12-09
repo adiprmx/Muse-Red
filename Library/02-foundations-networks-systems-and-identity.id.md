@@ -1,7 +1,7 @@
 # Jaringan, Sistem, dan Identitas
 
 *Anda di sini: Library (batang) — kembali ke [pintu depan Library](README.id.md)*
-**Tingkat: Mulai dari sini** — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
+**Tingkat:** <kbd>Mulai dari sini</kbd> — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
 
 Bab sebelumnya mengikuti sebuah permintaan melintasi web. Bab ini mundur selangkah dan bertanya apa yang dilintasi permintaan itu, ke apa ia tiba, dan bagaimana mesin di kedua ujung tahu *siapa yang meminta*. Itu adalah tiga fondasi terpisah — jaringan (keterhubungannya), sistem (mesinnya sendiri), dan identitas (representasi orang di dalam mesin) — dan hampir setiap topik keamanan di Library ini berdiri di atas setidaknya satu di antaranya. Kita akan membangun masing-masing dari tanah, dalam bahasa sederhana, lalu menyatukannya menjadi gambaran sebuah organisasi nyata: sebuah kantor, komputer-komputernya, orang-orangnya, dan garis kepercayaan di antara mereka.
 
@@ -11,7 +11,7 @@ Bab sebelumnya mengikuti sebuah permintaan melintasi web. Bab ini mundur selangk
 
 ## Satu kata yang akan dipakai bab ini dengan hati-hati: kepercayaan
 
-Satu kata melakukan lebih banyak pekerjaan dalam keamanan daripada kata lain mana pun, dan lebih banyak kerusakan ketika dipakai secara longgar: **kepercayaan** (trust). Di Library ini ia punya makna presisi. Memercayai sesuatu berarti *bergantung pada perilakunya demi keselamatanmu* — tidak lebih hangat dan tidak lebih kabur dari itu. Browsermu memercayai jawaban DNS dalam arti ia akan bertindak berdasarkan jawaban itu. Basis data memercayai aplikasi dalam arti ia akan menjawab pertanyaan-pertanyaannya. Kamu memercayai layar kunci ponselmu dalam arti keselamatan akun-akunmu bergantung pada ia bertahan.
+Satu kata melakukan lebih banyak pekerjaan dalam keamanan daripada kata lain mana pun, dan lebih banyak kerusakan ketika dipakai secara longgar: <mark>kepercayaan</mark> (trust). Di Library ini ia punya makna presisi. Memercayai sesuatu berarti *bergantung pada perilakunya demi keselamatanmu* — tidak lebih hangat dan tidak lebih kabur dari itu. Browsermu memercayai jawaban DNS dalam arti ia akan bertindak berdasarkan jawaban itu. Basis data memercayai aplikasi dalam arti ia akan menjawab pertanyaan-pertanyaannya. Kamu memercayai layar kunci ponselmu dalam arti keselamatan akun-akunmu bergantung pada ia bertahan.
 
 Dinyatakan begitu, beberapa kalimat rakyat pun larut. "Zero trust" tidak bisa berarti *tidak memercayai apa pun* — sistem yang tidak memercayai apa pun tidak bisa bertindak sama sekali. Ia berarti: *jadikan setiap ketergantungan eksplisit, verifikasi apa yang bisa diverifikasi pada momen pemakaian, dan berikan setiap ketergantungan ruang lingkup terkecil yang bekerja.* "Jaringan tepercaya" tidak bisa berarti *jaringan yang penghuninya baik* — ia hanya bisa berarti *jaringan yang lalu lintasnya telah kita putuskan, mungkin dengan malas, untuk tidak diverifikasi lebih jauh.* Dan "percayalah padaku" dari vendor mana pun terurai menjadi pertanyaan konkret yang kini bisa diajukan pemula: *untuk apa, tepatnya, aku akan bergantung padamu — dan apa yang terjadi padaku ketika itu gagal?*
 
@@ -200,7 +200,8 @@ Dua pelajaran hidup di sini. Pertama, izin diperiksa begitu konstan sehingga mer
 
 ### Pengguna mesin: akun, dan satu akun yang mengungguli semua
 
-Sistem operasi mengenali **akun pengguna**: identitas bernama, masing-masing dengan berkasnya sendiri, izinnya sendiri, pandangannya sendiri tentang mesin. Ketika "kamu" masuk ke laptopmu, mesin sebenarnya berkata: *proses yang dimulai dalam sesi ini akan bertindak sebagai akun ini, dan sistem izin akan menilai mereka berdasarkan itu.* Program yang kamu jalankan mewarisi kekuasaanmu — tidak lebih, dan yang penting, tidak kurang. Program jahat yang kamu tertipu untuk menjalankannya tidak perlu melanggar aturan apa pun untuk membaca dokumenmu: ia *adalah* kamu, sejauh yang diketahui lemari arsip. Satu fakta itu menjelaskan mayoritas kompromi komputer sehari-hari.
+> [!WARNING]
+> Sistem operasi mengenali **akun pengguna**: identitas bernama, masing-masing dengan berkasnya sendiri, izinnya sendiri, pandangannya sendiri tentang mesin. Ketika "kamu" masuk ke laptopmu, mesin sebenarnya berkata: *proses yang dimulai dalam sesi ini akan bertindak sebagai akun ini, dan sistem izin akan menilai mereka berdasarkan itu.* Program yang kamu jalankan mewarisi kekuasaanmu — tidak lebih, dan yang penting, tidak kurang. Program jahat yang kamu tertipu untuk menjalankannya tidak perlu melanggar aturan apa pun untuk membaca dokumenmu: ia *adalah* kamu, sejauh yang diketahui lemari arsip. Satu fakta itu menjelaskan mayoritas kompromi komputer sehari-hari.
 
 Berdiri terpisah dari akun biasa adalah **administrator** — di Windows, Administrator dan prompt elevasi yang bertanya "izinkan program ini membuat perubahan?"; di Linux dan macOS, akun bernama **root**, dan mekanisme `sudo` yang meminjamkan kekuasaannya sebentar. Akun ini mengungguli sistem izin itu sendiri: ia bisa membaca setiap berkas, mengubah setiap aturan, memasang bagian baru dari sistem operasi. Karena itu pekerjaan biasa dilakukan dari akun biasa, dengan elevasi diminta hanya ketika dibutuhkan — hak istimewa terkecil lagi, kini dalam bentuknya yang paling berdampak, karena perbedaan antara "penyerang menjadi aku" dan "penyerang menjadi tuan tanah" adalah perbedaan antara hari yang buruk dan mesin yang hilang.
 
@@ -265,7 +266,8 @@ Dua pekerjaan terus-menerus dicampuradukkan dalam percakapan sehari-hari, dan ti
 - **Autentikasi** (authentication) — membuktikan kamu adalah orang yang menjadi pemilik akun. "Kamu siapa, dan buktikan." (Para profesional menyingkatnya *AuthN*.)
 - **Otorisasi** (authorization) — memutuskan apa yang boleh dilakukan identitas yang terbukti itu. "Sekarang kami tahu kamu siapa, apa yang boleh kamu sentuh?" (*AuthZ*.)
 
-Bab 01 sudah menyelundupkan perbedaan ini melewatimu: status `401` berarti autentikasi hilang; `403` berarti autentikasi berhasil dan otorisasi gagal. Pemisahan itu penting karena keduanya gagal secara berbeda, diperbaiki secara berbeda, dan diserang secara berbeda. Sistem bisa mengautentikasimu tanpa cacat dan mengotorisasimu secara bencana — membiarkan setiap pengguna yang terbukti membaca catatan semua orang — dan judul berita tetap akan menyebutnya "masalah login." Bukan. Belajarlah bertanya, tentang kegagalan identitas apa pun: *pekerjaan mana dari keduanya yang salah?*
+> [!TIP]
+> Bab 01 sudah menyelundupkan perbedaan ini melewatimu: status `401` berarti autentikasi hilang; `403` berarti autentikasi berhasil dan otorisasi gagal. Pemisahan itu penting karena keduanya gagal secara berbeda, diperbaiki secara berbeda, dan diserang secara berbeda. Sistem bisa mengautentikasimu tanpa cacat dan mengotorisasimu secara bencana — membiarkan setiap pengguna yang terbukti membaca catatan semua orang — dan judul berita tetap akan menyebutnya "masalah login." Bukan. Belajarlah bertanya, tentang kegagalan identitas apa pun: *pekerjaan mana dari keduanya yang salah?*
 
 ### Kata sandi: rahasia bersama, dan batas jujurnya
 
@@ -333,7 +335,7 @@ Pengaturan itu disebut **federasi**: sistem-sistem terpisah yang sepakat memerca
 
 Bab 01 berakhir dengan sebuah tiket; bab ini kini bisa menyatakan secara presisi apa tiket itu dalam istilah identitas. Sesi adalah apa yang terjadi *setelah* autentikasi berhasil: buktinya (kata sandi, MFA, passkey) ditukar satu kali dengan token portabel, dan keputusan otorisasi selama sisa kunjungan dibuat berdasarkan identitas yang dinamai token itu. Pemisahan itu punya konsekuensi mendalam yang jarang dilihat pemula dinyatakan secara sederhana:
 
-**Autentikasi adalah peristiwa; otorisasi adalah proses; sesi adalah jembatan yang paling suka dicuri penyerang, karena ia membiarkan mereka melewati peristiwanya sama sekali.**
+> **Autentikasi adalah peristiwa; otorisasi adalah proses; sesi adalah jembatan yang paling suka dicuri penyerang, karena ia membiarkan mereka melewati peristiwanya sama sekali.**
 
 Pemancing harus mengalahkan peristiwanya — kata sandi, prompt, MFA. Pencuri sesi hanya membutuhkan artefak yang dihasilkan peristiwa itu, disalin dari penyimpanan browser atau baris log yang ceroboh, dan sistem akan memperlakukan salinan itu sebagai orangnya selama sesi itu hidup. Inilah sebabnya masa hidup sesi, bendera tiket (bab 01 `HttpOnly`, `Secure`, `SameSite`), dan pencabutan saat pergi (disiplin kepergian bab ini) adalah kontrol identitas dan bukan trivia browser — dan mengapa cabang identitas memberikan keamanan sesi dan cookie babnya sendiri di antara skill-skill.
 
@@ -387,13 +389,19 @@ Untuk membuat susunan itu konkret, berikut lingkungan yang sama dibaca sebagai p
 | Sistem | Apa yang berjalan, di setiap mesin, dan haruskah ia berjalan? Akun apa saja yang ada, dan seluas apa kekuasaan mereka? Apa yang bisa disentuh akun setiap layanan? Adakah sesuatu yang bisa dibaca semua orang padahal seharusnya tidak? |
 | Identitas | Siapa semua orang (dan program) yang punya akun? Bagaimana mereka membuktikan diri, dan seberapa kuat buktinya? Masing-masing diotorisasi untuk apa — dan apakah daftar itu ditinjau, atau hanya ditumpuk? Ketika seseorang pergi, apa tepatnya yang terjadi, dan seberapa cepat? |
 
-Perhatikan bahwa tidak satu pun dari pertanyaan ini mensyaratkan penyerang hadir. Pekerjaan keamanan kebanyakan adalah ini: pengauditan terus-menerus dan tidak glamor atas jawaban sendiri. Bagian dramatis dari profesi ini — respons insiden, pengujian, emulasi lawan, pokok bahasan sebagian besar skill Library ini — adalah apa yang terjadi ketika pertanyaan tetap diajukan *oleh peristiwa* alih-alih oleh tim.
+> [!IMPORTANT]
+> Perhatikan bahwa tidak satu pun dari pertanyaan ini mensyaratkan penyerang hadir. Pekerjaan keamanan kebanyakan adalah ini: pengauditan terus-menerus dan tidak glamor atas jawaban sendiri. Bagian dramatis dari profesi ini — respons insiden, pengujian, emulasi lawan, pokok bahasan sebagian besar skill Library ini — adalah apa yang terjadi ketika pertanyaan tetap diajukan *oleh peristiwa* alih-alih oleh tim.
 
 Perlu dikatakan juga, apa pekerjaan ini *bukan*, karena bab-bab fondasi adalah tempat yang tepat untuk memensiunkan versi filmnya:
 
 - Ia kebanyakan bukan membobol masuk. Pengujian berizin — kerajinan Library ini — adalah fraksi kecil dan disengaja dari pekerjaan keamanan, dilakukan untuk *menemukan* jawaban yang salah atas pertanyaan tetap sebelum peristiwa melakukannya.
 - Ia bukan produk. Setiap kontrol di bab ini adalah keputusan yang dipelihara orang; alat menegakkan dan mengamati, tetapi kebijakan, tinjauan, dan proses kepergian yang segera adalah kebiasaan organisasional, tidak bisa dibeli dari siapa pun.
 - Ia tidak selesai. Jawaban setiap lapisan membusuk — buku aturan menumpuk, izin menyimpang, layanan baru muncul — dengan laju yang ditentukan oleh seberapa cepat organisasi berubah. Pekerjaan ini adalah praktik, seperti akuntansi atau kebersihan, dan bab-bab di depan mengasumsikan pembaca yang sudah berdamai dengan itu.
+
+```mermaid
+flowchart TD
+    A["08:55 — Sari membuka laptopnya di rumah"] --> B["08:56 — Laptop bergabung ke Wi-Fi rumahnya"] --> C["08:57 — Ia memulai terowongan perusahaan"] --> D["08:59 — Ia membuka folder keuangan"] --> E["09:02 — Ia membuka folder teknik karena penasaran"] --> F["09:04 — Kolega yang dipancing mencoba folder keuangan yang sama"]
+```
 
 ## Satu pagi biasa, dibaca tiga arah
 
@@ -421,6 +429,11 @@ Tidak ada pagi ini yang eksotis, dan itulah intinya: tiga lapisan bukanlah diagr
 - **"Penyedia cloud menangani keamanan sekarang."** Penyedia menangani lapisan *miliknya* — gedung, hypervisor, kain penghubung. Akunmu, izinmu, buku aturanmu, dan disiplin identitasmu pindah rumah; mereka tidak pensiun.
 - **"Kami lulus audit, jadi kami aman."** Audit mengambil sampel jawaban atas pertanyaan tetap pada satu momen. Penumpukan, penyimpangan, dan cacat baru berlanjut keesokan paginya. Keamanan adalah penanyaan terus-menerus, bukan sertifikat di dinding.
 - **"Orang kami tidak akan pernah tertipu itu."** Nyaris celaka di bab ini dimulai dengan seseorang yang tertipu persis itu. Desain yang mensyaratkan kesempurnaan manusia bukanlah desain; mereka adalah harapan dengan anggaran.
+
+```diff
+- "NAT adalah firewall-ku."
++ NAT berbagi alamat; kesunyian ke dalamnya adalah efek samping
+```
 
 ## Bab ini dalam satu halaman
 

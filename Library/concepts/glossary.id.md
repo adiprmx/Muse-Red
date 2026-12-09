@@ -2,7 +2,7 @@
 
 *Anda di sini: Library ▸ Konsep — naik ke [indeks Konsep](README.id.md) · [pintu depan Library](../README.id.md)*
 
-**Tingkat: Mulai dari sini** — kamus pohon ini; ditulis untuk semua pembaca, dari hari pertama sampai ahli.
+**Tingkat:** <kbd>Mulai dari sini</kbd> — kamus pohon ini; ditulis untuk semua pembaca, dari hari pertama sampai ahli.
 
 Setiap bidang punya kata-kata yang maknanya lebih dalam daripada kesan pertamanya. Glosarium ini adalah kamus bersama Library: setiap istilah didefinisikan dengan kata-kata sederhana terlebih dahulu, lalu ditegaskan dengan presisi, dan sebagian besar entri menyebutkan kesalahpahaman yang paling sering menjebak pemula. Anda tidak membacanya dari depan ke belakang — Anda tiba di sini dari bab yang memakai kata yang ingin Anda pastikan maknanya, membaca entrinya, lalu kembali dengan kata itu bekerja untuk Anda.
 
@@ -12,13 +12,14 @@ Setiap bidang punya kata-kata yang maknanya lebih dalam daripada kesan pertamany
 
 Istilah dikelompokkan menurut jenis pekerjaan tempatnya berada, dalam urutan yang biasanya ditemui pendatang baru: cara kerja komputer dan web, cara kerja identitas dan akses, lalu menyerang, bertahan, membongkar program, dan terakhir bahasa risiko dan aturan. Di dalam satu kelompok, entri berjalan dari yang sehari-hari menuju yang khusus. Entri yang ditandai *bidang ini memakai kata ini dalam dua arti* bukanlah penghindaran — sebagian istilah memang membawa dua makna dalam pemakaian profesional, dan mengetahui keduanya adalah pengetahuan yang benar.
 
-Rujukan silang dalam huruf miring menunjuk ke entri lain dalam glosarium ini. Baris *Di mana ini penting* di akhir banyak entri menunjuk ke bagian Library atau Skills tempat istilah itu bekerja nyata.
+> [!TIP]
+> Rujukan silang dalam huruf miring menunjuk ke entri lain dalam glosarium ini. Baris *Di mana ini penting* di akhir banyak entri menunjuk ke bagian Library atau Skills tempat istilah itu bekerja nyata.
 
 ## Dasar-dasar komputasi dan web
 
 ### Program and process
 
-*Program* adalah instruksi-instruksi, tersimpan dalam sebuah berkas, tidak melakukan apa-apa. *Process* (proses) adalah program itu selagi berjalan: sistem operasi telah memuatnya ke memori, memberinya sumber daya, dan sedang menjalankan instruksinya. Program yang sama dapat berjalan sebagai beberapa proses sekaligus, seperti resep yang sama dimasak di beberapa dapur. Pemula sering memakai kedua kata ini bergantian; perbedaannya penting begitu Anda bertanya apa yang sedang dilakukan sesuatu yang berjalan, karena hanya proses yang bertindak.
+<mark>Program</mark> adalah instruksi-instruksi, tersimpan dalam sebuah berkas, tidak melakukan apa-apa. *Process* (proses) adalah program itu selagi berjalan: sistem operasi telah memuatnya ke memori, memberinya sumber daya, dan sedang menjalankan instruksinya. Program yang sama dapat berjalan sebagai beberapa proses sekaligus, seperti resep yang sama dimasak di beberapa dapur. Pemula sering memakai kedua kata ini bergantian; perbedaannya penting begitu Anda bertanya apa yang sedang dilakukan sesuatu yang berjalan, karena hanya proses yang bertindak.
 
 *Di mana ini penting:* di mana-mana — analisis dinamis, respons insiden, dan administrasi sistem semuanya berbicara tentang proses, bukan program, ketika sesuatu sedang terjadi.
 

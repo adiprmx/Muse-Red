@@ -1,6 +1,6 @@
 # Tentang Library Ini
 *Anda di sini: Library (batang) — kembali ke [pintu depan Library](README.id.md)*
-**Tingkat: Mulai dari sini** — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
+**Tingkat:** <kbd>Mulai dari sini</kbd> — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
 
 Bab ini adalah pintu depan di balik pintu depan. Bab ini
 menjelaskan, dengan bahasa sehari-hari, apa itu Muse-Red, mengapa
@@ -40,15 +40,15 @@ sebuah sistem dibangun atau diatur yang memungkinkan seseorang
 melakukan sesuatu yang seharusnya tidak pernah bisa mereka lakukan
 — membaca pesan orang lain, mengubah harga, membuka pintu yang
 terkunci. Kata formal untuk kelemahan semacam itu adalah
-**kerentanan** (vulnerability), dan artinya selalu tepat seperti
+<mark>kerentanan</mark> (vulnerability), dan artinya selalu tepat seperti
 itu: celah yang dapat digunakan oleh orang yang salah, dengan cara
 yang salah.
 
-Pekerjaan keamanan adalah pekerjaan menemukan celah-celah itu
-sebelum orang yang salah menemukannya, membuktikan bahwa celah itu
-nyata, menjelaskannya dengan jelas, dan membantu memperbaikinya.
-Itulah keseluruhan subjek library ini; segala hal lainnya adalah
-detail di bawah satu kalimat tersebut.
+> Pekerjaan keamanan adalah pekerjaan menemukan celah-celah itu
+> sebelum orang yang salah menemukannya, membuktikan bahwa celah itu
+> nyata, menjelaskannya dengan jelas, dan membantu memperbaikinya.
+> Itulah keseluruhan subjek library ini; segala hal lainnya adalah
+> detail di bawah satu kalimat tersebut.
 
 Dua fakta membuat pekerjaan ini tidak biasa, dan keduanya membentuk
 segala hal yang dilakukan Muse-Red:
@@ -230,10 +230,11 @@ menggantikan yang lain:
   dahulu, bukti selalu, pelaporan jujur di akhir. Nilai-nilainya
   sama, ditulis untuk pembaca yang berbeda.
 
-Bayangkan sebuah rumah sakit: skill adalah manual bedahnya, ditulis
-untuk tangan terlatih; Library adalah sekolah kedokteran di
-sebelahnya. Sistem kesehatan membutuhkan kedua bangunan itu. Begitu
-pula repositori ini.
+> [!NOTE]
+> Bayangkan sebuah rumah sakit: skill adalah manual bedahnya, ditulis
+> untuk tangan terlatih; Library adalah sekolah kedokteran di
+> sebelahnya. Sistem kesehatan membutuhkan kedua bangunan itu. Begitu
+> pula repositori ini.
 
 ## Seorang guru untuk semua orang: desain dua khalayak
 
@@ -332,9 +333,15 @@ Tiga aturan mengatur pertumbuhan pohon ini:
    atau mencabut apa yang sudah tumbuh — seperti pohon sungguhan,
    batangnya tidak bergerak ketika daun baru membuka.
 
-Posisi Anda disebutkan di bagian atas setiap bab — bab ini dimulai
-dengan "Library (batang)" — sehingga Anda selalu tahu seberapa dalam
-Anda berada di dalam pohon ini.
+> [!NOTE]
+> Posisi Anda disebutkan di bagian atas setiap bab — bab ini dimulai
+> dengan "Library (batang)" — sehingga Anda selalu tahu seberapa dalam
+> Anda berada di dalam pohon ini.
+
+```mermaid
+flowchart LR
+    A["Katalog: daftar utama"] --> B["Router: SKILL.md akar"] --> C["Validator: pemeriksa"] --> D["CI: pemeriksa yang bertugas"]
+```
 
 ## Mesin di baliknya: katalog, router, validator, CI
 
@@ -467,14 +474,17 @@ untuk mendeteksinya, dan peneliti yang melaporkan celah agar celah
 itu diperbaiki. Segala hal di sini ditulis untuk tujuan topi putih —
 pengujian terotorisasi, emulasi adversary (melatih serangan yang
 realistis, dengan izin, agar pertahanannya dapat diukur), dan
-pertahanan itu sendiri. Pernyataan yang mengikat adalah SECURITY.md:
-library ini untuk sistem yang Anda miliki, sistem yang Anda miliki
-izin tertulis eksplisit untuk mengujinya, program bug bounty di
-dalam ruang lingkup yang diterbitkannya (program di mana perusahaan
-mengundang publik untuk menemukan celah pada sistem yang disebutkan
-dan membayar imbalan untuk laporan yang sah), penelitian di
-lingkungan terkendali, dan kompetisi latihan. Penggunaan terhadap
-target lain adalah penyalahgunaan, tanpa pengecualian.
+pertahanan itu sendiri.
+
+> [!CAUTION]
+> **Gerbangnya:** Pernyataan yang mengikat adalah SECURITY.md:
+> library ini untuk sistem yang Anda miliki, sistem yang Anda miliki
+> izin tertulis eksplisit untuk mengujinya, program bug bounty di
+> dalam ruang lingkup yang diterbitkannya (program di mana perusahaan
+> mengundang publik untuk menemukan celah pada sistem yang disebutkan
+> dan membayar imbalan untuk laporan yang sah), penelitian di
+> lingkungan terkendali, dan kompetisi latihan. Penggunaan terhadap
+> target lain adalah penyalahgunaan, tanpa pengecualian.
 
 **Topi abu-abu** (gray hat) menamai wilayah tengah yang jujur, dan
 library ini menolak berpura-pura wilayah itu tidak ada. Peneliti
@@ -606,6 +616,11 @@ ketiga.
   pohon terus bertumbuh seiring bidangnya bertumbuh; bab yang belum
   ada adalah tempat yang ditandai untuk pertumbuhan, bukan celah
   yang disembunyikan dari Anda.
+
+```diff
+- Ia bukan izin. Memiliki library ini tidak mengotorisasi apa pun.
++ Izin hanya datang dari pemilik sistem, kontrak, atau ruang lingkup program yang diterbitkan — tidak pernah dari sebuah buku, termasuk buku ini.
+```
 
 ## Lebih dalam: mengapa mesin kejujuran lebih penting daripada ukuran
 

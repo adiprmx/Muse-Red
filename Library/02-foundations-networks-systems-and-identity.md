@@ -1,7 +1,7 @@
 # Networks, Systems, and Identity
 
 *You are here: Library (trunk) — back to the [Library front door](README.md)*
-**Level: Start here** — written for a reader with no security background at all.
+**Level:** <kbd>Start here</kbd> — written for a reader with no security background at all.
 
 The previous chapter followed a request across the web. This one steps back and asks what the request was travelling *through*, what it arrived *at*, and how the machines at both ends knew *who was asking*. Those are three separate foundations — networks (the connectedness), systems (the machines themselves), and identity (the representation of people inside machines) — and nearly every security topic in this Library stands on at least one of them. We will build each one from the ground up, in plain language, and then put them together into the picture of a real organisation: an office, its computers, its people, and the lines of trust between them.
 
@@ -11,7 +11,7 @@ The previous chapter followed a request across the web. This one steps back and 
 
 ## A word this chapter will use carefully: trust
 
-One word does more work in security than any other, and more damage when used loosely: **trust**. In this Library it has a precise meaning. To trust something is to *depend on its behaviour for your safety* — nothing warmer and nothing vaguer. Your browser trusts the DNS answer in the sense that it will act on it. A database trusts the application in the sense that it will answer its questions. You trust your phone's lock screen in the sense that your accounts' safety depends on it holding.
+One word does more work in security than any other, and more damage when used loosely: <mark>trust</mark>. In this Library it has a precise meaning. To trust something is to *depend on its behaviour for your safety* — nothing warmer and nothing vaguer. Your browser trusts the DNS answer in the sense that it will act on it. A database trusts the application in the sense that it will answer its questions. You trust your phone's lock screen in the sense that your accounts' safety depends on it holding.
 
 Stated that way, several folk-sentences dissolve. "Zero trust" cannot mean *trust nothing* — a system that trusted nothing could not act at all. It means: *make every dependence explicit, verify what can be verified at the moment of use, and grant each dependence the smallest scope that works.* "Trusted network" cannot mean *a network whose occupants are good* — it can only mean *a network whose traffic we have decided, perhaps lazily, not to verify further.* And "trust me" from any vendor resolves into a concrete question a beginner can now ask: *what, exactly, will I be depending on you for — and what happens to me when it fails?*
 
@@ -200,7 +200,8 @@ Two lessons live here. First, permissions are checked so constantly that they be
 
 ### Users of the machine: accounts, and the one account that outranks all
 
-An operating system recognises **user accounts**: named identities, each with its own files, its own permissions, its own view of the machine. When "you" log in to your laptop, the machine is really saying: *processes started in this session will act as this account, and the permission system will judge them by it.* The programs you run inherit your powers — no more, and importantly, no less. A malicious program you are tricked into running does not need to break any rule to read your documents: it *is* you, as far as the filing cabinet is concerned. That single fact explains the majority of everyday computer compromise.
+> [!WARNING]
+> An operating system recognises **user accounts**: named identities, each with its own files, its own permissions, its own view of the machine. When "you" log in to your laptop, the machine is really saying: *processes started in this session will act as this account, and the permission system will judge them by it.* The programs you run inherit your powers — no more, and importantly, no less. A malicious program you are tricked into running does not need to break any rule to read your documents: it *is* you, as far as the filing cabinet is concerned. That single fact explains the majority of everyday computer compromise.
 
 Standing apart from ordinary accounts is the **administrator** — on Windows, the Administrator and the elevation prompt that asks "allow this program to make changes?"; on Linux and macOS, the account called **root**, and the `sudo` mechanism that lends its powers briefly. This account outranks the permission system itself: it can read every file, change every rule, install new parts of the operating system. Ordinary work is therefore done from ordinary accounts, with elevation requested only when needed — least privilege again, now in its most consequential form, because the difference between "attacker became me" and "attacker became the landlord" is the difference between a bad day and a lost machine.
 
@@ -265,7 +266,8 @@ Two jobs are constantly confused in everyday speech, and this chapter's most imp
 - **Authentication** — proving you are the person the account belongs to. "Who are you, and prove it." (Professionals shorten it to *AuthN*.)
 - **Authorization** — deciding what that proven identity is allowed to do. "Now that we know who you are, what may you touch?" (*AuthZ*.)
 
-Chapter 01 already smuggled this distinction past you: status `401` means authentication is missing; `403` means authentication succeeded and authorization failed. The separation matters because the two fail differently, are fixed differently, and are attacked differently. A system can authenticate you flawlessly and authorize you disastrously — letting every proven user read everyone's records — and headlines will still call it a "login problem." It was not. Learn to ask, of any identity failure: *which of the two jobs went wrong?*
+> [!TIP]
+> Chapter 01 already smuggled this distinction past you: status `401` means authentication is missing; `403` means authentication succeeded and authorization failed. The separation matters because the two fail differently, are fixed differently, and are attacked differently. A system can authenticate you flawlessly and authorize you disastrously — letting every proven user read everyone's records — and headlines will still call it a "login problem." It was not. Learn to ask, of any identity failure: *which of the two jobs went wrong?*
 
 ### Passwords: the shared secret, and its honest limits
 
@@ -333,7 +335,7 @@ The arrangement is called **federation**: separate systems agreeing to trust a s
 
 Chapter 01 ended with a ticket; this chapter can now say precisely what the ticket is in identity terms. A session is what happens *after* authentication succeeds: the proof (password, MFA, passkey) is exchanged once for a portable token, and authorization decisions for the rest of the visit are made against the identity the token names. The split has a profound consequence that beginners rarely see stated plainly:
 
-**Authentication is an event; authorization is a process; the session is the bridge attackers most like to steal, because it lets them skip the event entirely.**
+> **Authentication is an event; authorization is a process; the session is the bridge attackers most like to steal, because it lets them skip the event entirely.**
 
 A phisher must defeat the event — the password, the prompt, the MFA. A session thief needs only the artefact the event produced, copied from a browser's storage or a careless log line, and the system will treat the copy as the person for as long as the session lives. This is why session lifetimes, ticket flags (chapter 01's `HttpOnly`, `Secure`, `SameSite`), and revocation-on-leaving (this chapter's leaver discipline) are identity controls and not browser trivia — and why the identity branch gives session and cookie security a chapter of its own among the skills.
 
@@ -387,13 +389,19 @@ To make the composition concrete, here is the same environment read as a working
 | System | What is running, on every machine, and should it be? Which accounts exist, and how broad are their powers? What can each service's account touch? Is anything readable by everyone that should not be? |
 | Identity | Who are all the people (and programs) with accounts? How do they prove themselves, and how strong is the proof? What is each one authorized for — and is that list reviewed, or merely accumulated? When someone leaves, what exactly happens, and how fast? |
 
-Notice that none of these questions requires an attacker to be present. Security work is mostly this: the continuous, unglamorous auditing of one's own answers. The dramatic parts of the profession — incident response, testing, adversary emulation, the subjects of most of this Library's skills — are what happen when the standing questions are asked *by events* instead of by the team.
+> [!IMPORTANT]
+> Notice that none of these questions requires an attacker to be present. Security work is mostly this: the continuous, unglamorous auditing of one's own answers. The dramatic parts of the profession — incident response, testing, adversary emulation, the subjects of most of this Library's skills — are what happen when the standing questions are asked *by events* instead of by the team.
 
 It is worth saying, too, what this work is *not*, because the foundations chapters are the right place to retire the film version:
 
 - It is not mostly breaking in. Authorised testing — the Library's craft — is a small, deliberate fraction of security work, performed to *find* the wrong answers to the standing questions before events do.
 - It is not a product. Every control in this chapter is a decision maintained by people; tools enforce and observe, but the policy, the review, and the prompt leaver process are organisational habits, purchasable from no one.
 - It is not finished. Each layer's answers decay — rulebooks accumulate, permissions drift, new services appear — at a rate set by how fast the organisation changes. The work is a practice, like accounts or hygiene, and the chapters ahead assume a reader who has made peace with that.
+
+```mermaid
+flowchart TD
+    A["08:55 — Sari opens her laptop at home"] --> B["08:56 — The laptop joins her home Wi-Fi"] --> C["08:57 — She starts the company tunnel"] --> D["08:59 — She opens the finance folder"] --> E["09:02 — She opens the engineering folder out of curiosity"] --> F["09:04 — A phished colleague tries the same finance folder"]
+```
 
 ## One ordinary morning, read three ways
 
@@ -421,6 +429,11 @@ Nothing in this morning was exotic, and that is the point: the three layers are 
 - **"The cloud provider handles security now."** The provider handles *its* layers — buildings, hypervisors, fabric. Your accounts, your permissions, your rulebooks, and your identity discipline moved house; they did not retire.
 - **"We passed the audit, so we're secure."** An audit samples answers to the standing questions at a moment in time. Accumulation, drift, and new flaws resume the next morning. Security is the continuous asking, not the certificate on the wall.
 - **"Our people would never fall for that."** The near-miss in this chapter began with a person falling for exactly that. Designs that require human perfection are not designs; they are hopes with a budget.
+
+```diff
+- "NAT is my firewall."
++ NAT shares an address; its inward silence is a side-effect
+```
 
 ## The chapter in one page
 

@@ -1,6 +1,6 @@
 # About This Library
 *You are here: Library (trunk) — back to the [Library front door](README.md)*
-**Level: Start here** — written for a reader with no security background at all.
+**Level:** <kbd>Start here</kbd> — written for a reader with no security background at all.
 
 This chapter is the front door behind the front door. It explains, in
 ordinary language, what Muse-Red is, why it was built, how its two
@@ -36,13 +36,13 @@ Those systems can have weaknesses: mistakes in how a system was
 built or set up that let someone do something they were never
 supposed to be able to do — read another person's messages, change
 a price, open a locked door. The formal word for a weakness like
-that is a **vulnerability**, and it always means exactly that: a
+that is a <mark>vulnerability</mark>, and it always means exactly that: a
 flaw that could be used by the wrong person, in the wrong way.
 
-Security work is the work of finding those flaws before the wrong
-person does, proving they are real, explaining them clearly, and
-helping get them fixed. That is the whole subject of this library;
-everything else is detail underneath that one sentence.
+> Security work is the work of finding those flaws before the wrong
+> person does, proving they are real, explaining them clearly, and
+> helping get them fixed. That is the whole subject of this library;
+> everything else is detail underneath that one sentence.
 
 Two facts make this work unusual, and they shape everything Muse-Red
 does:
@@ -194,9 +194,10 @@ when you meet it in the wild."
   first, evidence always, honest reporting at the end. They are the
   same values, written for a different reader.
 
-Think of a hospital: the skills are the surgical manuals, written
-for trained hands; the Library is the medical school next door. A
-health system needs both buildings. So does this repository.
+> [!NOTE]
+> Think of a hospital: the skills are the surgical manuals, written
+> for trained hands; the Library is the medical school next door. A
+> health system needs both buildings. So does this repository.
 
 ## A teacher for everyone: the two-audience design
 
@@ -280,8 +281,14 @@ Three rules govern the tree's growth:
    what already grew — as with real trees, the trunk does not move
    when a new leaf opens.
 
-Your position is named at the top of every chapter — this one begins
-"Library (trunk)" — so you always know how deep into the tree you are.
+> [!NOTE]
+> Your position is named at the top of every chapter — this one begins
+> "Library (trunk)" — so you always know how deep into the tree you are.
+
+```mermaid
+flowchart LR
+    A["Catalogue: the master list"] --> B["Router: the root SKILL.md"] --> C["Validator: the inspector"] --> D["CI: the inspector on duty"]
+```
 
 ## The machinery underneath: catalogue, router, validator, CI
 
@@ -398,13 +405,16 @@ can fix it first, defenders who study attacks to detect them, and
 researchers who report flaws so they get repaired. Everything here
 is written for white-hat purposes — authorized testing, adversary
 emulation (rehearsing a realistic attack, with permission, so the
-defence can be measured), and defence itself. The binding statement
-is SECURITY.md: the library is for systems you own, systems you have
-explicit written permission to test, bug-bounty programmes within
-their published scope (programmes where a company invites the public
-to find flaws in named systems and pays rewards for valid reports),
-research in controlled environments, and practice competitions. Use
-against any other target is misuse, without qualification.
+defence can be measured), and defence itself.
+
+> [!CAUTION]
+> **The gate:** The binding statement
+> is SECURITY.md: the library is for systems you own, systems you have
+> explicit written permission to test, bug-bounty programmes within
+> their published scope (programmes where a company invites the public
+> to find flaws in named systems and pays rewards for valid reports),
+> research in controlled environments, and practice competitions. Use
+> against any other target is misuse, without qualification.
 
 **Gray hat** names the honest middle territory, and this library
 refuses to pretend it does not exist. Independent researchers do find
@@ -514,6 +524,11 @@ does not demote the first two audiences. It completes the third.
 - **It is not finished, by design.** Under free expansion, the tree
   keeps growing as the field grows; a missing chapter is a place
   marked for growth, not a gap being hidden from you.
+
+```diff
+- It is not permission. Owning this library authorises nothing.
++ Permission comes only from a system's owner, a contract, or a published programme scope — never from a book, including this one.
+```
 
 ## Deeper: why the honesty machinery matters more than the size
 
