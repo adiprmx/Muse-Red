@@ -516,7 +516,7 @@ The same question on cloud sign-ins uses `SigninLogs`, where `ResultType` is the
 ```kusto
 SigninLogs
 | where TimeGenerated > ago(1h)
-| where ResultType != 0
+| where ResultType != "0"
 | summarize Failures = count(),
             DistinctUsers = dcount(UserPrincipalName),
             Apps = make_set(AppDisplayName)
@@ -532,7 +532,7 @@ Spraying shape: many distinct accounts per source, few failures per account. ATT
 ```kusto
 SigninLogs
 | where TimeGenerated > ago(24h)
-| where ResultType != 0
+| where ResultType != "0"
 | summarize Attempts = count(),
             DistinctUsers = dcount(UserPrincipalName)
             by IPAddress
@@ -547,7 +547,7 @@ Brute-force shape: many failures against one account.
 ```kusto
 SigninLogs
 | where TimeGenerated > ago(24h)
-| where ResultType != 0
+| where ResultType != "0"
 | summarize Failures = count(),
             DistinctSources = dcount(IPAddress),
             Sources = make_set(IPAddress)
@@ -562,14 +562,14 @@ Success-after-failure check: join failures to a later success for the same accou
 let Failures =
     SigninLogs
     | where TimeGenerated > ago(24h)
-    | where ResultType != 0
+    | where ResultType != "0"
     | summarize FailureCount = count(),
                 FirstFailure = min(TimeGenerated)
                 by UserPrincipalName, IPAddress;
 let Successes =
     SigninLogs
     | where TimeGenerated > ago(24h)
-    | where ResultType == 0
+    | where ResultType == "0"
     | project UserPrincipalName, IPAddress,
               SuccessTime = TimeGenerated;
 Failures
@@ -600,14 +600,14 @@ Follow a suspect pair with the network activity of the child process on the affe
 ```kusto
 DeviceNetworkEvents
 | where Timestamp > ago(7d)
-| where DeviceName == "HOSTNAME"
-| where InitiatingProcessFileName == "PROCESSNAME"
+| where DeviceName == "WS-1042"
+| where InitiatingProcessFileName == "powershell.exe"
 | project Timestamp, RemoteIP, RemotePort, RemoteUrl,
           InitiatingProcessCommandLine
 | order by Timestamp asc
 ```
 
-Replace the placeholder values with the actual device and process from the pair result; do not run hunting queries with placeholder literals and report the empty result.
+The device and process above are the pair result from the hunt record; substitute your own pair values before running, and do not run hunting queries with placeholder literals and report the empty result.
 
 #### KQL pattern: first-seen values with `leftanti` join
 
