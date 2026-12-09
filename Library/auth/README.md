@@ -1,0 +1,27 @@
+# Auth & Identity — branch index
+
+*You are here: Library ▸ Auth & Identity — back to the [Library front door](../README.md)*
+
+*Bahasa Indonesia: [README.id.md](README.id.md)*
+
+Almost every system in the world eventually asks two questions: who
+are you, and what are you allowed to do? This branch teaches how
+those questions are asked — and how the asking goes wrong. It is the
+human companion to the 5 skills under `Skills/auth/`; climb the
+trunk first (foundations chapter 02 covers identity from zero).
+
+The full operator reference for this branch lives in
+[Skills/auth](../../Skills/auth).
+
+## Twigs
+
+- **[Tokens & Sessions](tokens-and-sessions/README.md)** — *grown.*
+  The tickets and wristbands systems hand out after login.
+- **Federation** — *planned.* Letting someone else vouch for you:
+  `saml-and-sso-explained`, `identity-providers-explained`.
+- **Passwords & recovery** — *planned.* The oldest door and the
+  weakest one beside it: `passwords-and-mfa-explained`,
+  `account-recovery-explained`.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

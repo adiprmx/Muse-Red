@@ -1,0 +1,37 @@
+# Nirkabel & RF — indeks cabang
+
+*Anda di sini: Library ▸ Nirkabel & RF — kembali ke [pintu depan Library](../README.id.md)*
+
+*English: [README.md](README.md)*
+
+Jaringan berkabel punya dinding; jaringan nirkabel punya cuaca.
+Cabang ini mengajarkan keamanan untuk medium yang bisa didengar
+siapa pun yang berada dalam jangkauan — pendamping manusiawi bagi
+11 skill di bawah `Skills/wireless/`. Daun pertamanya berada di
+akar cabang karena ia adalah tanah tempat setiap ranting berdiri:
+fisikanya.
+
+Referensi operator lengkap untuk cabang ini berada di
+[Skills/wireless](../../Skills/wireless).
+
+## Daun yang sudah tumbuh (akar cabang)
+
+- **[Dasar-Dasar Radio, Dijelaskan: Fisika di Balik Setiap Serangan Nirkabel](radio-basics-explained.id.md)**
+  — *Tingkat: Mendalami.* Frekuensi, daya, antena, pita, dan kanal
+  dalam bahasa sederhana dengan angka yang persis; bagaimana
+  percakapan asosiasi Wi-Fi bekerja; mengapa medium yang dipakai
+  bersama dan dapat diamati mengubah setiap asumsi keamanan.
+  Referensi lengkap:
+  [offensive-wifi](../../Skills/wireless/offensive-wifi/SKILL.md).
+
+## Ranting (terencana)
+
+- **Wi-Fi** — `wifi-security-explained`, `wpa2-and-wpa3-explained`,
+  `enterprise-wifi-and-evil-twins`, `wps-explained`.
+- **Jarak pendek** — `bluetooth-and-ble-explained`,
+  `zigbee-zwave-and-mesh-explained`.
+- **Area luas & SDR** — `lorawan-explained`, `sdr-first-steps`,
+  `gps-and-gnss-spoofing-explained`.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

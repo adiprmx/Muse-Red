@@ -1,0 +1,35 @@
+# Wireless & RF — branch index
+
+*You are here: Library ▸ Wireless & RF — back to the [Library front door](../README.md)*
+
+*Bahasa Indonesia: [README.id.md](README.id.md)*
+
+Wired networks have walls; wireless networks have weather. This
+branch teaches security for a medium anyone in range can listen
+to — the human companion to the 11 skills under
+`Skills/wireless/`. Its first leaf sits at the branch root because
+it is the ground every twig stands on: the physics.
+
+The full operator reference for this branch lives in
+[Skills/wireless](../../Skills/wireless).
+
+## Grown leaves (branch root)
+
+- **[Radio Basics, Explained: The Physics Under Every Wireless Attack](radio-basics-explained.md)**
+  — *Level: Going deeper.* Frequency, power, antennas, bands and
+  channels in plain language with exact numbers; how Wi-Fi's
+  association conversation works; why a shared, observable medium
+  changes every security assumption. Full reference:
+  [offensive-wifi](../../Skills/wireless/offensive-wifi/SKILL.md).
+
+## Twigs (planned)
+
+- **Wi-Fi** — `wifi-security-explained`, `wpa2-and-wpa3-explained`,
+  `enterprise-wifi-and-evil-twins`, `wps-explained`.
+- **Short range** — `bluetooth-and-ble-explained`,
+  `zigbee-zwave-and-mesh-explained`.
+- **Wide area & SDR** — `lorawan-explained`, `sdr-first-steps`,
+  `gps-and-gnss-spoofing-explained`.
+
+---
+*Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
