@@ -14,13 +14,15 @@ Start: `offensive-sqli` (Foundations) -> `offensive-xss` (Operator) -> `offensiv
 
 Then: `offensive-ssti` (Operator) -> `offensive-xxe` (Operator) -> `offensive-file-upload` (Operator) -> `offensive-deserialization` (Advanced) -> `offensive-request-smuggling` (Advanced) -> `offensive-race-condition` (Operator) -> `offensive-parameter-pollution` (Operator) -> `offensive-open-redirect` (Foundations) -> `offensive-graphql` (Operator) -> `offensive-waf-bypass` (Advanced) -> `offensive-rce` (Advanced)
 
-API: `api-discovery-recon` (Foundations) -> `api-authn-authz` (Operator) -> `api-abuse-rate-limit` (Operator)
+Wave-2 web depth: `offensive-csrf` (Operator) -> `offensive-cors` (Operator) -> `offensive-cache-deception` (Operator) -> `offensive-nosql-injection` (Operator) -> `offensive-ldap-xpath-injection` (Operator) -> `offensive-prototype-pollution` (Advanced)
 
-Identity: `session-cookie-security` (Foundations) -> `offensive-jwt` (Operator) -> `offensive-oauth` (Operator) -> `identity-federation` (Advanced)
+API: `api-discovery-recon` (Foundations) -> `api-authn-authz` (Operator) -> `api-abuse-rate-limit` (Operator) -> `grpc-security-testing` (Operator)
+
+Identity: `session-cookie-security` (Foundations) -> `offensive-jwt` (Operator) -> `offensive-oauth` (Operator) -> `identity-federation` (Advanced) -> `offensive-idp-attacks` (Advanced)
 
 ## Block 2 — Recon, network & Active Directory
 
-Start: `offensive-osint-methodology` (Foundations) -> `offensive-osint` (Operator) -> `social-reconnaissance` (Operator) -> `offensive-network-attacks` (Operator) -> `network-mitm` (Operator)
+Start: `offensive-osint-methodology` (Foundations) -> `offensive-osint` (Operator) -> `social-reconnaissance` (Operator) -> `offensive-dns-attacks` (Operator) -> `offensive-network-attacks` (Operator) -> `network-mitm` (Operator) -> `edge-device-exploitation` (Advanced)
 
 Active Directory: `offensive-active-directory` (Operator) -> `kerberos-attacks` (Advanced) -> `adcs-abuse` (Advanced) -> `windows-internals` (Advanced)
 
@@ -28,15 +30,17 @@ Active Directory: `offensive-active-directory` (Operator) -> `kerberos-attacks` 
 
 Start: `offensive-wifi` (Foundations) -> `offensive-wifi-recon` (Foundations) -> `offensive-wpa2-psk` (Operator) -> `offensive-wps` (Operator)
 
-Then: `offensive-wpa3-sae` (Advanced) -> `offensive-wpa-enterprise` (Advanced) -> `offensive-evil-twin` (Operator) -> `offensive-bluetooth` (Operator) -> `offensive-zigbee-zwave` (Advanced) -> `offensive-lorawan-sdr` (Advanced)
+Then: `offensive-wpa3-sae` (Advanced) -> `offensive-wpa-enterprise` (Advanced) -> `offensive-evil-twin` (Operator) -> `offensive-bluetooth` (Operator) -> `offensive-zigbee-zwave` (Advanced) -> `offensive-lorawan-sdr` (Advanced) -> `offensive-gps-gnss-spoofing` (Advanced)
 
 ## Block 4 — Cloud, mobile & IoT
 
 Cloud: `offensive-cloud` (Operator) -> `container-escape` (Advanced) -> `kubernetes-security` (Operator)
 
+SaaS suites: `offensive-m365` (Operator) -> `offensive-google-workspace` (Operator)
+
 Mobile: `offensive-mobile` (Operator) -> `mobile-runtime-instrumentation` (Advanced)
 
-IoT: `offensive-iot` (Foundations) -> `firmware-pentest` (Operator) -> `hardware-interfaces` (Operator) -> `embedded-protocols` (Advanced)
+IoT: `offensive-iot` (Foundations) -> `firmware-pentest` (Operator) -> `hardware-interfaces` (Operator) -> `embedded-protocols` (Advanced) -> `fault-injection-side-channels` (Advanced)
 
 ## Block 5 — Operations: initial access to post-exploitation
 
@@ -88,6 +92,8 @@ Code audit (yellow team): `secure-code-review` (Foundations) -> `code-audit-sast
 
 Reporting craft: `security-reporting` (Foundations) -> `case-evidence-review` (Operator)
 
+Rapid assessment craft: `rapid-triage-fast-checking` (Operator) — the time-boxed methodology; read it before your first engagement, whatever your specialty.
+
 ## Block 11 — Purple team
 
 Start after Blocks 5 and 10: `threat-informed-defense` (Operator) -> `adversary-emulation-testing` (Operator) -> `breach-attack-simulation` (Operator) -> `purple-team-operations` (Advanced)
@@ -102,7 +108,7 @@ Automotive: `vehicle-can-ecu` (Advanced) -> `keyfob-telematics` (Advanced)
 
 Telecom: `telecom-5g-security` (Advanced)
 
-Governance & privacy (white team): `grc-risk-assessment` (Foundations) -> `privacy-engineering` (Operator)
+Governance & privacy (white team): `grc-risk-assessment` (Foundations) -> `privacy-engineering` (Operator) -> `threat-modeling` (Foundations) -> `appsec-program` (Foundations)
 
 Games: `game-security-anticheat` (Operator)
 

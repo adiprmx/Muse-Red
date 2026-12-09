@@ -38,7 +38,7 @@ Use this skill when any of the following applies during an authorized assessment
 
 Do not use this skill as the primary method when:
 
-- The issue is NoSQL operator injection, LDAP injection, or XPath injection; those share methodology but need their own syntax and payload discipline.
+- The issue is NoSQL operator injection, LDAP injection, or XPath injection; those share methodology but need their own syntax and payload discipline — use the dedicated sibling skills `offensive-nosql-injection` and `offensive-ldap-xpath-injection` for them.
 - The target has no database-backed behavior in scope.
 - Permission does not cover active probing of the relevant endpoints.
 

@@ -376,7 +376,7 @@ Scoping note: prototype pollution is NOT HTTP parameter pollution, despite the s
 | Where bracket syntax overlaps | `a[b]=x` in HPP tests whether flat syntax builds a nested object the filter missed | The same syntax is only prototype pollution if the resulting keys reach a merge sink and modify the prototype — array/object construction alone is not prototype pollution |
 | Correct handling in a report | Report as HPP with the layer pair named | Report separately under its own class, with the sink and gadget named; never file it as an HPP finding to inflate an HPP report |
 
-Assessment rule: when bracket-syntax testing in a Node.js target suggests prototype keys are honoured, stop the HPP line, note the observation, and hand it to the prototype-pollution methodology. Mixing the two classes in one finding is a reporting error.
+Assessment rule: when bracket-syntax testing in a Node.js target suggests prototype keys are honoured, stop the HPP line, note the observation, and hand it to the dedicated `offensive-prototype-pollution` skill. Mixing the two classes in one finding is a reporting error.
 
 ### Detection methodology - differential testing discipline
 

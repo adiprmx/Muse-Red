@@ -28,16 +28,16 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 3. If a task spans categories, start with `Skills/infrastructure/offensive-advanced-redteam` for multi-stage operations, or `Skills/reverse-engineering/reverse-engineering-general` for analysis-first work.
 4. Report conclusions as Evidence -> Finding -> Path.
 
-## Skill index — 134 skills, 36 categories
+## Skill index — 151 skills, 36 categories
 
-### Web Application — `Skills/web/` (16)
+### Web Application — `Skills/web/` (22)
 
 | Skill | Focus |
 |---|---|
 | [offensive-sqli](Skills/web/offensive-sqli/SKILL.md) | Error-based, blind, OOB, DB-specific payloads, ORM cases |
 | [offensive-xss](Skills/web/offensive-xss/SKILL.md) | Stored, reflected, DOM-based, mutation XSS |
 | [offensive-ssrf](Skills/web/offensive-ssrf/SKILL.md) | Cloud metadata pivots, filter bypass |
-| [offensive-ssti](Skills/web/offensive-ssti/SKILL.md) | Engine fingerprinting, RCE chains |
+| [offensive-ssti](Skills/web/offensive-ssti/SKILL.md) | Engine fingerprinting, RCE chains, SSI/ESI injection |
 | [offensive-xxe](Skills/web/offensive-xxe/SKILL.md) | OOB exfiltration, blind XXE techniques |
 | [offensive-idor](Skills/web/offensive-idor/SKILL.md) | Enumeration, authorization bypass |
 | [offensive-file-upload](Skills/web/offensive-file-upload/SKILL.md) | Extension bypass, polyglot files, webshell deployment |
@@ -50,16 +50,23 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [offensive-graphql](Skills/web/offensive-graphql/SKILL.md) | Introspection abuse, batching, alias-based IDOR |
 | [offensive-waf-bypass](Skills/web/offensive-waf-bypass/SKILL.md) | Encoding, chunked transfer, case mutation |
 | [offensive-business-logic](Skills/web/offensive-business-logic/SKILL.md) | Workflow bypass, pricing abuse, multi-step chains |
+| [offensive-csrf](Skills/web/offensive-csrf/SKILL.md) | Token failure modes, SameSite gaps, login CSRF, CSWSH |
+| [offensive-cors](Skills/web/offensive-cors/SKILL.md) | Reflected origins, null origin, allowlist flaws, credentialed reads |
+| [offensive-prototype-pollution](Skills/web/offensive-prototype-pollution/SKILL.md) | Merge sinks, client/server pollution, gadget chains |
+| [offensive-nosql-injection](Skills/web/offensive-nosql-injection/SKILL.md) | Operator injection, blind regex extraction, Mongoose contexts |
+| [offensive-ldap-xpath-injection](Skills/web/offensive-ldap-xpath-injection/SKILL.md) | Filter injection, blind LDAP/XPath inference, AD contexts |
+| [offensive-cache-deception](Skills/web/offensive-cache-deception/SKILL.md) | Path-confusion deception, unkeyed-input poisoning, cache keys |
 
-### API Security — `Skills/api/` (3)
+### API Security — `Skills/api/` (4)
 
 | Skill | Focus |
 |---|---|
 | [api-discovery-recon](Skills/api/api-discovery-recon/SKILL.md) | Endpoint discovery, OpenAPI/GraphQL SDL recovery |
 | [api-authn-authz](Skills/api/api-authn-authz/SKILL.md) | BOLA/BFLA, token handling, role matrices |
 | [api-abuse-rate-limit](Skills/api/api-abuse-rate-limit/SKILL.md) | Rate-limit bypass, batching abuse, DoS surfaces |
+| [grpc-security-testing](Skills/api/grpc-security-testing/SKILL.md) | Reflection abuse, per-method authorization, streaming abuse |
 
-### Auth & Identity — `Skills/auth/` (4)
+### Auth & Identity — `Skills/auth/` (5)
 
 | Skill | Focus |
 |---|---|
@@ -67,6 +74,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [offensive-oauth](Skills/auth/offensive-oauth/SKILL.md) | Redirect URI abuse, token leakage, PKCE bypass |
 | [identity-federation](Skills/auth/identity-federation/SKILL.md) | SAML/OIDC federation flows and misconfigurations |
 | [session-cookie-security](Skills/auth/session-cookie-security/SKILL.md) | Session fixation, cookie flags, token storage |
+| [offensive-idp-attacks](Skills/auth/offensive-idp-attacks/SKILL.md) | Okta attacks, AD FS, Golden SAML, pass-the-PRT |
 
 ### Active Directory & Windows — `Skills/active-directory/` (4)
 
@@ -77,22 +85,24 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [kerberos-attacks](Skills/active-directory/kerberos-attacks/SKILL.md) | AS-REP roasting, ticket forgery, delegation abuse |
 | [windows-internals](Skills/active-directory/windows-internals/SKILL.md) | Tokens, integrity levels, AppContainer, UAC, WDAC, CFG/CET, VBS/Credential Guard, boundary model |
 
-### Reconnaissance — `Skills/recon/` (3)
+### Reconnaissance — `Skills/recon/` (4)
 
 | Skill | Focus |
 |---|---|
 | [offensive-osint](Skills/recon/offensive-osint/SKILL.md) | recon-ng, theHarvester, Maltego, SpiderFoot |
 | [offensive-osint-methodology](Skills/recon/offensive-osint-methodology/SKILL.md) | Structured intelligence collection and analysis |
 | [social-reconnaissance](Skills/recon/social-reconnaissance/SKILL.md) | People and social-media profiling, username enumeration, organisational mapping |
+| [offensive-dns-attacks](Skills/recon/offensive-dns-attacks/SKILL.md) | AXFR, NSEC walking, dangling-record takeover |
 
-### Network Attacks — `Skills/network/` (2)
+### Network Attacks — `Skills/network/` (3)
 
 | Skill | Focus |
 |---|---|
 | [offensive-network-attacks](Skills/network/offensive-network-attacks/SKILL.md) | ARP, VLAN, routing and protocol poisoning |
 | [network-mitm](Skills/network/network-mitm/SKILL.md) | Interception, credential relay, downgrade attacks |
+| [edge-device-exploitation](Skills/network/edge-device-exploitation/SKILL.md) | VPN gateways, appliance CVE classes, VoIP/SIP, printers |
 
-### Wireless & RF — `Skills/wireless/` (10)
+### Wireless & RF — `Skills/wireless/` (11)
 
 | Skill | Focus |
 |---|---|
@@ -106,14 +116,17 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [offensive-bluetooth](Skills/wireless/offensive-bluetooth/SKILL.md) | GATT enumeration, pairing downgrade, sniffing, MITM |
 | [offensive-zigbee-zwave](Skills/wireless/offensive-zigbee-zwave/SKILL.md) | 802.15.4 mesh, Touchlink abuse, S0/S2 attacks |
 | [offensive-lorawan-sdr](Skills/wireless/offensive-lorawan-sdr/SKILL.md) | ABP/OTAA attacks, KeeLoq, replay, TPMS, SDR research |
+| [offensive-gps-gnss-spoofing](Skills/wireless/offensive-gps-gnss-spoofing/SKILL.md) | Synthesized spoofing, meaconing, receiver testing, OSNMA |
 
-### Cloud & Kubernetes — `Skills/cloud/` (3)
+### Cloud & Kubernetes — `Skills/cloud/` (5)
 
 | Skill | Focus |
 |---|---|
 | [offensive-cloud](Skills/cloud/offensive-cloud/SKILL.md) | Privilege escalation, IMDS abuse, cross-account pivots |
 | [container-escape](Skills/cloud/container-escape/SKILL.md) | Container breakouts, runtime misconfiguration |
 | [kubernetes-security](Skills/cloud/kubernetes-security/SKILL.md) | Cluster exploitation, RBAC abuse, pod escapes |
+| [offensive-m365](Skills/cloud/offensive-m365/SKILL.md) | Exchange rules, SharePoint sharing, Teams, consent grants |
+| [offensive-google-workspace](Skills/cloud/offensive-google-workspace/SKILL.md) | Admin abuse, OAuth consent, Drive sharing, domain-wide delegation |
 
 ### Mobile — `Skills/mobile/` (2)
 
@@ -122,7 +135,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [offensive-mobile](Skills/mobile/offensive-mobile/SKILL.md) | Android and iOS application testing, OWASP MASTG |
 | [mobile-runtime-instrumentation](Skills/mobile/mobile-runtime-instrumentation/SKILL.md) | Frida/Objection, pinning and root-detection bypass |
 
-### IoT, Firmware & Hardware — `Skills/iot/` (4)
+### IoT, Firmware & Hardware — `Skills/iot/` (5)
 
 | Skill | Focus |
 |---|---|
@@ -130,6 +143,7 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [firmware-pentest](Skills/iot/firmware-pentest/SKILL.md) | OWASP FSTM: extraction, emulation, fuzzing, exploitation |
 | [hardware-interfaces](Skills/iot/hardware-interfaces/SKILL.md) | UART/JTAG/SWD, read-only extraction, handoff |
 | [embedded-protocols](Skills/iot/embedded-protocols/SKILL.md) | ICS/embedded protocols, bus analysis |
+| [fault-injection-side-channels](Skills/iot/fault-injection-side-channels/SKILL.md) | Voltage/EM glitching, power analysis, secure-boot bypass |
 
 ### Infrastructure & Red Team Ops — `Skills/infrastructure/` (7)
 
@@ -287,12 +301,13 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 | [code-audit-sast](Skills/code-audit/code-audit-sast/SKILL.md) | Semgrep/CodeQL, dangerous APIs, auth review |
 | [secure-code-review](Skills/code-audit/secure-code-review/SKILL.md) | Manual review methodology, ASVS mapping |
 
-### Utility & Reporting — `Skills/utility/` (2)
+### Utility & Reporting — `Skills/utility/` (3)
 
 | Skill | Focus |
 |---|---|
 | [security-reporting](Skills/utility/security-reporting/SKILL.md) | Professional engagement reports, Evidence-Finding-Path |
 | [case-evidence-review](Skills/utility/case-evidence-review/SKILL.md) | Scope validation, evidence traceability, artefact hashing |
+| [rapid-triage-fast-checking](Skills/utility/rapid-triage-fast-checking/SKILL.md) | Time-boxed quick-win checklists per surface, coverage honesty |
 
 ### Blockchain & Smart Contracts — `Skills/blockchain/` (3)
 
@@ -322,12 +337,14 @@ This library is written **for Muse first** (install paths, triggers, and tooling
 |---|---|
 | [telecom-5g-security](Skills/telecom/telecom-5g-security/SKILL.md) | SS7/Diameter concepts, 5G core surfaces, SIM/eSIM |
 
-### GRC, Compliance & Privacy — `Skills/grc-privacy/` (2)
+### GRC, Compliance & Privacy — `Skills/grc-privacy/` (4)
 
 | Skill | Focus |
 |---|---|
 | [grc-risk-assessment](Skills/grc-privacy/grc-risk-assessment/SKILL.md) | Risk registers, control mapping, assessment methodology |
 | [privacy-engineering](Skills/grc-privacy/privacy-engineering/SKILL.md) | Data flows, tracking surfaces, privacy-by-design review |
+| [threat-modeling](Skills/grc-privacy/threat-modeling/SKILL.md) | STRIDE, PASTA, attack trees, LINDDUN |
+| [appsec-program](Skills/grc-privacy/appsec-program/SKILL.md) | SSDF gates, SSVC triage, SLA design, SAMM maturity |
 
 ### Game Security — `Skills/game/` (1)
 

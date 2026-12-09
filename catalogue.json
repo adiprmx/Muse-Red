@@ -24,7 +24,7 @@
       {
         "slug": "offensive-ssti",
         "title": "Server-Side Template Injection",
-        "focus": "Engine fingerprinting, RCE chains",
+        "focus": "Engine fingerprinting, RCE chains, SSI/ESI injection",
         "status": "done"
       },
       {
@@ -98,6 +98,42 @@
         "title": "Business Logic Abuse",
         "focus": "Workflow bypass, pricing abuse, multi-step chains",
         "status": "done"
+      },
+      {
+        "slug": "offensive-csrf",
+        "title": "Cross-Site Request Forgery",
+        "focus": "Token failure modes, SameSite gaps, login CSRF, CSWSH",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-cors",
+        "title": "CORS Misconfiguration Attacks",
+        "focus": "Reflected origins, null origin, allowlist flaws, credentialed reads",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-prototype-pollution",
+        "title": "Prototype Pollution",
+        "focus": "Merge sinks, client/server pollution, gadget chains",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-nosql-injection",
+        "title": "NoSQL Injection",
+        "focus": "Operator injection, blind regex extraction, Mongoose contexts",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-ldap-xpath-injection",
+        "title": "LDAP & XPath Injection",
+        "focus": "Filter injection, blind LDAP/XPath inference, AD contexts",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-cache-deception",
+        "title": "Web Cache Deception & Poisoning",
+        "focus": "Path-confusion deception, unkeyed-input poisoning, cache keys",
+        "status": "done"
       }
     ]
   },
@@ -121,6 +157,12 @@
         "slug": "api-abuse-rate-limit",
         "title": "API Abuse & Rate Limiting",
         "focus": "Rate-limit bypass, batching abuse, DoS surfaces",
+        "status": "done"
+      },
+      {
+        "slug": "grpc-security-testing",
+        "title": "gRPC Security Testing",
+        "focus": "Reflection abuse, per-method authorization, streaming abuse",
         "status": "done"
       }
     ]
@@ -151,6 +193,12 @@
         "slug": "session-cookie-security",
         "title": "Session & Cookie Security",
         "focus": "Session fixation, cookie flags, token storage",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-idp-attacks",
+        "title": "Identity Provider Attacks",
+        "focus": "Okta attacks, AD FS, Golden SAML, pass-the-PRT",
         "status": "done"
       }
     ]
@@ -206,6 +254,12 @@
         "title": "Social Reconnaissance",
         "focus": "People and social-media reconnaissance: username enumeration, profile correlation, organisational mapping, pretext groundwork for authorized engagements",
         "status": "planned"
+      },
+      {
+        "slug": "offensive-dns-attacks",
+        "title": "DNS Attacks: Zone Transfer & Subdomain Takeover",
+        "focus": "AXFR, NSEC walking, dangling-record takeover",
+        "status": "done"
       }
     ]
   },
@@ -223,6 +277,12 @@
         "slug": "network-mitm",
         "title": "Man-in-the-Middle",
         "focus": "Interception, credential relay, downgrade attacks",
+        "status": "done"
+      },
+      {
+        "slug": "edge-device-exploitation",
+        "title": "Edge & Network Device Exploitation",
+        "focus": "VPN gateways, appliance CVE classes, VoIP/SIP, printers",
         "status": "done"
       }
     ]
@@ -290,6 +350,12 @@
         "title": "LoRaWAN, Sub-GHz & SDR",
         "focus": "ABP/OTAA attacks, KeeLoq, replay, TPMS, SDR research",
         "status": "done"
+      },
+      {
+        "slug": "offensive-gps-gnss-spoofing",
+        "title": "GPS & GNSS Spoofing",
+        "focus": "Synthesized spoofing, meaconing, receiver testing, OSNMA",
+        "status": "done"
       }
     ]
   },
@@ -313,6 +379,18 @@
         "slug": "kubernetes-security",
         "title": "Kubernetes Security",
         "focus": "Cluster exploitation, RBAC abuse, pod escapes",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-m365",
+        "title": "Microsoft 365 Workload Attacks",
+        "focus": "Exchange rules, SharePoint sharing, Teams, consent grants",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-google-workspace",
+        "title": "Google Workspace Attacks",
+        "focus": "Admin abuse, OAuth consent, Drive sharing, domain-wide delegation",
         "status": "done"
       }
     ]
@@ -361,6 +439,12 @@
         "slug": "embedded-protocols",
         "title": "Embedded Protocol Attacks",
         "focus": "ICS/embedded protocols, bus analysis",
+        "status": "done"
+      },
+      {
+        "slug": "fault-injection-side-channels",
+        "title": "Fault Injection & Side-Channel Attacks",
+        "focus": "Voltage/EM glitching, power analysis, secure-boot bypass",
         "status": "done"
       }
     ]
@@ -884,6 +968,12 @@
         "title": "Case & Evidence Review",
         "focus": "Scope validation, evidence traceability, artefact hashing",
         "status": "done"
+      },
+      {
+        "slug": "rapid-triage-fast-checking",
+        "title": "Offensive Fast-Checking & Rapid Triage",
+        "focus": "Time-boxed quick-win checklists per surface, coverage honesty",
+        "status": "done"
       }
     ]
   },
@@ -973,6 +1063,18 @@
         "slug": "privacy-engineering",
         "title": "Privacy Engineering",
         "focus": "Data flows, tracking surfaces, privacy-by-design review",
+        "status": "done"
+      },
+      {
+        "slug": "threat-modeling",
+        "title": "Threat Modeling Methodology",
+        "focus": "STRIDE, PASTA, attack trees, LINDDUN",
+        "status": "done"
+      },
+      {
+        "slug": "appsec-program",
+        "title": "AppSec Program: Secure SDLC & Vulnerability Management",
+        "focus": "SSDF gates, SSVC triage, SLA design, SAMM maturity",
         "status": "done"
       }
     ]

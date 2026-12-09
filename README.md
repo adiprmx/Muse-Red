@@ -4,11 +4,11 @@
 
 # MUSE-RED
 
-### 134 security skills. 36 categories. Zero filler.
+### 151 security skills. 36 categories. Zero filler.
 
 **The full-spectrum security arsenal for Muse: offensive, reverse-engineering, and defensive `SKILL.md` files that turn an AI agent into an operator who has done this before.**
 
-[![Skills](https://img.shields.io/badge/SKILLS-134-b91c1c?style=for-the-badge)](SKILL.md)
+[![Skills](https://img.shields.io/badge/SKILLS-151-b91c1c?style=for-the-badge)](SKILL.md)
 [![Categories](https://img.shields.io/badge/CATEGORIES-36-d97706?style=for-the-badge)](SKILL.md)
 [![Lines](https://img.shields.io/badge/METHODOLOGY-107K%2B%20LINES-111827?style=for-the-badge)](TESTING.md)
 [![License](https://img.shields.io/badge/LICENSE-MUSE--RED%20(MRL)-2563eb?style=for-the-badge)](LICENSE)
@@ -42,15 +42,15 @@ Head-to-head vs. **the incumbent in red** (full census, Dec 2026):
 
 | Metric | **Muse-Red** | The incumbent |
 |---|---:|---:|
-| Skills | **134** | 79 |
+| Skills | **151** | 79 |
 | Categories | **36** | 23 |
-| Total methodology lines | **150,290** | 95,808 |
-| Median skill depth | **874 lines** | 519 lines |
-| Files at 1,000+ lines | **50** | 11 |
+| Total methodology lines | **166,706** | 95,808 |
+| Median skill depth | **898 lines** | 519 lines |
+| Files at 1,000+ lines | **56** | 11 |
 | Files below the 350-line depth floor | **0** | 19 |
 
 ```diff
-+ 134 skills across 36 categories: web, API, AD, wireless, cloud, exploit dev,
++ 151 skills across 36 categories: web, API, AD, wireless, cloud, exploit dev,
 +   a 15-skill reverse-engineering block, malware, security operations, forensics, threat hunting,
 +   purple team, blockchain, physical, automotive, telecom, game security
 + Every topic the incumbent covers is covered — then the map keeps going where theirs stops
@@ -59,7 +59,7 @@ Head-to-head vs. **the incumbent in red** (full census, Dec 2026):
 - 0 invented techniques: every claim is anchored to a public, checkable source
 ```
 
-The Muse-native pack that existed before this one ships 31 skills. **This ships 134.**
+The Muse-native pack that existed before this one ships 31 skills. **This ships 151.**
 
 ## Who gets to use it (in priority order)
 
@@ -108,16 +108,16 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 
 | Category | Skills | Contents |
 |---|---:|---|
-| Web Application | 16 | SQL Injection, Cross-Site Scripting, Server-Side Request Forgery, Server-Side Template Injection, XML External Entity, Insecure Direct Object References, File Upload Attacks, Remote Code Execution, Insecure Deserialization, Race Conditions, HTTP Request Smuggling, Open Redirect, HTTP Parameter Pollution, GraphQL Attacks, WAF Bypass, Business Logic Abuse |
-| API Security | 3 | API Discovery & Recon, API Authentication & Authorization, API Abuse & Rate Limiting |
-| Auth & Identity | 4 | JWT Attacks, OAuth / OIDC Abuse, SAML / SSO Federation, Session & Cookie Security |
+| Web Application | 22 | SQL Injection, Cross-Site Scripting, Server-Side Request Forgery, Server-Side Template Injection, XML External Entity, Insecure Direct Object References, File Upload Attacks, Remote Code Execution, Insecure Deserialization, Race Conditions, HTTP Request Smuggling, Open Redirect, HTTP Parameter Pollution, GraphQL Attacks, WAF Bypass, Business Logic Abuse, Cross-Site Request Forgery, CORS Misconfiguration Attacks, Prototype Pollution, NoSQL Injection, LDAP & XPath Injection, Web Cache Deception & Poisoning |
+| API Security | 4 | API Discovery & Recon, API Authentication & Authorization, API Abuse & Rate Limiting, gRPC Security Testing |
+| Auth & Identity | 5 | JWT Attacks, OAuth / OIDC Abuse, SAML / SSO Federation, Session & Cookie Security, Identity Provider Attacks |
 | Active Directory & Windows | 4 | Active Directory Methodology, AD CS Abuse, Kerberos Attacks, Windows Internals & Mitigations |
-| Reconnaissance | 3 | OSINT Tooling, OSINT Methodology, Social Reconnaissance |
-| Network Attacks | 2 | Layer 2/3 Network Attacks, Man-in-the-Middle |
-| Wireless & RF | 10 | Wi-Fi Security Overview, Wi-Fi Reconnaissance, WPA2-PSK Attacks, WPA3-SAE Attacks, WPA Enterprise / 802.1X, WPS Attacks, Evil Twin Attacks, Bluetooth & BLE Attacks, Zigbee / Z-Wave / Mesh, LoRaWAN, Sub-GHz & SDR |
-| Cloud & Kubernetes | 3 | Multi-Cloud Attacks, Container Escape, Kubernetes Security |
+| Reconnaissance | 4 | OSINT Tooling, OSINT Methodology, Social Reconnaissance, DNS Attacks: Zone Transfer & Subdomain Takeover |
+| Network Attacks | 3 | Layer 2/3 Network Attacks, Man-in-the-Middle, Edge & Network Device Exploitation |
+| Wireless & RF | 11 | Wi-Fi Security Overview, Wi-Fi Reconnaissance, WPA2-PSK Attacks, WPA3-SAE Attacks, WPA Enterprise / 802.1X, WPS Attacks, Evil Twin Attacks, Bluetooth & BLE Attacks, Zigbee / Z-Wave / Mesh, LoRaWAN, Sub-GHz & SDR, GPS & GNSS Spoofing |
+| Cloud & Kubernetes | 5 | Multi-Cloud Attacks, Container Escape, Kubernetes Security, Microsoft 365 Workload Attacks, Google Workspace Attacks |
 | Mobile | 2 | Mobile App Pentesting, Mobile Runtime Instrumentation |
-| IoT, Firmware & Hardware | 4 | IoT & Embedded Attacks, Firmware Pentesting, Hardware Debug Interfaces, Embedded Protocol Attacks |
+| IoT, Firmware & Hardware | 5 | IoT & Embedded Attacks, Firmware Pentesting, Hardware Debug Interfaces, Embedded Protocol Attacks, Fault Injection & Side-Channel Attacks |
 | Infrastructure & Red Team Ops | 7 | Initial Access, Advanced Red Team Operations, EDR Evasion, Shellcode Development, C2 Infrastructure, Red Team OPSEC, Keylogger Development |
 | Exploit Development & Pwn | 5 | Exploit Development, Basic Binary Exploitation, Crash Analysis, Exploit Mitigations, RE to Exploit Chain (Pwn) |
 | Fuzzing & Vulnerability Research | 4 | Fuzzing, Fuzzing Harness Engineering, Bug Identification, Vulnerability Classes |
@@ -136,12 +136,12 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 | Digital Forensics & IR | 3 | Digital Forensics, Memory Forensics, Incident Response |
 | Threat Hunting & Intelligence | 3 | Threat Hunting, Threat Intelligence & OSINT, Detection Engineering |
 | Code Audit | 2 | Source Code Security Audit, Secure Code Review |
-| Utility & Reporting | 2 | Security Reporting, Case & Evidence Review |
+| Utility & Reporting | 3 | Security Reporting, Case & Evidence Review, Offensive Fast-Checking & Rapid Triage |
 | Blockchain & Smart Contracts | 3 | Smart Contract Audit, DeFi Protocol Attacks, Wallet & Signing Security |
 | Physical Security | 2 | Badge, RFID & Access Control, Physical Entry & On-Site Social Engineering |
 | Automotive Security | 2 | Vehicle CAN Bus & ECU, Key Fob & Telematics |
 | Telecom & 5G | 1 | Telecom & 5G Security |
-| GRC, Compliance & Privacy | 2 | GRC & Risk Assessment, Privacy Engineering |
+| GRC, Compliance & Privacy | 4 | GRC & Risk Assessment, Privacy Engineering, Threat Modeling Methodology, AppSec Program: Secure SDLC & Vulnerability Management |
 | Game Security | 1 | Game Security & Anti-Cheat |
 | Purple Team | 4 | Purple Team Operations, Adversary Emulation & Detection Testing, Threat-Informed Defense, Breach & Attack Simulation |
 
@@ -158,7 +158,7 @@ One standard, no exceptions (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 ✓ Sources & references anchoring every specific claim
 ✓ Closing self-check, including one line that matters: *every named technique in this file is real and sourceable; nothing is invented for length*
 
-Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 12,079 to 13,100 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **134/134 passing, zero below the floor**.
+Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 12,079 to 13,100 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **151/151 passing, zero below the floor**.
 
 ## Roadmap
 

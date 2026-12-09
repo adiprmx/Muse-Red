@@ -3,7 +3,7 @@
 ```mermaid
 mindmap
   root((Muse-Red))
-    Web Application (16)
+    Web Application (22)
       SQL Injection
       Cross-Site Scripting
       Server-Side Request Forgery
@@ -20,28 +20,38 @@ mindmap
       GraphQL Attacks
       WAF Bypass
       Business Logic Abuse
-    API Security (3)
+      Cross-Site Request Forgery
+      CORS Misconfiguration Attacks
+      Prototype Pollution
+      NoSQL Injection
+      LDAP & XPath Injection
+      Web Cache Deception & Poisoning
+    API Security (4)
       API Discovery & Recon
       API Authentication & Authorization
       API Abuse & Rate Limiting
-    Auth & Identity (4)
+      gRPC Security Testing
+    Auth & Identity (5)
       JWT Attacks
       OAuth / OIDC Abuse
       SAML / SSO Federation
       Session & Cookie Security
+      Identity Provider Attacks
     Active Directory & Windows (4)
       Active Directory Methodology
       AD CS Abuse
       Kerberos Attacks
       Windows Internals & Mitigations
-    Reconnaissance (3)
+    Reconnaissance (4)
       OSINT Tooling
       OSINT Methodology
       Social Reconnaissance
-    Network Attacks (2)
+      DNS Attacks: Zone Transfer & Subdomain Takeover
+    Network Attacks (3)
       Layer 2/3 Network Attacks
       Man-in-the-Middle
-    Wireless & RF (10)
+      Edge & Network Device Exploitation
+    Wireless & RF (11)
       Wi-Fi Security Overview
       Wi-Fi Reconnaissance
       WPA2-PSK Attacks
@@ -52,18 +62,22 @@ mindmap
       Bluetooth & BLE Attacks
       Zigbee / Z-Wave / Mesh
       LoRaWAN, Sub-GHz & SDR
-    Cloud & Kubernetes (3)
+      GPS & GNSS Spoofing
+    Cloud & Kubernetes (5)
       Multi-Cloud Attacks
       Container Escape
       Kubernetes Security
+      Microsoft 365 Workload Attacks
+      Google Workspace Attacks
     Mobile (2)
       Mobile App Pentesting
       Mobile Runtime Instrumentation
-    IoT, Firmware & Hardware (4)
+    IoT, Firmware & Hardware (5)
       IoT & Embedded Attacks
       Firmware Pentesting
       Hardware Debug Interfaces
       Embedded Protocol Attacks
+      Fault Injection & Side-Channel Attacks
     Infrastructure & Red Team Ops (7)
       Initial Access
       Advanced Red Team Operations
@@ -148,9 +162,10 @@ mindmap
     Code Audit (2)
       Source Code Security Audit
       Secure Code Review
-    Utility & Reporting (2)
+    Utility & Reporting (3)
       Security Reporting
       Case & Evidence Review
+      Offensive Fast-Checking & Rapid Triage
     Blockchain & Smart Contracts (3)
       Smart Contract Audit
       DeFi Protocol Attacks
@@ -163,9 +178,11 @@ mindmap
       Key Fob & Telematics
     Telecom & 5G (1)
       Telecom & 5G Security
-    GRC, Compliance & Privacy (2)
+    GRC, Compliance & Privacy (4)
       GRC & Risk Assessment
       Privacy Engineering
+      Threat Modeling Methodology
+      AppSec Program: Secure SDLC & Vulnerability Management
     Game Security (1)
       Game Security & Anti-Cheat
     Purple Team (4)

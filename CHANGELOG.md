@@ -7,6 +7,53 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.5] — 2026-12-09
+
+### Added — wave 2: the missing topics get homes
+
+Seventeen new skills (+16,416 lines with the SSTI deepening), built from
+the gap census's verified missing-topic list. The library goes from 134
+to **151 skills**; every topic on the benchmark map is now covered —
+**79 of 79**, with offensive fast-checking closing the last gap.
+
+- **rapid-triage-fast-checking** (802) — time-boxed quick-win
+  methodology: per-surface checklists, coverage honesty.
+- **offensive-csrf** (827) and **offensive-cors** (763) — the two
+  web-basics methodologies that previously existed only as scattered
+  mentions.
+- **offensive-prototype-pollution** (954) — client and server-side
+  pollution, merge sinks, gadget chains.
+- **offensive-nosql-injection** (862) and
+  **offensive-ldap-xpath-injection** (901) — the injection family the
+  SQL injection skill always pointed at; its cross-reference now names
+  real siblings, as does parameter pollution's prototype handoff.
+- **offensive-cache-deception** (801) — cache deception and poisoning
+  as standalone disciplines, not smuggling side-effects.
+- **offensive-idp-attacks** (1,046) — Okta as a target, AD FS depth,
+  Golden SAML mechanics, pass-the-PRT.
+- **offensive-m365** (1,097) and **offensive-google-workspace** (997) —
+  the two SaaS suites as attack surfaces: workload abuse, consent
+  grants, sharing models, domain-wide delegation.
+- **grpc-security-testing** (901) — reflection abuse, per-method
+  authorization, streaming abuse.
+- **offensive-dns-attacks** (900) — AXFR methodology, NSEC walking,
+  subdomain takeover with claim-release-disclose discipline.
+- **edge-device-exploitation** (1,201) — VPN gateways and appliance
+  CVE classes, load balancers, VoIP/SIP, printers.
+- **fault-injection-side-channels** (913) — voltage/EM glitching and
+  power analysis as lab methodology.
+- **offensive-gps-gnss-spoofing** (1,305) — synthesized spoofing and
+  meaconing, lab-first with shielded-testing discipline.
+- **threat-modeling** (856) and **appsec-program** (1,001) — the
+  defensive program pair: STRIDE/PASTA/attack trees/LINDDUN as a
+  dedicated methodology, and secure SDLC + vulnerability management
+  (SSDF, SSVC, SLA design, SAMM).
+- **offensive-ssti deepened** (759 → 1,066) — SSI and ESI injection
+  folded in as full deep dives, per the census grouping.
+
+Census after this wave: 151 skills, 166,706 total lines, median 898,
+56 files at 1,000+ lines, zero below the 350-line floor.
+
 ## [1.0.4] — 2026-12-09
 
 ### Changed — wave 1: the thin flagships grow up

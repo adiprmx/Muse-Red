@@ -1,9 +1,9 @@
 {
   "name": "Muse-Red",
-  "total_skills": 134,
+  "total_skills": 151,
   "categories": 36,
-  "written": 134,
-  "validated": 134,
+  "written": 151,
+  "validated": 151,
   "categories_detail": [
     {
       "category": "web",
@@ -33,7 +33,7 @@
         {
           "slug": "offensive-ssti",
           "title": "Server-Side Template Injection",
-          "focus": "Engine fingerprinting, RCE chains",
+          "focus": "Engine fingerprinting, RCE chains, SSI/ESI injection",
           "path": "Skills/web/offensive-ssti/SKILL.md",
           "status": "validated"
         },
@@ -120,6 +120,48 @@
           "focus": "Workflow bypass, pricing abuse, multi-step chains",
           "path": "Skills/web/offensive-business-logic/SKILL.md",
           "status": "validated"
+        },
+        {
+          "slug": "offensive-csrf",
+          "title": "Cross-Site Request Forgery",
+          "focus": "Token failure modes, SameSite gaps, login CSRF, CSWSH",
+          "path": "Skills/web/offensive-csrf/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-cors",
+          "title": "CORS Misconfiguration Attacks",
+          "focus": "Reflected origins, null origin, allowlist flaws, credentialed reads",
+          "path": "Skills/web/offensive-cors/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-prototype-pollution",
+          "title": "Prototype Pollution",
+          "focus": "Merge sinks, client/server pollution, gadget chains",
+          "path": "Skills/web/offensive-prototype-pollution/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-nosql-injection",
+          "title": "NoSQL Injection",
+          "focus": "Operator injection, blind regex extraction, Mongoose contexts",
+          "path": "Skills/web/offensive-nosql-injection/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-ldap-xpath-injection",
+          "title": "LDAP & XPath Injection",
+          "focus": "Filter injection, blind LDAP/XPath inference, AD contexts",
+          "path": "Skills/web/offensive-ldap-xpath-injection/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-cache-deception",
+          "title": "Web Cache Deception & Poisoning",
+          "focus": "Path-confusion deception, unkeyed-input poisoning, cache keys",
+          "path": "Skills/web/offensive-cache-deception/SKILL.md",
+          "status": "validated"
         }
       ]
     },
@@ -146,6 +188,13 @@
           "title": "API Abuse & Rate Limiting",
           "focus": "Rate-limit bypass, batching abuse, DoS surfaces",
           "path": "Skills/api/api-abuse-rate-limit/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "grpc-security-testing",
+          "title": "gRPC Security Testing",
+          "focus": "Reflection abuse, per-method authorization, streaming abuse",
+          "path": "Skills/api/grpc-security-testing/SKILL.md",
           "status": "validated"
         }
       ]
@@ -180,6 +229,13 @@
           "title": "Session & Cookie Security",
           "focus": "Session fixation, cookie flags, token storage",
           "path": "Skills/auth/session-cookie-security/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-idp-attacks",
+          "title": "Identity Provider Attacks",
+          "focus": "Okta attacks, AD FS, Golden SAML, pass-the-PRT",
+          "path": "Skills/auth/offensive-idp-attacks/SKILL.md",
           "status": "validated"
         }
       ]
@@ -242,6 +298,13 @@
           "focus": "People and social-media reconnaissance: username enumeration, profile correlation, organisational mapping, pretext groundwork for authorized engagements",
           "path": "Skills/recon/social-reconnaissance/SKILL.md",
           "status": "validated"
+        },
+        {
+          "slug": "offensive-dns-attacks",
+          "title": "DNS Attacks: Zone Transfer & Subdomain Takeover",
+          "focus": "AXFR, NSEC walking, dangling-record takeover",
+          "path": "Skills/recon/offensive-dns-attacks/SKILL.md",
+          "status": "validated"
         }
       ]
     },
@@ -261,6 +324,13 @@
           "title": "Man-in-the-Middle",
           "focus": "Interception, credential relay, downgrade attacks",
           "path": "Skills/network/network-mitm/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "edge-device-exploitation",
+          "title": "Edge & Network Device Exploitation",
+          "focus": "VPN gateways, appliance CVE classes, VoIP/SIP, printers",
+          "path": "Skills/network/edge-device-exploitation/SKILL.md",
           "status": "validated"
         }
       ]
@@ -338,6 +408,13 @@
           "focus": "ABP/OTAA attacks, KeeLoq, replay, TPMS, SDR research",
           "path": "Skills/wireless/offensive-lorawan-sdr/SKILL.md",
           "status": "validated"
+        },
+        {
+          "slug": "offensive-gps-gnss-spoofing",
+          "title": "GPS & GNSS Spoofing",
+          "focus": "Synthesized spoofing, meaconing, receiver testing, OSNMA",
+          "path": "Skills/wireless/offensive-gps-gnss-spoofing/SKILL.md",
+          "status": "validated"
         }
       ]
     },
@@ -364,6 +441,20 @@
           "title": "Kubernetes Security",
           "focus": "Cluster exploitation, RBAC abuse, pod escapes",
           "path": "Skills/cloud/kubernetes-security/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-m365",
+          "title": "Microsoft 365 Workload Attacks",
+          "focus": "Exchange rules, SharePoint sharing, Teams, consent grants",
+          "path": "Skills/cloud/offensive-m365/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-google-workspace",
+          "title": "Google Workspace Attacks",
+          "focus": "Admin abuse, OAuth consent, Drive sharing, domain-wide delegation",
+          "path": "Skills/cloud/offensive-google-workspace/SKILL.md",
           "status": "validated"
         }
       ]
@@ -418,6 +509,13 @@
           "title": "Embedded Protocol Attacks",
           "focus": "ICS/embedded protocols, bus analysis",
           "path": "Skills/iot/embedded-protocols/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "fault-injection-side-channels",
+          "title": "Fault Injection & Side-Channel Attacks",
+          "focus": "Voltage/EM glitching, power analysis, secure-boot bypass",
+          "path": "Skills/iot/fault-injection-side-channels/SKILL.md",
           "status": "validated"
         }
       ]
@@ -1009,6 +1107,13 @@
           "focus": "Scope validation, evidence traceability, artefact hashing",
           "path": "Skills/utility/case-evidence-review/SKILL.md",
           "status": "validated"
+        },
+        {
+          "slug": "rapid-triage-fast-checking",
+          "title": "Offensive Fast-Checking & Rapid Triage",
+          "focus": "Time-boxed quick-win checklists per surface, coverage honesty",
+          "path": "Skills/utility/rapid-triage-fast-checking/SKILL.md",
+          "status": "validated"
         }
       ]
     },
@@ -1108,6 +1213,20 @@
           "title": "Privacy Engineering",
           "focus": "Data flows, tracking surfaces, privacy-by-design review",
           "path": "Skills/grc-privacy/privacy-engineering/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "threat-modeling",
+          "title": "Threat Modeling Methodology",
+          "focus": "STRIDE, PASTA, attack trees, LINDDUN",
+          "path": "Skills/grc-privacy/threat-modeling/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "appsec-program",
+          "title": "AppSec Program: Secure SDLC & Vulnerability Management",
+          "focus": "SSDF gates, SSVC triage, SLA design, SAMM maturity",
+          "path": "Skills/grc-privacy/appsec-program/SKILL.md",
           "status": "validated"
         }
       ]
