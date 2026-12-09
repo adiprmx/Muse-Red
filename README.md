@@ -158,7 +158,7 @@ One standard, no exceptions (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 ✓ Sources & references anchoring every specific claim
 ✓ Closing self-check, including one line that matters: *every named technique in this file is real and sourceable; nothing is invented for length*
 
-Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run 1,000 to 2,000+ lines, sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **134/134 passing, zero below the floor**.
+Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 12,079 to 13,100 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **134/134 passing, zero below the floor**.
 
 ## Roadmap
 
