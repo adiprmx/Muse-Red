@@ -44,9 +44,9 @@ Head-to-head vs. **the incumbent in red** (full census, Dec 2026):
 |---|---:|---:|
 | Skills | **151** | 79 |
 | Categories | **36** | 23 |
-| Total methodology lines | **166,706** | 95,808 |
-| Median skill depth | **898 lines** | 519 lines |
-| Files at 1,000+ lines | **56** | 11 |
+| Total methodology lines | **189,961** | 95,808 |
+| Median skill depth | **899 lines** | 519 lines |
+| Files at 1,000+ lines | **57** | 11 |
 | Files below the 350-line depth floor | **0** | 19 |
 
 ```diff
@@ -158,7 +158,7 @@ One standard, no exceptions (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 ✓ Sources & references anchoring every specific claim
 ✓ Closing self-check, including one line that matters: *every named technique in this file is real and sourceable; nothing is invented for length*
 
-Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 12,079 to 13,100 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **151/151 passing, zero below the floor**.
+Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 10,030 to 16,012 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **151/151 passing, zero below the floor**.
 
 ## Roadmap
 

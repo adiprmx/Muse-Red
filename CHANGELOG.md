@@ -7,6 +7,38 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.6] — 2026-12-09
+
+### Deepened — wave 3: book attacks
+
+Three files taken to book class (+23,255 lines), closing the last two
+category deficits on the census. The library now totals **189,961
+lines** across the same 151 skills; the mean skill is 1,258 lines.
+
+- **windows-internals** 13,100 → **16,012** — 19 new deep dives:
+  hypervisor/VTL/secure-kernel and IUM trustlets, Windows Hello and
+  FIDO2/passkeys, code-integrity and driver-signing internals, the boot
+  chain stage by stage, WFP, AMSI, server silos and Windows Sandbox,
+  TPM 2.0 internals, WDAC policy internals, protected processes, audit
+  architecture, and more. The deepest single file in the library — it
+  passes the deepest comparable file elsewhere (15,156).
+- **c2-infrastructure** 519 → **10,030** — the skeleton becomes the
+  book: channel taxonomy with real throughput math, redirector
+  engineering (Apache, nginx, HAProxy, serverless), Malleable C2 in
+  full, named-framework tradecraft (Cobalt Strike, Sliver, Mythic,
+  Havoc), domain operations, TLS fingerprinting, beacon mathematics,
+  infrastructure-as-code, and a detection half of equal weight. Domain
+  fronting is documented honestly as dead on the major CDNs since
+  2018, with what replaced it.
+- **offensive-crash-analysis** 1,194 → **12,026** — debugger books
+  (WinDbg incl. DX and time-travel debugging, GDB/pwndbg, LLDB), dump
+  formats and capture configuration, exception internals, an
+  11-pattern root-cause catalogue, heap-state reading, sanitizer
+  report anatomy, fuzzing-pipeline triage and minimization, kernel
+  crash analysis, and eight case studies held to primary
+  post-mortems. Exploit development as a category moves to 27,187
+  lines, past the comparable category elsewhere (26,089).
+
 ## [1.0.5] — 2026-12-09
 
 ### Added — wave 2: the missing topics get homes
