@@ -389,6 +389,886 @@ capability against the lab replica and record versions.
   space and window, at the minimum power that reaches the test
   clients, and is shut down and verified off at window end.
 
+## Deep dive: SAE (Dragonfly) mechanics
+
+The workflow phases above treat SAE as an observable exchange.
+This section opens the exchange up: what each frame carries,
+where the password enters the mathematics, and exactly which
+step each known attack class touches. The protocol definition
+is RFC 7664 (Dragonfly itself); IEEE 802.11 profiles it into
+SAE, and hostapd / wpa_supplicant behaviour is what a tester
+actually observes in a capture.
+
+### The exchange, frame by frame
+
+SAE runs as two pairs of 802.11 authentication frames
+(algorithm number 3) before association:
+
+1. Commit (peer A to peer B): a finite cyclic group
+   identifier, a commit-scalar, and a commit-element. Scalar
+   and element are generated fresh for every attempt and form
+   that peer's public contribution to the key exchange.
+2. Commit (peer B to peer A): the second peer's own group,
+   scalar, and element. The commits are symmetric; neither
+   side is "the server" in the WPA2 sense, which is why SAE
+   works identically for AP-to-client and mesh peer-to-peer.
+3. Confirm (one in each direction): a send-confirm counter
+   and a confirm value — an HMAC, keyed with a key derived
+   from the shared secret, computed over both scalars and
+   both elements. Matching confirm values prove both sides
+   derived the same key, and therefore hold the same
+   password, without either side revealing a password
+   verifier the other could replay or crack later.
+4. Association and the ordinary 4-way handshake follow,
+   using the PMK that SAE produced exactly as WPA2 uses a
+   PSK-derived PMK: PTK derivation, MICs, and GTK delivery
+   are unchanged. A capture therefore shows SAE auth frames,
+   then association, then EAPOL — three distinct stages that
+   must not be conflated when reporting. A failed SAE is not
+   a failed capture, and a completed 4-way handshake after
+   SAE says nothing new about password strength.
+
+While an exchange is open, a retransmitted commit reuses the
+same scalar and element; a genuinely new attempt generates
+fresh ones. Repeated identical commits in a capture are
+retransmissions or anti-replay probes, not new guesses.
+
+### Deriving the password element: hunting-and-pecking
+
+Both peers must map the shared password to a group element —
+the password element (PWE) — before the commit exchange can
+start. The PWE is bound to the specific pair of MAC
+addresses: the derivation seed combines both peers' MACs (in
+a canonical order), the password, and, where configured, a
+password identifier. The same password therefore yields a
+different PWE for every AP/client pair, which is why
+side-channel samples collected against one BSSID do not
+transfer to another, and why an attacker measuring a leak
+spoofs many source MACs to obtain independent samples.
+
+The original derivation, hunting-and-pecking, works as a
+search:
+
+1. Hash the seed (MACs, password, and a counter starting
+   at 1) and expand the output to the size of a candidate
+   x-coordinate for the negotiated group.
+2. Test whether that x-coordinate corresponds to a valid
+   group element: for an elliptic-curve group, whether the
+   curve equation yields a y (a quadratic-residue test);
+   for a MODP group, whether the candidate lies in the
+   correct subgroup.
+3. If the test fails, increment the counter and repeat.
+   For curve groups each candidate succeeds with
+   probability near one half, so the loop usually runs a
+   handful of iterations — but the count is a deterministic
+   function of the password and the two MAC addresses.
+
+That last property is the Dragonblood wound: iteration count
+is observable through response timing (and, on shared
+hardware, through cache behaviour), and it is a function an
+attacker can compute locally for any password candidate.
+The leak converts SAE back into an offline oracle — not by
+breaking the key exchange, but by giving the attacker a
+password-dependent value to match against candidate
+simulations. Section "Dragonblood at mechanism level" below
+develops this.
+
+### Deriving the password element: hash-to-element (H2E)
+
+Hash-to-element replaces the search with a direct,
+constant-shape derivation built on the CFRG hash-to-curve
+suites (now RFC 9380). The password and both MAC addresses
+are fed through an expand-and-map construction
+(expand_message_xmd with SHA-256 for the P-256 class of
+groups, followed by the SSWU map and the group's isogeny
+map) that always performs the same sequence of field
+operations and always produces a valid curve point. There
+is no counter, no rejection loop, and no password-dependent
+iteration count to leak.
+
+H2E is negotiated, not assumed:
+
+- Support is signalled in the RSN Extension element (RSNXE)
+  in beacons, probe responses, and association frames.
+- An AP configured H2E-only sets the corresponding RSNXE
+  capability and rejects hunting-and-pecking commits; the
+  tester verifies this by offering a legacy commit from a
+  lab client and capturing the refusal.
+- A client or AP that silently accepts hunting-and-pecking
+  on an H2E-capable network re-opens the timing surface on
+  unpatched stacks, so the capture — not the datasheet —
+  decides which method was used for each BSSID.
+
+H2E applies to the elliptic-curve groups. The MODP groups
+never received an equivalent direct mapping in the SAE
+profile and retain the loop derivation, one more reason
+current deployments should not offer them at all.
+
+### Commit exchange, shared secret, and anti-clogging
+
+In the commit phase each peer generates two ephemeral
+values, a random and a mask, and combines them into its
+commit-scalar (their sum modulo the group order). The
+commit-element is the PWE blinded by those ephemeral values.
+On receipt, each side combines its own ephemeral secret with
+the peer's scalar and element; the blinding cancels and both
+sides arrive at the same shared secret, a group element that
+depends on both peers' randomness and on the PWE. Three
+consequences define the security model:
+
+- A passive observer sees scalars and blinded elements but
+  cannot recover the shared secret without solving the
+  discrete logarithm problem in the negotiated group.
+- The observer also cannot test a password guess against
+  the capture: verifying a guess would require unblinding
+  an element, which needs an ephemeral secret the observer
+  does not have. This is the PAKE property WPA2 lacked.
+- Because both sides contribute fresh randomness, the
+  resulting PMK is session-unique: forward secrecy holds
+  even if the password is learned later, provided the
+  ephemeral values were generated and erased properly.
+
+The commit phase is also the expensive phase: PWE derivation
+plus scalar multiplication per attempt, before any
+authentication succeeds. SAE's defence is the anti-clogging
+token. When an AP has more open SAE exchanges than its
+threshold (hostapd's `sae_anti_clogging_threshold`, default
+5), it answers a new commit with a commit frame carrying
+status code 76 (anti-clogging token required) and an opaque
+token the requester must echo in a fresh commit. The token
+is constructed so the AP can verify it statelessly, forcing
+the requester to prove return routability of its MAC
+address and to spend a round trip before the AP spends
+serious CPU. In captures, token frames under load are the
+defence working; their complete absence during a bounded,
+authorized load check is a finding about the AP's posture.
+
+### Confirm exchange and key derivation
+
+From the shared secret K, SAE derives a keyseed by hashing,
+then expands a 512-bit block with the fixed label
+"SAE KCK and PMK" over the sum of the two commit scalars
+(modulo the group order). The first 256 bits are the KCK
+(key confirmation key); the last 256 bits are the PMK that
+the 4-way handshake consumes. The confirm value each side
+sends is an HMAC under the KCK over the send-confirm
+counter, both scalars, and both elements, so the confirm
+simultaneously proves key agreement and binds the PMK to
+this exact pair of commits. The send-confirm counter starts
+at 1 and increments on retransmission, giving the exchange
+its replay protection. Note what the confirm does NOT cover:
+any earlier, rejected commit attempts. That gap is what the
+group downgrade attack below walks through.
+
+### Groups in play
+
+| Group | Meaning | Tester posture |
+|---|---|---|
+| 19 | NIST P-256 | Mandatory baseline; the group a healthy deployment negotiates |
+| 20 | NIST P-384 | Strong; common on enterprise-grade APs |
+| 21 | NIST P-521 | Strong; slower, rarely needed |
+| 22, 23, 24 | MODP 2048 / 3072 / 4096 | Off by default in hostapd; the Dragonblood timing-attack surface; finding them offered is a report item |
+| 25, 26 | MODP 6144 / 8192 | Rarely implemented; same legacy derivation concerns |
+| 28, 29, 30 | Brainpool P-256 / P-384 / P-512 | Site of CVE-2019-13377; removed from current WPA3 certification expectations; should not be offered |
+
+A survey that finds only groups 19-21 offered, with 19
+actually negotiated, matches the intended modern profile.
+Any MODP or Brainpool group in the AP's accepted set must be
+justified by a named legacy client or recorded as exposure.
+
+## Deep dive: Dragonblood at mechanism level
+
+Dragonblood (Vanhoef and Ronen, disclosed April 2019,
+published at IEEE S&P 2020) is a family of flaws in early
+SAE and EAP-pwd implementations, not a break of Dragonfly
+itself. Each class below is stated at mechanism level: what
+leaks or fails, what the attacker does with it, and what
+closes it. The released research tooling lives in the
+authors' dragonblood repository: dragontime (side-channel
+measurement), dragondrain (commit-flood denial of service),
+and dragonslayer (attacks against EAP-pwd implementations).
+They are research instruments for lab reproduction, not a
+packaged exploit suite.
+
+### Timing side channel in hunting-and-pecking
+
+Mechanism: the hunting-and-pecking loop count is a
+deterministic function of password and MAC pair (see the
+mechanics section). An AP (or client) that runs the loop
+before answering a commit therefore answers measurably
+slower for passwords whose derivation needs more iterations.
+The w1.fi advisory splits the exposure precisely: the
+timing variant applied to the MODP groups 22, 23, and 24,
+which hostapd only offers when they are explicitly listed
+in `sae_groups`.
+
+Attack shape: the attacker sends commits to the AP with
+spoofed source MACs, timing each response. Every
+(password candidate, MAC pair) pair has a predictable
+iteration count, so observed timings partition a dictionary:
+candidates whose simulated count cannot match the observed
+timing are discarded. Repeating with fresh spoofed MACs
+yields independent partitions; intersecting them shrinks
+the candidate set until a handful of online guesses — or
+none, if the partition converges to one candidate — finish
+the job. This is an offline attack rebuilt from a timing
+oracle, and it is why "SAE cannot be cracked offline" is
+only true of correct implementations.
+
+Closure: constant-time PWE derivation work in hostapd /
+wpa_supplicant 2.8, completed by the follow-up fixes for
+CVE-2022-23303 and CVE-2022-23304 in 2.10, and structurally
+by H2E, which removes the loop entirely.
+
+### Cache side channel in hunting-and-pecking
+
+Mechanism: on elliptic-curve groups (including mandatory
+group 19), the loop's branch and memory-access pattern
+depends on how many candidates were rejected before a valid
+point was found. An attacker running code on the same
+device — a malicious app, or in the researchers' strongest
+variant JavaScript in a browser on the victim device — can
+observe cache behaviour (Flush+Reload-style measurement)
+and recover the same iteration information the timing
+channel leaks remotely (CVE-2019-9494 for SAE,
+CVE-2019-9495 for the EAP-pwd analogue).
+
+Attack shape: co-located measurement during a victim's SAE
+exchange, then the same dictionary partitioning as the
+timing variant. The precondition — hostile code executing
+on the client device — is demanding, which is why this
+class is reported as an implementation-hygiene finding with
+its preconditions stated, never as a drive-by attack.
+
+Closure: the constant-time rework in hostapd /
+wpa_supplicant 2.8 (advisory 2019-1) and H2E. Verify by
+version plus H2E observation; there is no ethical way to
+run cache measurement against production user devices.
+
+### Group negotiation downgrade
+
+Mechanism: group negotiation happens inside the commit
+exchange, before any key exists to authenticate it. If a
+commit names a group the responder does not support, the
+responder rejects it (status code 77, finite cyclic group
+not supported) and the initiator retries with another
+group. The confirm phase binds only the final, successful
+commits — the rejected attempts leave no trace in the key
+derivation.
+
+Attack shape: an attacker impersonating the AP (same MAC,
+radio range) rejects the victim client's strong-group
+commit with a forged status-77 frame. The client retries
+with a weaker group the attacker suggests by elimination —
+classically a MODP group, where the timing channel then
+applies, or a Brainpool group on affected stacks. The
+client has no way to distinguish the forged rejection from
+a genuine one.
+
+Closure: clients and APs that offer only strong groups have
+nothing to be downgraded to; patched stacks additionally
+restrict retry behaviour. A 2024 follow-up (w1.fi advisory
+2024-2, fixed in 2.11) showed an H2E group downgrade variant
+against multi-group H2E deployments, which is why the group
+list itself — not just the headline WPA3 label — stays in
+scope for every survey.
+
+### Brainpool curve issues (CVE-2019-13377)
+
+The Brainpool groups (28-30) did not reuse the NIST-curve
+hunting-and-pecking procedure unchanged: the SAE profile
+for Brainpool curves specified a different candidate search
+whose execution again varied with the password, and early
+implementations ran it without the constant-time care the
+mainline curves received. The result was the same class of
+timing leak through a second door, assigned
+CVE-2019-13377 and fixed in hostapd / wpa_supplicant 2.9.
+Brainpool support also complicated validation of peer
+elements on some stacks. Current WPA3 certification no
+longer expects Brainpool groups for SAE; a deployment still
+offering groups 28-30 is carrying legacy surface with no
+modern client needing it, and the correct recommendation
+is removal, not patching around it.
+
+### Commit flooding and the limits of anti-clogging (dragondrain)
+
+Mechanism: every SAE commit obliges the AP to derive the
+PWE and perform scalar multiplication before it can reject
+anything. An attacker transmitting forged commits from many
+spoofed MAC addresses can therefore spend AP CPU at a rate
+the AP cannot match, starving legitimate associations —
+a pre-authentication, layer-2 denial of service needing no
+credentials at all (the SAE confirm crash, CVE-2019-9496,
+gave unpatched APs an even cheaper version: one malformed
+confirm could terminate the process).
+
+The researchers' dragondrain work showed the anti-clogging
+token defence is partial: tokens prove return routability
+of a MAC address, but an attacker on the same medium is
+trivially "routable" for every spoofed MAC it owns, can
+collect tokens at scale, and still forces the expensive
+commit processing on token-bearing retries. Rate handling,
+commit cost, and AP CPU class decide real resilience; the
+token mechanism alone does not. Testing this is a bounded
+resilience check under the DoS clause of the authorization,
+in the lab, with the AP's behaviour (association success
+rate for a legitimate client during the check) as the
+measured output — never a production flood.
+
+### Dragonslayer and the EAP-pwd spillover
+
+SAE's sibling, EAP-pwd, runs the same Dragonfly exchange
+inside 802.1X. The dragonslayer tooling demonstrated that
+several EAP-pwd implementations accepted invalid curve
+points, mishandled reflection of commits, or leaked through
+the same PWE side channels (CVE-2019-9495, CVE-2019-9497 to
+CVE-2019-9499 family). For this skill the spillover matters
+in exactly two places: estates that run EAP-pwd anywhere
+inherit the patch question, and a tester who finds EAP-pwd
+enabled on the target RADIUS service records it as a
+handoff item for the enterprise assessment rather than
+folding it into the SAE findings.
+
+### Patch status summary
+
+| When | Vehicle | What it closed |
+|---|---|---|
+| Apr 2019 | hostapd / wpa_supplicant 2.8 (w1.fi 2019-1) | Cache side channels (CVE-2019-9494, -9495), SAE confirm crash (CVE-2019-9496), EAP-pwd commit validation (CVE-2019-9497 to -9499) |
+| 2019 | hostapd / wpa_supplicant 2.9 | Brainpool timing leak (CVE-2019-13377) |
+| Jan 2022 | hostapd / wpa_supplicant 2.10 (w1.fi 2022-1) | Incomplete earlier side-channel fixes (CVE-2022-23303, -23304); H2E support added |
+| 2020 onward | Wi-Fi Alliance WPA3 specification updates | H2E made a certification requirement; hunting-and-pecking deprecated for new certifications; SAE-PK introduced |
+| 2024 | hostapd / wpa_supplicant 2.11 (w1.fi 2024-2) | SAE H2E group downgrade in multi-group deployments |
+
+Vendor firmware routinely lags upstream by years and often
+hides the hostapd version entirely. Patch status is
+therefore established by combining owner firmware records,
+observed H2E/group behaviour in captures, and — only in the
+lab — reproduction attempts against the same firmware train.
+
+## Deep dive: transition mode — the practical attack path
+
+Everything above is, by design, hard. Transition mode is
+where real WPA3 assessments are won, because it re-opens the
+WPA2 attack surface completely while wearing a WPA3 label.
+The precondition chain, each link verified separately:
+
+1. The BSSID advertises both AKMs (PSK and SAE) in its RSN
+   element — confirmed from the beacon, not the controller.
+2. One password protects both legs. This is the default
+   outcome of every vendor "WPA2/WPA3 mixed" wizard, which
+   asks for a single passphrase; it is disproven only by
+   owner evidence of deliberately distinct secrets, tested
+   in step 4 below.
+3. A WPA2 client — attacker's own test client is enough —
+   can complete the PSK leg against the production BSSID
+   inside the authorized window.
+4. The resulting capture is an ordinary WPA2 artefact:
+   a 4-way handshake, or a PMKID the AP discloses for the
+   PSK AKM during association probing. Either converts to
+   hashcat mode 22000 and cracks at WPA2 cost; the recovered
+   password then authenticates via SAE as well, because it
+   is the same secret.
+
+A worked capture against the lab replica (BSSID
+02:00:00:00:01:00, channel 36) uses the standard chain:
+
+```bash
+# Survey: confirm both AKMs on the target BSSID before any capture
+sudo iw dev wlan0 scan | grep -A 20 "BSS 02:00:00:00:01:00"
+
+# Lock onto the BSSID and record everything on its channel
+sudo airodump-ng -c 36 --bssid 02:00:00:00:01:00 \
+    -w transition-leg wlan0mon
+
+# Associate the lab WPA2-only test client, complete the PSK leg,
+# then convert whatever WPA2 material the capture contains
+hcxpcapngtool -o downgrade.22000 transition-leg-01.cap
+
+# Crack the PSK leg exactly as a WPA2 capture
+hashcat -m 22000 -a 0 downgrade.22000 /usr/share/wordlists/rockyou.txt
+hashcat -m 22000 downgrade.22000 --show
+```
+
+Notes that keep this honest:
+
+- PMF is typically "capable" rather than "required" on a
+  transition BSSID (required would break the WPA2-only
+  clients the mode exists for), so management-frame
+  protection does not rescue the PSK leg.
+- No deauthentication is needed when the test client is
+  yours: it associates on instruction and the handshake is
+  captured passively. Deauthenticating production clients
+  to speed up capture is a separate authorization question,
+  and PMF-capable clients will ignore the frames anyway.
+- If the PSK leg cracks a password that then fails against
+  the SAE leg, the deployment genuinely uses distinct
+  secrets — a positive finding that closes this path and
+  must be reported with the same prominence as a success.
+- Cracking the captured PSK-leg handshake itself —
+  conversion validation, rule selection, session handling —
+  follows the offensive-wpa2-psk skill exactly; this skill's
+  finding is the downgrade chain that produced the capture.
+
+## Deep dive: offline cracking reality — hashcat and SAE
+
+This section exists because tooling folklore claims both
+too much and too little about WPA3 cracking. The facts:
+
+hashcat mode 22000 (`WPA-PBKDF2-PMKID+EAPOL`) is a WPA2
+format. Its two line types are:
+
+| Line | Layout | Source material |
+|---|---|---|
+| `WPA*01*` | PMKID, AP MAC, station MAC, ESSID (hex) | PMKID from a WPA2 (or transition PSK-leg) association / EAPOL message 1 |
+| `WPA*02*` | MIC, key version, AP MAC, station MAC, ESSID (hex), ANonce, EAPOL frame, message-pair field | WPA2 4-way handshake messages |
+
+Both line types verify a password candidate the same way:
+derive the PMK with PBKDF2-HMAC-SHA1 (4096 iterations),
+then check the PMKID or MIC locally. That local verifiability
+is precisely what SAE removes. hcxpcapngtool run over a pure
+SAE capture emits no 22000 line for the SAE exchange — not a
+tool failure, but the protocol working as designed: the
+capture contains no value a candidate password can be
+checked against, because the only password-dependent check
+(the confirm HMAC) is keyed by a shared secret that itself
+requires an ephemeral secret to compute. Even a party who
+actively ran an exchange cannot take the transcript home
+and test guesses against it; every guess costs a fresh,
+live exchange with the peer. Mode 22001 (`WPA-PMK`) exists
+for the adjacent case where a raw PMK was recovered by
+other means and EAPOL material must be checked against it;
+it does not change the SAE position.
+
+What this means for performance expectations, stated
+honestly:
+
+- For the transition PSK leg, mode 22000 performance is
+  WPA2 performance: PBKDF2-bound, on the order of a few
+  million candidates per second on a current high-end GPU.
+  Measure the actual rig (`hashcat -b -m 22000`) and report
+  the measured rate with the hardware named; do not quote
+  internet benchmarks as engagement results.
+- For a pure SAE network there is no GPU number to report.
+  The attacker's costs are online (one exchange per guess,
+  AP anti-clogging and latency as the throttle) or
+  side-channel (thousands of timed samples per partition
+  step, lab conditions). Any report that lists an H/s figure
+  against SAE itself has measured the wrong leg.
+- Online guessing tooling exists — scripted wpa_supplicant
+  attempts, and dedicated tools such as wacker that drive
+  SAE attempts through a supplicant under the attacker's
+  control. Their throughput is bounded by the AP, typically
+  to single-digit attempts per second before anti-clogging
+  engages, which is why they are dictionary-confirmation
+  tools for a handful of likely candidates in the lab, not
+  brute-force engines.
+
+## Lab configuration: hostapd reference builds
+
+Every behaviour claimed in a report should be reproducible
+against a lab AP whose configuration is filed as evidence.
+The builds below are complete, working hostapd
+configurations (hostapd 2.10 or later for the H2E controls)
+on a lab adapter `wlan1`. Passwords shown are the lab's own
+test secrets, chosen per build so captures stay unambiguous.
+
+### WPA3-only, H2E-only — the target posture
+
+```ini
+interface=wlan1
+driver=nl80211
+country_code=ID
+ssid=LAB-WPA3-H2E
+hw_mode=a
+channel=36
+ieee80211n=1
+ieee80211ac=1
+wmm_enabled=1
+auth_algs=1
+ctrl_interface=/var/run/hostapd
+wpa=2
+wpa_key_mgmt=SAE
+rsn_pairwise=CCMP
+ieee80211w=2
+sae_password=G7!lab-sae-h2e-2026
+sae_groups=19 20
+sae_pwe=1
+sae_require_mfp=1
+sae_anti_clogging_threshold=5
+```
+
+`sae_pwe` selects the PWE method: 0 = hunting-and-pecking
+only, 1 = H2E only, 2 = both accepted. At `sae_pwe=1` the
+AP also advertises H2E-only in its RSNXE and rejects legacy
+commits, which is the exact behaviour Phase 5 verifies on
+the target fleet. `ieee80211w=2` makes PMF mandatory;
+`sae_require_mfp=1` ties that requirement to the SAE AKM
+itself so a template change elsewhere cannot quietly relax
+it for SAE clients.
+
+### Transition mode, shared password — the pattern under test
+
+```ini
+interface=wlan1
+driver=nl80211
+country_code=ID
+ssid=LAB-MIXED
+hw_mode=a
+channel=36
+ieee80211n=1
+ieee80211ac=1
+wmm_enabled=1
+auth_algs=1
+ctrl_interface=/var/run/hostapd
+wpa=2
+wpa_key_mgmt=WPA-PSK SAE
+wpa_passphrase=Lab-Horse-legacy-psk-2026
+sae_password=Lab-Horse-legacy-psk-2026
+wpa_pairwise=CCMP
+rsn_pairwise=CCMP
+ieee80211w=1
+sae_pwe=2
+sae_groups=19 20
+```
+
+One secret in both fields is deliberate: this build exists
+to demonstrate the downgrade chain end to end. `ieee80211w=1`
+(PMF capable, not required) is what real transition
+deployments ship, because requiring PMF would exclude the
+WPA2-only clients the mode serves. A distinct-secrets
+variant is built by changing only `sae_password`, and the
+pair of builds together proves or refutes the shared-secret
+link on any target that claims the safer variant.
+
+### Legacy PWE with MODP and Brainpool — Dragonblood reproduction
+
+```ini
+interface=wlan1
+driver=nl80211
+country_code=ID
+ssid=LAB-WPA3-LEGACY
+hw_mode=a
+channel=36
+ieee80211n=1
+ieee80211ac=1
+wmm_enabled=1
+auth_algs=1
+ctrl_interface=/var/run/hostapd
+wpa=2
+wpa_key_mgmt=SAE
+rsn_pairwise=CCMP
+ieee80211w=2
+sae_password=Lab-Horse-legacy-pwe-2026
+sae_groups=19 22 28
+sae_pwe=0
+```
+
+Groups 22 (MODP 2048) and 28 (Brainpool P-256) plus
+`sae_pwe=0` recreate the conditions the Dragonblood
+measurement phases need. This build runs only in the lab,
+only against lab clients, and pairing it with an unpatched
+hostapd build (2.7-era, in a VM or spare AP) is how the
+timing partition is demonstrated rather than asserted.
+
+### OWE — the open-network build (see the OWE section below)
+
+```ini
+interface=wlan1
+driver=nl80211
+country_code=ID
+ssid=LAB-OPEN-OWE
+hw_mode=a
+channel=36
+ieee80211n=1
+ieee80211ac=1
+wmm_enabled=1
+auth_algs=1
+ctrl_interface=/var/run/hostapd
+wpa=2
+wpa_key_mgmt=OWE
+rsn_pairwise=CCMP
+ieee80211w=2
+owe_groups=19 20
+owe_ptk_workaround=1
+```
+
+### Verifying a build before trusting it
+
+```bash
+# AP side: what the running hostapd believes it configured
+sudo hostapd_cli -i wlan1 get_config
+sudo hostapd_cli -i wlan1 all_sta
+
+# Air side: what the BSSID actually advertises (the report's truth)
+sudo iw dev wlan0 scan | grep -A 20 "BSS 02:00:00:00:01:00"
+```
+
+If `get_config` and the scan disagree, the scan wins in the
+report and the disagreement itself is recorded — controller
+templates and per-BSS overrides produce exactly this class
+of surprise on production estates.
+
+## Lab configuration: wpa_supplicant test clients
+
+Client behaviour is half of every finding, so the lab keeps
+one supplicant profile per client class under test. Global
+settings live in `wpa_supplicant.conf`; `sae_pwe` there sets
+the client's own PWE policy (same 0/1/2 semantics as
+hostapd) for builds that support it:
+
+```ini
+ctrl_interface=/var/run/wpa_supplicant
+update_config=1
+country=ID
+sae_pwe=1
+```
+
+Modern client, WPA3-only network:
+
+```ini
+network={
+    ssid="LAB-WPA3-H2E"
+    key_mgmt=SAE
+    sae_password="G7!lab-sae-h2e-2026"
+    ieee80211w=2
+    pairwise=CCMP
+    group=CCMP
+    sae_groups=19 20
+    scan_freq=5180
+}
+```
+
+Dual-capable client against the transition network — the
+profile whose steering behaviour Phase 4 records:
+
+```ini
+network={
+    ssid="LAB-MIXED"
+    key_mgmt=WPA-PSK SAE
+    psk="Lab-Horse-legacy-psk-2026"
+    sae_password="Lab-Horse-legacy-psk-2026"
+    ieee80211w=1
+    pairwise=CCMP
+    group=CCMP
+}
+```
+
+OWE client for the open-network build:
+
+```ini
+network={
+    ssid="LAB-OPEN-OWE"
+    key_mgmt=OWE
+    ieee80211w=2
+    pairwise=CCMP
+    group=CCMP
+}
+```
+
+Legacy client for Dragonblood reproduction is the first
+block with `sae_pwe=0` set globally and `sae_groups=19 22 28`
+in the network block; pairing it against the legacy AP build
+above, on the unpatched stack, produces the measurable
+timing signal, and flipping only the AP to `sae_pwe=1`
+(with an H2E-capable supplicant) is the positive control
+that closes it.
+
+Driving and reading the client during tests:
+
+```bash
+sudo wpa_cli -i wlan0 status        # negotiated AKM, PMF state, freq
+sudo wpa_cli -i wlan0 scan_results  # what the client believes is on air
+
+# Dissect a captured exchange: SAE auth frames, then the EAPOL stage
+tshark -r lab-sae.pcapng -Y "wlan.auth.algorithm == 3"
+tshark -r lab-sae.pcapng -Y "eapol" -T fields \
+    -e frame.number -e wlan.sa -e wlan.da
+```
+
+`wpa_cli status` reporting `key_mgmt=WPA2-PSK` against the
+transition SSID, from a client whose profile lists SAE
+first, is steering evidence in one line — quote it verbatim
+in the finding rather than paraphrasing.
+
+## H2E-only networks and SAE-PK (survey)
+
+Two later WPA3 refinements appear in the field often enough
+that a tester must recognize them, even though attacking
+them is rarely the engagement's centre.
+
+H2E-only networks are WPA3 deployments that have finished
+the PWE migration: RSNXE advertises H2E-only, hunting-and-
+pecking commits are refused, and the Dragonblood timing and
+cache classes are structurally absent rather than patched
+around. The assessment reduces to verification — capture a
+legacy commit attempt being rejected, confirm group 19 or
+stronger is negotiated, and confirm no sibling BSSID in the
+ESS still accepts the legacy method. Inconsistency between
+APs of the same ESS, not the H2E mechanism, is the finding
+when one appears.
+
+SAE-PK (SAE public key) addresses the one problem plain SAE
+cannot: in a venue whose password is printed on the wall,
+anyone can stand up an evil twin with the same SSID and
+password. Under SAE-PK the password is not arbitrary text —
+it encodes a fingerprint of the AP's ECDSA public key, in a
+checksummed encoding designed to be typed and compared by
+humans. During the confirm phase the AP signs the handshake
+transcript with the matching private key and presents the
+public key; the client accepts only if the key's
+fingerprint matches the value carried in the password and
+the signature verifies over the exchange. A rogue AP that
+knows the wall password but not the venue's private key
+fails, which converts the shared-password evil twin from
+undetectable to detectable. Support exists in hostapd /
+wpa_supplicant builds with SAE-PK compiled in; client
+support in commodity operating systems remains uneven, so
+the survey records where it is deployed and enforced, and
+treats "SAE-PK configured but not required" like transition
+mode — a bridge posture with a residual twin risk to state.
+
+## OWE (Enhanced Open) assessment
+
+Opportunistic Wireless Encryption (RFC 8110, marketed as
+Wi-Fi Enhanced Open) is SAE's neighbour, not its variant:
+an open network that runs an unauthenticated Diffie-Hellman
+exchange (in an OWE-specific authentication frame) so each
+client gets individually encrypted traffic despite there
+being no password at all. PMF is mandatory. The assessment
+questions are narrower than SAE's:
+
+- Is OWE actually negotiated, or did the client fall back
+  to cleartext open? OWE transition mode advertises a
+  hidden OWE BSSID from the open BSS via the OWE Transition
+  Mode element; clients that ignore it join in cleartext,
+  silently. Survey both BSSIDs and record which one real
+  clients land on.
+- What does the owner believe OWE buys? It defeats passive
+  eavesdropping and nothing else: with no authentication,
+  an evil twin is indistinguishable and active interception
+  is fully possible. Reports must not let "encrypted" be
+  read as "authenticated".
+- Are the OWE groups sane (19/20, as in the lab build) and
+  is `owe_ptk_workaround` behaviour understood — it exists
+  for buggy early clients and slightly changes PTK
+  derivation; its presence is noted, not faulted.
+- Captive-portal interaction: OWE encrypts the link, the
+  portal still harvests whatever it harvests. State both
+  layers separately.
+
+## 6 GHz and WPA3-only realities
+
+The 6 GHz band (Wi-Fi 6E/7) removes the migration excuses
+by rule: WPA3-only operation — no WPA2, no transition mode,
+PMF required, and H2E mandatory with hunting-and-pecking
+prohibited. An SAE finding on 6 GHz is therefore almost
+never "transition downgrade"; the tester's focus shifts:
+
+- Discovery is different. Clients find 6 GHz BSSs largely
+  out of band: a 2.4/5 GHz AP advertises its co-located
+  6 GHz BSS in a Reduced Neighbor Report (RNR) element, and
+  in-band scanning concentrates on the Preferred Scanning
+  Channels (the primary 20 MHz channel of each 80 MHz block)
+  plus FILS discovery frames where deployed. A survey that
+  only scans will under-report the band; record the RNR
+  contents of the co-located 5 GHz BSSIDs as survey evidence
+  and reconcile them with what is actually on air.
+- Co-location consistency: the same SSID may be transition
+  on 2.4 GHz, WPA3-only on 5 GHz, and WPA3-only/H2E on
+  6 GHz. Band steering then has security semantics — a
+  client pushed to 2.4 GHz inherits the weakest posture.
+  Report posture per band and test which band representative
+  clients actually choose.
+- Client support gaps are the real-world risk: fleets with
+  partial 6 GHz support roam unpredictably between bands
+  and postures. The finding is the fleet matrix, not a
+  protocol flaw.
+- Regulatory domain decides which 6 GHz channels and power
+  rules apply at the site; confirm the domain before
+  transmitting, as authorization already requires.
+
+## WPA3-Enterprise 192-bit mode (survey)
+
+WPA3-Enterprise has an optional 192-bit mode aligned to the
+CNSA suite: AKM 00-0F-AC:12, GCMP-256 for pairwise and group
+traffic, BIP-GMAC-256 for management-frame protection, PMF
+required, and EAP-TLS restricted to P-384 ECDHE/ECDSA (or
+RSA of at least 3072 bits) with SHA-384. In hostapd terms
+this is `wpa_key_mgmt=WPA-EAP-SUITE-B-192` with
+`rsn_pairwise=GCMP-256` and `group_mgmt_cipher=BIP-GMAC-256`;
+in wpa_supplicant the same AKM name appears as the network
+block's `key_mgmt`. The survey-level duties in this skill
+are only to recognize the mode from the RSN element, record
+whether 192-bit is actually negotiated or merely selectable
+alongside weaker enterprise AKMs (a downgrade question of
+the same shape as transition mode), and hand off. Full
+enterprise assessment — EAP negotiation, certificate
+validation, rogue RADIUS — is covered by the
+offensive-wpa-enterprise skill.
+
+## Detection and defence verification
+
+Defence claims are tested, not transcribed. Each control
+below pairs the claim with the observation that proves it.
+
+- PMF actually enforced: from the lab station, transmit
+  forged deauthentication frames at an associated SAE
+  client and confirm the session survives and the frames
+  are ignored (an SA Query exchange may appear instead).
+
+  ```bash
+  sudo aireplay-ng --deauth 5 -a 02:00:00:00:01:00 \
+      -c 02:00:00:00:02:00 wlan0mon
+  ```
+
+  A client that disconnects on the forged frames, on a
+  BSSID whose RSN element claims PMF required, contradicts
+  the capture and becomes a finding with both artefacts
+  attached.
+- H2E enforcement: run the legacy client profile
+  (`sae_pwe=0`) against the production BSSID inside the
+  window. Association must fail. If it succeeds, the
+  network is not H2E-only regardless of what the design
+  document says, and the Dragonblood patch question
+  re-opens for that BSSID.
+- Downgrade twin detection: the defensive mirror of the
+  transition attack is a WIDS/WIPS rule that alarms on the
+  SSID being advertised by an unknown BSSID, or by a known
+  BSSID suddenly offering a PSK-only RSN element. Verify
+  the rule exists and fires by standing up the lab twin
+  during the window and collecting the alert as evidence;
+  an unmonitored transition network is one rogue AP away
+  from silent harvesting at any time, not only during the
+  engagement.
+- Commit-flood resilience evidence: the bounded lab check
+  from Phase 5/6 records legitimate-client association
+  success during the load, the point at which anti-clogging
+  tokens appear in captures, and AP CPU behaviour the owner
+  can observe. "Tokens enabled" without the load behaviour
+  is an unverified claim.
+- Transition-mode risk acceptance, if the owner keeps it:
+  acceptance is defensible only when all of the following
+  are documented — the WPA2-only client population is
+  inventoried and shrinking; the SAE password is proven
+  distinct from every current and historical WPA2 password
+  for the SSID (or the shared-secret exposure is explicitly
+  accepted in writing); PMF is required on the SAE leg;
+  twin detection above is live; and the acceptance carries
+  an expiry date tied to a migration milestone. Missing any
+  item, the report recommends against acceptance rather than
+  merely noting the gap.
+- SAE password policy that matches the model: generated,
+  not invented — at least 20 random characters or a
+  five-plus-word generated passphrase; unique per SSID and
+  per site; never equal to any password the SSID has used
+  under WPA2; distributed by managed onboarding or DPP
+  (Wi-Fi Easy Connect) QR provisioning rather than shared
+  documents; rotated on staff churn in bulk-access roles
+  and immediately on any suspected disclosure, with the
+  rotation treated as a fleet event, not a config tweak.
+
+
+
 ## Evidence & reporting
 Use the chain Evidence -> Finding -> Path for every claim.
 WPA3 reports fail most often by asserting protocol properties
@@ -518,6 +1398,53 @@ Before closing the engagement, confirm each item in writing:
       timing data are retained or deleted exactly as agreed.
 - [ ] Lab APs and rogue configurations are shut down and verified
       off, adapters restored, and the activity log is closed.
+
+---
+## Sources & references
+
+- Harkins, D., "Dragonfly Key Exchange", RFC 7664, IETF,
+  November 2015 — the PAKE that SAE profiles: commit/confirm
+  structure, hunting-and-pecking derivation, group model.
+- IEEE 802.11-2020 — SAE as deployed (clause 12.4), the RSN
+  Extension element and H2E signalling, PMF (802.11w), and
+  the 6 GHz operating rules that mandate WPA3 and H2E.
+- Vanhoef, M., and Ronen, E., "Dragonblood: Analyzing the
+  Dragonfly Handshake of WPA3 and EAP-pwd", IEEE Symposium
+  on Security and Privacy, 2020 (disclosed April 2019) —
+  timing and cache side channels, group and transition
+  downgrades, anti-clogging limits; tooling (dragontime,
+  dragondrain, dragonslayer) in the authors' dragonblood
+  repository.
+- Wi-Fi Alliance, WPA3 Specification (version 3.x, 2020
+  onward) — H2E as a certification requirement, SAE-PK,
+  transition-mode definitions, and the 192-bit enterprise
+  mode profile.
+- Faz-Hernandez, A., Scott, S., Sullivan, N., Wahby, R.,
+  and Wood, C., "Hashing to Elliptic Curves", RFC 9380,
+  IETF, August 2023 — the hash-to-curve suites (expand_message_xmd,
+  SSWU) that H2E is built from.
+- Harkins, D., and Kumari, W., "Opportunistic Wireless
+  Encryption", RFC 8110, IETF, March 2017 — the OWE
+  exchange assessed in the OWE section.
+- Harkins, D., and Zorn, G., "Extensible Authentication
+  Protocol (EAP) Authentication Using Only a Password",
+  RFC 5931, IETF, August 2010 — EAP-pwd, the enterprise
+  sibling whose Dragonblood exposure is tracked as spillover.
+- Malinen, J., hostapd and wpa_supplicant documentation —
+  the sample `hostapd.conf` and `wpa_supplicant.conf`
+  references for `sae_password`, `sae_pwe`, `sae_groups`,
+  `ieee80211w`, and the OWE options used in the lab builds;
+  w1.fi security advisories 2019-1 (SAE/EAP-pwd side
+  channels), 2022-1 (CVE-2022-23303, CVE-2022-23304), and
+  2024-2 (SAE H2E group downgrade).
+- hashcat project, "Cracking WPA/WPA2" (hashcat wiki,
+  https://hashcat.net/wiki/doku.php?id=cracking_wpawpa2) —
+  the mode 22000 hash format: `WPA*01` PMKID lines and
+  `WPA*02` EAPOL lines, and the mode 22001 PMK variant.
+- ZerBea, hcxtools and hcxdumptool documentation
+  (github.com/ZerBea/hcxtools) — hcxpcapngtool conversion
+  behaviour, including which capture material does and does
+  not yield 22000-format lines.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
