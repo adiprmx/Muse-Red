@@ -3,15 +3,31 @@
 *You are here: Library (trunk) — back to the [Library front door](README.md)*
 **Level:** <kbd>Start here</kbd> — written for a reader with no security background at all.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Trunk: the opening chapters"]
+    C["Chapter 01: How the Web Works"]
+    A --> B
+    B --> C
+```
+
 This chapter explains what actually happens, step by step, in the few seconds between you typing an address into a browser and a page appearing on your screen. It is written for someone who uses the web every day but has never been shown what is under the floorboards. By the end you will be able to follow one ordinary request — opening a shop's page, say — through every machine it touches, and you will understand why each of those machines is also a place where things can go wrong. That second part matters: almost everything in the security chapters of this Library happens somewhere along the journey this chapter describes, so this is the map the rest of the book hangs on.
 
 **Before you start:** Nothing. If you can use a computer and a web browser, you have everything you need. A few optional commands appear along the way; they are safe to run on your own machine and are explained before they appear.
 
 **Where this leads:** The next trunk chapter, [Networks, Systems, and Identity](02-foundations-networks-systems-and-identity.md), explains the ground this journey runs on. After that, the web branch of the Library builds directly on this chapter, and the hands-on web skills in [`Skills/web/`](../Skills/web/) assume you know everything taught here.
 
+> [!NOTE]
+> **At a glance:** One press of Enter sets off a chain: DNS finds the computer, TCP opens the road, and HTTP carries the letter.
+> Cookies fake memory on a protocol that forgets everything, and TLS seals the conversation against readers in the middle.
+> Every hop trusts something the previous hop said — and that trust, hop by hop, is where the attack surface lives.
+
 ## Start where you stand: the web feels instant
 
-You type `www.example-shop.com`, press Enter, and a page appears. It feels like one action, the way flipping a light switch feels like one action. But just as the switch hides wiring, a power station, and a grid, that one press of Enter sets off a chain of separate jobs done by separate machines, most of them owned by different organisations, in different buildings, sometimes in different countries.
+> **The big idea:** One press of Enter sets off a chain of separate jobs done by separate machines — and every step involves at least one machine trusting something another machine told it.
+
+You type `www.example-shop.com`, press <kbd>Enter</kbd>, and a page appears. It feels like one action, the way flipping a light switch feels like one action. But just as the switch hides wiring, a power station, and a grid, that one press of Enter sets off a chain of separate jobs done by separate machines, most of them owned by different organisations, in different buildings, sometimes in different countries.
 
 Here is the whole chain in one breath, before we slow it down:
 
@@ -28,6 +44,8 @@ Every step uses a different set of rules, and every step involves at least one m
 
 ## The browser: much more than a window
 
+> **The big idea:** The browser is not a passive screen: it fetches, stores, guards, and runs programs written by other people.
+
 Most people picture a browser as a kind of television screen for the internet: it shows you what is "on" a website. That picture is wrong in a way that matters.
 
 A browser is better pictured as a small, very busy office that you employ. When you give it an address, it does at least five different jobs:
@@ -38,11 +56,19 @@ A browser is better pictured as a small, very busy office that you employ. When 
 - **It runs other people's programs.** Modern pages arrive partly as instructions — code, mostly in a language called JavaScript — and your browser *executes* that code on your machine. The page you see is often built inside your browser, by the site's code, using ingredients the site sent.
 - **It stands guard.** Because it runs strangers' code next to your banking tab, the browser enforces strict separation rules between sites, which we will meet later in this chapter.
 
-Why does this matter for security? Because the browser is not a passive screen. It is a program that fetches, stores, and runs things — and anything that fetches, stores, and runs things can be fed the wrong thing, asked to store the wrong thing, or tricked into running the wrong thing. When later chapters talk about attacks "in the browser," this is the office they mean.
+> [!IMPORTANT]
+> Why does this matter for security? Because the browser is not a passive screen. It is a program that fetches, stores, and runs things — and anything that fetches, stores, and runs things can be fed the wrong thing, asked to store the wrong thing, or tricked into running the wrong thing. When later chapters talk about attacks "in the browser," this is the office they mean.
 
 A second consequence: when something on a page behaves strangely, "the website did it" is often only half the story. The site sent ingredients and instructions; your browser did the cooking. Security people learn to ask, for every problem: *which side did this — the sender, or my own machine?*
 
+```diff
+- The browser is a passive screen that shows what is on a website
++ The browser fetches, stores, guards, and runs programs — it builds the page live, from parts delivered by many parties
+```
+
 ## What a page is actually made of
+
+> **The big idea:** Your browser is not showing you a page — it is building one, live, from parts delivered by many parties, some of which are programs.
 
 One more piece of the browser's job deserves its own moment, because it explains why "loading a page" is never one request. The first answer a browser receives — the HTML — is best understood as a *parts list with assembly instructions*, not as the finished page. In it, the browser finds references like:
 
@@ -57,13 +83,15 @@ First, **a page is a crowd, not a document** — its pieces can come from many d
 
 Second, **the script piece is code that runs on your machine.** A script can rewrite the page as you watch, watch what you type into the page, fetch more data, and send data back — all within the powers the browser grants it. This is by design; the modern web is applications, not documents. It also means the question "do I trust this page?" is partly the question "do I trust every script this page chose to include?" — including scripts the site's author included from third parties and may never have read.
 
-Third, **the assembly rules are a security boundary.** Because pieces from many origins are combined into one page, the browser must decide what each piece is allowed to see and touch. The core law — code from one origin may not simply read another origin's pages and data inside your browser — is called the **same-origin policy**, and a surprising share of web security is either enforcing it, working around it deliberately (with permission mechanisms you will meet later), or exploiting the places where a site accidentally exempted itself from it.
+Third, **the assembly rules are a security boundary.** Because pieces from many origins are combined into one page, the browser must decide what each piece is allowed to see and touch. The core law — code from one origin may not simply read another origin's pages and data inside your browser — is called the **<mark>same-origin policy</mark>**, and a surprising share of web security is either enforcing it, working around it deliberately (with permission mechanisms you will meet later), or exploiting the places where a site accidentally exempted itself from it.
 
 > Keep the image: your browser is not showing you a page. It is *building* one, live, from parts delivered by many parties, some of which are programs. Everything in the web branch follows from that.
 
 ## The address itself: reading a URL
 
-The address you type is called a **URL** (Uniform Resource Locator — in plain words, the full address of one specific thing on the web). It repays a slow look, because every part of it is used by a different machine along the way. Take this one apart:
+> **The big idea:** A URL is not a place but a set of instructions: use these rules, go to this host, knock on this door, ask for this path.
+
+The address you type is called a **<mark>URL</mark>** (Uniform Resource Locator — in plain words, the full address of one specific thing on the web). It repays a slow look, because every part of it is used by a different machine along the way. Take this one apart:
 
 ```
 https://www.example-shop.com:443/products/shoes?colour=red#reviews
@@ -80,7 +108,9 @@ Notice what the URL really is: not a place, but a set of instructions. *Use thes
 
 ## Finding the computer: DNS, the internet's directory
 
-Computers on the internet are reached by numbers called **IP addresses** (Internet Protocol addresses — think of them as phone numbers for machines). An address looks like `93.184.216.34` (the older style, IPv4) or a longer string of numbers and letters separated by colons (the newer style, IPv6). Humans are bad at remembering numbers and good at remembering names, so the internet keeps a directory that translates names into numbers. That directory system is called **DNS** — the Domain Name System.
+> **The big idea:** DNS is a chain of directories whose answers your computer believes — and caches.
+
+Computers on the internet are reached by numbers called **<mark>IP addresses</mark>** (Internet Protocol addresses — think of them as phone numbers for machines). An address looks like `93.184.216.34` (the older style, IPv4) or a longer string of numbers and letters separated by colons (the newer style, IPv6). Humans are bad at remembering numbers and good at remembering names, so the internet keeps a directory that translates names into numbers. That directory system is called **<mark>DNS</mark>** — the Domain Name System.
 
 An everyday analogy: DNS is the contacts app in your phone. You tap "Mum"; the phone looks up the number; the call goes to the number, not the name. If someone quietly changed the number stored under "Mum," you would call a stranger while your screen still said "Mum." Hold on to that analogy — it is almost exactly how a real class of attacks works.
 
@@ -95,6 +125,23 @@ When your browser needs the number for `www.example-shop.com`, this is what happ
 5. **The answer travels back, with an expiry time.** Each answer carries a **TTL** (time to live — how many seconds the answer may be kept before asking again). Your resolver and your computer cache the answer for that long, which is why the full legwork happens only occasionally.
 
 Two things to notice. First, DNS is a *chain of people telling you things*. Your computer believes the answer it receives. Second, the classic form of DNS asks its questions in plain, readable text — anyone positioned to watch the traffic can see which names you are looking up, and anyone positioned to interfere can try to answer faster than the real directory with a number of their choosing. Newer protected forms of DNS exist (they wrap the question in encryption, under names like DNS over HTTPS), and browsers increasingly use them, but the plain form is still widespread. Later chapters on network attacks return to both the watching and the interfering.
+
+```mermaid
+flowchart TD
+    A["Browser cache: check the notebook first"]
+    B["Operating system cache"]
+    C["Resolver: directory assistance"]
+    D["Root servers: who keeps the dot-com list"]
+    E["Dot-com directory: who keeps the shop name"]
+    F["Shop directory server: the actual number"]
+    G["Answer returns with a TTL"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+```
 
 ### The names themselves: layered, and rented
 
@@ -124,19 +171,28 @@ Neither command changes anything; both simply ask the same question your browser
 
 ## Getting there: roads, lorries, and doors
 
+> **The big idea:** Everything travels in pieces: TCP is the careful courier that reassembles them in order, UDP is the postcard that trades reliability for speed, and ports decide which program receives each packet.
+
 Knowing the number is not the same as having a conversation. Three more ideas carry your request across the world, and each has a plain-English core.
 
 ### Packets: everything travels in pieces
 
-Nothing crosses the internet in one piece. Your request — and the page coming back — is chopped into small parcels called **packets**, each labelled with where it came from and where it is going, like pages of a long letter posted in separate numbered envelopes. The parcels may take different routes and arrive out of order. Something at each end must therefore handle reassembly and missing pages, which is exactly the split between the next two ideas.
+Nothing crosses the internet in one piece. Your request — and the page coming back — is chopped into small parcels called **<mark>packets</mark>**, each labelled with where it came from and where it is going, like pages of a long letter posted in separate numbered envelopes. The parcels may take different routes and arrive out of order. Something at each end must therefore handle reassembly and missing pages, which is exactly the split between the next two ideas.
 
 ### TCP and UDP: the careful courier and the postcard
 
-**TCP** (Transmission Control Protocol) is the careful courier. Before any real data moves, the two machines formally greet each other and agree to talk — a short opening exchange engineers call the *handshake*. After that, TCP numbers every parcel, the receiver confirms each arrival, missing parcels are sent again, and everything is handed to the waiting program in the correct order. If TCP is doing its job, the program at each end can pretend it has a private, reliable pipe, even though underneath, parcels are being flung across a chaotic network. The cost of this care is extra messages and extra waiting. Almost everything in this chapter — web pages, email, file transfers — rides on TCP because correctness matters more than shaving milliseconds.
+**<mark>TCP</mark>** (Transmission Control Protocol) is the careful courier. Before any real data moves, the two machines formally greet each other and agree to talk — a short opening exchange engineers call the *handshake*. After that, TCP numbers every parcel, the receiver confirms each arrival, missing parcels are sent again, and everything is handed to the waiting program in the correct order. If TCP is doing its job, the program at each end can pretend it has a private, reliable pipe, even though underneath, parcels are being flung across a chaotic network. The cost of this care is extra messages and extra waiting. Almost everything in this chapter — web pages, email, file transfers — rides on TCP because correctness matters more than shaving milliseconds.
 
-**UDP** (User Datagram Protocol) is the postcard. You write the address, drop it in the box, and that is the end of your involvement: no greeting, no confirmation, no re-sending, no promise about order. Most postcards arrive; some do not; nobody tells you either way. That sounds worse, and for a web page it would be. But for live voice and video, a late parcel is a useless parcel — there is no point re-sending a syllable from three seconds ago — so those applications happily trade reliability for speed. DNS questions traditionally ride on UDP for the same reason: the question is tiny, and if no answer comes back, asking again is cheap.
+**<mark>UDP</mark>** (User Datagram Protocol) is the postcard. You write the address, drop it in the box, and that is the end of your involvement: no greeting, no confirmation, no re-sending, no promise about order. Most postcards arrive; some do not; nobody tells you either way. That sounds worse, and for a web page it would be. But for live voice and video, a late parcel is a useless parcel — there is no point re-sending a syllable from three seconds ago — so those applications happily trade reliability for speed. DNS questions traditionally ride on UDP for the same reason: the question is tiny, and if no answer comes back, asking again is cheap.
 
 The security-relevant difference: a TCP conversation has a formal opening that both sides participate in, which makes it harder for a third party to convincingly pretend to be one of the ends. A UDP exchange has no such ceremony, so pretending is easier and the applications built on UDP must add their own checks when it matters.
+
+| | TCP — the careful courier | UDP — the postcard |
+|---|---|---|
+| Opening | A formal handshake before any real data moves | No greeting at all |
+| Delivery | Every parcel confirmed; missing parcels are sent again | No confirmation and no re-sending |
+| Order | Handed to the program in the correct order | No promise about order |
+| Suited to | Web pages, email, file transfers — correctness first | Live voice and video, and tiny DNS questions — speed first |
 
 ### Ports: doors on the machine
 
@@ -156,7 +212,9 @@ Some doors have customary tenants, worth knowing by sight:
 
 ## The conversation itself: HTTP
 
-Now the two machines can talk. The web's conversation rules are called **HTTP** (HyperText Transfer Protocol). Strip away the jargon and HTTP is a strict letter format: one side writes a request in an agreed layout, the other side writes a response in an agreed layout, and then — this is the part beginners find surprising — the conversation is, by the rules, *over*. HTTP is **stateless**: each request is handled as if it were the first time the two machines had ever met. The web feels continuous only because both sides work hard to fake memory, which we will get to shortly.
+> **The big idea:** HTTP is a strict letter format — and it is stateless: each request is handled as if the two machines had never met.
+
+Now the two machines can talk. The web's conversation rules are called **<mark>HTTP</mark>** (HyperText Transfer Protocol). Strip away the jargon and HTTP is a strict letter format: one side writes a request in an agreed layout, the other side writes a response in an agreed layout, and then — this is the part beginners find surprising — the conversation is, by the rules, *over*. HTTP is **<mark>stateless</mark>**: each request is handled as if it were the first time the two machines had ever met. The web feels continuous only because both sides work hard to fake memory, which we will get to shortly.
 
 ### Anatomy of a request
 
@@ -307,11 +365,13 @@ Read it once more with fresh eyes and notice what you now possess: you can *see*
 
 ## Memory on a forgetful protocol: cookies and sessions
 
-HTTP forgets everything between requests. Yet you log in to a shop once and stay logged in across fifty pages. Something must be carrying your identity from request to request, and that something is the **cookie**.
+> **The big idea:** Whoever presents the ticket is treated as its owner — the cookie value is, in effect, your logged-in identity while it lasts.
+
+HTTP forgets everything between requests. Yet you log in to a shop once and stay logged in across fifty pages. Something must be carrying your identity from request to request, and that something is the **<mark>cookie</mark>**.
 
 A cookie is a small name-and-value note. The server hands it to your browser in a `Set-Cookie` response header — you saw one in the response above: `Set-Cookie: session=9f2ka71hd; …`. Your browser stores it, and from then on, every request to that site automatically includes the note in a `Cookie` header. The server reads the note, recognises it, and treats the request as coming from *you, still logged in*.
 
-Think of a cloakroom ticket. You hand over your coat (log in) once; the attendant gives you a ticket (the cookie); every later interaction, you just show the ticket. The attendant's ledger — the list matching ticket numbers to coats — lives on the server's side. That ledger entry is the **session**: the server's memory of who you are, what is in your basket, and what you are allowed to do, all filed under the random-looking value on your ticket.
+Think of a cloakroom ticket. You hand over your coat (log in) once; the attendant gives you a ticket (the cookie); every later interaction, you just show the ticket. The attendant's ledger — the list matching ticket numbers to coats — lives on the server's side. That ledger entry is the **<mark>session</mark>**: the server's memory of who you are, what is in your basket, and what you are allowed to do, all filed under the random-looking value on your ticket.
 
 Three consequences follow, and each becomes a chapter later in this Library:
 
@@ -319,9 +379,17 @@ Three consequences follow, and each becomes a chapter later in this Library:
 2. **The ticket's fine print matters.** The extra words after the value in `Set-Cookie` are instructions to the browser about handling: `HttpOnly` means "scripts on the page may not read this note" (so a rogue script cannot steal it), `Secure` means "only send this over encrypted connections," and `SameSite` limits when the note is attached to requests that arrive from other sites. These small flags are load-bearing security decisions, set (or forgotten) by whoever wrote the site.
 3. **Sessions end by decision, not by physics.** Logging out tells the server to tear up the ledger entry. If it does not — if the ticket keeps working after "logout," or works forever — the window for misuse stays open. Session lifetime is a policy, written in code, and policies written carelessly fail quietly.
 
-Not all cookies are session tickets. Sites also use them to remember preferences and, notoriously, to track your visits for advertising. The mechanics are identical; the purpose differs. What matters here is the mechanic: *the browser automatically attaches stored notes to requests, without asking you each time.* That helpfulness is the engine of the logged-in web — and, when requests can be triggered by other sites, a hazard that later chapters examine closely.
+> [!TIP]
+> Not all cookies are session tickets. Sites also use them to remember preferences and, notoriously, to track your visits for advertising. The mechanics are identical; the purpose differs. What matters here is the mechanic: *the browser automatically attaches stored notes to requests, without asking you each time.* That helpfulness is the engine of the logged-in web — and, when requests can be triggered by other sites, a hazard that later chapters examine closely.
+
+```diff
+- HTTP remembers you between requests
++ HTTP is stateless and forgets everything — cookies and the server-side session fake the memory
+```
 
 ## Why it is built this way: three eras in five minutes
+
+> **The big idea:** Each layer in the journey is the scar of the web outgrowing its previous shape — documents, then applications, then scale.
 
 The journey above can look over-engineered. Why not one computer holding finished pages? Because the web outgrew that picture three times, and each layer in the journey is the scar of one outgrowing:
 
@@ -335,7 +403,9 @@ Hold this history and the modern stack stops looking arbitrary: each hop exists 
 
 ## Caching: the web's memory for things that do not change
 
-One more mechanism deserves a place in the core picture, because it explains both the web's speed and a surprising family of its mistakes. Fetching is expensive — in time, in distance, in load on the shop's machines — so the web remembers answers wherever it can. This is **caching**, and you have already met three of its homes without the word being stressed:
+> **The big idea:** A cache is a memory, and every memory raises the question: for whom was this remembered?
+
+One more mechanism deserves a place in the core picture, because it explains both the web's speed and a surprising family of its mistakes. Fetching is expensive — in time, in distance, in load on the shop's machines — so the web remembers answers wherever it can. This is **<mark>caching</mark>**, and you have already met three of its homes without the word being stressed:
 
 - **Your browser** keeps copies of ingredients it has fetched — images, scripts, styles — and reuses them on your next visit instead of asking again.
 - **The CDN edge** keeps copies near whole cities of visitors, answering from the neighbourhood instead of the origin.
@@ -343,17 +413,20 @@ One more mechanism deserves a place in the core picture, because it explains bot
 
 What decides whether a copy may be kept, and for how long, and shown to whom? Mostly the `Cache-Control` header on the response, written by the site. "This product photo may be kept for a day, by anyone" is a sensible instruction. "This customer's account page may be kept and reused" would be a catastrophe — the next visitor might be handed *your* page out of the cache — so personal responses are marked `private` or `no-store`, and the marking is, once again, a human-written policy that software believes.
 
-The principle to carry forward: **a cache is a memory, and every memory raises the question "for whom was this remembered?"** When the answer to that question is implemented carelessly — a private response stored in a shared memory, a shared memory keyed too loosely on the address — one person's data can be served to another without any machine being "broken" in the conventional sense. The machines did exactly what they were told. The telling was wrong.
+> [!IMPORTANT]
+> The principle to carry forward: **a cache is a memory, and every memory raises the question "for whom was this remembered?"** When the answer to that question is implemented carelessly — a private response stored in a shared memory, a shared memory keyed too loosely on the address — one person's data can be served to another without any machine being "broken" in the conventional sense. The machines did exactly what they were told. The telling was wrong.
 
 ## The locked envelope: HTTPS and TLS
 
-Plain HTTP is written on postcards. Every machine that helps carry your request — and there are many, as the next section shows — can read it, and a sufficiently positioned carrier could alter it. That was tolerable for a web of public documents. It is intolerable for a web of passwords and payments, so the web grew a locked envelope: **HTTPS**, which is simply HTTP carried inside a protective layer called **TLS** (Transport Layer Security).
+> **The big idea:** Encryption answers whether anyone in the middle can read or alter the conversation — never whether you should trust the party at the far end.
+
+Plain HTTP is written on postcards. Every machine that helps carry your request — and there are many, as the next section shows — can read it, and a sufficiently positioned carrier could alter it. That was tolerable for a web of public documents. It is intolerable for a web of passwords and payments, so the web grew a locked envelope: **<mark>HTTPS</mark>**, which is simply HTTP carried inside a protective layer called **TLS** (Transport Layer Security).
 
 ### What the handshake actually accomplishes
 
 When your browser connects to an `https` address, before any page data moves, the two ends perform the TLS opening ceremony. In plain terms, it achieves three things:
 
-1. **Introductions with proof.** The server presents a **certificate** — a digital identity document stating "this key belongs to `www.example-shop.com`," signed by a **certificate authority**, one of a set of organisations your browser is configured to trust as identity-checkers. Your browser verifies the signature and checks that the name on the document matches the site you asked for. If the paperwork fails, you get the famous browser warning page — which is the system *working*, and should never be clicked through casually.
+1. **Introductions with proof.** The server presents a **<mark>certificate</mark>** — a digital identity document stating "this key belongs to `www.example-shop.com`," signed by a **certificate authority**, one of a set of organisations your browser is configured to trust as identity-checkers. Your browser verifies the signature and checks that the name on the document matches the site you asked for. If the paperwork fails, you get the famous browser warning page — which is the system *working*, and should never be clicked through casually.
 2. **Agreeing a shared secret in public.** Through a mathematical exchange (the details are honestly beyond this chapter, and nothing later depends on them), browser and server end up holding the same secret key, even though everything they said to each other during the exchange could be overheard. It feels like a magic trick; it is well-tested mathematics, and it is the reason the rest of the conversation can be private.
 3. **Sealing the conversation.** From then on, everything — the request, the cookies riding in it, the page coming back — is encrypted with that secret: scrambled so that carriers in the middle see only noise, and sealed so that tampering with the contents in transit is detectable and causes the connection to fail rather than quietly deliver altered data.
 
@@ -363,7 +436,7 @@ You can inspect a real certificate from your own machine, against a site you are
 openssl s_client -connect example.com:443 -servername example.com
 ```
 
-The output shows the certificate the server presented — who it was issued to, who issued it, and the dates between which it is valid — followed by details of the encrypted connection that was established. (Press `Ctrl+C` to leave.) Nothing is modified; this is the same opening ceremony your browser performs, with the curtains open.
+The output shows the certificate the server presented — who it was issued to, who issued it, and the dates between which it is valid — followed by details of the encrypted connection that was established. (Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to leave.) Nothing is modified; this is the same opening ceremony your browser performs, with the curtains open.
 
 ### The handshake, slowed down
 
@@ -379,7 +452,7 @@ Because the ceremony is invisible in daily use, it is worth narrating once at wa
 
 Precision here prevents years of confusion, so let us be exact.
 
-**TLS protects the conversation in transit.** A network observer between you and the site cannot read your password as it travels, cannot read the pages you receive, and cannot undetectably rewrite them. It also gives you reasonable assurance that the machine you reached holds a certificate for the name you typed — that you are talking to *a* holder of that name's paperwork, not to a random interloper on the path.
+**<mark>TLS</mark> protects the conversation in transit.** A network observer between you and the site cannot read your password as it travels, cannot read the pages you receive, and cannot undetectably rewrite them. It also gives you reasonable assurance that the machine you reached holds a certificate for the name you typed — that you are talking to *a* holder of that name's paperwork, not to a random interloper on the path.
 
 **TLS does not make the site itself trustworthy.** A fraudulent site can obtain a perfectly valid certificate for its own name — the certificate proves control of a name, not honesty — which is why the padlock icon means "this conversation is private," never "this site is safe." TLS also does not protect data *before* it is sent or *after* it arrives: a malicious page is delivered to your browser with the same faithful encryption as a good one, and information you type into a page can be sent by that page's code wherever its author wishes — over a perfectly valid encrypted connection. It does not hide *which site* you are visiting from a network observer (the name is revealed during setup, and the address you connect to is visible by design), though it does hide which page on that site you read and what you did there. And it does nothing at all about the server's own behaviour: the shop at the far end still receives your details in plain form, because it must, in order to serve you. What it does with them is a matter of its code and its character, not of TLS.
 
@@ -388,10 +461,22 @@ Precision here prevents years of confusion, so let us be exact.
 
 ```mermaid
 flowchart TD
-    A["Your device and browser"] --> B["DNS"] --> C["CDN edge"] --> D["Front door: reverse proxy and load balancer"] --> E["Application server"] --> F["Database"]
+    A["Your device and browser"]
+    B["DNS"]
+    C["CDN edge"]
+    D["Front door: reverse proxy and load balancer"]
+    E["Application server"]
+    F["Database"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
 ```
 
 ## One request, end to end: the full journey
+
+> **The big idea:** The entire edifice works because each trust is usually warranted — security is what happens at the seams where it is not.
 
 Time to assemble everything. You are on your phone, on your home Wi-Fi, and you tap a link to `https://www.example-shop.com/products/shoes?colour=red`. Here is the journey, hop by hop. (The shop is invented; the journey is the standard one.)
 
@@ -401,21 +486,24 @@ Time to assemble everything. You are on your phone, on your home Wi-Fi, and you 
 
 **Hop 2 — your home network and provider.** Your phone hands packets to your router, which hands them to your internet provider's network, which hands them onward across other networks, each choosing the next hop by the destination address, the way postal sorting offices forward a letter by its postcode without caring about its contents. Under plain HTTP these carriers could read everything; because this is HTTPS, once the sealed conversation starts they see an encrypted stream to an address, and little more.
 
-**Hop 3 — the CDN edge.** The address DNS gave you belongs to a **CDN** — a content delivery network, a company whose business is keeping copies of popular sites' content in many cities, so your request lands at a machine physically near you instead of crossing an ocean. The CDN's **edge server** receives your connection and performs the TLS ceremony with your browser — it holds a certificate for the shop's name, because the shop authorised it to. If the thing you asked for is a static ingredient (a product photo, a style file), the edge server may answer from its own copy on the spot, and the journey ends early. But you asked for a page that depends on *you* — your login, your currency, today's stock — so the edge passes the request onward.
+**Hop 3 — the CDN edge.** The address DNS gave you belongs to a **<mark>CDN</mark>** — a content delivery network, a company whose business is keeping copies of popular sites' content in many cities, so your request lands at a machine physically near you instead of crossing an ocean. The CDN's **edge server** receives your connection and performs the TLS ceremony with your browser — it holds a certificate for the shop's name, because the shop authorised it to. If the thing you asked for is a static ingredient (a product photo, a style file), the edge server may answer from its own copy on the spot, and the journey ends early. But you asked for a page that depends on *you* — your login, your currency, today's stock — so the edge passes the request onward.
 
-**Hop 4 — the front door: reverse proxy and load balancer.** The request arrives at the shop's own infrastructure and is met by a **reverse proxy**. A proxy is simply a middleman that passes messages on; a *reverse* proxy stands in front of servers, receiving all incoming requests on their behalf. Closely paired with it — often the same program wears both hats — is the **load balancer**, which chooses which of the shop's many identical application servers will handle this request, spreading work so no single machine drowns. The front door may also re-check the request against security rules, add headers recording where the request came from, and strip headers it does not trust. The shop's inner machines are never addressed by you directly; this gatekeeper is the only public face.
+**Hop 4 — the front door: reverse proxy and load balancer.** The request arrives at the shop's own infrastructure and is met by a **<mark>reverse proxy</mark>**. A proxy is simply a middleman that passes messages on; a *reverse* proxy stands in front of servers, receiving all incoming requests on their behalf. Closely paired with it — often the same program wears both hats — is the **<mark>load balancer</mark>**, which chooses which of the shop's many identical application servers will handle this request, spreading work so no single machine drowns. The front door may also re-check the request against security rules, add headers recording where the request came from, and strip headers it does not trust. The shop's inner machines are never addressed by you directly; this gatekeeper is the only public face.
 
-**Hop 5 — the application server.** Now the request reaches the program that *is* the shop: the **application server**. It reads your cookie, looks up the session ledger, and now knows this request belongs to a logged-in customer. It applies the shop's rules — the business logic: "shoes, filtered to red, priced in this customer's currency, hiding anything out of stock in their region." To apply those rules it needs facts, so it turns to the last hop.
+**Hop 5 — the application server.** Now the request reaches the program that *is* the shop: the **<mark>application server</mark>**. It reads your cookie, looks up the session ledger, and now knows this request belongs to a logged-in customer. It applies the shop's rules — the business logic: "shoes, filtered to red, priced in this customer's currency, hiding anything out of stock in their region." To apply those rules it needs facts, so it turns to the last hop.
 
 **Hop 6 — the database.** The **database** is the organised store of the shop's facts: products, prices, stock counts, customer records, orders. The application asks it precise questions in a database language (commonly SQL), such as, in effect, "give me name, price, and stock for every shoe whose colour is red." The database answers with rows of facts — not a page, just the raw material.
 
 **The return journey.** The application weaves the facts into a page (or into structured data the page's code will render), and the response retraces the chain: application → front door → CDN edge (which may keep a copy of anything cacheable) → providers → your router → your phone. Your browser reads the HTML, discovers it needs twenty more ingredients — images, styles, scripts — and issues twenty more requests, most answered quickly by the nearby CDN. It runs the scripts, lays out the page, and paints shoes on your screen. Elapsed time, on a good connection: about a second, of which your conscious experience is a tap and a page.
 
-Read that journey again and count the trust relationships. Your browser trusted the DNS answer. It trusted the certificate authority's signature. The CDN is trusted with your sealed conversation's contents — because it terminated the encryption, it *can* read the request, by design and by the shop's choice. The front door is trusted to pass headers honestly. The application trusts the cookie to mean "this is the customer." The database trusts the application to ask only questions it is allowed to ask. The entire edifice works because each trust is *usually* warranted. Security is what happens at the seams where it is not.
+> [!IMPORTANT]
+> Read that journey again and count the trust relationships. Your browser trusted the DNS answer. It trusted the certificate authority's signature. The CDN is trusted with your sealed conversation's contents — because it terminated the encryption, it *can* read the request, by design and by the shop's choice. The front door is trusted to pass headers honestly. The application trusts the cookie to mean "this is the customer." The database trusts the application to ask only questions it is allowed to ask. The entire edifice works because each trust is *usually* warranted. Security is what happens at the seams where it is not.
 
 ## Where the attack surface lives, hop by hop
 
-**Attack surface** is a term worth defining plainly: the total set of places where an outsider can interact with a system — and therefore the total set of places where interaction can be abused. Every hop above contributes some. This section is a map, not a manual: it names *where* problems live and *why*, so that when later chapters teach specific techniques, you can place each one on this journey.
+> **The big idea:** Nearly every web vulnerability is a case of one machine believing something it should have checked.
+
+**<mark>Attack surface</mark>** is a term worth defining plainly: the total set of places where an outsider can interact with a system — and therefore the total set of places where interaction can be abused. Every hop above contributes some. This section is a map, not a manual: it names *where* problems live and *why*, so that when later chapters teach specific techniques, you can place each one on this journey.
 
 - **In the browser.** It runs the site's code and holds your cookies and saved passwords. Attacks here aim to get *their* code running in *your* browser under a trusted site's identity, or to steal the notes your browser holds. The browser's separation rules between sites are the wall these attacks try to cross.
 - **In DNS.** The directory can be lied to, and its answers are believed. Poison the answer and victims arrive at the attacker's machine while their screen shows the correct name — the contacts-app attack from earlier. DNS is also a source of reconnaissance: its public records reveal a great deal about how an organisation's systems are arranged.
@@ -442,6 +530,8 @@ Notice the pattern across all of these: **nearly every web vulnerability is a ca
 
 ## Misconceptions this chapter retires
 
+> **The big idea:** The padlock means the conversation is private — never that the site at the far end is safe.
+
 Teaching is partly the removal of wrong pictures. Here are the ones this chapter most wants to take away, each replaced by the picture you should now hold:
 
 - **"The padlock means a site is safe."** No — the padlock means the *conversation* is private and the far end holds a certificate for the name you typed. Fraudulent sites hold certificates too.
@@ -459,6 +549,8 @@ Teaching is partly the removal of wrong pictures. Here are the ones this chapter
 
 ## The chapter in one page
 
+> **The big idea:** A URL is a set of instructions, DNS translates the name, HTTP carries the letter, cookies fake the memory, and TLS seals the envelope.
+
 If you remember nothing else, remember this sequence and these sentences:
 
 - A **URL** is a set of instructions: rules, host, door, path, and extra data.
@@ -473,6 +565,8 @@ If you remember nothing else, remember this sequence and these sentences:
 
 ## What this unlocks
 
+> **The big idea:** For any web behaviour you meet from now on, ask: which hop, which machine, believing what?
+
 You now hold the map that the entire web branch of this Library is drawn on. When a later chapter says "the server trusted the `Host` header," you know which machine that is, where it sits, and what a header is. When a technique involves a cookie, you know who wrote it, who carries it, and why possessing it is so powerful. When a chapter discusses the space between a front door and an application, you have stood in that space.
 
 Concretely, this chapter unlocks:
@@ -484,6 +578,8 @@ Concretely, this chapter unlocks:
 The next trunk chapter, [Networks, Systems, and Identity](02-foundations-networks-systems-and-identity.md), goes one level down and one level up at the same time: down to how networks and operating systems are put together, and up to how human identity is represented in machines — the two foundations this chapter deliberately used without explaining.
 
 ## Going deeper
+
+> **The big idea:** The core model survives every newer version: requests and responses, headers and bodies, trust at every hop.
 
 The sections above are the complete core; nothing later in the Library requires more than them. This section is for readers who want the next layer of precision on a few points the core deliberately smoothed over.
 
@@ -529,6 +625,8 @@ The sections above are the complete core; nothing later in the Library requires 
 
 ## Questions to sit with
 
+> **The big idea:** If you can answer these in plain words, the map is yours.
+
 No exercises, no targets — just the questions this chapter should have made it possible to ask, worth turning over before moving on:
 
 - When you log in to a site and it "remembers you" for a month, what exactly is being remembered, where does each half of that memory live, and what would a thief need to copy to become you?
@@ -542,6 +640,8 @@ No exercises, no targets — just the questions this chapter should have made it
 If you can answer these in plain words, the map is yours. Chapter 02 now explains the terrain underneath it.
 
 ## Sources & further reading
+
+> **The big idea:** The RFCs are the final authority on what the protocols are, and MDN is the best first stop for anything browser-facing.
 
 - MDN Web Docs, *An overview of HTTP* and *How the Web works* — Mozilla's reference documentation, the standard plain-language companion to this chapter: https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview and https://developer.mozilla.org/en-US/docs/Learn/Getting_started_with_the_web/How_the_Web_works
 - MDN Web Docs, *HTTP cookies* and the `Set-Cookie` reference: https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies

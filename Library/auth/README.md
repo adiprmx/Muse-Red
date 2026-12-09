@@ -11,6 +11,19 @@
 > human companion to the 5 skills under `Skills/auth/`; climb the
 > trunk first (foundations chapter 02 covers identity from zero).
 
+```mermaid
+graph TD
+    A["Auth and Identity"]
+    A --> T["● Tokens and Sessions - grown"]
+    T --> J["● jwt-walkthrough"]
+    A --> F["○ Federation - planned"]
+    F --> F1["○ saml-and-sso-explained"]
+    F --> F2["○ identity-providers-explained"]
+    A --> P["○ Passwords and recovery - planned"]
+    P --> P1["○ passwords-and-mfa-explained"]
+    P --> P2["○ account-recovery-explained"]
+```
+
 The full operator reference for this branch lives in
 [Skills/auth](../../Skills/auth).
 

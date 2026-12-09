@@ -13,6 +13,19 @@
 > pembaca yang belum pernah melihat antrean alert, tanpa
 > mengorbankan apa pun yang dibutuhkan seorang analis yang bekerja.
 
+```mermaid
+graph TD
+    S["Operasi Keamanan - SOC"]
+    S --> A["● Triase Alert - sudah tumbuh"]
+    A --> W["● soc-alert-triage-walkthrough"]
+    S --> L["○ Log dan pemantauan - terencana"]
+    L --> L1["○ siem-and-log-analysis-explained"]
+    L --> L2["○ network-monitoring-explained"]
+    S --> P["○ Platform dan otomasi - terencana"]
+    P --> P1["○ edr-xdr-explained"]
+    P --> P2["○ soar-explained"]
+```
+
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/security-operations](../../Skills/security-operations).
 

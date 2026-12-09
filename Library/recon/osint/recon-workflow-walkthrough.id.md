@@ -3,6 +3,17 @@
 *Anda di sini: Library ▸ Rekonaisans ▸ OSINT — naik ke [indeks OSINT](README.id.md) · [cabang Recon](../README.id.md) · [pintu depan Library](../../README.id.md)*
 **Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Rekonaisans"]
+    C["OSINT"]
+    D["Penelusuran alur kerja recon"]
+    A --> B
+    B --> C
+    C --> D
+```
+
 Rekonaisans — disingkat recon — adalah pekerjaan cermat mempelajari apa yang ditunjukkan sebuah organisasi
 kepada dunia luar, sebelum siapa pun mencoba menguji, membela, atau mengubah apa pun. Bab ini menuntun Anda
 menelusuri satu alur kerja recon yang lengkap dan berizin, dengan tempo berpikir: bukan tombol mana yang
@@ -15,7 +26,7 @@ identitas](../../02-foundations-networks-systems-and-identity.id.md), serta [car
 dibingkai](../../03-foundations-how-security-work-is-framed.id.md). Dua gagasan dari bab-bab itu menopang
 seluruh penelusuran ini: pertama, internet dibangun dari potongan-potongan yang bernama, bernomor, dan
 terdaftar secara publik, sehingga banyak hal bisa dipelajari tanpa menyentuh target sama sekali; kedua,
-pekerjaan keamanan hanya sah di dalam lingkup tertulis — dokumen yang menyatakan siapa yang memberi izin, apa
+pekerjaan keamanan hanya sah di dalam <mark>lingkup</mark> tertulis — dokumen yang menyatakan siapa yang memberi izin, apa
 yang termasuk, dan apa yang terlarang. Jika kedua gagasan itu masih terasa goyah, berhentilah di sini dan baca
 ulang fondasinya. Semua yang berikut dibangun di atasnya.
 
@@ -24,7 +35,15 @@ periksanya adalah pasangan skill asal bab ini — mulailah dari [skill metodolog
 OSINT](../../../Skills/recon/offensive-osint-methodology/SKILL.md) untuk metodenya sendiri, dan gunakan skill
 perkakas pendampingnya untuk empat perkakas yang disebut di bawah.
 
+> [!NOTE]
+> **Sekilas:** Recon adalah pekerjaan cermat mempelajari apa yang ditunjukkan sebuah organisasi kepada dunia luar, di dalam <mark>lingkup tertulis</mark>, sebelum siapa pun menguji, membela, atau mengubah apa pun.
+> Alur kerjanya menjalankan pengarahan sebelum pengumpulan: satu <mark>kebutuhan intelijen</mark> yang terikat pada satu keputusan, lalu rencana pengumpulan, benih terverifikasi, dan sumber pasif lebih dulu.
+> Klaim di<mark>verifikasi</mark> dan dinilai sebelum boleh dilaporkan, dan setiap butir yang dilaporkan mengikuti Bukti → Temuan → Jalur.
+> Data orang diminimalkan, <mark>asal-usul</mark> dilekatkan saat penangkapan, dan data kerja dimusnahkan sesuai jadwal.
+
 ## Di mana posisi Anda saat recon dimulai
+
+> **Ide besar:** Recon berawal di atas kertas — catatan otorisasi mendahului pengumpulan apa pun.
 
 Bayangkan awal sebuah penugasan yang berizin. Seorang klien — katakanlah orang yang bertanggung jawab atas
 keamanan sebuah organisasi — telah menandatangani perjanjian untuk sebuah asesmen keamanan.
@@ -47,12 +66,13 @@ sederhana:
 - Siapa yang memutuskan bila muncul pertanyaan lingkup?
 - Peristiwa apa yang akan menghentikan pekerjaan seketika?
 
-Mengapa bersikeras menanyakan semua itu sebelum Anda mempelajari satu fakta menarik pun? Karena recon itu kuat
-justru karena jangkauannya luas. Pencarian yang berawal dari satu domain perusahaan bisa memunculkan anak
-perusahaan, pemasok, nama staf, sistem lama, dan domain tiruan dalam waktu satu jam. Tanpa batas tertulis,
-setiap petunjuk menarik menjadi godaan untuk mengembara ke wilayah yang tidak pernah diizinkan siapa pun untuk
-Anda periksa. Skill metodologi menyebut dokumen ini catatan otorisasi, dan memperlakukannya sebagai pekerjaan
-Fase 0 — pengarahan sebelum pengumpulan. Ingatlah urutan itu. Pengarahan dulu. Pengumpulan kemudian. Selalu.
+> [!IMPORTANT]
+> Mengapa bersikeras menanyakan semua itu sebelum Anda mempelajari satu fakta menarik pun? Karena recon itu kuat
+> justru karena jangkauannya luas. Pencarian yang berawal dari satu domain perusahaan bisa memunculkan anak
+> perusahaan, pemasok, nama staf, sistem lama, dan domain tiruan dalam waktu satu jam. Tanpa batas tertulis,
+> setiap petunjuk menarik menjadi godaan untuk mengembara ke wilayah yang tidak pernah diizinkan siapa pun untuk
+> Anda periksa. Skill metodologi menyebut dokumen ini <mark>catatan otorisasi</mark>, dan memperlakukannya sebagai pekerjaan
+> Fase 0 — pengarahan sebelum pengumpulan. Ingatlah urutan itu. Pengarahan dulu. Pengumpulan kemudian. Selalu.
 
 ### Satu kata yang akan terus Anda temui: OSINT
 
@@ -76,7 +96,7 @@ yang disepakati dengan cukup baik sehingga seseorang bisa bertindak berdasarkan 
 
 ### Kebutuhan: satu pertanyaan, satu keputusan
 
-Setiap alur kerja recon dalam bab ini berawal dari sebuah kebutuhan intelijen. Itu nama yang terdengar formal
+Setiap alur kerja recon dalam bab ini berawal dari sebuah <mark>kebutuhan intelijen</mark>. Itu nama yang terdengar formal
 untuk sesuatu yang sederhana: satu pertanyaan tunggal yang bisa dijawab, terikat pada sebuah keputusan, dengan
 tenggat waktu. Kebutuhan yang baik berbunyi seperti ini dalam bahasa sederhana:
 
@@ -110,6 +130,8 @@ Barulah perencanaan dimulai. Jika Anda mengingat satu kalimat dari bab ini, jadi
 
 ## Merencanakan pengumpulan sebelum mengumpulkan apa pun
 
+> **Ide besar:** Rencanakan sumbernya, urutannya, dan biayanya sebelum mengumpulkan apa pun.
+
 Misalkan kebutuhan yang disepakati adalah pertanyaan jejak: domain dan host apa saja yang diekspos organisasi
 ini? Naluri pemula adalah membuka perkakas favorit dan menjalankannya dengan kekuatan penuh. Metodologi
 meminta Anda melakukan sesuatu yang lebih tenang terlebih dahulu: menulis rencana pengumpulan. Untuk
@@ -131,7 +153,7 @@ bahasa sederhana, beserta untung-rugi jujurnya masing-masing:
 
 Bacalah tabel itu perlahan, karena rencana hidup di dalamnya. Untuk setiap sumber, Anda mengajukan empat
 pertanyaan perencanaan: apakah ia pasif atau aktif? (Bagian berikutnya menjelaskan garis ini sepenuhnya —
-garis terpenting dalam recon.) Apakah ia sumber primer — catatan aslinya — atau agregator yang mengulang
+garis terpenting dalam recon.) Apakah ia <mark>sumber primer</mark> — catatan aslinya — atau agregator yang mengulang
 catatan pihak lain? Apakah ia gratis, atau butuh kunci akun dengan kuota? Apakah bahannya bertanggal, sehingga
 Anda bisa membedakan yang terkini dari yang historis? Lalu Anda mengurutkan sumbernya: yang termurah,
 terpasif, dan terberwenang terlebih dahulu. Mengapa urutan itu? Termurah dan terpasif dulu berarti Anda
@@ -141,39 +163,51 @@ memperkirakan volume sebelum mulai. Satu putaran jejak bisa mengembalikan ratusa
 yang merencanakan di mana catatan itu akan tinggal, siapa yang akan meninjaunya, dan bagaimana catatan itu
 akan digabungkan, penugasan akan tenggelam di sore pertamanya sendiri. Rencana itu ditulis dan ditinjau oleh
 orang lain. Tinjauan itu bukan birokrasi. Itulah momen murah terakhir untuk menangkap sumber yang melanggar
-ketentuan platform, benih yang di luar lingkup, atau pertanyaan yang sebenarnya tidak pernah diajukan siapa
+ketentuan platform, benih yang di luar <mark>lingkup</mark>, atau pertanyaan yang sebenarnya tidak pernah diajukan siapa
 pun.
 
 ## Garis yang mengatur segalanya: pasif dan aktif
 
-Inilah pembedaan yang menjadi poros seluruh alur kerja. **Recon pasif** belajar dari sumber yang dikelola
-pihak lain, tanpa menghubungi sistem target dan tanpa berinteraksi dengan siapa pun. Membaca catatan register
-adalah pasif. Membaca log transparansi sertifikat adalah pasif. Membaca riwayat DNS pasif adalah pasif.
-Mencari di indeks publik adalah pasif. **Recon aktif** menyentuh target atau seseorang. Terhubung ke server
-target untuk melihat apa yang menjawab. Menanyakan nama secara langsung dengan cara yang oleh lingkup
-diperlakukan sebagai kontak. Membuat akun untuk melihat lebih banyak. Mengikuti, menambah teman, atau mengirim
-pesan kepada seseorang untuk memperoleh akses. Menebak-nebak subdomain — mencoba nama demi nama tebakan
-terhadap target — adalah aktif, betapapun rasanya "hanya DNS". Mengapa garisnya diletakkan tepat di situ? Dua
-alasan, satu hukum dan satu praktis. Alasan hukumnya: otorisasi Anda mencakup aktivitas yang disebutkan
-namanya. Membaca catatan publik secara pasif adalah aktivitas yang hampir selalu diotorisasi secara bawaan
-oleh penugasan OSINT. Kontak adalah aktivitas yang berbeda, dan aturan metodologinya lugas — setiap langkah
-yang menghubungi sistem target, membuat akun, atau berinteraksi dengan seseorang adalah aktif dan butuh izin
-eksplisit. Alasan praktisnya: langkah aktif itu terlihat. Ia muncul di log target. Ia bisa memicu alert, batas
-laju, dan respons insiden. Dilakukan tanpa persetujuan, satu penyelidikan penasaran bisa tampak persis seperti
-langkah pembuka sebuah serangan — karena, dari kursi pembela, ia memang tidak bisa dibedakan darinya. Maka
-aturan kerjanya, yang diulang di kedua skill sumber, adalah: pengumpulan pasif lebih dulu. Selalu. Dan satu
-aturan lagi menyertainya: tidak ada penipuan untuk memperoleh akses. Tidak ada peniruan, tidak ada dalih
-palsu, tidak ada menambah teman dengan samaran. Jika sebuah sumber melarang metode akses yang direncanakan
-dalam ketentuannya, sumber itu bukan sumber.
+> **Ide besar:** Pasif lebih dulu, selalu — kontak adalah aktivitas yang berbeda dan butuh izin eksplisit.
 
-Perhatikan apa yang dilakukan hal ini terhadap cara berpikir Anda. Pertanyaannya tidak pernah "bisakah saya
-menjangkau ini?" Keterjangkauan publik bukanlah izin. Pertanyaannya selalu "apakah langkah ini berada di dalam
-lingkup tertulis, pada tingkat aktivitas yang diizinkan lingkup itu?" Bila jawabannya tidak jelas, Anda
-menghentikan cabang itu — bukan seluruh penugasan, hanya cabang itu — dan jalur eskalasi dalam catatan
-otorisasi memberi tahu siapa yang memutuskan, dan seberapa cepat. Anda tidak pernah menyelesaikan pertanyaan
-lingkup dengan asumsi.
+> [!WARNING]
+> Inilah pembedaan yang menjadi poros seluruh alur kerja. **Recon pasif** belajar dari sumber yang dikelola
+> pihak lain, tanpa menghubungi sistem target dan tanpa berinteraksi dengan siapa pun. Membaca catatan register
+> adalah pasif. Membaca log transparansi sertifikat adalah pasif. Membaca riwayat DNS pasif adalah pasif.
+> Mencari di indeks publik adalah pasif. **Recon aktif** menyentuh target atau seseorang. Terhubung ke server
+> target untuk melihat apa yang menjawab. Menanyakan nama secara langsung dengan cara yang oleh <mark>lingkup</mark>
+> diperlakukan sebagai kontak. Membuat akun untuk melihat lebih banyak. Mengikuti, menambah teman, atau mengirim
+> pesan kepada seseorang untuk memperoleh akses. Menebak-nebak subdomain — mencoba nama demi nama tebakan
+> terhadap target — adalah aktif, betapapun rasanya "hanya DNS". Mengapa garisnya diletakkan tepat di situ? Dua
+> alasan, satu hukum dan satu praktis. Alasan hukumnya: otorisasi Anda mencakup aktivitas yang disebutkan
+> namanya. Membaca catatan publik secara pasif adalah aktivitas yang hampir selalu diotorisasi secara bawaan
+> oleh penugasan OSINT. Kontak adalah aktivitas yang berbeda, dan aturan metodologinya lugas — setiap langkah
+> yang menghubungi sistem target, membuat akun, atau berinteraksi dengan seseorang adalah aktif dan butuh izin
+> eksplisit. Alasan praktisnya: langkah aktif itu terlihat. Ia muncul di log target. Ia bisa memicu alert, batas
+> laju, dan respons insiden. Dilakukan tanpa persetujuan, satu penyelidikan penasaran bisa tampak persis seperti
+> langkah pembuka sebuah serangan — karena, dari kursi pembela, ia memang tidak bisa dibedakan darinya. Maka
+> aturan kerjanya, yang diulang di kedua skill sumber, adalah: pengumpulan pasif lebih dulu. Selalu. Dan satu
+> aturan lagi menyertainya: tidak ada penipuan untuk memperoleh akses. Tidak ada peniruan, tidak ada dalih
+> palsu, tidak ada menambah teman dengan samaran. Jika sebuah sumber melarang metode akses yang direncanakan
+> dalam ketentuannya, sumber itu bukan sumber.
+
+> [!IMPORTANT]
+> Perhatikan apa yang dilakukan hal ini terhadap cara berpikir Anda. Pertanyaannya tidak pernah "bisakah saya
+> menjangkau ini?" Keterjangkauan publik bukanlah izin. Pertanyaannya selalu "apakah langkah ini berada di dalam
+> lingkup tertulis, pada tingkat aktivitas yang diizinkan lingkup itu?" Bila jawabannya tidak jelas, Anda
+> menghentikan cabang itu — bukan seluruh penugasan, hanya cabang itu — dan jalur eskalasi dalam catatan
+> otorisasi memberi tahu siapa yang memutuskan, dan seberapa cepat. Anda tidak pernah menyelesaikan pertanyaan
+> lingkup dengan asumsi.
+
+
+```diff
+- Keterjangkauan publik adalah izin untuk mengumpulkan.
++ Keterjangkauan publik bukanlah izin — pertanyaannya selalu apakah langkah itu berada di dalam lingkup tertulis.
+```
 
 ## Benih: himpunan awal kecil yang terverifikasi
+
+> **Ide besar:** Benih yang tidak diketahui tidak pernah ditanyakan — satu pencarian saja sudah merupakan pengumpulan.
 
 Setiap pengumpulan berawal dari benih. <mark>Benih</mark> adalah entitas awal yang Anda yakini: domain akar, nama resmi
 perusahaan, nama merek, domain email yang dikenal. Fase 0 alur kerja perkakas melakukan tiga hal terhadap
@@ -183,7 +217,7 @@ akan menyelesaikannya? Karena pencarian itu sendiri sudah merupakan pengumpulan.
 perusahaan lain — senama, bekas anak perusahaan yang kini terjual, mitra — Anda baru saja mengumpulkan data
 pihak ketiga yang tidak diotorisasi siapa pun, dan catatan Anda kini berisi data mereka. Benih yang tidak
 diketahui diselesaikan dengan bertanya kepada pemberi otorisasi, atau dengan bukti setingkat register yang
-ditinjau pada masa perencanaan. Bukan dengan mengusiknya. Dengan benih terverifikasi di tangan, pengumpulan
+ditinjau pada masa perencanaan. Bukan dengan mengusiknya. Dengan benih ter<mark>verifikasi</mark> di tangan, pengumpulan
 bisa dimulai — kebutuhan demi kebutuhan, bukan sumber demi sumber atas segalanya sekaligus. Rumusan itu
 penting. Bekerja kebutuhan demi kebutuhan membuat setiap catatan terikat pada pertanyaan yang menjadi alasan
 pengumpulannya. Bekerja sumber demi sumber — jalankan perkakas ini atas segalanya, lalu perkakas itu atas
@@ -192,10 +226,26 @@ mengatakan tumpukan mana menjawab apa.
 
 ```mermaid
 flowchart TD
-    A["Fase 0 · Kebutuhan dan otorisasi"] --> B["Rencanakan pengumpulan"] --> C["Verifikasi benih"] --> D["Lintasan pertama · theHarvester dan SpiderFoot, pasif saja"] --> E["Gabung, deduplikasi, beri tag"] --> F["Lintasan kedua · pengayaan recon-ng"] --> G["Lintasan ketiga · hubungan Maltego"] --> H["Verifikasi, analisis, laporan"]
+    A["Fase 0 · Kebutuhan dan otorisasi"]
+    B["Rencanakan pengumpulan"]
+    C["Verifikasi benih"]
+    D["Lintasan pertama · theHarvester dan SpiderFoot, pasif saja"]
+    E["Gabung, deduplikasi, beri tag"]
+    F["Lintasan kedua · pengayaan recon-ng"]
+    G["Lintasan ketiga · hubungan Maltego"]
+    H["Verifikasi, analisis, laporan"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
 ```
 
 ## Lintasan pertama: perluasan benih pasif dengan dua perkakas
+
+> **Ide besar:** Keluasan lebih dulu — satu perkakas menyemai perkakas berikutnya, dan tidak ada perkakas yang berjalan buta.
 
 Skill perkakas menyebut empat perkakas, dan ia tegas tentang cara menggabungkannya: satu perkakas memberi
 benih bagi perkakas berikutnya, dan Anda tidak pernah menjalankan keempatnya secara membabi buta. Keempatnya,
@@ -219,7 +269,7 @@ pelajarannya: keluasan dulu, lalu struktur, lalu penalaran visual.
 
 ### Langkah 1: jalankan theHarvester, sumber pasif saja
 
-Anda menjalankan theHarvester terhadap domain yang di dalam lingkup, dengan sumber pasif saja. Mengapa sumber
+Anda menjalankan <kbd>theHarvester</kbd> terhadap domain yang di dalam lingkup, dengan sumber pasif saja. Mengapa sumber
 pasif saja, padahal perkakasnya menawarkan lebih? Karena ini lintasan pertama sebuah alur kerja OSINT, dan
 bawaan lingkupnya adalah pasif. Skill perkakas menegaskan bahwa mode brute-force DNS theHarvester — menebak
 subdomain secara langsung — adalah pekerjaan aktif yang butuh persetujuan eksplisit, betapapun label menunya
@@ -242,7 +292,7 @@ organisasi — bukan lisensi untuk memprofilkan orang-orang itu melampaui keperl
 
 ### Langkah 2: jalankan SpiderFoot dalam mode pasif pada benih yang sama
 
-Berikutnya, SpiderFoot berjalan dalam mode pasif pada himpunan benih terverifikasi yang sama. Mengapa perkakas
+Berikutnya, <kbd>SpiderFoot</kbd> berjalan dalam mode pasif pada himpunan benih terverifikasi yang sama. Mengapa perkakas
 luas kedua sama sekali? Bukankah theHarvester sudah menyapu? Karena kedua perkakas itu menyapu lahan yang
 berbeda. theHarvester kuat pada alamat, host, dan nama yang terikat pada sebuah domain. Himpunan modul
 SpiderFoot menjangkau lebih banyak keluarga sumber — hubungan DNS, data sertifikat, penyebutan publik, dan
@@ -302,7 +352,9 @@ yang bisa dipelajari pihak luar, yang sering kali persis merupakan pertanyaan kl
 
 ## Resolusi entitas: memutuskan apa yang merupakan hal yang sama
 
-Resolusi entitas terdengar abstrak. Ia menyakitkan konkretnya. Daftar gabungan Anda berisi, katakanlah, nama
+> **Ide besar:** Kecocokan pegangan saja bukanlah identitas, dan alamat bersama bukanlah kepemilikan bersama.
+
+<mark>Resolusi entitas</mark> terdengar abstrak. Ia menyakitkan konkretnya. Daftar gabungan Anda berisi, katakanlah, nama
 perusahaan yang dieja dengan dua cara, domain yang didaftarkan melalui perisai privasi, tiga nama host pada
 satu alamat bersama, dan dua profil publik yang memakai pegangan (handle) yang sama. Mana di antaranya yang
 merupakan hal yang sama? Mana yang merupakan hal berbeda yang mengenakan nama serupa? Metodologi menilai bukti
@@ -330,13 +382,21 @@ menempatkan orang-orang asing bersama-sama. Yang kedua adalah kepastian palsu te
 kecocokan pegangan sebagai bukti identitas. Pegangan dipakai ulang, disalin, dan ditiru. Tabel penguatan skill
 perkakas lugas — kecocokan pegangan saja bukanlah identitas; klaim profil publik butuh peninjauan langsung
 halaman publiknya dan penanda yang cocok di luar sekadar nama. Setiap penemuan mengubah pertanyaan berikutnya
-— tetapi hanya jika penemuan itu tentang entitas yang nyata. Resolusi entitas adalah cara Anda menjaganya
+— tetapi hanya jika penemuan itu tentang entitas yang nyata. <mark>Resolusi entitas</mark> adalah cara Anda menjaganya
 tetap nyata.
+
+
+```diff
+- Alamat IP bersama membuktikan kepemilikan bersama.
++ Alamat IP bersama adalah bukti lemah atas kepemilikan bersama, karena hosting bersama menempatkan orang asing pada satu alamat.
+```
 
 ## Lintasan kedua: pengayaan terstruktur dengan recon-ng
 
-Keluasan memberi Anda daftar yang tergabung, bertag, dan terdeduplikasi. Kini Anda butuh kedalaman, dalam
-tahap-tahap yang bisa Anda tinjau. Itulah peran recon-ng. Anda membuat satu ruang kerja untuk penugasan ini —
+> **Ide besar:** Kedalaman secara bertahap — jalankan satu modul, tinjau tabelnya, lalu jalankan berikutnya.
+
+Keluasan memberi Anda daftar yang tergabung, bertag, dan ter<mark>deduplikasi</mark>. Kini Anda butuh kedalaman, dalam
+tahap-tahap yang bisa Anda tinjau. Itulah peran <kbd>recon-ng</kbd>. Anda membuat satu ruang kerja untuk penugasan ini —
 satu, tidak pernah dibagi antar klien — dan menambahkan perusahaan serta domain dari benih terverifikasi. Lalu
 Anda menjalankan modul dalam keluarga-keluarga, meninjau setelah setiap keluarga sebelum menjalankan
 berikutnya:
@@ -356,24 +416,27 @@ publik masuk lingkup. Bawalah peringatan resolusi entitas bersama Anda: pegangan
 lazim.
 - Modul pelaporan mengekspor tabel yang konsisten di akhir sebuah tahap.
 
-Mengapa eksekusi bertahap dan tertinjau, bukan satu putaran besar? Karena rantai membabi buta menyebarkan satu
-benih buruk ke mana-mana. Jalankan satu modul, tinjau tabelnya, lalu jalankan berikutnya. Kecocokan perusahaan
-yang salah dan tertangkap setelah satu modul berbiaya menit. Kecocokan yang sama yang ditemukan setelah enam
-modul dibangun di atasnya berbiaya seluruh cabang. Disiplin praktis dari skill itu: pasang dan aktifkan hanya
-modul yang akan Anda jalankan — meja kerja yang lebih kecil adalah meja kerja yang bisa diaudit; tambahkan
-kunci API melalui penyimpanan kunci kerangka kerjanya, dan catat kunci milik siapa dan berapa kuotanya — kunci
-tidak pernah duduk sebagai teks polos di dalam folder proyek, dan tidak pernah muncul dalam tangkapan layar;
-gunakan antarmuka kueri untuk mengaudit apa yang sebenarnya dipegang basis data sebelum mengekspor apa pun;
-cadangkan ruang kerja sebelum kelompok modul besar; ekspor setelah setiap tahap, bukan hanya di akhir, dan
-catat modul yang gagal, terkena batas laju, atau kembali kosong — beserta alasannya bila diketahui. Perhatikan
-pola lintas kedua lintasan sejauh ini. Setiap tahap berakhir dengan artefak yang bisa ditinjau dan catatan
-tentang apa yang tidak berhasil. Itu bukan beban tambahan. Itulah yang kelak memungkinkan orang lain memutar
-ulang penalaran Anda — dan penalaran yang bisa diputar ulang adalah perbedaan antara bukti dan trivia.
+> [!TIP]
+> Mengapa eksekusi bertahap dan tertinjau, bukan satu putaran besar? Karena rantai membabi buta menyebarkan satu
+> benih buruk ke mana-mana. Jalankan satu modul, tinjau tabelnya, lalu jalankan berikutnya. Kecocokan perusahaan
+> yang salah dan tertangkap setelah satu modul berbiaya menit. Kecocokan yang sama yang ditemukan setelah enam
+> modul dibangun di atasnya berbiaya seluruh cabang. Disiplin praktis dari skill itu: pasang dan aktifkan hanya
+> modul yang akan Anda jalankan — meja kerja yang lebih kecil adalah meja kerja yang bisa diaudit; tambahkan
+> kunci API melalui penyimpanan kunci kerangka kerjanya, dan catat kunci milik siapa dan berapa kuotanya — kunci
+> tidak pernah duduk sebagai teks polos di dalam folder proyek, dan tidak pernah muncul dalam tangkapan layar;
+> gunakan antarmuka kueri untuk mengaudit apa yang sebenarnya dipegang basis data sebelum mengekspor apa pun;
+> cadangkan ruang kerja sebelum kelompok modul besar; ekspor setelah setiap tahap, bukan hanya di akhir, dan
+> catat modul yang gagal, terkena batas laju, atau kembali kosong — beserta alasannya bila diketahui. Perhatikan
+> pola lintas kedua lintasan sejauh ini. Setiap tahap berakhir dengan artefak yang bisa ditinjau dan catatan
+> tentang apa yang tidak berhasil. Itu bukan beban tambahan. Itulah yang kelak memungkinkan orang lain memutar
+> ulang penalaran Anda — dan penalaran yang bisa diputar ulang adalah perbedaan antara bukti dan trivia.
 
 ## Lintasan ketiga: melihat hubungan dengan Maltego
 
+> **Ide besar:** Graf melayani kebutuhan — bila satu lapisan berhenti menjawabnya, perluasan berhenti.
+
 Daftar menyembunyikan hubungan. Graf menunjukkannya. Anda mengimpor entitas yang terverifikasi —
-terverifikasi, bukan mentah — ke dalam Maltego, dan memperluas graf dalam lapisan-lapisan kecil menggunakan
+terverifikasi, bukan mentah — ke dalam <kbd>Maltego</kbd>, dan memperluas graf dalam lapisan-lapisan kecil menggunakan
 transform. Transform adalah nama Maltego untuk satu langkah dari satu entitas ke entitas-entitas terkait: dari
 domain ke catatan DNS-nya, dari domain ke pendaftarnya, dari perusahaan ke domain-domainnya, dari alamat email
 ke afiliasi publik yang melekat padanya. Disiplinnya ada pada temponya:
@@ -405,6 +468,8 @@ catatan publiknya menyebut sistem klien Anda. Setiap gugus adalah pertanyaan bar
 setiapnya masih harus lulus verifikasi sebelum boleh disebut temuan.
 
 ## Verifikasi: tempat petunjuk meraih nama "temuan"
+
+> **Ide besar:** Verifikasilah yang memisahkan klaim yang boleh dilaporkan dari sekadar petunjuk.
 
 Sekarang Anda memegang himpunan klaim kandidat yang telah diproses, diperkaya, dan digrafkan. Kandidat adalah
 kata kuncinya. Verifikasi adalah fase yang memisahkan klaim yang boleh Anda laporkan dari petunjuk yang hanya
@@ -456,6 +521,22 @@ kontradiksinya dicatat. Metodologi menilai keyakinan dengan kata-kata:
 > dijalankan. Klaim ketiadaan harus menyebut pencariannya: "tidak ditemukan" menyatakan sumber mana yang
 > diperiksa, dan kapan.
 
+
+```mermaid
+flowchart TD
+    A["Petunjuk dari pengumpulan"]
+    B["Periksa kekinian"]
+    C["Kuatkan dengan sumber independen"]
+    D{"Klaim lolos verifikasi"}
+    E["Nilai keyakinan dan laporkan sebagai temuan"]
+    F["Turunkan menjadi petunjuk, atau buang dan catat"]
+    A --> B
+    B --> C
+    C --> D
+    D -->|"Ya"| E
+    D -->|"Tidak"| F
+```
+
 ### Latihan berpikir singkat: saksikan sebuah pertanyaan berevolusi
 
 Perancah bab ini menjanjikan Anda akan melihat bagaimana setiap penemuan mengubah pertanyaan berikutnya.
@@ -480,6 +561,8 @@ urutan yang menjaga jawabannya sah, terkini, dan bisa dipertahankan. Urutan itu 
 adalah alur kerjanya.
 
 ## Analisis: menjawab kebutuhan, bukan mengagumi data
+
+> **Ide besar:** Temuan menjawab pertanyaan pada tingkat keyakinan yang dinilai — hitungan perkakas tidak.
 
 Analisis adalah tempat catatan terverifikasi menjadi jawaban. Aturan metodologi untuk fase ini ketat, dan
 masing-masing ada karena kegagalan nyata mengajarkannya: jawab setiap kebutuhan hanya dari catatan
@@ -516,6 +599,8 @@ bentuk yang bisa disandari sebuah keputusan.
 ```
 
 ## Mencatat temuan: Bukti → Temuan → Jalur
+
+> **Ide besar:** Bukti tanpa temuan adalah trivia, dan temuan tanpa bukti adalah asersi.
 
 Setiap butir yang dilaporkan dalam kedua skill sumber mengikuti satu rantai tetap. Pelajari ia sebagai satu
 kesatuan: **Bukti → Temuan → Jalur**. **Bukti** adalah catatan asli beserta asal-usulnya: sumber, kueri, cap
@@ -555,6 +640,8 @@ ketelitian. Ia adalah liabilitas yang tidak pernah disetujui klien untuk ditangg
 
 ## Menangani data orang: aturan minimisasi
 
+> **Ide besar:** Keterjangkauan publik bukanlah dasar hukum atau etis untuk mengumpulkan data orang.
+
 Recon tentang organisasi tak terelakkan bersinggungan dengan recon tentang orang, jadi kedua skill menarik
 garis keras. Bawaan dari skill perkakas:
 
@@ -567,18 +654,21 @@ garis keras. Bawaan dari skill perkakas:
 | Alamat rumah atau nomor telepon | Jangan pernah kumpulkan untuk pelaporan; bila ditemukan, minimalkan dan tandai |
 | Data keluarga atau kerabat | Jangan pernah kumpulkan |
 
-Jika sebuah perkakas mengembalikan data pribadi sensitif di luar keperluan yang disepakati, instruksinya
-operasional, bukan aspirasional: hentikan modul itu, minimalkan catatannya, dan beri tahu pemimpin penugasan
-pada hari yang sama. Mengapa seketat itu, padahal datanya "toh publik"? Karena keterjangkauan publik menjawab
-pertanyaan teknis, bukan pertanyaan hukum atau etis. Hukum privasi di kebanyakan yurisdiksi menanyakan dasar
-yang sah, pembatasan keperluan, minimisasi, akurasi, dan retensi — apakah Anda punya alasan, mengumpulkan
-hanya apa yang dibutuhkan alasan itu, menjaganya akurat, dan menghapusnya sesuai jadwal. "Itu ada di internet"
-bukanlah satu pun dari itu. Metodologi menambahkan pengekangan yang sepadan: fakta bahwa sesuatu bisa
-dikumpulkan tidak membuat pengumpulannya proporsional, sah, atau bijak. Metodologi mencakup keputusan untuk
-tidak mengumpulkan — dan mencatat alasannya. Penolakan dan batas yang dipasang sendiri adalah bagian dari
-jejak audit, bukan celah di dalamnya.
+> [!IMPORTANT]
+> Jika sebuah perkakas mengembalikan data pribadi sensitif di luar keperluan yang disepakati, instruksinya
+> operasional, bukan aspirasional: hentikan modul itu, minimalkan catatannya, dan beri tahu pemimpin penugasan
+> pada hari yang sama. Mengapa seketat itu, padahal datanya "toh publik"? Karena keterjangkauan publik menjawab
+> pertanyaan teknis, bukan pertanyaan hukum atau etis. Hukum privasi di kebanyakan yurisdiksi menanyakan dasar
+> yang sah, pembatasan keperluan, <mark>minimisasi</mark>, akurasi, dan retensi — apakah Anda punya alasan, mengumpulkan
+> hanya apa yang dibutuhkan alasan itu, menjaganya akurat, dan menghapusnya sesuai jadwal. "Itu ada di internet"
+> bukanlah satu pun dari itu. Metodologi menambahkan pengekangan yang sepadan: fakta bahwa sesuatu bisa
+> dikumpulkan tidak membuat pengumpulannya proporsional, sah, atau bijak. Metodologi mencakup keputusan untuk
+> tidak mengumpulkan — dan mencatat alasannya. Penolakan dan batas yang dipasang sendiri adalah bagian dari
+> jejak audit, bukan celah di dalamnya.
 
 ## Bagaimana keluaran recon memberi makan sisa operasi
+
+> **Ide besar:** Hanya inventaris terverifikasi yang mengalir ke hilir — tidak pernah keluaran mentah perkakas.
 
 Alur kerja recon tidak berakhir pada laporannya sendiri. Jejak terverifikasinya menjadi peta kerja untuk
 segala yang berizin untuk mengikutinya: **lingkup fase pengujian berikutnya** digambar dari inventaris entitas
@@ -596,6 +686,8 @@ melampaui kebutuhan, dan cabang mana pun yang berhenti pada pertanyaan lingkup. 
 alur kerjanya disiplin di setiap gerbang sebelumnya.
 
 ## Jejak yang sama, dilihat oleh seorang pembela
+
+> **Ide besar:** Jejak adalah permukaan yang berubah — peninjauan defensif adalah alur kerja, bukan pencarian sekali jalan.
 
 Balikkan gambarnya. Segala yang dikumpulkan alur kerja ini tentang klien, juga bisa dikumpulkan oleh orang
 asing yang tidak terautentikasi — itulah definisi bahannya. Maka metodologi ini berlipat ganda sebagai cermin
@@ -623,6 +715,8 @@ recon sisi penyerang maupun tinjauan sisi pembela sama-sama merupakan alur kerja
 
 ## Kesalahan umum, sebagai daftar peringatan terakhir
 
+> **Ide besar:** Setiap kesalahan dalam daftar ini adalah satu langkah di atas yang dilewati.
+
 Skill sumber ditutup dengan daftar kesalahan. Bacalah ia sebagai bayangan negatif penelusuran ini — masing-
 masing adalah satu langkah di atas, yang dilewati: memulai pengumpulan sebelum kebutuhan ditulis, lalu
 mengarang pertanyaan agar cocok dengan data; mencampuradukkan pengaturan maksimum sebuah perkakas dengan
@@ -643,6 +737,8 @@ ada: bukan untuk membuat pekerjaan lebih lambat, melainkan untuk membuat kegagal
 masih murah.
 
 ## Sources & further reading
+
+> **Ide besar:** Sumber-sumber adalah jejak bukti bab ini — periksalah sebelum memercayai klaim mana pun di dalamnya.
 
 - NIST SP 800-61 Rev. 3, *Incident Response Recommendations and Considerations for Cybersecurity Risk
 Management: A CSF 2.0 Community Profile* (April 2025) — untuk cara temuan recon beralih ke penanganan insiden

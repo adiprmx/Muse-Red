@@ -10,6 +10,14 @@
 > This twig explains those somethings — tokens, session identifiers,
 > cookies — how they are built, and how each construction fails.
 
+```mermaid
+graph TD
+    T["Tokens and Sessions"]
+    T --> J["● jwt-walkthrough"]
+    T --> S["○ session-and-cookie-explained"]
+    T --> O["○ oauth-and-oidc-explained"]
+```
+
 ## Grown leaves
 
 - **[JWTs, Step by Step: Understanding and Testing JSON Web Tokens](jwt-walkthrough.md)**

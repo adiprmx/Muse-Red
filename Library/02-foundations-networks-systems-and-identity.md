@@ -3,13 +3,37 @@
 *You are here: Library (trunk) — back to the [Library front door](README.md)*
 **Level:** <kbd>Start here</kbd> — written for a reader with no security background at all.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Foundations (trunk)"]
+    C["Chapter 01: How the Web Works"]
+    D["Chapter 02: Networks, Systems, and Identity"]
+    E["Network branch"]
+    F["Identity branch"]
+    A --> B
+    B --> C
+    B --> D
+    D --> E
+    D --> F
+```
+
 The previous chapter followed a request across the web. This one steps back and asks what the request was travelling *through*, what it arrived *at*, and how the machines at both ends knew *who was asking*. Those are three separate foundations — networks (the connectedness), systems (the machines themselves), and identity (the representation of people inside machines) — and nearly every security topic in this Library stands on at least one of them. We will build each one from the ground up, in plain language, and then put them together into the picture of a real organisation: an office, its computers, its people, and the lines of trust between them.
 
 **Before you start:** Chapter 01, [How the Web Works](01-foundations-how-the-web-works.md). This chapter uses its vocabulary — packets, IP addresses, ports, requests — without re-teaching it. Nothing else is assumed; in particular, no mathematics and no prior computing beyond ordinary use.
 
 **Where this leads:** The network branch of the Library and the skills in [`Skills/network/`](../Skills/network/) build on the first half; the identity branch and [`Skills/auth/`](../Skills/auth/) build on the last third; and the picture of an organisation assembled at the end is the stage on which the Active Directory chapters and [`Skills/active-directory/`](../Skills/active-directory/) are set.
 
+> [!NOTE]
+> **At a glance:** Three foundations carry nearly every security topic in this Library:
+> — <mark>networks</mark>: how machines reach each other — LANs, WANs, routers, NAT, firewalls, segmentation;
+> — <mark>systems</mark>: what a machine is inside — operating system, processes, memory, files, permissions, accounts;
+> — <mark>identity</mark>: how machines know people — authentication, authorization, passwords, MFA, tokens, federation.
+> One word underneath all three, used precisely: trust means dependence.
+
 ## A word this chapter will use carefully: trust
+
+> **The big idea:** To trust something is to depend on its behaviour for your safety — and security work is making every dependence explicit, verified, and small.
 
 One word does more work in security than any other, and more damage when used loosely: <mark>trust</mark>. In this Library it has a precise meaning. To trust something is to *depend on its behaviour for your safety* — nothing warmer and nothing vaguer. Your browser trusts the DNS answer in the sense that it will act on it. A database trusts the application in the sense that it will answer its questions. You trust your phone's lock screen in the sense that your accounts' safety depends on it holding.
 
@@ -18,6 +42,8 @@ Stated that way, several folk-sentences dissolve. "Zero trust" cannot mean *trus
 Keep the precise meaning. Every chapter after this one is, in one way or another, an audit of dependences.
 
 ## Three questions underneath everything
+
+> **The big idea:** Strip any system down and three questions remain — how machines reach each other, what a machine is inside, and how a machine knows who a person is.
 
 Strip any computer system down and three questions remain, asked over and over at every level:
 
@@ -29,17 +55,19 @@ Chapter 01 quietly used all three: packets needed routes (networks), the shop's 
 
 ## Part one: networks — how machines reach each other
 
+> **The big idea:** A network is machines exchanging packets; LANs are neighbourhoods, WANs join them, and borders — firewalls, segments — decide what may cross.
+
 ### The smallest network: two machines and a wire
 
-A **network** is nothing more mystical than machines that can exchange packets. The smallest useful network is the one in your home: a phone, a laptop, and a router, all able to talk. A collection of machines in one place, under one administration, is called a **LAN** — a local area network. Your home has one. So does each office of a company, each school, each coffee shop offering Wi-Fi.
+A **<mark>network</mark>** is nothing more mystical than machines that can exchange packets. The smallest useful network is the one in your home: a phone, a laptop, and a router, all able to talk. A collection of machines in one place, under one administration, is called a **<mark>LAN</mark>** — a local area network. Your home has one. So does each office of a company, each school, each coffee shop offering Wi-Fi.
 
 Machines on a LAN find each other by address, exactly as chapter 01 described: each device holds an **IP address** within that network. On home networks these are usually in a small set of reserved ranges kept aside worldwide for private use — addresses beginning `192.168.` are the ones most readers will have seen. "Private" here is a technical term with a plain meaning: these addresses are *not* addresses on the public internet. Ten million homes can all use `192.168.1.5` for a printer simultaneously, the way ten million streets can all have a number 5 house — because each set is only meaningful within its own neighbourhood.
 
-How does a device *get* its address? Usually it asks. When your phone joins Wi-Fi, it calls out, in effect, "I am new here — what is my address, and who is the way out?" A service called **DHCP** (Dynamic Host Configuration Protocol) answers with an address, loaned for a period of time, plus directions: the address of the router (the way out) and the address of a DNS resolver (the directory from chapter 01). Notice — you should be noticing this pattern by now — that the newcomer *believes the answer it is given*. On a network you control, the answer comes from your router. On a network someone else controls, it comes from theirs.
+How does a device *get* its address? Usually it asks. When your phone joins Wi-Fi, it calls out, in effect, "I am new here — what is my address, and who is the way out?" A service called **<mark>DHCP</mark>** (Dynamic Host Configuration Protocol) answers with an address, loaned for a period of time, plus directions: the address of the router (the way out) and the address of a DNS resolver (the directory from chapter 01). Notice — you should be noticing this pattern by now — that the newcomer *believes the answer it is given*. On a network you control, the answer comes from your router. On a network someone else controls, it comes from theirs.
 
 ### Inside the neighbourhood: wires, switches, and Wi-Fi
 
-Within a LAN, one more piece of machinery deserves a name, because you own one. A **switch** is the LAN's internal post sorter: it learns which device sits on which of its sockets and delivers each packet only to the socket it belongs to, rather than shouting it to everyone. Your home router is several devices wearing one coat — a switch for the wired sockets, a wireless access point for Wi-Fi, a router for the way out, a DHCP service, and usually a firewall, all in one plastic box. Unbundling the coat matters for security thinking: when a later chapter says "the access point" or "the switch," it is pointing at one of those jobs, wherever it physically lives.
+Within a LAN, one more piece of machinery deserves a name, because you own one. A **<mark>switch</mark>** is the LAN's internal post sorter: it learns which device sits on which of its sockets and delivers each packet only to the socket it belongs to, rather than shouting it to everyone. Your home router is several devices wearing one coat — a switch for the wired sockets, a wireless access point for Wi-Fi, a router for the way out, a DHCP service, and usually a firewall, all in one plastic box. Unbundling the coat matters for security thinking: when a later chapter says "the access point" or "the switch," it is pointing at one of those jobs, wherever it physically lives.
 
 **Wi-Fi** replaces the wire with radio, and radio has one property wires do not: anyone within range can *hear* the conversation's medium. Wi-Fi therefore encrypts by design — the password you type when joining a network is not merely a door key but part of the machinery that scrambles the traffic between your device and the access point. Two honest qualifications follow. First, the encryption protects the radio hop only: from the access point onward, your traffic is exactly as exposed (or as protected by TLS) as it would be on a wire. Second, everyone who knows the coffee shop's Wi-Fi password holds the same door key you do, which is why public Wi-Fi etiquette in this Library reduces to one line: treat every shared network as if a stranger is listening, and let TLS and tunnels do the protecting. The wireless branch of the Library examines, at working depth, what that listening can and cannot achieve.
 
@@ -47,11 +75,11 @@ A last LAN idea, small but load-bearing: devices on the same LAN can ordinarily 
 
 ### Leaving the neighbourhood: WANs and routing
 
-A **WAN** — a wide area network — is a network of networks: the thing that joins your home LAN to a shop's LAN across the world. The internet is the WAN of WANs, a federation of tens of thousands of independently run networks that agree to carry each other's packets.
+A **<mark>WAN</mark>** — a wide area network — is a network of networks: the thing that joins your home LAN to a shop's LAN across the world. The internet is the WAN of WANs, a federation of tens of thousands of independently run networks that agree to carry each other's packets.
 
-The carrying is done by **routers**, and their job is worth stating precisely because chapter 01 used it loosely. A router does not know the whole internet. It knows: the addresses of its own neighbourhood, and a table of *directions* — "for packets heading to that range of addresses, hand them to this neighbour." Each router along the way makes the same local decision, and the packet crosses the world as a relay of reasonable local choices, the way a letter crosses a postal system. The tables of directions are maintained by protocols in which networks announce to each other which address ranges they can reach — announcements that, again, are *believed*, and whose occasional falsehood (by error or by malice) has knocked major services off the internet more than once in real history.
+The carrying is done by **<mark>routers</mark>**, and their job is worth stating precisely because chapter 01 used it loosely. A router does not know the whole internet. It knows: the addresses of its own neighbourhood, and a table of *directions* — "for packets heading to that range of addresses, hand them to this neighbour." Each router along the way makes the same local decision, and the packet crosses the world as a relay of reasonable local choices, the way a letter crosses a postal system. The tables of directions are maintained by protocols in which networks announce to each other which address ranges they can reach — announcements that, again, are *believed*, and whose occasional falsehood (by error or by malice) has knocked major services off the internet more than once in real history.
 
-You can watch the relay from your own machine. `traceroute` (Linux/macOS) or `tracert` (Windows) sends packets designed to reveal each router on the path to a destination:
+You can watch the relay from your own machine. <kbd>traceroute</kbd> (Linux/macOS) or <kbd>tracert</kbd> (Windows) sends packets designed to reveal each router on the path to a destination:
 
 ```bash
 traceroute example.com
@@ -82,29 +110,31 @@ Two vocabulary words ride along with addresses. A **subnet** is a neighbourhood 
 
 Your home LAN uses private addresses, but the public internet cannot deliver packets to private addresses — they are meaningless outside your neighbourhood. So how does your phone's request reach the shop, and how does the answer find its way back to *your* phone rather than your laptop?
 
-The answer is a piece of quiet machinery in your router called **NAT** — Network Address Translation. As your packet leaves, the router rewrites its return address to the household's single *public* address (the one your provider assigned to the router itself), notes in a table "this conversation belongs to the phone," and when replies arrive, consults the table and delivers them to the right device. To the outside world, your entire household appears to be one machine. The shop from chapter 01 never saw your phone's address; it saw your router's, plus the port number NAT used to keep your household's conversations apart — ports doing double duty, as chapter 01 hinted.
+The answer is a piece of quiet machinery in your router called **<mark>NAT</mark>** — Network Address Translation. As your packet leaves, the router rewrites its return address to the household's single *public* address (the one your provider assigned to the router itself), notes in a table "this conversation belongs to the phone," and when replies arrive, consults the table and delivers them to the right device. To the outside world, your entire household appears to be one machine. The shop from chapter 01 never saw your phone's address; it saw your router's, plus the port number NAT used to keep your household's conversations apart — ports doing double duty, as chapter 01 hinted.
 
 One more consequence of address-sharing deserves a line, because it revises a chapter 01 simplification honestly. Your household's public address may not even be your household's alone: many providers, short of public addresses, place their customers behind *provider-level* NAT as well, so the address the shop sees may be shared by a street, a town, or a mobile network's whole city of subscribers. This is a second reason (chapter 01 gave the first) why an IP address is a weak witness to identity: it names a doorway, at a moment, behind which any number of people may be standing. Systems that ban, blame, or bill "an IP address" as if it were a person are making an arithmetic error with human consequences, and later chapters treat IP-based evidence with corresponding care.
 
-NAT has a security side-effect that is widely misunderstood. A device behind NAT is hard to reach *from outside* without an invitation, because unsolicited packets arrive at the router with no entry in the table — there is no way to know which inside device they are for, so they are dropped. This makes NAT act a little like a wall, and many people describe it as one. Honesty requires the correction: **NAT is not a security mechanism; it is an address-sharing mechanism with a convenient side-effect.** It does nothing about connections your devices initiate (which is most attacks' preferred direction anyway), nothing about traffic between devices inside the home, and nothing a real firewall does not do deliberately and better. Later chapters will insist on the distinction, because confusing "unreachable by accident" with "protected by design" is how real networks come to grief.
+> [!WARNING]
+> NAT has a security side-effect that is widely misunderstood. A device behind NAT is hard to reach *from outside* without an invitation, because unsolicited packets arrive at the router with no entry in the table — there is no way to know which inside device they are for, so they are dropped. This makes NAT act a little like a wall, and many people describe it as one. Honesty requires the correction: **NAT is not a security mechanism; it is an address-sharing mechanism with a convenient side-effect.** It does nothing about connections your devices initiate (which is most attacks' preferred direction anyway), nothing about traffic between devices inside the home, and nothing a real firewall does not do deliberately and better. Later chapters will insist on the distinction, because confusing "unreachable by accident" with "protected by design" is how real networks come to grief.
 
 ### Firewalls: policy at the border
 
-A **firewall** is a checkpoint with a written policy. It sits at a border — between your LAN and the internet, between two parts of a company, around a single machine — and examines each packet or connection against its rules: *this kind of traffic may pass, in this direction, between these parties; everything else, no.* Rules are typically written in terms of addresses, ports, and direction: "anyone may knock on the web doors (80, 443) of the public servers; only the administrators' machines may knock on the administration door (22), and only from inside; nothing outside may start a conversation with the database machines at all."
+A **<mark>firewall</mark>** is a checkpoint with a written policy. It sits at a border — between your LAN and the internet, between two parts of a company, around a single machine — and examines each packet or connection against its rules: *this kind of traffic may pass, in this direction, between these parties; everything else, no.* Rules are typically written in terms of addresses, ports, and direction: "anyone may knock on the web doors (80, 443) of the public servers; only the administrators' machines may knock on the administration door (22), and only from inside; nothing outside may start a conversation with the database machines at all."
 
 Three properties of firewalls repay attention:
 
 - **A firewall enforces policy; it does not create it.** The rules are the security decision, written by people. A firewall faithfully enforcing a careless policy is a faithful, careless firewall. Much professional security work is not touching the checkpoint but auditing the rulebook.
-- **The default matters more than the rules.** A policy of "deny everything not explicitly allowed" fails closed: a forgotten rule means something legitimate stops working and gets noticed. A policy of "allow everything not explicitly denied" fails open: a forgotten rule means a hole nobody notices. The industry's considered answer is deny-by-default, and you will meet that principle — *default deny* — in every branch of this Library wearing different clothes.
+- **The default matters more than the rules.** A policy of "deny everything not explicitly allowed" fails closed: a forgotten rule means something legitimate stops working and gets noticed. A policy of "allow everything not explicitly denied" fails open: a forgotten rule means a hole nobody notices. The industry's considered answer is deny-by-default, and you will meet that principle — *<mark>default deny</mark>* — in every branch of this Library wearing different clothes.
 - **Firewalls see traffic, not meaning.** A checkpoint can see that a conversation is happening with the web door of a server; it cannot, by itself, judge whether the web request inside that conversation is honest. That judgement belongs to the application (chapter 01's richest attack surface). Layers check what layers can see — a sentence worth memorising.
 
 ### Protocols: agreements all the way down
 
-One word has appeared in every part of this Library and deserves a paragraph of its own. A **protocol** is an agreement about a conversation: what may be said, in what form, in what order, and what each side may assume. HTTP is a protocol. So are TCP, DNS, and DHCP — and so, in their own ways, are the login ceremony at an IdP and the TLS handshake.
+One word has appeared in every part of this Library and deserves a paragraph of its own. A **<mark>protocol</mark>** is an agreement about a conversation: what may be said, in what form, in what order, and what each side may assume. HTTP is a protocol. So are TCP, DNS, and DHCP — and so, in their own ways, are the login ceremony at an IdP and the TLS handshake.
 
 Protocols matter to security for a reason that is easy to miss: *an agreement is also a prediction*. Each side of a protocol conversation predicts what the other side will send, and builds its behaviour on that prediction. Where the prediction is loose — where the agreement leaves a case unspecified, or two implementations interpret the same sentence differently — behaviour diverges, and divergence between machines that must agree is, as chapter 01 concluded, a place an attacker can stand. A surprising fraction of this Library's technique chapters are, at bottom, the study of one protocol's loose sentence.
 
-A second consequence: protocols are *public*. The agreements are published (the RFCs in this chapter's sources) precisely so that strangers' machines can interoperate. Nothing about a system's security may therefore rest on the secrecy of its protocols — only on the secrecy of its keys and credentials. That principle, stated by Auguste Kerckhoffs in 1883 about military ciphers, remains the load-bearing assumption of the entire field: **the system must remain secure even when everything about it, except the key, is public knowledge.**
+> [!IMPORTANT]
+> A second consequence: protocols are *public*. The agreements are published (the RFCs in this chapter's sources) precisely so that strangers' machines can interoperate. Nothing about a system's security may therefore rest on the secrecy of its protocols — only on the secrecy of its keys and credentials. That principle, stated by Auguste Kerckhoffs in 1883 about military ciphers, remains the load-bearing assumption of the entire field: **the system must remain secure even when everything about it, except the key, is public knowledge.**
 
 ### Reading a rulebook: a firewall policy, translated
 
@@ -124,7 +154,7 @@ Read the table as a story about intent. Rules 1 and 4 describe the business. Rul
 
 If the only wall is at the border, then anything that gets inside — a compromised laptop, a malicious guest, a careless click — can wander the whole interior freely. Organisations therefore divide their networks into segments with checkpoints between them: the guest Wi-Fi cannot reach the staff machines; the staff machines cannot reach the database segment directly; the machines that run the building (printers, cameras, thermostats — chronically the least maintained computers in any organisation) sit in a segment of their own, allowed to talk to almost nothing.
 
-The analogy is a building with locked interior doors rather than one strong front door and open corridors. The security term for the underlying principle is **least privilege** applied to networks: every machine should be able to reach exactly what its job requires, and nothing else. You will meet least privilege again in systems, and again in identity. It is arguably *the* recurring idea of this entire Library; notice it each time it reappears.
+The analogy is a building with locked interior doors rather than one strong front door and open corridors. The security term for the underlying principle is **<mark>least privilege</mark>** applied to networks: every machine should be able to reach exactly what its job requires, and nothing else. You will meet least privilege again in systems, and again in identity. It is arguably *the* recurring idea of this entire Library; notice it each time it reappears.
 
 ### Worked reasoning: one packet's commute, retold at this level
 
@@ -134,21 +164,23 @@ Every mechanism from Part One appeared exactly once, doing exactly its one job. 
 
 ## Part two: systems — what a machine is, inside
 
+> **The big idea:** A machine inside is an operating system managing hardware on behalf of programs — inventing processes, files, and users, and checking permissions on every touch.
+
 ### Waking up: what happens before anything you recognise
 
-A machine's day begins before any login screen, and the sequence explains several later ideas, so here it is in one honest paragraph. Power arrives; a small fixed program in the machine's firmware (the **BIOS**, or its modern successor **UEFI** — the machine's most primitive instructions, stored on the machine itself) checks the hardware and finds the disk; from the disk it loads the operating system's core, the **kernel**, which takes command of the processor and memory; the kernel starts the first services, mounts the filing cabinet, and only then presents the surfaces you know — a login prompt, a desktop, a listening web service. "Booting" is this whole relay.
+A machine's day begins before any login screen, and the sequence explains several later ideas, so here it is in one honest paragraph. Power arrives; a small fixed program in the machine's firmware (the **BIOS**, or its modern successor **UEFI** — the machine's most primitive instructions, stored on the machine itself) checks the hardware and finds the disk; from the disk it loads the operating system's core, the **<mark>kernel</mark>**, which takes command of the processor and memory; the kernel starts the first services, mounts the filing cabinet, and only then presents the surfaces you know — a login prompt, a desktop, a listening web service. "Booting" is this whole relay.
 
 Why a security chapter cares: each hand-off in the relay trusts the next runner. Firmware trusts the disk's loader; the loader trusts the kernel it found. An attacker who can alter an early runner owns every later one while leaving them all apparently untouched — the deepest form of the landlord problem. Modern machines therefore *verify* the relay (a feature called Secure Boot, in which each stage checks the next stage's signature before running it — certificates again, doing the same job as in chapter 01). The firmware layer is also why "reinstall the operating system" is not an absolute cure: the reinstall replaces a runner, not necessarily the track.
 
 ### The operating system: the manager of the machine
 
-A computer's hardware — processor, memory, storage, network card — is capable but illiterate: it does not know what a "file" or a "user" is. The **operating system** (Windows, macOS, Linux, Android, iOS) is the layer of software that invents those ideas and manages the hardware on behalf of everything else. Picture it as the manager of a very fast, very literal workforce: it decides which program runs at each instant, which slice of memory belongs to whom, which program may use the disk or the network, and it keeps the accounts.
+A computer's hardware — processor, memory, storage, network card — is capable but illiterate: it does not know what a "file" or a "user" is. The **<mark>operating system</mark>** (Windows, macOS, Linux, Android, iOS) is the layer of software that invents those ideas and manages the hardware on behalf of everything else. Picture it as the manager of a very fast, very literal workforce: it decides which program runs at each instant, which slice of memory belongs to whom, which program may use the disk or the network, and it keeps the accounts.
 
 Everything above the operating system — your browser, the shop's application — lives in a flat it does not own, under rules it did not write. That is why "the operating system decided" is the end of so many arguments, and why compromising the operating system itself (rather than an application) is such a serious event: the attacker stops being a tenant and becomes the landlord.
 
 ### Processes: programs, alive
 
-A **program** is a file: instructions stored on disk, doing nothing. A **process** is a program *running*: the same instructions brought to life, given memory, and granted turns on the processor. One program can be alive many times at once (your browser may run as dozens of processes, one per tab and task — a deliberate design, so that one dying or misbehaving tab does not take the rest with it), and each process lives in its own fenced area, at least in principle.
+A **program** is a file: instructions stored on disk, doing nothing. A **<mark>process</mark>** is a program *running*: the same instructions brought to life, given memory, and granted turns on the processor. One program can be alive many times at once (your browser may run as dozens of processes, one per tab and task — a deliberate design, so that one dying or misbehaving tab does not take the rest with it), and each process lives in its own fenced area, at least in principle.
 
 Your own machine will show you its living processes. On Linux or macOS:
 
@@ -166,7 +198,7 @@ Each line is one process: its owner, an identifying number (the **PID**, process
 
 ### Memory: the desk, and why its tidiness matters
 
-**Memory** (RAM) is the machine's desk: fast, small compared to storage, and cleared when the power goes. A process's desk holds its working data — and, frequently, its secrets: the password just typed, the key decrypting a conversation, the contents of the document on screen. The operating system fences each process's desk from the others; a process may not simply read across the fence. Attacks that read memory they should not — and programming errors that write outside their own fence and corrupt a neighbour — are a whole family in later branches, but the foundation is here: *memory is where data is most exposed, because it is where data is most useful*, present in plain form, in use. Encryption protects data on the road and on the disk. On the desk, data is open — which is why "the attacker was already on the machine, reading memory" changes every calculation.
+**<mark>Memory</mark>** (RAM) is the machine's desk: fast, small compared to storage, and cleared when the power goes. A process's desk holds its working data — and, frequently, its secrets: the password just typed, the key decrypting a conversation, the contents of the document on screen. The operating system fences each process's desk from the others; a process may not simply read across the fence. Attacks that read memory they should not — and programming errors that write outside their own fence and corrupt a neighbour — are a whole family in later branches, but the foundation is here: *memory is where data is most exposed, because it is where data is most useful*, present in plain form, in use. Encryption protects data on the road and on the disk. On the desk, data is open — which is why "the attacker was already on the machine, reading memory" changes every calculation.
 
 ### Files and permissions: the filing cabinet and its keys
 
@@ -203,7 +235,7 @@ Two lessons live here. First, permissions are checked so constantly that they be
 > [!WARNING]
 > An operating system recognises **user accounts**: named identities, each with its own files, its own permissions, its own view of the machine. When "you" log in to your laptop, the machine is really saying: *processes started in this session will act as this account, and the permission system will judge them by it.* The programs you run inherit your powers — no more, and importantly, no less. A malicious program you are tricked into running does not need to break any rule to read your documents: it *is* you, as far as the filing cabinet is concerned. That single fact explains the majority of everyday computer compromise.
 
-Standing apart from ordinary accounts is the **administrator** — on Windows, the Administrator and the elevation prompt that asks "allow this program to make changes?"; on Linux and macOS, the account called **root**, and the `sudo` mechanism that lends its powers briefly. This account outranks the permission system itself: it can read every file, change every rule, install new parts of the operating system. Ordinary work is therefore done from ordinary accounts, with elevation requested only when needed — least privilege again, now in its most consequential form, because the difference between "attacker became me" and "attacker became the landlord" is the difference between a bad day and a lost machine.
+Standing apart from ordinary accounts is the **<mark>administrator</mark>** — on Windows, the Administrator and the elevation prompt that asks "allow this program to make changes?"; on Linux and macOS, the account called **<mark>root</mark>**, and the `sudo` mechanism that lends its powers briefly. This account outranks the permission system itself: it can read every file, change every rule, install new parts of the operating system. Ordinary work is therefore done from ordinary accounts, with elevation requested only when needed — least privilege again, now in its most consequential form, because the difference between "attacker became me" and "attacker became the landlord" is the difference between a bad day and a lost machine.
 
 You can ask your own machine who it thinks you are, right now:
 
@@ -215,11 +247,11 @@ whoami
 id
 ```
 
-The first prints your account name; the second (Linux/macOS) lists the groups your account belongs to — the audiences through which permissions reach you. On Windows, `whoami` works identically in a command prompt. These trivial commands are, in professional practice, among the first things run on any unfamiliar machine, because everything else — what can be read, changed, or reached — follows from the answer.
+The first prints your account name; the second (Linux/macOS) lists the groups your account belongs to — the audiences through which permissions reach you. On Windows, <kbd>whoami</kbd> works identically in a command prompt. These trivial commands are, in professional practice, among the first things run on any unfamiliar machine, because everything else — what can be read, changed, or reached — follows from the answer.
 
 ### Storage and encryption at rest
 
-Memory is the desk; storage is the archive — and archives get stolen whole. A laptop is lost, a disk is discarded, a rented machine is reassigned. **Encryption at rest** answers this: the contents of the disk are scrambled with a key, so the disk without the key is noise. Your phone almost certainly does this already, with the key guarded by your lock code; laptops offer the same (BitLocker on Windows, FileVault on macOS, LUKS on Linux). Chapter 01's TLS protected data *in transit*; this protects data *at rest*; and Part Two's desk — memory — is where data sits *in use*, necessarily open. Those three states, and which protection covers which, form a grid worth memorising:
+Memory is the desk; storage is the archive — and archives get stolen whole. A laptop is lost, a disk is discarded, a rented machine is reassigned. **<mark>Encryption at rest</mark>** answers this: the contents of the disk are scrambled with a key, so the disk without the key is noise. Your phone almost certainly does this already, with the key guarded by your lock code; laptops offer the same (BitLocker on Windows, FileVault on macOS, LUKS on Linux). Chapter 01's TLS protected data *in transit*; this protects data *at rest*; and Part Two's desk — memory — is where data sits *in use*, necessarily open. Those three states, and which protection covers which, form a grid worth memorising:
 
 | State of data | Where it is | What protects it |
 |---------------|-------------|------------------|
@@ -231,55 +263,59 @@ The third row is the honest one, and it explains a recurring pattern in serious 
 
 ### Logs: the machine's diary
 
-A running machine writes a diary. Operating systems and services record events — logins and failed logins, programs started, errors, connections accepted — as timestamped lines in **logs**. Logs are unglamorous and indispensable, for a reason that follows from everything above: permissions and firewalls *prevent* what they can, but prevention is never complete, and when something gets through, the diary is how anyone knows what happened, in what order, and how far it went.
+A running machine writes a diary. Operating systems and services record events — logins and failed logins, programs started, errors, connections accepted — as timestamped lines in **<mark>logs</mark>**. Logs are unglamorous and indispensable, for a reason that follows from everything above: permissions and firewalls *prevent* what they can, but prevention is never complete, and when something gets through, the diary is how anyone knows what happened, in what order, and how far it went.
 
-Three properties make logs a security topic rather than a housekeeping detail. First, logs are only useful if they *survive*: a diary kept on the same machine, writable by the accounts it describes, can be edited by whoever compromises those accounts — which is why serious environments ship logs promptly to a separate store the ordinary accounts cannot touch (defence in depth, applied to evidence). Second, logs are only useful if someone *reads* them: the standing questions at this chapter's end include "where would we see it?" precisely because unmonitored logs are a diary written for nobody. Third, logs are themselves sensitive: a faithful diary of who did what, where, and when is valuable to defenders and attackers alike, and is protected accordingly.
+> [!IMPORTANT]
+> Three properties make logs a security topic rather than a housekeeping detail. First, logs are only useful if they *survive*: a diary kept on the same machine, writable by the accounts it describes, can be edited by whoever compromises those accounts — which is why serious environments ship logs promptly to a separate store the ordinary accounts cannot touch (defence in depth, applied to evidence). Second, logs are only useful if someone *reads* them: the standing questions at this chapter's end include "where would we see it?" precisely because unmonitored logs are a diary written for nobody. Third, logs are themselves sensitive: a faithful diary of who did what, where, and when is valuable to defenders and attackers alike, and is protected accordingly.
 
 ### Software and updates: where programs come from
 
 Every process on a machine arrived somehow. Programs are installed — by the manufacturer, by the user, by an administrator — and then, crucially, they *change*: updates arrive carrying fixes, including fixes for security flaws discovered after release. The interval between a flaw becoming known and the update being applied is one of the most reliable predictors of compromise in real environments, because known flaws come with known instructions. "Patch promptly" is the least exciting sentence in security and among the most valuable.
 
-Installation is also a trust decision, usually made invisibly. To install a program is to grant its author the powers of the account installing it — for administrators, landlord powers. Systems therefore check provenance: programs arrive signed by their publishers (a signature the operating system verifies, exactly the certificate idea from chapter 01 wearing work clothes), from curated stores, or from the open internet with no check at all. The differences among those routes are the differences among most real-world infections. The supply-chain branch of this Library is devoted to the question this paragraph opens: *how do you know the program you installed is the program its author wrote?*
+> [!CAUTION]
+> Installation is also a trust decision, usually made invisibly. To install a program is to grant its author the powers of the account installing it — for administrators, landlord powers. Systems therefore check provenance: programs arrive signed by their publishers (a signature the operating system verifies, exactly the certificate idea from chapter 01 wearing work clothes), from curated stores, or from the open internet with no check at all. The differences among those routes are the differences among most real-world infections. The supply-chain branch of this Library is devoted to the question this paragraph opens: *how do you know the program you installed is the program its author wrote?*
 
 ### Services: the staff who never log out
 
-Not every process belongs to a person at a keyboard. **Services** (called *daemons* on Linux and macOS) are processes that run in the background, without any user logged in, doing the machine's standing jobs: serving web pages, answering DNS questions, listening for remote administration, checking for updates. They run under dedicated accounts of their own — ideally narrow ones, able to touch only their own files. The shop from chapter 01 is, on its server, exactly this: an application service, a database service, each an account, each with permissions, each a tenant of the operating system. When later chapters speak of "compromising the web service," the precise meaning is: *the attacker gained the powers of that service's account* — and what happens next is a permissions question, answered by everything in this section.
+Not every process belongs to a person at a keyboard. **<mark>Services</mark>** (called *daemons* on Linux and macOS) are processes that run in the background, without any user logged in, doing the machine's standing jobs: serving web pages, answering DNS questions, listening for remote administration, checking for updates. They run under dedicated accounts of their own — ideally narrow ones, able to touch only their own files. The shop from chapter 01 is, on its server, exactly this: an application service, a database service, each an account, each with permissions, each a tenant of the operating system. When later chapters speak of "compromising the web service," the precise meaning is: *the attacker gained the powers of that service's account* — and what happens next is a permissions question, answered by everything in this section.
 
 ### Machines within machines: virtualisation and containers, in plain terms
 
 One modern wrinkle must be introduced here, because later chapters assume it and it confuses every beginner who meets it unintroduced. The "servers" in this chapter are often not physical machines at all.
 
-A **virtual machine** is a machine simulated by software: one physical computer pretends to be several complete computers, each with its own operating system, accounts, and permissions, each convinced it is alone. The pretence is maintained by a layer called a *hypervisor*, and the tenants are fenced from each other by it. Renting "a server" from a cloud provider usually means renting one of these simulations on a physical machine shared with strangers — which is why the hypervisor's integrity is a security topic: it is the fence between tenants who have never met.
+A **<mark>virtual machine</mark>** is a machine simulated by software: one physical computer pretends to be several complete computers, each with its own operating system, accounts, and permissions, each convinced it is alone. The pretence is maintained by a layer called a *hypervisor*, and the tenants are fenced from each other by it. Renting "a server" from a cloud provider usually means renting one of these simulations on a physical machine shared with strangers — which is why the hypervisor's integrity is a security topic: it is the fence between tenants who have never met.
 
-A **container** is a lighter pretence: not a whole simulated machine, but a fenced-off neighbourhood *within* one operating system — its own view of files and processes, sharing the landlord's kernel (the operating system's core). Containers start in a blink and pack densely, so modern services are built from swarms of them; the fence is thinner than a virtual machine's, which is a deliberate trade, made knowingly, and examined in the cloud branch.
+A **<mark>container</mark>** is a lighter pretence: not a whole simulated machine, but a fenced-off neighbourhood *within* one operating system — its own view of files and processes, sharing the landlord's kernel (the operating system's core). Containers start in a blink and pack densely, so modern services are built from swarms of them; the fence is thinner than a virtual machine's, which is a deliberate trade, made knowingly, and examined in the cloud branch.
 
 For this chapter's purposes the lesson is simple and clarifying: **every idea so far — processes, permissions, accounts, services — applies unchanged inside the simulation.** A virtual machine has users and a root account. A container runs processes as some account. The layers recurse; the questions do not change. When later chapters say "the host" versus "the guest," they mean the physical machine and landlord versus the simulated tenant — and escaping from guest to host is prized by attackers for exactly the landlord reason you now understand.
 
 ## Part three: identity — how machines know people
 
+> **The big idea:** Authentication proves who you are; authorization decides what you may do — and confusing the two misdiagnoses every identity failure.
+
 ### Accounts: identity's local form
 
-Zoom out from one machine. An **account** is a stored claim: a name, a way of proving the name is yours today, and a record of what the name may do. Chapter 01's shop kept accounts; your laptop keeps accounts; a company's systems keep accounts. Part Two showed accounts *inside* one machine; the idea generalises to any system that must distinguish people.
+Zoom out from one machine. An **<mark>account</mark>** is a stored claim: a name, a way of proving the name is yours today, and a record of what the name may do. Chapter 01's shop kept accounts; your laptop keeps accounts; a company's systems keep accounts. Part Two showed accounts *inside* one machine; the idea generalises to any system that must distinguish people.
 
 Two jobs are constantly confused in everyday speech, and this chapter's most important act is to separate them:
 
-- **Authentication** — proving you are the person the account belongs to. "Who are you, and prove it." (Professionals shorten it to *AuthN*.)
-- **Authorization** — deciding what that proven identity is allowed to do. "Now that we know who you are, what may you touch?" (*AuthZ*.)
+- **<mark>Authentication</mark>** — proving you are the person the account belongs to. "Who are you, and prove it." (Professionals shorten it to *AuthN*.)
+- **<mark>Authorization</mark>** — deciding what that proven identity is allowed to do. "Now that we know who you are, what may you touch?" (*AuthZ*.)
 
 > [!TIP]
 > Chapter 01 already smuggled this distinction past you: status `401` means authentication is missing; `403` means authentication succeeded and authorization failed. The separation matters because the two fail differently, are fixed differently, and are attacked differently. A system can authenticate you flawlessly and authorize you disastrously — letting every proven user read everyone's records — and headlines will still call it a "login problem." It was not. Learn to ask, of any identity failure: *which of the two jobs went wrong?*
 
 ### Passwords: the shared secret, and its honest limits
 
-The classic proof is the **password**: a secret the account holder and the system both know. Its logic is simple and its weaknesses are structural, not a matter of user carelessness:
+The classic proof is the **<mark>password</mark>**: a secret the account holder and the system both know. Its logic is simple and its weaknesses are structural, not a matter of user carelessness:
 
-- A secret shared is a secret stored. The system must keep something against which to check your attempt. Well-built systems do not store the password itself but a *hash* — a one-way mathematical fingerprint: easy to compute from the password, infeasible to reverse into it. When you log in, your attempt is fingerprinted and the fingerprints compared. A stolen list of fingerprints is still valuable to attackers — they can fingerprint guesses offline, at machine speed, and find the matches — which is why the *strength* of a password is really about how many guesses an attacker must burn, and why "long, unique, and generated" beats "clever."
+- A secret shared is a secret stored. The system must keep something against which to check your attempt. Well-built systems do not store the password itself but a *<mark>hash</mark>* — a one-way mathematical fingerprint: easy to compute from the password, infeasible to reverse into it. When you log in, your attempt is fingerprinted and the fingerprints compared. A stolen list of fingerprints is still valuable to attackers — they can fingerprint guesses offline, at machine speed, and find the matches — which is why the *strength* of a password is really about how many guesses an attacker must burn, and why "long, unique, and generated" beats "clever."
 - Humans reuse secrets. One site's stolen list becomes keys to try on every other site, a technique later chapters treat formally. The defence is not exhortation; it is uniqueness per account, which at human scale means a password manager — software that remembers what people demonstrably cannot.
 - The proof proves knowledge, not presence. Anyone who knows the secret passes. Passwords can be guessed, stolen, phished, or bought — and the system cannot tell the difference between the owner typing and a stranger typing, because *there is no difference the system can see*.
 
 ### MFA: proof of more than one kind
 
-**Multi-factor authentication** (MFA) answers the password's limits by demanding proofs of different *kinds*:
+**<mark>Multi-factor authentication</mark>** (MFA) answers the password's limits by demanding proofs of different *kinds*:
 
 - **Something you know** — the password itself.
 - **Something you have** — a phone that receives or generates a code, or a small hardware key.
@@ -287,19 +323,20 @@ The classic proof is the **password**: a secret the account holder and the syste
 
 The security logic is independence: stealing a password (a knowledge failure) should not also hand over your phone (a possession). Two passwords would not be two factors — they are the same kind of proof, vulnerable to the same theft. A one-time code from an authenticator app is a possession proof with a short life: the app and the server share a secret seed, and both compute the same six digits for the current half-minute window, so the code proves "I hold the device with the seed" and expires before it can be reused.
 
-Honesty about limits, because this Library does not sell comfort: MFA greatly raises the cost of account takeover but does not end it. Codes can be phished in real time by a fake page that relays them instantly; sessions can be stolen *after* MFA has been satisfied, because the session ticket from chapter 01 is a bearer instrument that no longer asks how you proved yourself; and recovery procedures — "I lost my phone" — are themselves authentication systems, often weaker than the one they rescue. MFA is a strong wall with the doors you would expect; later chapters walk around it methodically, and you will understand each route because you understand what the wall actually is.
+> [!WARNING]
+> Honesty about limits, because this Library does not sell comfort: MFA greatly raises the cost of account takeover but does not end it. Codes can be phished in real time by a fake page that relays them instantly; sessions can be stolen *after* MFA has been satisfied, because the session ticket from chapter 01 is a bearer instrument that no longer asks how you proved yourself; and recovery procedures — "I lost my phone" — are themselves authentication systems, often weaker than the one they rescue. MFA is a strong wall with the doors you would expect; later chapters walk around it methodically, and you will understand each route because you understand what the wall actually is.
 
 ### Tokens: identity, carried
 
-Chapter 01's session cookie was your first **token**: a portable artefact that stands for an authenticated identity, presented instead of the original proof. Tokens generalise far beyond cookies. Modern systems hand tokens to *programs* as well as browsers — an application acting on your behalf carries a token saying "the user authorised this app to read their calendar," scoped to that job and that lifetime, revocable without changing your password.
+Chapter 01's session cookie was your first **<mark>token</mark>**: a portable artefact that stands for an authenticated identity, presented instead of the original proof. Tokens generalise far beyond cookies. Modern systems hand tokens to *programs* as well as browsers — an application acting on your behalf carries a token saying "the user authorised this app to read their calendar," scoped to that job and that lifetime, revocable without changing your password.
 
-That word — **scoped** — is the token idea's real advance over passwords. A password is all-or-nothing and long-lived: full power, forever, until changed. A well-designed token is a *delegation*: limited powers, limited time, limited audience. When you grant a phone app access to your photos, the healthy version of that grant is a token that can read photos, cannot read email, expires, and can be withdrawn from a settings page. The security questions tokens raise are the questions of any delegation: *who issued it, for whom, for what, until when — and does the party accepting it check all four?* You will meet those four questions again, verbatim in spirit, in the token chapters of the identity branch.
+That word — **<mark>scoped</mark>** — is the token idea's real advance over passwords. A password is all-or-nothing and long-lived: full power, forever, until changed. A well-designed token is a *delegation*: limited powers, limited time, limited audience. When you grant a phone app access to your photos, the healthy version of that grant is a token that can read photos, cannot read email, expires, and can be withdrawn from a settings page. The security questions tokens raise are the questions of any delegation: *who issued it, for whom, for what, until when — and does the party accepting it check all four?* You will meet those four questions again, verbatim in spirit, in the token chapters of the identity branch.
 
 ### Authorization in practice: groups, roles, and accumulation
 
 Authorization sounds abstract until you watch it administered. In practice, permissions are rarely granted person by person, object by object — no one can maintain that. Instead, systems use **groups** (on machines) and **roles** (in organisations): named bundles of permission — "finance," "support team," "database administrators" — and a person's powers are the sum of the bundles they belong to. Granting access becomes "add Ana to finance," and revoking it becomes removing her again.
 
-This bundling is the only scheme that scales, and it has a characteristic disease: **accumulation**. People change jobs and gain new bundles; the old bundles are quietly left in place, because removing access breaks things visibly while leaving it breaks nothing anyone notices. Over years, accounts drift toward holding far more than their current job needs — a slow, silent violation of least privilege, committed by kindness and hurry rather than malice. The countermeasure is unglamorous: periodic *access reviews*, in which someone with authority reads the bundles and asks of each, "still needed?" The identity branch treats review discipline as a first-class topic, because in real investigations the difference between a contained incident and a catastrophe is very often an old, forgotten bundle on a compromised account.
+This bundling is the only scheme that scales, and it has a characteristic disease: **<mark>accumulation</mark>**. People change jobs and gain new bundles; the old bundles are quietly left in place, because removing access breaks things visibly while leaving it breaks nothing anyone notices. Over years, accounts drift toward holding far more than their current job needs — a slow, silent violation of least privilege, committed by kindness and hurry rather than malice. The countermeasure is unglamorous: periodic *access reviews*, in which someone with authority reads the bundles and asks of each, "still needed?" The identity branch treats review discipline as a first-class topic, because in real investigations the difference between a contained incident and a catastrophe is very often an old, forgotten bundle on a compromised account.
 
 ### The life of an account: joiner, mover, leaver
 
@@ -311,25 +348,36 @@ Accounts are not static; they follow employment. Professionals manage them as a 
 
 Read that lifecycle once more and notice its shape: identity security is mostly *administration done promptly and completely*. The dramatic attacks get the chapters; the dull discipline is what decides whether they work.
 
+```mermaid
+flowchart LR
+    A["Joiner: one account, MFA enrolled on day one"]
+    B["Mover: new bundles added, old ones reviewed"]
+    C["Leaver: account disabled, tokens revoked"]
+    A --> B
+    B --> C
+```
+
 ### Passkeys: the newer proof
 
-One recent development belongs in a foundations chapter because it changes the shape of authentication itself. A **passkey** replaces the shared secret with a pair of mathematical keys: a private key that never leaves your device, and a public key the site stores. To log in, the site issues a challenge; your device signs it with the private key — unlocked by your fingerprint, face, or device PIN — and the site checks the signature against the public key. There is no secret to type, hence nothing to phish into a look-alike page (the signature is bound to the real site's name, and a fake site gets a signature for the wrong name, which is worthless), nothing for the site to store that a thief can replay, and nothing to reuse across sites because each site gets its own pair.
+One recent development belongs in a foundations chapter because it changes the shape of authentication itself. A **<mark>passkey</mark>** replaces the shared secret with a pair of mathematical keys: a private key that never leaves your device, and a public key the site stores. To log in, the site issues a challenge; your device signs it with the private key — unlocked by your fingerprint, face, or device PIN — and the site checks the signature against the public key. There is no secret to type, hence nothing to phish into a look-alike page (the signature is bound to the real site's name, and a fake site gets a signature for the wrong name, which is worthless), nothing for the site to store that a thief can replay, and nothing to reuse across sites because each site gets its own pair.
 
 Passkeys are MFA folded into a single gesture — possession of the device, proven by something you are or know locally. They do not abolish the older ideas: recovery ("I lost my device") remains an authentication problem of exactly the kind this chapter described, and session tickets still carry identity after the proof. The identity branch covers passkeys at working depth; the foundation to keep is the direction of travel — *from secrets people memorise toward proofs devices perform*.
 
 ### Recovery: the door behind the door
 
-Every authentication system in this chapter has a shadow system: the one that answers "I can no longer pass the main door." Forgotten passwords, lost phones, expired authenticators — life guarantees these events, so every service operates a **recovery** path: an emailed link, a set of backup codes, a support call, questions about your past.
+Every authentication system in this chapter has a shadow system: the one that answers "I can no longer pass the main door." Forgotten passwords, lost phones, expired authenticators — life guarantees these events, so every service operates a **<mark>recovery</mark>** path: an emailed link, a set of backup codes, a support call, questions about your past.
 
-Recovery deserves its own paragraph in a foundations chapter because it obeys a brutal arithmetic: **the security of an account is the security of its *weakest* entry path, not its strongest.** A passkey at the front door and a recovery flow that accepts "your first pet's name" (a fact, not a secret, in the age of social media) is a building with a steel door and an open window beside it. Attackers know this and shop for the window deliberately; defenders therefore design recovery to be *at least* as strong as what it replaces — backup codes treated as passwords, support agents forbidden from bypassing proof by sympathy, recovery events logged and alerted like the security events they are.
+> [!WARNING]
+> Recovery deserves its own paragraph in a foundations chapter because it obeys a brutal arithmetic: **the security of an account is the security of its *weakest* entry path, not its strongest.** A passkey at the front door and a recovery flow that accepts "your first pet's name" (a fact, not a secret, in the age of social media) is a building with a steel door and an open window beside it. Attackers know this and shop for the window deliberately; defenders therefore design recovery to be *at least* as strong as what it replaces — backup codes treated as passwords, support agents forbidden from bypassing proof by sympathy, recovery events logged and alerted like the security events they are.
 
 When you evaluate any system's identity security from now on — including your own accounts, tonight — ask the chapter's question of the shadow system too: *how would I get in if I had lost everything, and could a stranger walk that same path with less?* The honest answer to that question is the true strength of the front door, whatever the front door is made of.
 
 ### SSO and federation: one door for a whole building
 
-A person in an organisation uses dozens of systems. Giving each its own password multiplies every weakness above. **Single sign-on** (SSO) centralises the proof: you authenticate once, strongly, to a central **identity provider** (IdP) — a service whose whole job is identity — and other systems accept the IdP's word that you are proven, receiving a signed statement ("this person, authenticated at this time, by these methods") instead of your password.
+A person in an organisation uses dozens of systems. Giving each its own password multiplies every weakness above. **<mark>Single sign-on</mark>** (SSO) centralises the proof: you authenticate once, strongly, to a central **<mark>identity provider</mark>** (IdP) — a service whose whole job is identity — and other systems accept the IdP's word that you are proven, receiving a signed statement ("this person, authenticated at this time, by these methods") instead of your password.
 
-The arrangement is called **federation**: separate systems agreeing to trust a shared authority's statements. Its benefits are real — one strong door, one place to enforce MFA, one account to disable when someone leaves. Its risk is the mirror image: the IdP becomes the most valuable target in the building, because forging its statements means being *anyone*. Chapter 01's certificate authorities were federation for websites; the IdP is federation for people, and the identity branch of this Library treats its protection — and its known failure modes — with corresponding seriousness. For now, hold the shape: **SSO does not remove authentication; it concentrates it, deliberately, in one well-guarded place.**
+> [!IMPORTANT]
+> The arrangement is called **<mark>federation</mark>**: separate systems agreeing to trust a shared authority's statements. Its benefits are real — one strong door, one place to enforce MFA, one account to disable when someone leaves. Its risk is the mirror image: the IdP becomes the most valuable target in the building, because forging its statements means being *anyone*. Chapter 01's certificate authorities were federation for websites; the IdP is federation for people, and the identity branch of this Library treats its protection — and its known failure modes — with corresponding seriousness. For now, hold the shape: **SSO does not remove authentication; it concentrates it, deliberately, in one well-guarded place.**
 
 ### Sessions, revisited: where the two chapters meet
 
@@ -341,11 +389,13 @@ A phisher must defeat the event — the password, the prompt, the MFA. A session
 
 ### Machine identity: programs need proof too
 
-People are not the only ones authenticating. When the shop's application talks to its database, the database asks the same question — *who are you, and prove it* — and the application answers with its own credentials: a service account and a secret, or a certificate of its own. When your laptop fetches updates, it checks the update server's certificate before trusting the reply. **Machine identity** is the same discipline pointed at software: names for services, proofs they present, permissions scoped to their jobs.
+People are not the only ones authenticating. When the shop's application talks to its database, the database asks the same question — *who are you, and prove it* — and the application answers with its own credentials: a service account and a secret, or a certificate of its own. When your laptop fetches updates, it checks the update server's certificate before trusting the reply. **<mark>Machine identity</mark>** is the same discipline pointed at software: names for services, proofs they present, permissions scoped to their jobs.
 
 The parallel is exact, and so are the failure modes. A service's secret written carelessly into a file readable by everyone is a password on a sticky note. A service account granted landlord powers "to save time" is accumulation, in machine form. A certificate nobody renews expires at the worst hour, just as a person's lapsed access does. Later branches treat machine credentials — API keys, service accounts, certificates — with the same seriousness as human ones, because attackers do: a stolen service secret is an identity, with everything that identity may do, and no human notices their password being used at 3 a.m. because no human is involved.
 
 ## Interlude: the three layers in your pocket
+
+> **The big idea:** Your phone is a LAN member, a system, and a wallet of identities simultaneously — test every abstract claim against it.
 
 Before composing the layers into an organisation, notice that you already carry a complete example. Your phone:
 
@@ -357,11 +407,24 @@ When an abstract claim in later chapters feels slippery, test it against the pho
 
 ## The three layers, composed: one organisation
 
+> **The big idea:** No single layer saves the company; partial failures and partial holds sum to safety, and attacks travel between the layers.
+
 Now assemble it. Picture a modest company — forty people, one office, a website, customers. Walk its environment with this chapter's eyes:
 
 - **Networks.** The office LAN is segmented: staff machines on one segment, guests on another that reaches only the internet, printers and cameras quarantined on a third. A firewall at the border enforces deny-by-default inbound. Staff working from home reach in through an encrypted tunnel (a VPN — a private corridor across the public internet, so the home worker's packets travel sealed until they arrive inside the border). The public website lives elsewhere, on rented machines, behind the front door of chapter 01.
 - **Systems.** Each staff member has a laptop: an operating system, their own account, standard (not administrator) powers. Servers — physical or rented — run services under service accounts: the mail service, the file service, the database service, each fenced by permissions. Backups are made by a service whose account can read everything and write only to the backup store — least privilege engineered so that even a fully compromised ordinary service cannot rewrite history.
 - **Identity.** One IdP holds the people. Joining the company creates one account; that account, via SSO, opens email, files, and the internal tools, each applying its own authorization ("in the finance group" is what opens the finance folder — the IdP proved *who*, the folder's permissions decide *what*). Leaving the company disables one account, and the doors close everywhere at once — the federation working as intended. The administrators hold separate, stronger accounts for administrative work, used only at need, because Part Two taught what it means when the landlord's keys are the ones in daily use.
+
+```mermaid
+flowchart TD
+    A["One organisation: forty people, one office, a website"]
+    B["Network layer: segments, borders, firewall rulebooks"]
+    C["System layer: processes, permissions, service accounts"]
+    D["Identity layer: one IdP, MFA, reviewed authorization"]
+    A --> B
+    A --> C
+    A --> D
+```
 
 Nothing in this picture is exotic. It is the ordinary, decent arrangement — and it is enough to see where security work lives:
 
@@ -377,9 +440,11 @@ Now the composition answers. The laptop sits on the staff segment: it cannot rea
 
 No single layer saved the company. Each layer failed or held *in part*, and the parts summed to safety. That arithmetic — partial failures, partial holds, acceptable totals — is what real defence looks like from inside, and it is why this Library will keep refusing to evaluate any control in isolation.
 
-And at the seams — the places this Library returns to most: a network border that trusts a system too much ("inside the LAN" treated as an identity), a service account with a person's breadth of powers, a token that outlives the employment it was issued under. Attacks, in composed environments, very often travel *between* layers: a phished password (identity) lands on a laptop (system), whose flat network (network) lets it wander to the database. Defence is therefore also composed: each layer is asked to limit the damage the others' failures can cause. The professional name for designing that way — assume a layer will fail, and bound the blast — is **defence in depth**, and it is the design philosophy of every serious environment you will study from here on.
+And at the seams — the places this Library returns to most: a network border that trusts a system too much ("inside the LAN" treated as an identity), a service account with a person's breadth of powers, a token that outlives the employment it was issued under. Attacks, in composed environments, very often travel *between* layers: a phished password (identity) lands on a laptop (system), whose flat network (network) lets it wander to the database. Defence is therefore also composed: each layer is asked to limit the damage the others' failures can cause. The professional name for designing that way — assume a layer will fail, and bound the blast — is **<mark>defence in depth</mark>**, and it is the design philosophy of every serious environment you will study from here on.
 
 ## Where security work happens, layer by layer
+
+> **The big idea:** None of the standing questions needs an attacker present — security work is the continuous auditing of your own answers.
 
 To make the composition concrete, here is the same environment read as a working map — the questions a security practitioner asks at each layer, in the order they are usually asked:
 
@@ -400,10 +465,22 @@ It is worth saying, too, what this work is *not*, because the foundations chapte
 
 ```mermaid
 flowchart TD
-    A["08:55 — Sari opens her laptop at home"] --> B["08:56 — The laptop joins her home Wi-Fi"] --> C["08:57 — She starts the company tunnel"] --> D["08:59 — She opens the finance folder"] --> E["09:02 — She opens the engineering folder out of curiosity"] --> F["09:04 — A phished colleague tries the same finance folder"]
+    A["08:55 — Sari opens her laptop at home"]
+    B["08:56 — The laptop joins her home Wi-Fi"]
+    C["08:57 — She starts the company tunnel"]
+    D["08:59 — She opens the finance folder"]
+    E["09:02 — She opens the engineering folder out of curiosity"]
+    F["09:04 — A phished colleague tries the same finance folder"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
 ```
 
 ## One ordinary morning, read three ways
+
+> **The big idea:** The three layers are not a theorist's diagram; they are the load-bearing structure of an ordinary Tuesday.
 
 Abstractions settle when they are walked through a day. Follow a fictional employee — call her Sari, a finance clerk at the company above — through her first ten minutes, and watch each layer take its turn.
 
@@ -418,12 +495,26 @@ Nothing in this morning was exotic, and that is the point: the three layers are 
 
 ## Misconceptions this chapter retires
 
+> **The big idea:** NAT is not a firewall, an address is not an identity, and admin rights are the permission system itself.
+
 - **"NAT is my firewall."** NAT shares an address; its inward silence is a side-effect. It does not inspect, does not policy, and does nothing about connections your own devices start.
 - **"We're secure — we have a firewall."** A firewall enforces a rulebook. The sentence says nothing about the rulebook, the segments behind it, the systems' permissions, or the identity layer at all.
 - **"Admin rights are just convenient."** Administrator powers are the permission system itself. Working daily as the landlord means every program you run — including the one you were tricked into running — is the landlord too.
+
+```diff
+- "Admin rights are just convenient."
++ Administrator powers are the permission system itself — every program you run is the landlord too
+```
+
 - **"The login page is our security problem."** Authentication is one of identity's two jobs. Flawless logins paired with accumulated, unreviewed authorization are the commoner catastrophe.
 - **"MFA means we're safe."** MFA strengthens one proof at one moment. Sessions, recovery flows, and tokens live after that moment and have their own rules.
 - **"Inside the network means trusted."** An address is a location, not an identity. Mature environments ask for proof at the application and identity layers regardless of which segment a request arrives from — an approach the industry calls *zero trust*, which is less a product than this sentence taken seriously.
+
+```diff
+- "Inside the network means trusted."
++ An address is a location, not an identity — mature environments ask for proof regardless of segment
+```
+
 - **"Encryption protects our data."** Which data, in which state? Transit, rest, and use are three different problems with three different answers, and only two of them are encryption-shaped.
 - **"Deleting the account is an IT errand."** The leaver step is a security control with a clock on it. Every hour a departed person's proofs still work is an hour of pure, unnecessary risk.
 - **"The cloud provider handles security now."** The provider handles *its* layers — buildings, hypervisors, fabric. Your accounts, your permissions, your rulebooks, and your identity discipline moved house; they did not retire.
@@ -436,6 +527,8 @@ Nothing in this morning was exotic, and that is the point: the three layers are 
 ```
 
 ## The chapter in one page
+
+> **The big idea:** Trust, used precisely, means dependence — every system depends on something, and the work is keeping those dependences explicit, verified, and small.
 
 - A **network** is machines exchanging packets. **LANs** are local neighbourhoods using private addresses; **WANs** join neighbourhoods; **routers** forward packets by local decisions from tables built on believed announcements.
 - **DHCP** hands newcomers their address and directions — and is believed. **NAT** lets a whole household share one public address; its protective effect is a side-effect, not a design. **Firewalls** enforce written policy at borders; the policy, and its default, are the real security decision. **Segmentation** applies least privilege inside the building.
@@ -450,6 +543,8 @@ Nothing in this morning was exotic, and that is the point: the three layers are 
 
 ## The same incident, read three ways
 
+> **The big idea:** Read any incident three ways — network, system, identity — and the questions it cannot answer are usually the findings.
+
 To prove the layers are a working tool and not a poster, take one realistic headline — *"Attacker accessed customer records at a mid-sized retailer"* — and interrogate it with this chapter:
 
 - **The network reading.** How did the attacker's traffic reach anything that mattered? Which segments existed, and what was allowed to cross? Was the database reachable from segments it had no business hearing from? Did any checkpoint *see* the exfiltration-sized flow leaving?
@@ -459,6 +554,8 @@ To prove the layers are a working tool and not a poster, take one realistic head
 Every real incident report, read carefully, answers these questions in some order — and the ones it cannot answer are usually the findings. When the Library's later chapters reconstruct incidents step by step, this three-way reading is the scaffold they are built on.
 
 ## Questions to sit with
+
+> **The big idea:** Foundations are for carrying: which machine is believing what, and which layer is this — network, system, or identity?
 
 - Your home router wears five coats (switch, access point, router, DHCP, firewall). For each coat: what is its one job, and what would you notice if it silently stopped doing it?
 - A colleague says their laptop "has nothing on it — everything is in the cloud." Using the three-states grid, where is their data in each state, and which protections apply in each?
@@ -471,6 +568,8 @@ Every real incident report, read carefully, answers these questions in some orde
 - A service you use announces "military-grade encryption" in its advertising. Using this chapter's vocabulary, write the three follow-up questions that would turn that slogan into information.
 
 ## What this unlocks
+
+> **The big idea:** Every branch re-opens one hop, one layer, or one ceremony from the two trunk chapters — you now have the map, the vocabulary, and the two master questions.
 
 This chapter is the second half of the Library's foundation, and it unlocks the branches that chapter 01 could not:
 
@@ -487,6 +586,8 @@ You are also, as of this chapter, equipped with the Library's two master questio
 Carry those two questions into every branch. They will not answer the branches' questions for you — but they will reliably tell you where the answer must live, which is most of what foundations are for.
 
 ## Going deeper
+
+> **The big idea:** The core is complete for everything the Library builds on it; this section adds the next layers of precision, and confesses the simplifications.
 
 The core above is complete for everything the Library builds on it. The following are the standard next layers of precision, flagged honestly where the core simplified.
 

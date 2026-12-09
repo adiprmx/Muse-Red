@@ -2,6 +2,15 @@
 *Anda di sini: Library (batang) — kembali ke [pintu depan Library](README.id.md)*
 **Tingkat:** <kbd>Mulai dari sini</kbd> — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Batang: bab-bab pembuka"]
+    C["Bab 00: Tentang Library Ini"]
+    A --> B
+    B --> C
+```
+
 Bab ini adalah pintu depan di balik pintu depan. Bab ini
 menjelaskan, dengan bahasa sehari-hari, apa itu Muse-Red, mengapa
 ia dibangun, bagaimana kedua bagiannya saling terhubung, dan
@@ -26,7 +35,14 @@ lain di sini. Untuk peta lengkap koleksinya, lihat
 [Jalur Pembelajaran](../LEARNING-PATH.md); untuk ringkasan proyek
 oleh proyek itu sendiri, lihat [README repositori](../README.md).
 
+> [!NOTE]
+> **Sekilas:** Muse-Red adalah library berisi 155 skill keamanan dalam 36 kategori, yang ditulis pertama-tama untuk agen AI.
+> Bagian keduanya, Library ini, mengajarkan bidang yang sama kepada manusia dari nol, dalam bahasa Inggris dan bahasa Indonesia.
+> Semuanya berdiri di dalam satu bingkai: izin sebelum tindakan, bukti selalu, dan angka yang diukur, bukan diklaim.
+
 ## Mulailah dari gambaran sehari-hari
+
+> **Ide besar:** Pekerjaan keamanan adalah menemukan celah sebelum orang yang salah menemukannya, membuktikan celah itu nyata, menjelaskannya dengan jelas, dan membantu memperbaikinya.
 
 Hampir semua hal dalam kehidupan modern berjalan di atas sistem
 komputer: rekening bank, catatan rumah sakit, aplikasi pengiriman,
@@ -67,21 +83,24 @@ segala hal yang dilakukan Muse-Red:
    laporan adalah pekerjaannya, dalam bentuk yang dapat ditindak
    oleh orang lain.
 
-Pegang kedua fakta itu dan Anda sudah memahami bentuk Muse-Red:
-teknik yang nyata, diajarkan secara utuh, di dalam bingkai izin dan
-pelaporan jujur yang tidak pernah opsional.
+> [!TIP]
+> Pegang kedua fakta itu dan Anda sudah memahami bentuk Muse-Red:
+> teknik yang nyata, diajarkan secara utuh, di dalam bingkai izin dan
+> pelaporan jujur yang tidak pernah opsional.
 
 ## Apa itu Muse-Red, di satu tempat
 
+> **Ide besar:** Muse-Red adalah library pengetahuan keamanan: detail kerja lengkap tentang bagaimana pekerjaan itu dilakukan, dituliskan — bukan slogan.
+
 Muse-Red adalah sebuah library pengetahuan keamanan — koleksi besar
-dan teratur berisi metodologi tertulis. Metodologi berarti
+dan teratur berisi <mark>metodologi</mark> tertulis. Metodologi berarti
 pengetahuan kerja tentang bagaimana sebuah pekerjaan benar-benar
 dilakukan: apa yang harus diperiksa, dalam urutan apa, dengan alat
 apa, apa arti hasilnya, dan bagaimana menuliskannya. Bukan slogan,
 melainkan detail kerja yang lengkap, dituliskan.
 
-Library ini tinggal di sebuah repositori: folder rumah proyek,
-yang disimpan di bawah kendali versi — sistem yang mencatat setiap
+Library ini tinggal di sebuah <mark>repositori</mark>: folder rumah proyek,
+yang disimpan di bawah <mark>kendali versi</mark> — sistem yang mencatat setiap
 perubahan pada setiap file, sehingga riwayat pekerjaan dapat
 diperiksa. Repositori kanonis, yang asli dan menjadi asal semua
 salinan, adalah github.com/adiprmx/Muse-Red. Ia dibuat oleh adip
@@ -92,7 +111,7 @@ dicatat dalam NOTICE.md.
 Pada saat penulisan, ukuran terukur dari koleksi skill — dan di
 proyek ini, ukuran adalah hasil pengukuran, bukan klaim — adalah:
 
-- **155 skill.** Sebuah skill adalah satu file tertulis yang mandiri
+- **155 skill.** Sebuah <mark>skill</mark> adalah satu file tertulis yang mandiri
   dan mengajarkan satu topik secara utuh, dari pemeriksaan izin
   hingga peninjauan mandiri (self-review).
 - **36 kategori**, dari aplikasi web dan jaringan nirkabel hingga
@@ -113,7 +132,14 @@ topik yang terbit hilang, dan tidak ada angka yang diterbitkan
 kecuali sudah benar-benar diukur. Panjang mengikuti subjeknya, dan
 penggelembungan (padding) diperlakukan sebagai cacat.
 
+```diff
+- Ukuran di proyek ini adalah klaim yang harus dipercaya
++ Ukuran adalah hasil pengukuran, bukan klaim — setiap angka benar-benar diukur
+```
+
 ## Mengapa library ini ada
+
+> **Ide besar:** Beri agen materi yang dangkal dan ia akan bekerja sedangkanya; library ini dibangun pada kedalaman catatan kerja seorang ahli manusia.
 
 **Masalah pertama: sebagian besar pengetahuan keamanan tertulis
 untuk asisten AI dangkal.** Agen AI, dalam buku ini, berarti asisten
@@ -156,6 +182,8 @@ ada.
 
 ## Dua bagian dari satu library
 
+> **Ide besar:** Skill adalah meja kerjanya dan Library adalah gurunya — tidak satu pun dari kedua bagian itu merupakan ringkasan dari yang lain.
+
 Repositori ini memiliki dua bagian, dibangun untuk dua pembaca yang
 berbeda, dan keduanya hanya masuk akal bersama-sama. Tidak satu pun
 merupakan ringkasan dari yang lain.
@@ -163,13 +191,13 @@ merupakan ringkasan dari yang lain.
 **Bagian pertama adalah `Skills/` — meja kerja.** Inilah library
 asalinya: 155 file skill, masing-masing satu referensi operator
 yang lengkap untuk satu topik, disimpan di `Skills/` di bawah
-kategorinya. File skill bernama `SKILL.md` — Markdown, sistem
+kategorinya. File skill bernama `SKILL.md` — <mark>Markdown</mark>, sistem
 pemformatan teks biasa yang digunakan untuk menulis seluruh
 repositori ini. Setiap skill mengikuti bangunan ketat yang sama:
 
-1. **Gerbang otorisasi terlebih dahulu.** Sebelum langkah aktif apa
+1. **<mark>Gerbang otorisasi</mark> terlebih dahulu.** Sebelum langkah aktif apa
    pun, file mewajibkan operator mencatat target (sistem persis yang
-   akan diuji), ruang lingkup (apa yang termasuk dan tidak
+   akan diuji), <mark>ruang lingkup</mark> (apa yang termasuk dan tidak
    termasuk), dan otorisasi (izin siapa, diberikan bagaimana).
    Tanpa izin yang tercatat, tidak ada tindakan aktif. Gerbang ini
    bukan hiasan.
@@ -195,7 +223,7 @@ repositori ini. Setiap skill mengikuti bangunan ketat yang sama:
 
 Skill ditulis untuk agen AI terlebih dahulu — terutama untuk Muse —
 dalam format standar yang portabel: tajuk singkat, disebut
-frontmatter, memberikan nama skill dan deskripsi yang tepat tentang
+<mark>frontmatter</mark>, memberikan nama skill dan deskripsi yang tepat tentang
 kapan skill itu digunakan, dan itulah cara agen memutuskan untuk
 membukanya. Tidak ada bagian formatnya yang privat milik satu
 perusahaan, sehingga agen lain dapat menggunakan file yang sama,
@@ -236,7 +264,28 @@ menggantikan yang lain:
 > sebelahnya. Sistem kesehatan membutuhkan kedua bangunan itu. Begitu
 > pula repositori ini.
 
+```mermaid
+flowchart TD
+    A["Pertanyaan seorang pembaca"]
+    B["Bab Library: pemahaman terlebih dahulu"]
+    C["File skill: detail operator yang lengkap"]
+    D["Pekerjaan terotorisasi, di dalam gerbang"]
+    E["Bukti, temuan, dan laporan"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+```
+
+| | `Skills/` — meja kerja | `Library/` — sang guru |
+|---|---|---|
+| Ditulis untuk | Agen AI terlebih dahulu, terutama Muse | Pembaca manusia, dari nol |
+| Suaranya | "Lakukan langkah-langkah ini, dalam urutan ini" | "Inilah masalahnya, dan inilah mengapa orang menyelesaikannya dengan cara ini" |
+| Yang diberikannya kepadamu | Detail operasional yang lengkap: setiap varian, setiap kasus tepi | Pemahaman: apa sebuah topik itu, mengapa ia penting, seperti apa pekerjaan yang baik |
+
 ## Seorang guru untuk semua orang: desain dua khalayak
+
+> **Ide besar:** Kata-kata yang lebih sederhana, selalu; gagasan yang lebih sederhana, tidak pernah — lapisan pengajaran ditambahkan di atas substansi yang utuh.
 
 Library dirancang untuk dua khalayak sekaligus — dan tidak satu pun
 boleh dilayani dengan mengorbankan yang lain.
@@ -259,21 +308,22 @@ secara akurat. Melayani pemula dengan diam-diam membuang bagian yang
 sulit akan mengkhianati kedua khalayak — pemula akan mempelajari
 sesuatu yang fiktif, dan ahli tidak akan mempelajari apa pun.
 
-Penyelesaiannya adalah **ketinggian (altitude)**. Bab-bab awal —
-batang pohon, yang dijelaskan berikutnya — terbang rendah dan
-perlahan: pengajaran penuh, istilah demi istilah. Saat bab-bab naik
-ke wilayah spesialis, pengetahuan yang diasumsikan ikut naik,
-ditandai secara jujur oleh penanda tingkat di dekat bagian atas
-setiap bab, sehingga Anda tahu apa yang diharapkan sebuah bab
-sebelum Anda menginvestasikan waktu di dalamnya. Di tempat
-pengajaran yang lembut dan substansi yang utuh tidak muat dalam satu
-alur yang mulus, bab itu melapiskan dirinya: lapisan pengajaran
-terlebih dahulu, lalu bagian yang lebih dalam yang ditandai dengan
-jelas. Lapisan pengajaran selalu merupakan tambahan di atas substansi
-yang utuh — tidak pernah pertukaran melawan kedalaman, ketepatan,
-atau kelengkapan. Tidak ada yang boleh dikorbankan demi memudahkan
-pekerjaan. Kata-kata yang lebih sederhana, selalu. Gagasan yang
-lebih sederhana, tidak pernah.
+> [!IMPORTANT]
+> Penyelesaiannya adalah **<mark>ketinggian</mark> (altitude)**. Bab-bab awal —
+> batang pohon, yang dijelaskan berikutnya — terbang rendah dan
+> perlahan: pengajaran penuh, istilah demi istilah. Saat bab-bab naik
+> ke wilayah spesialis, pengetahuan yang diasumsikan ikut naik,
+> ditandai secara jujur oleh penanda tingkat di dekat bagian atas
+> setiap bab, sehingga Anda tahu apa yang diharapkan sebuah bab
+> sebelum Anda menginvestasikan waktu di dalamnya. Di tempat
+> pengajaran yang lembut dan substansi yang utuh tidak muat dalam satu
+> alur yang mulus, bab itu melapiskan dirinya: lapisan pengajaran
+> terlebih dahulu, lalu bagian yang lebih dalam yang ditandai dengan
+> jelas. Lapisan pengajaran selalu merupakan tambahan di atas substansi
+> yang utuh — tidak pernah pertukaran melawan kedalaman, ketepatan,
+> atau kelengkapan. Tidak ada yang boleh dikorbankan demi memudahkan
+> pekerjaan. Kata-kata yang lebih sederhana, selalu. Gagasan yang
+> lebih sederhana, tidak pernah.
 
 **Aturan dwibahasa.** Setiap bab Library terbit sebagai pasangan:
 bab berbahasa Inggris ini, dan kembarannya berbahasa Indonesia di
@@ -294,11 +344,13 @@ orang-orang yang berhak melewatinya.
 
 ## Pohon: bagaimana Library ini diorganisasikan
 
+> **Ide besar:** Pohon tumbuh ke luar dari batang, secara berurutan, dan setiap bagiannya harus lengkap pada tingkatnya sendiri.
+
 Library diorganisasikan sebagai pohon, dan metaforanya menanggung
 beban — ia adalah cara pemilik mengarahkan pertumbuhan Library,
 bukan hiasan.
 
-- **Batang** adalah tempat Anda sekarang: bab-bab pembuka, yang
+- **<mark>Batang</mark>** adalah tempat Anda sekarang: bab-bab pembuka, yang
   memikul gagasan-gagasan tempat segala hal lain berdiri — apa
   library ini, apa pekerjaan keamanan itu, bagaimana ia dibingkai
   oleh izin dan bukti. Bab batang tidak mengasumsikan apa pun dan
@@ -340,24 +392,34 @@ Tiga aturan mengatur pertumbuhan pohon ini:
 
 ```mermaid
 flowchart LR
-    A["Katalog: daftar utama"] --> B["Router: SKILL.md akar"] --> C["Validator: pemeriksa"] --> D["CI: pemeriksa yang bertugas"]
+    A["Katalog: daftar utama"]
+    B["Router: SKILL.md akar"]
+    C["Validator: pemeriksa"]
+    D["CI: pemeriksa yang bertugas"]
+    E["Indeks terbitan: muse-skills.json"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
 ```
 
 ## Mesin di baliknya: katalog, router, validator, CI
+
+> **Ide besar:** Angka-angka yang diterbitkan tetap jujur karena pergeseran gagal dalam pemeriksaan mesin, bukan karena semua orang berjanji akan berhati-hati.
 
 Library berisi 155 file hanya tetap dapat dipercaya jika mesin
 memeriksa janji-janji yang membosankan secara otomatis. Empat
 potong mesin melakukan hal itu di sini.
 
-**Katalog (`catalogue.json`) adalah daftar utamanya.** Ia adalah
+**<mark>Katalog</mark> (`catalogue.json`) adalah daftar utamanya.** Ia adalah
 satu file, ditulis dalam JSON — format teks biasa untuk daftar
 terstruktur yang mudah dibaca komputer — yang mencatat setiap
-kategori dan skill: nama singkatnya (disebut slug), judulnya,
+kategori dan skill: nama singkatnya (disebut <mark>slug</mark>), judulnya,
 fokusnya dalam satu baris, dan statusnya. Jika sebuah skill tidak
 ada di katalog, ia bukan bagian dari library. Katalog adalah satu
 sumber kebenaran yang dibaca oleh mesin lainnya.
 
-**`SKILL.md` di akar adalah router-nya.** Ia memetakan seluruh
+**`SKILL.md` di akar adalah <mark>router</mark>-nya.** Ia memetakan seluruh
 library dalam satu file: setiap kategori, setiap skill, deskripsi
 satu baris untuk masing-masing. Routing berarti mengarahkan
 pertanyaan ke spesialis yang tepat: agen — atau manusia — membaca
@@ -367,7 +429,7 @@ memuat 155 file untuk menjawab satu pertanyaan. Router juga memuat
 gerbang otorisasi untuk seluruh library dan bingkai spektrum topi,
 sehingga aturannya dipenuhi sebelum spesialisasi mana pun dicapai.
 
-**Validator (`tools/validate-skills.py`) adalah pemeriksanya.** Ia
+**<mark>Validator</mark> (`tools/validate-skills.py`) adalah pemeriksanya.** Ia
 memeriksa setiap skill tertulis terhadap standar library, secara
 otomatis: frontmatter ada, namanya cocok dengan foldernya; deskripsi
 cukup panjang dan tepat untuk dirutekan; gerbang otorisasi ada;
@@ -384,29 +446,32 @@ python3 tools/validate-skills.py
 Ketika setiap skill lulus, ia menyatakannya; ketika ada yang gagal,
 ia menyebutkan file dan alasannya.
 
-**CI adalah pemeriksa yang bertugas, secara permanen.** CI adalah
-singkatan dari continuous integration (integrasi berkelanjutan):
-layanan yang menjalankan ulang pemeriksaan secara otomatis setiap
-kali repositori berubah. Di sini ia tinggal di
-`.github/workflows/validate.yml` dan berjalan pada setiap push
-(setiap pengunggahan perubahan) dan setiap perubahan yang diusulkan.
-Ia menjalankan validator, ditambah satu pemeriksaan yang benar-benar
-bergigi: ia menghasilkan ulang file indeks (`muse-skills.json`,
-yang dihasilkan dari katalog oleh `tools/regen-index.py`) dan gagal
-jika hasilnya berbeda dari file yang tersimpan. Dengan kata-kata
-biasa, jika seseorang menambahkan skill tetapi lupa memperbarui
-indeks, atau menyunting indeks untuk mengklaim sesuatu yang tidak
-didukung file, build akan menjadi merah hingga pergeserannya
-diperbaiki. Angka-angka yang diterbitkan tetap jujur karena
-pergeseran gagal dalam pemeriksaan mesin, bukan karena semua orang
-berjanji akan berhati-hati. TESTING.md mencatat apa yang ditemukan
-pemeriksaan — termasuk, secara terhormat, apa yang *tidak* diklaim:
-tidak ada sesi agen langsung yang direkam dan diterbitkan, dan file
-itu menyatakannya alih-alih menghias sampel sebagai bukti. Nyatakan
-apa yang diukur, nyatakan apa yang tidak: kebiasaan itu adalah gaya
-rumah di sini, dan bab-bab ini mengikutinya.
+> [!IMPORTANT]
+> **<mark>CI</mark> adalah pemeriksa yang bertugas, secara permanen.** CI adalah
+> singkatan dari continuous integration (integrasi berkelanjutan):
+> layanan yang menjalankan ulang pemeriksaan secara otomatis setiap
+> kali repositori berubah. Di sini ia tinggal di
+> `.github/workflows/validate.yml` dan berjalan pada setiap push
+> (setiap pengunggahan perubahan) dan setiap perubahan yang diusulkan.
+> Ia menjalankan validator, ditambah satu pemeriksaan yang benar-benar
+> bergigi: ia menghasilkan ulang file indeks (`muse-skills.json`,
+> yang dihasilkan dari katalog oleh `tools/regen-index.py`) dan gagal
+> jika hasilnya berbeda dari file yang tersimpan. Dengan kata-kata
+> biasa, jika seseorang menambahkan skill tetapi lupa memperbarui
+> indeks, atau menyunting indeks untuk mengklaim sesuatu yang tidak
+> didukung file, build akan menjadi merah hingga pergeserannya
+> diperbaiki. Angka-angka yang diterbitkan tetap jujur karena
+> pergeseran gagal dalam pemeriksaan mesin, bukan karena semua orang
+> berjanji akan berhati-hati. TESTING.md mencatat apa yang ditemukan
+> pemeriksaan — termasuk, secara terhormat, apa yang *tidak* diklaim:
+> tidak ada sesi agen langsung yang direkam dan diterbitkan, dan file
+> itu menyatakannya alih-alih menghias sampel sebagai bukti. Nyatakan
+> apa yang diukur, nyatakan apa yang tidak: kebiasaan itu adalah gaya
+> rumah di sini, dan bab-bab ini mengikutinya.
 
 ## Bagaimana manusia menggunakan repositori ini
+
+> **Ide besar:** Baca Library untuk memahami, lalu ikuti petunjuk arah turun menuju skill yang memuat referensi operator lengkapnya.
 
 Anda tidak memerlukan mesin apa pun di atas untuk menggunakan
 Muse-Red sebagai pembaca. Pola kerjanya sengaja dibuat sederhana:
@@ -428,15 +493,16 @@ Muse-Red sebagai pembaca. Pola kerjanya sengaja dibuat sederhana:
    berikutnya, dan lanjutan dengan tingkat kesulitan yang jujur
    untuk setiap skill.
 
-Jika Anda bekerja dengan agen AI, polanya berbalik. Anda menyatakan
-target dan ruang lingkup yang terotorisasi dengan kata-kata biasa —
-"uji halaman masuk dari salinan staging toko kami sendiri, tidak ada
-apa pun di luar itu" — dan agen membaca router, membuka skill yang
-cocok, mengikuti gerbang otorisasinya sebelum menyentuh apa pun,
-mengerjakan alur kerjanya, dan melapor kembali dalam bentuk
-bukti-ke-temuan-ke-jalur yang dijelaskan Bab 03. Pekerjaan Anda
-dalam lingkaran itu adalah pekerjaan manusianya: memiliki izinnya,
-membaca laporannya, memutuskan apa yang diperbaiki.
+> [!TIP]
+> Jika Anda bekerja dengan agen AI, polanya berbalik. Anda menyatakan
+> target dan ruang lingkup yang terotorisasi dengan kata-kata biasa —
+> "uji halaman masuk dari salinan staging toko kami sendiri, tidak ada
+> apa pun di luar itu" — dan agen membaca router, membuka skill yang
+> cocok, mengikuti gerbang otorisasinya sebelum menyentuh apa pun,
+> mengerjakan alur kerjanya, dan melapor kembali dalam bentuk
+> bukti-ke-temuan-ke-jalur yang dijelaskan Bab 03. Pekerjaan Anda
+> dalam lingkaran itu adalah pekerjaan manusianya: memiliki izinnya,
+> membaca laporannya, memutuskan apa yang diperbaiki.
 
 Untuk menyimpan salinan Anda sendiri, quickstart proyek ini adalah
 satu perintah:
@@ -450,12 +516,14 @@ khusus.
 
 ## Spektrum topi: permukaan hitam, tangan putih, kejujuran abu-abu
 
+> **Ide besar:** Pengetahuan teknik itu netral; otorisasi tidak — satu baris itu tidak pernah bergerak, dalam warna apa pun.
+
 Budaya keamanan menggolongkan orang berdasarkan warna topi —
 pinjaman dari film lama, di mana penjahat memakai topi hitam dan
 pahlawan memakai topi putih. Setiap warna menamai hubungan yang
 berbeda antara pengetahuan dan izin.
 
-**Topi hitam** (black hat) menamai penyerang yang bertindak tanpa
+**<mark>Topi hitam</mark>** (black hat) menamai penyerang yang bertindak tanpa
 izin, demi keuntungan sendiri atau kerugian orang lain. Muse-Red
 mengajarkan *permukaan teknik* topi hitam: bagaimana adversary
 nyata benar-benar beroperasi, dilandaskan pada perilaku yang
@@ -466,7 +534,7 @@ Anda tidak memahaminya, dan tidak dapat bertahan secara jujur
 melawan serangan yang hanya Anda lihat dalam bentuk yang sudah
 dibersihkan.
 
-**Topi putih** (white hat) menamai orang-orang yang menggunakan
+**<mark>Topi putih</mark>** (white hat) menamai orang-orang yang menggunakan
 pengetahuan yang sama dengan izin, untuk bertahan: penguji yang
 dipekerjakan untuk menyerang sebuah sistem agar pemiliknya dapat
 memperbaikinya terlebih dahulu, pembela yang mempelajari serangan
@@ -486,7 +554,7 @@ pertahanan itu sendiri.
 > lingkungan terkendali, dan kompetisi latihan. Penggunaan terhadap
 > target lain adalah penyalahgunaan, tanpa pengecualian.
 
-**Topi abu-abu** (gray hat) menamai wilayah tengah yang jujur, dan
+**<mark>Topi abu-abu</mark>** (gray hat) menamai wilayah tengah yang jujur, dan
 library ini menolak berpura-pura wilayah itu tidak ada. Peneliti
 independen memang menemukan celah nyata pada sistem yang tidak ada
 yang mempekerjakan mereka untuk mengujinya; ruang lingkup yang
@@ -494,13 +562,13 @@ diterbitkan — daftar tertulis tentang apa yang diizinkan sebuah
 program — kadang memiliki kasus tepi yang sebenarnya; dan peneliti
 dapat mendarat di luar ruang lingkup secara tidak sengaja, melalui
 pengalihan atau aset yang salah label. Wilayah topi abu-abu adalah
-tempat pengungkapan bertanggung jawab (responsible disclosure)
+tempat <mark>pengungkapan bertanggung jawab</mark> (responsible disclosure)
 hidup: melaporkan celah secara privat kepada pemiliknya, memberi
 mereka kesempatan yang adil untuk memperbaikinya, dan menerbitkan
 hanya di bawah linimasa atau kebijakan yang disepakati. Muse-Red
 memperlakukan wilayah ini sebagai metodologi, dengan prosedur
 konkret dan batas hukum serta etika yang jelas — linimasa
-pengungkapan, safe harbor (janji tertulis sebuah program untuk
+pengungkapan, <mark>safe harbor</mark> (janji tertulis sebuah program untuk
 tidak menuntut secara hukum penelitian yang beritikad baik, berada
 di dalam ruang lingkup, dan mengikuti aturan), pembacaan konservatif
 atas ruang lingkup yang ambigu, dan tepatnya apa yang harus
@@ -511,11 +579,13 @@ netral, otorisasi tidak.
 
 ## Aturan yang tidak pernah bengkok
 
+> **Ide besar:** Izin sebelum tindakan, tidak ada yang dikarang, kedalaman diukur bukan dinyatakan, dan kejujuran tentang batas.
+
 Empat komitmen mengalir melalui setiap file di repositori ini.
 Pembaca yang tidak memercayai apa pun di sini dapat memeriksa
 keempatnya terhadap file mana pun.
 
-- **Izin sebelum tindakan.** Setiap skill dibuka dengan gerbang
+- **<mark>Izin</mark> sebelum tindakan.** Setiap skill dibuka dengan gerbang
   otorisasinya; setiap bab Library mengajar di dalam bingkai yang
   sama. Tidak ada di sini yang memperlakukan izin sebagai urusan
   administrasi untuk nanti.
@@ -534,7 +604,14 @@ keempatnya terhadap file mana pun.
   diverifikasi proyek — dinyatakan secara terbuka, di tempat
   pembaca akan menemuinya. Harapkan kebiasaan itu di mana-mana.
 
+```diff
+- Izin adalah urusan administrasi yang diurus setelah pengujian
++ Izin sebelum tindakan: tanpa izin yang tercatat, tidak ada tindakan aktif
+```
+
 ## Lisensi, dengan kata-kata biasa
+
+> **Ide besar:** Siapa pun boleh menggunakan library ini dan menghasilkan penghidupan dengannya — tetapi Anda harus mencantumkan kreditnya, tidak boleh mengambil namanya, dan turunannya tetap berada di bawah lisensi yang sama.
 
 Muse-Red diterbitkan di bawah lisensinya sendiri, **Muse-Red
 License (MRL) v1.0**, yang disimpan di file LICENSE repositori.
@@ -576,6 +653,8 @@ dibaca, dan syarat-syaratnya adalah sebagai berikut:
 
 ## Siapa yang membuat ini, dan di mana yang asli tinggal
 
+> **Ide besar:** Muse-Red adalah library orisinal karya adip, dibuat pada 2026-12-08, dan yang asli dan kanonis tinggal di github.com/adiprmx/Muse-Red.
+
 Muse-Red adalah library orisinal karya **adip** (GitHub:
 **adiprmx**), dibuat pada **2026-12-08**. Repositori kanonis — yang
 asli, yang menjadi tolok ukur bahwa setiap salinan adalah salinan —
@@ -598,6 +677,8 @@ ini tidak menurunkan dua khalayak pertama. Ia melengkapi yang
 ketiga.
 
 ## Apa yang bukan library ini
+
+> **Ide besar:** Memiliki library ini tidak mengotorisasi apa pun — izin hanya datang dari pemilik sistem, kontrak, atau ruang lingkup program yang diterbitkan.
 
 - **Ia bukan izin.** Memiliki library ini tidak mengotorisasi apa
   pun. Izin hanya datang dari pemilik sistem, kontrak, atau ruang
@@ -624,6 +705,8 @@ ketiga.
 
 ## Lebih dalam: mengapa mesin kejujuran lebih penting daripada ukuran
 
+> **Ide besar:** Ukuran adalah sifat library yang paling mudah dipalsukan, jadi proyek ini membangun mesin yang satu-satunya pekerjaannya adalah membuat klaimnya sendiri dapat diperiksa.
+
 Mudah untuk membaca sensus — 155 skill, 36 kategori, 197,091 baris
 — sebagai inti proyek ini. Bukan itu intinya. Ukuran adalah sifat
 library yang paling mudah dipalsukan dan paling tidak berguna untuk
@@ -641,6 +724,8 @@ Library yang mengajarkan disiplin bukti harus mengharapkan dirinya
 dipegang pada disiplin itu, dan library ini memintanya.
 
 ## Sumber & bacaan lanjutan
+
+> **Ide besar:** MITRE ATT&CK adalah basis pengetahuan publik tentang perilaku adversary yang menjadi landasan permukaan teknik library ini.
 
 - adip (adiprmx), *Repositori Muse-Red* — yang asli dan kanonis,
   termasuk README.md, SECURITY.md, SKILL.md (router utama),

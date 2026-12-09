@@ -7,6 +7,43 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.11] — 2026-12-09
+
+### Changed — the Library visual-density wave: the human wing becomes a visual book
+
+The v1.0.10 pass gave every Library file the visual system, but spread
+thin — measured strictly (Mermaid/diff fence lines, alert openers,
+`<kbd>`/`<mark>` lines, pull-quote openers), the Library was 2.1%
+visual lines and 97.9% text. This wave raises the density for real,
+Library only; the skills are untouched. No facts changed: every added
+visual restates the chapter's own content, and every code block in the
+Library is byte-identical to v1.0.10 (the front door's ASCII tree is
+the one sanctioned exception — replaced by equivalent diagrams).
+
+- **Every chapter (24/24 files) is now at least 12% visual lines** by
+  the strict method; the Library overall went **2.1% → 16.6%**
+  (3,252 of 19,549 lines). Thinnest chapter: 12.1%. The Library grew
+  16,673 → 19,549 lines, all of it furniture and structure.
+- **Uniform per-chapter furniture:** a place-in-tree Mermaid strip
+  (trunk → branch → twig → this leaf), an "At a glance" summary box,
+  a big-idea pull-quote at every major section, alerts at every
+  load-bearing warning and tip, a second content diagram where the
+  chapter's structure supports one, misconception-vs-reality diff
+  blocks, and `<mark>` on the must-not-miss terms at their defining
+  uses. Library totals now: **262 alert blocks, 128 Mermaid diagrams,
+  68 diff blocks** (v1.0.10: 118 / 22 / 22).
+- **The front door's tree is real Mermaid now** — 13 diagrams (trunk
+  and canopy overview, wings, and one per branch group) replacing the
+  plain code-block tree, with every named branch, twig, and leaf and
+  its grown/planned status preserved. Every branch and twig index
+  gained its own sub-tree diagram under its orientation note.
+- **The glossary reads as a reference:** every term header carries its
+  term highlighted, each group opens with a summary table of its
+  terms, and a concept map shows how the groups connect.
+- Bilingual pairing re-verified mechanically: 27/27 pairs with
+  identical alert, Mermaid, and diff counts on both sides. Validator
+  155/155.
+
 ## [1.0.10] — 2026-12-09
 
 ### Changed — the RichMessage visual pass: no more walls of plain text

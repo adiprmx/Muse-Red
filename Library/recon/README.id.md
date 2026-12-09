@@ -12,6 +12,17 @@
 > dan menyentuh gagang pintu. Ia adalah pendamping manusiawi bagi
 > 5 skill di bawah `Skills/recon/`.
 
+```mermaid
+graph TD
+    R["Rekonaisans"]
+    R --> O["● OSINT - sudah tumbuh"]
+    O --> W["● recon-workflow-walkthrough"]
+    R --> D["○ DNS dan domain - terencana"]
+    D --> D1["○ dns-attacks-explained"]
+    R --> P["○ Persona - terencana"]
+    P --> P1["○ persona-development-explained"]
+```
+
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/recon](../../Skills/recon).
 

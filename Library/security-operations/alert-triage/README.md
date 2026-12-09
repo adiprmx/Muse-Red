@@ -11,6 +11,13 @@
 > questions under time pressure, with notes good enough to stand
 > behind later.
 
+```mermaid
+graph TD
+    A["Alert Triage"]
+    A --> W["● soc-alert-triage-walkthrough"]
+    A --> E["○ escalation-explained"]
+```
+
 ## Grown leaves
 
 - **[Walking Through SOC Alert Triage: From a Noisy Queue to a Defensible Decision](soc-alert-triage-walkthrough.md)**

@@ -11,6 +11,13 @@
 > diakuinya, dan bagaimana seorang analis membentuk hipotesis yang
 > layak diuji.
 
+```mermaid
+graph TD
+    F["Langkah Pertama"]
+    F --> B["● reading-a-binary"]
+    F --> W["○ the-re-workflow-explained"]
+```
+
 ## Daun yang sudah tumbuh
 
 - **[Membaca Biner](reading-a-binary.id.md)** — *Tingkat:

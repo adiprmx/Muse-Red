@@ -11,6 +11,14 @@
 > pengidentifikasi sesi, cookie — bagaimana mereka dibangun, dan
 > bagaimana setiap konstruksinya gagal.
 
+```mermaid
+graph TD
+    T["Token dan Sesi"]
+    T --> J["● jwt-walkthrough"]
+    T --> S["○ session-and-cookie-explained"]
+    T --> O["○ oauth-and-oidc-explained"]
+```
+
 ## Daun yang sudah tumbuh
 
 - **[JWT, Langkah demi Langkah: Memahami dan Menguji JSON Web Token](jwt-walkthrough.id.md)**

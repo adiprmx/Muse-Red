@@ -3,6 +3,17 @@
 *You are here: Library ▸ Reconnaissance ▸ OSINT — up to the [OSINT index](README.md) · [Recon branch](../README.md) · [Library front door](../../README.md)*
 **Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Reconnaissance"]
+    C["OSINT"]
+    D["Recon workflow walkthrough"]
+    A --> B
+    B --> C
+    C --> D
+```
+
 Reconnaissance — recon for short — is the careful work of learning what an organisation shows to the outside
 world before anyone tries to test, defend, or change anything. This chapter walks you through one complete,
 authorised recon workflow at thinking pace: not which button to press, but what question you are asking at
@@ -14,7 +25,7 @@ identity](../../02-foundations-networks-systems-and-identity.md), and [how secur
 framed](../../03-foundations-how-security-work-is-framed.md). Two ideas from those chapters carry this
 whole walkthrough: first, the internet is built from named, numbered, publicly registered pieces, so a
 surprising amount can be learned without touching a target at all; second, security work is only legitimate
-inside a written scope — a document that says who authorised the work, what is included, and what is off
+inside a written <mark>scope</mark> — a document that says who authorised the work, what is included, and what is off
 limits. If those two ideas feel shaky, pause here and re-read the foundations. Everything below builds on
 them.
 
@@ -22,7 +33,15 @@ them.
 skills it teaches from — start with [the OSINT methodology skill](../../../Skills/recon/offensive-osint-methodology/SKILL.md) for the method itself, and use the companion tooling skill for the four tools named
 below.
 
+> [!NOTE]
+> **At a glance:** Recon is the careful work of learning what an organisation shows the outside world, inside a <mark>written scope</mark>, before anyone tests, defends, or changes anything.
+> The workflow runs direction before collection: one <mark>intelligence requirement</mark> tied to one decision, then a collection plan, verified seeds, and passive sources first.
+> Claims are verified and graded before they may be reported, and every reported item follows Evidence → Finding → Path.
+> People data is minimised, <mark>provenance</mark> is attached at capture time, and working data is purged on schedule.
+
 ## Where you are standing when recon begins
+
+> **The big idea:** Recon starts on paper — the authorisation record comes before any collection.
 
 Picture the start of an authorised engagement. A client — say, the person responsible for an organisation's
 security — has signed an agreement for a security assessment.
@@ -51,10 +70,11 @@ A search that starts with one company domain can surface subsidiaries, suppliers
 and lookalike domains within an hour. Without a written boundary, every interesting lead becomes a temptation
 to wander onto ground nobody authorised you to examine.
 
-The methodology skill calls this the authorisation record, and it treats it as Phase 0 work — direction before
+The methodology skill calls this the <mark>authorisation record</mark>, and it treats it as Phase 0 work — direction before
 collection. Hold that order in mind.
 
-Direction first. Collection second. Always.
+> [!IMPORTANT]
+> Direction first. Collection second. Always.
 
 ### A word you will meet constantly: OSINT
 
@@ -79,7 +99,7 @@ Your job is to answer the agreed questions so well that someone can act on the a
 
 ### The requirement: one question, one decision
 
-Every recon workflow in this chapter starts from an intelligence requirement. That is a formal-sounding name
+Every recon workflow in this chapter starts from an <mark>intelligence requirement</mark>. That is a formal-sounding name
 for a simple thing: a single, answerable question, tied to a decision, with a deadline.
 
 Good requirements sound like this in plain language:
@@ -115,6 +135,8 @@ Only then does planning begin. If you remember one sentence from this chapter, m
 > decision the collection must support, not from a tool that happens to be installed.
 
 ## Planning the collection before collecting anything
+
+> **The big idea:** Plan the sources, their order, and their cost before collecting anything.
 
 Suppose the agreed requirement is the footprint question: which domains and hosts does this organisation
 expose? A beginner's instinct is to open a favourite tool and run it at full power.
@@ -156,20 +178,22 @@ If nobody planned where those records will live, who will review them, and how t
 engagement drowns in its own first afternoon. The plan is written down and reviewed by someone else.
 
 That review is not bureaucracy. It is the last cheap moment to catch a source that breaks platform terms, a
-seed that is out of scope, or a question nobody actually asked.
+seed that is out of <mark>scope</mark>, or a question nobody actually asked.
 
 ## The line that governs everything: passive and active
 
-Here is the distinction the whole workflow turns on. **Passive recon** learns from sources other people
+> **The big idea:** Passive first, always — contact is a different activity and needs explicit cover.
+
+Here is the distinction the whole workflow turns on. **<mark>Passive recon</mark>** learns from sources other people
 maintain, without contacting the target's systems and without interacting with any person.
 
 Reading a registry record is passive. Reading a certificate transparency log is passive.
 
 Reading passive DNS history is passive. Searching a public index is passive.
 
-**Active recon** touches the target or a person. Connecting to the target's server to see what answers.
+**<mark>Active recon</mark>** touches the target or a person. Connecting to the target's server to see what answers.
 
-Resolving a name directly against the target's own systems in a way the scope treats as contact. Creating an
+Resolving a name directly against the target's own systems in a way the <mark>scope</mark> treats as contact. Creating an
 account to see more.
 
 Following, friending, or messaging a person to gain access. Brute-forcing possible subdomains — trying name
@@ -186,20 +210,30 @@ They appear in the target's logs. They can trigger alerts, rate limits, and inci
 approval, a curious probe can look exactly like the opening move of an attack — because, from the defender's
 chair, it is indistinguishable from one. So the working rule, repeated in both source skills, is:
 
-Passive collection first. Always. And a second rule rides with it: no deception to gain access. No
-impersonation, no false pretexts, no friending under cover. If a source forbids the planned access method in
-its terms, that source is not a source.
+> [!WARNING]
+> Passive collection first. Always. And a second rule rides with it: no deception to gain access. No
+> impersonation, no false pretexts, no friending under cover. If a source forbids the planned access method in
+> its terms, that source is not a source.
 
 Notice what this does to your thinking. The question is never "can I reach this?"
 
-Public reachability is not permission. The question is always "is this step inside the written scope, at the
-activity level the scope allows?"
+> [!IMPORTANT]
+> Public reachability is not permission. The question is always "is this step inside the written scope, at the
+> activity level the scope allows?"
 
 When the answer is unclear, you pause that branch — not the whole engagement, just that branch — and the
-escalation route in the authorisation record tells you who decides, and how fast. You never resolve a scope
+escalation route in the <mark>authorisation record</mark> tells you who decides, and how fast. You never resolve a scope
 question by assumption.
 
+
+```diff
+- Public reachability is permission to collect.
++ Public reachability is not permission — the question is always whether the step is inside the written scope.
+```
+
 ## Seeds: the small, verified starting set
+
+> **The big idea:** Unknown seeds are never queried — a lookup is already collection.
 
 Every collection starts from seeds. A <mark>seed</mark> is a starting entity you are sure about: a root domain, a legal
 company name, a brand name, a known email domain.
@@ -227,10 +261,26 @@ organised by tool, and nobody can later say which pile answers what.
 
 ```mermaid
 flowchart TD
-    A["Phase 0 · Requirement and authorisation"] --> B["Plan the collection"] --> C["Verify the seeds"] --> D["First pass · theHarvester and SpiderFoot, passive only"] --> E["Merge, deduplicate, tag"] --> F["Second pass · recon-ng enrichment"] --> G["Third pass · Maltego relationships"] --> H["Verification, analysis, report"]
+    A["Phase 0 · Requirement and authorisation"]
+    B["Plan the collection"]
+    C["Verify the seeds"]
+    D["First pass · theHarvester and SpiderFoot, passive only"]
+    E["Merge, deduplicate, tag"]
+    F["Second pass · recon-ng enrichment"]
+    G["Third pass · Maltego relationships"]
+    H["Verification, analysis, report"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
 ```
 
 ## First pass: passive seed expansion with two tools
+
+> **The big idea:** Breadth first — one tool seeds the next, and no tool runs blindly.
 
 The tooling skill names four tools, and it is strict about how they combine: one tool seeds the next, and you
 never run all four blindly. The four, in the order this workflow meets them:
@@ -249,7 +299,7 @@ structure, then visual reasoning.
 
 ### Step 1: run theHarvester, passive sources only
 
-You run theHarvester against the in-scope domains, with passive sources only. Why passive sources only, when
+You run <kbd>theHarvester</kbd> against the in-scope domains, with passive sources only. Why passive sources only, when
 the tool offers more?
 
 Because this is the first pass of an OSINT workflow, and the scope's default is passive. The tooling skill is
@@ -271,14 +321,14 @@ Write it down as an empty result, not as a conclusion.
 
 ### Step 2: run SpiderFoot in passive mode on the same seeds
 
-Next, SpiderFoot runs in passive mode on the same verified seed set. Why a second broad tool at all? Did
+Next, <kbd>SpiderFoot</kbd> runs in passive mode on the same verified seed set. Why a second broad tool at all? Did
 theHarvester not already sweep?
 
 Because the two tools sweep different ground. theHarvester is strong on addresses, hosts, and names tied to a
 domain. SpiderFoot's module set reaches across more source families — DNS relationships, certificate data,
 public mentions, and more, depending on which modules the plan approved.
 
-Where their results overlap, you gain corroboration. Where they differ, you gain coverage.
+Where their results overlap, you gain <mark>corroboration</mark>. Where they differ, you gain coverage.
 
 Both gains are real, and both are lost if you run only one tool and call its output "the footprint".
 SpiderFoot carries its own disciplines:
@@ -328,7 +378,9 @@ Two more capture habits belong here:
 
 ## Entity resolution: deciding what is the same thing
 
-Entity resolution sounds abstract. It is painfully concrete. Your merged list contains, let us say, a company
+> **The big idea:** A handle match alone is not identity, and a shared address is not common ownership.
+
+<mark>Entity resolution</mark> sounds abstract. It is painfully concrete. Your merged list contains, let us say, a company
 name spelled two ways, a domain registered through a privacy shield, three hostnames on one shared address,
 and two public profiles using the same handle.
 
@@ -359,18 +411,26 @@ The first is the false merge: two different people, or two unrelated tenants on 
 "entity" that then accumulates alarming-looking findings belonging to neither. A shared IP address — the
 number a host answers to — is weak evidence of common ownership precisely because shared hosting puts
 strangers together. The second is the false certainty about a person: treating a handle match as proof of
-identity. Handles are reused, copied, and impersonated. The tooling skill's corroboration table is blunt — a
+identity. Handles are reused, copied, and impersonated. The tooling skill's <mark>corroboration</mark> table is blunt — a
 handle match alone is not identity; a public profile claim needs a direct view of the public page and matching
 markers beyond the name.
 
 Every discovery changes the next question — but only if the discoveries are about real entities. Entity
 resolution is how you keep them real.
 
+
+```diff
+- A shared IP address proves common ownership.
++ A shared IP address is weak evidence of common ownership, because shared hosting puts strangers on one address.
+```
+
 ## Second pass: structured enrichment with recon-ng
 
-Breadth gave you a merged, tagged, deduplicated list. Now you need depth, in stages you can review.
+> **The big idea:** Depth in stages — run a module, review its table, then run the next.
 
-That is recon-ng's role. You create one workspace for this engagement — one, never shared across clients — and
+Breadth gave you a merged, tagged, <mark>deduplicate</mark>d list. Now you need depth, in stages you can review.
+
+That is <kbd>recon-ng</kbd>'s role. You create one workspace for this engagement — one, never shared across clients — and
 add the companies and domains from the verified seeds.
 
 Then you run modules in families, reviewing after each family before running the next:
@@ -388,8 +448,9 @@ Then you run modules in families, reviewing after each family before running the
 
 Why staged, reviewed execution instead of one big run? Because blind chains propagate one bad seed everywhere.
 
-Run a module, review its table, then run the next. A wrong company match caught after one module costs
-minutes. The same match discovered after six modules have built on it costs the whole branch.
+> [!TIP]
+> Run a module, review its table, then run the next. A wrong company match caught after one module costs
+> minutes. The same match discovered after six modules have built on it costs the whole branch.
 
 Practical disciplines from the skill:
 
@@ -408,7 +469,9 @@ reasoning is the difference between evidence and trivia.
 
 ## Third pass: seeing relationships with Maltego
 
-Lists hide relationships. Graphs show them. You import verified entities — verified, not raw — into Maltego,
+> **The big idea:** The graph serves the requirement — when a layer stops answering it, expansion stops.
+
+Lists hide relationships. Graphs show them. You import verified entities — verified, not raw — into <kbd>Maltego</kbd>,
 and expand the graph in small layers using transforms.
 
 A transform is Maltego's name for a single step from one entity to related entities: from a domain to its DNS
@@ -446,6 +509,8 @@ called a finding.
 
 ## Verification: where leads earn the name "finding"
 
+> **The big idea:** Verification is what separates a claim you may report from a lead you may only mention as a lead.
+
 By now you hold a processed, enriched, graphed set of candidate claims. Candidate is the operative word.
 
 Verification is the phase that separates a claim you may report from a lead you may only mention as a lead.
@@ -477,12 +542,12 @@ current, historical, or a stale cache entry? Reporting a decommissioned host as 
 commonest recon errors, and it is entirely a verification failure: the record was real, its date was ignored.
 
 **Grade two things separately.** Source reliability — how much this kind of source can be trusted — and claim
-confidence — how much this specific claim is supported — are different judgements. The tooling skill grades
-sources from A, a primary current attributable source that can support a finding alone, down through B and C
+<mark>confidence</mark> — how much this specific claim is supported — are different judgements. The tooling skill grades
+sources from A, a <mark>primary</mark> current attributable source that can support a finding alone, down through B and C
 to D, unclear origin, quarantined and never reported as fact, and F, contradicted by a better source,
 discarded with the contradiction logged.
 
-The methodology grades confidence in words:
+The methodology grades <mark>confidence</mark> in words:
 
 | Level | Meaning | Report wording |
 |---|---|---|
@@ -492,13 +557,29 @@ The methodology grades confidence in words:
 | Unknown | Cannot be graded honestly | "We cannot assess…" |
 
 > [!IMPORTANT]
-> Never upgrade confidence to make a report sound stronger. That sentence is in the methodology skill, and it is
+> Never upgrade <mark>confidence</mark> to make a report sound stronger. That sentence is in the methodology skill, and it is
 > the ethical centre of the whole workflow. A low- confidence statement that is honest is worth more than a firm
 > claim that collapses under the client's first question.
 
 **Downgrade or discard what cannot be verified — and record the downgrade.** The discarded leads go in the
 report's limitations, with the searches that were run. Absence claims must name the search: "not found" states
 which sources were checked, and when.
+
+
+```mermaid
+flowchart TD
+    A["Lead from collection"]
+    B["Check currency"]
+    C["Corroborate with an independent source"]
+    D{"Claim survives verification"}
+    E["Grade confidence and report as a finding"]
+    F["Downgrade to a lead, or discard and log it"]
+    A --> B
+    B --> C
+    C --> D
+    D -->|"Yes"| E
+    D -->|"No"| F
+```
 
 ### A short thinking exercise: watch a question evolve
 
@@ -521,6 +602,8 @@ lawful, current, and defensible.
 That order — not any tool — is the workflow.
 
 ## Analysis: answering the requirement, not admiring the data
+
+> **The big idea:** A finding answers a question at a graded confidence — a tool count does not.
 
 Analysis is where verified records become answers. The methodology's rules for this phase are strict, and each
 exists because a real failure taught it:
@@ -562,6 +645,8 @@ can rest on.
 ```
 
 ## Recording findings: Evidence → Finding → Path
+
+> **The big idea:** Evidence without a finding is trivia, and a finding without evidence is an assertion.
 
 Every reported item in both source skills follows one fixed chain. Learn it as a single unit: **Evidence →
 Finding → Path**
@@ -612,6 +697,8 @@ liability the client never agreed to carry.
 
 ## Handling people data: the minimisation rule
 
+> **The big idea:** Public reachability is not a legal or ethical basis for collecting people data.
+
 Recon about organisations inevitably brushes against recon about people, so both skills draw hard lines. The
 defaults, from the tooling skill:
 
@@ -628,20 +715,23 @@ If a tool returns sensitive personal data outside the agreed purpose, the instru
 aspirational: stop that module, minimise the record, and notify the engagement lead the same day. Why so
 strict, when the data was "public anyway"?
 
-Because public reachability answers a technical question, not a legal or ethical one. Privacy law in most
-jurisdictions asks about lawful basis, purpose limitation, minimisation, accuracy, and retention — whether you
-had a reason, collected only what the reason needed, kept it accurate, and deleted it on schedule. "It was on
-the internet" is none of those. The methodology adds a matching restraint: the fact that something can be
-collected does not make its collection proportionate, lawful, or wise. Methodology includes deciding not to
-collect — and recording why. Refusals and self-imposed limits are part of the audit trail, not gaps in it.
+> [!IMPORTANT]
+> Because public reachability answers a technical question, not a legal or ethical one. Privacy law in most
+> jurisdictions asks about lawful basis, purpose limitation, <mark>minimisation</mark>, accuracy, and retention — whether you
+> had a reason, collected only what the reason needed, kept it accurate, and deleted it on schedule. "It was on
+> the internet" is none of those. The methodology adds a matching restraint: the fact that something can be
+> collected does not make its collection proportionate, lawful, or wise. Methodology includes deciding not to
+> collect — and recording why. Refusals and self-imposed limits are part of the audit trail, not gaps in it.
 
 ## How recon output feeds the rest of an operation
+
+> **The big idea:** Only the verified inventory flows downstream — never raw tool output.
 
 A recon workflow does not end at its own report. Its verified footprint becomes the working map for everything
 authorised to follow:
 
 - **Scope for later testing phases** is drawn from the verified entity inventory — the domains, hosts, and contacts that survived
-  deduplication, entity resolution, and verification — not from raw tool output.
+  deduplication, <mark>entity resolution</mark>, and verification — not from raw tool output.
 - **Priorities** come from the findings' paths: the exposures with a realistic route to harm, on current records, at stated confidence, get
   attention before historical noise.
 - **Questions nobody could answer** become the gap list: named unknowns, each with an owner and a note of what evidence would close it. Gap
@@ -654,6 +744,8 @@ requirement, and any branch that paused on a scope question. The hand-off is cle
 disciplined at every earlier gate.
 
 ## The same footprint, seen by a defender
+
+> **The big idea:** A footprint is a surface that changes — defensive review is a workflow, not a one-off search.
 
 Turn the picture around. Everything this workflow collected about the client, an unauthenticated stranger can
 also collect — that is the definition of the material. So the methodology doubles as a defensive mirror, and
@@ -684,6 +776,8 @@ both attacker-side recon and defender-side review are workflows, not one-off sea
 
 ## Common mistakes, as a final checklist of warnings
 
+> **The big idea:** Every mistake on this list is a step above, skipped.
+
 The source skills end with mistake lists. Read them as the walkthrough's negative image — each one is a step
 above, skipped:
 
@@ -712,6 +806,8 @@ a methodology is for: not to make the work slower, but to make its failures find
 cheap.
 
 ## Sources & further reading
+
+> **The big idea:** The sources are this chapter's evidence trail — check them before trusting any claim in it.
 
 - NIST SP 800-61 Rev. 3, *Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community
   Profile* (April 2025) — for how recon findings hand off into formal incident handling. DOI 10.6028/NIST.SP.800-61r3.

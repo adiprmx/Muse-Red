@@ -3,7 +3,22 @@
 *Anda di sini: Library ▸ Autentikasi & Identitas ▸ Token & Sesi — naik ke [indeks Token & Sesi](README.id.md) · [cabang Auth](../README.id.md) · [pintu depan Library](../../README.id.md)*
 **Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
+```mermaid
+flowchart LR
+    A["Library"] --> B["Autentikasi & Identitas"]
+    B --> C["Token & Sesi"]
+    C --> D["JWT, Langkah demi Langkah"]
+```
+
+
 Dari fondasi Anda mengetahui bentuk dasar web modern: peramban atau aplikasi mengirim permintaan, dan server menjawabnya. Satu ide dari batang membawa seluruh bab ini: HTTP, protokol yang dilalui permintaan-permintaan itu, tidak memiliki ingatan. Setiap permintaan tiba sendirian, dan server, dengan sendirinya, tidak tahu bahwa permintaan ini berasal dari orang yang sama yang masuk satu menit lalu. Jadi aplikasi memberikan kepada pengunjung sebuah <mark>token</mark> — sepotong kecil teks yang dihadirkan aplikasi pengunjung bersama setiap permintaan, seperti Anda menunjukkan gelang setiap kali masuk kembali ke sebuah tempat alih-alih membeli tiket lagi. Format token yang paling umum di web modern adalah JSON Web Token, JWT. Bab ini membongkar satu token asli, perlahan dan dengan tangan, hingga Anda dapat melihat persis apa yang diklaimnya dan apa yang membuktikan klaim-klaim itu; lalu ia berjalan, kisah demi kisah, melalui cara-cara klasik sistem nyata gagal memeriksa bukti itu — dan berakhir di sisi pembela, menunjukkan bagaimana setiap kegagalan dicegah dan dideteksi.
+
+> [!NOTE]
+> **Sekilas:** JWT adalah tiga potong teks — header, sekumpulan klaim, dan tanda tangan — dan setiap kegagalan dalam bab ini adalah server yang menerima klaim yang tidak dibuktikan oleh tanda tangannya.
+> - Alurnya: dekode token asli dengan tangan, lalu petakan cara server memverifikasi dengan mengubah satu hal dalam satu waktu.
+> - Kegagalannya: alg=none, kebingungan RS256 ke HS256, rahasia lemah, injeksi kid, token yang membawa kuncinya sendiri, dan tanda tangan yang tidak diperiksa siapa pun.
+> - Pertahanannya: server menetapkan algoritma dan kunci, memvalidasi setiap klaim pada setiap permintaan, dan menguji ulang dengan token palsu.
+
 
 **Sebelum mulai:** Anda perlu fondasi batang terlebih dahulu — [01 · Cara kerja web](../../01-foundations-how-the-web-works.id.md) serta bab 02 dan 03 di folder akar Library yang sama, yang membahas bagaimana permintaan mencapai server, apa itu header, dan bagaimana respons kembali. Semua yang lebih baru dari itu — tanda tangan, kunci, pengodean — dijelaskan dengan kata-kata biasa saat pertama kali dipakai dalam bab ini. Anda juga memerlukan izin: semua isi di sini ditulis untuk sistem yang Anda miliki sendiri atau yang secara eksplisit Anda diizinkan untuk mengujinya, dengan akun uji yang dibuat untuk pekerjaan ini.
 
@@ -13,6 +28,8 @@ Dari fondasi Anda mengetahui bentuk dasar web modern: peramban atau aplikasi men
 **Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — setiap keluarga serangan secara mendalam, skrip lab, penilaian manajemen kunci lengkap — adalah berkas skill: [Skills/auth/offensive-jwt/SKILL.md](../../../Skills/auth/offensive-jwt/SKILL.md). Ketika bab ini berjalan di satu jalur, skill itulah tempat seluruh petanya berada.
 
 ## Pertama, gerbang izin — dengan kata-kata sederhana
+
+> **Ide besar:** Membaca dan memalsukan adalah tindakan yang berbeda, dan hanya ruang lingkup tertulis yang mengizinkan yang kedua.
 
 Sebelum token apa pun disentuh, sang operator — penguji berwenang dalam kisah ini — mencatat pekerjaan itu secara tertulis:
 
@@ -37,7 +54,7 @@ Aturan yang mengikuti catatan itu, dalam bahasa sehari-hari:
 - Perlakukan setiap token yang ditangkap sebagai kredensial yang hidup — karena memang itulah dia. Simpan dengan aman, samarkan dalam laporan, dan jangan pernah menempelkan token nyata ke situs web dekoder daring milik pihak ketiga: siapa pun yang menjalankan situs itu kemudian akan memegang kredensial Anda.
 - Pecahkan rahasia hanya terhadap token yang diterbitkan untuk penugasan ini, dan jalankan pemecahannya pada perangkat keras Anda sendiri, jangan pernah terhadap server langsung.
 - Jika token palsu tanpa diduga memberikan akses melampaui ruang lingkup pengujian, berhenti, simpan buktinya, dan beri tahu kontak eskalasi sebelum melanjutkan.
-- Simpan *catatan mutasi* (mutation log): setiap varian token yang Anda kirim, endpoint tujuannya, dan responsnya. Temuan JWT hanya dapat dipercaya bila dapat direproduksi, dan catatan itulah yang membuatnya demikian.
+- Simpan <mark>catatan mutasi</mark> (mutation log): setiap varian token yang Anda kirim, endpoint tujuannya, dan responsnya. Temuan JWT hanya dapat dipercaya bila dapat direproduksi, dan catatan itulah yang membuatnya demikian.
 
 Satu pembedaan yang perlu ditanamkan dalam pikiran sebelum kita mulai, karena mengaburkannya menghasilkan laporan yang buruk. Tiga hasil berbeda sering dicampuradukkan: token bisa *didekode* (itu memang rancangannya, dan bukan temuan), token bisa *mengandung data sensitif* (itu temuan paparan), dan token yang dimodifikasi atau dipalsukan bisa *diterima* (itu adalah pembobolan autentikasi). Hanya yang ketiga yang membuktikan kegagalan verifikasi. Bab ini kebanyakan tentang yang ketiga — dan tentang memahami yang pertama dengan cukup baik untuk mencobanya secara jujur.
 
@@ -48,27 +65,38 @@ Satu pembedaan yang perlu ditanamkan dalam pikiran sebelum kita mulai, karena me
 
 ## Apa sebenarnya JWT itu
 
+> **Ide besar:** Pengkodean bukanlah enkripsi — siapa pun dapat membalikkannya tanpa kunci dan tanpa izin.
+
 JSON Web Token adalah tiga potong teks yang digabungkan oleh dua titik:
 
 ```text
 header.payload.signature
 ```
 
-Itulah seluruh formatnya. Setiap potong *terkodekan base64url*, frasa yang patut dibongkar dengan kata-kata sederhana. Base64 adalah cara menulis byte arbitrer — data mentah nol-dan-satu yang dipakai komputer — hanya dengan karakter tercetak biasa, sehingga data itu bisa berjalan dengan aman di dalam format teks seperti alamat web atau header. Base64url adalah dialeknya yang aman bagi URL: dua karakter yang akan menimbulkan masalah di alamat ditukar dengan yang lebih aman, dan karakter bantalan yang ditambahkan base64 biasa di akhir dibuang. Pengodean bukanlah enkripsi dan bukan perlindungan dalam bentuk apa pun: siapa pun dapat membalikkannya tanpa kunci dan tanpa izin, seperti siapa pun dapat membaca pengumuman yang ditulis dalam alfabet publik. Ingat kalimat itu; separuh kesalahpahaman di bidang ini mati tepat di sana.
+Itulah seluruh formatnya. Setiap potong terkodekan <mark>base64url</mark>, frasa yang patut dibongkar dengan kata-kata sederhana. Base64 adalah cara menulis byte arbitrer — data mentah nol-dan-satu yang dipakai komputer — hanya dengan karakter tercetak biasa, sehingga data itu bisa berjalan dengan aman di dalam format teks seperti alamat web atau header. Base64url adalah dialeknya yang aman bagi URL: dua karakter yang akan menimbulkan masalah di alamat ditukar dengan yang lebih aman, dan karakter bantalan yang ditambahkan base64 biasa di akhir dibuang. Pengodean bukanlah enkripsi dan bukan perlindungan dalam bentuk apa pun: siapa pun dapat membalikkannya tanpa kunci dan tanpa izin, seperti siapa pun dapat membaca pengumuman yang ditulis dalam alfabet publik. Ingat kalimat itu; separuh kesalahpahaman di bidang ini mati tepat di sana.
 
 Ketiga potong itu, satu per satu:
 
 - **Header** adalah objek JSON kecil — JSON adalah format teks terstruktur, dibangun dari kolom bernama dan nilai, yang dipakai API web di mana-mana. Header menyebutkan *algoritma* yang dipakai untuk menandatangani token dan dapat membawa petunjuk tentang kunci mana yang memverifikasinya. "Algoritma" di sini berarti resep matematika yang persis; nama-nama yang akan Anda temui, seperti `HS256` dan `RS256`, dijelaskan di bawah.
-- **Payload** adalah objek JSON lain: *klaim-klaimnya*. Klaim hanyalah pernyataan yang dibuat token — tentang siapa ini, siapa yang menerbitkannya, kapan ia berakhir. Klaim adalah pernyataan, bukan fakta; apakah mereka layak dipercaya sepenuhnya bergantung pada potongan ketiga.
-- **Tanda tangan** (signature) adalah buktinya. Ia dihitung atas dua potong pertama — atas teks terkodekan persis `header.payload` — menggunakan sebuah kunci. Jika ada yang mengubah satu karakter saja dari header atau payload, tanda tangan tidak lagi cocok, dan server yang memeriksa dengan benar akan menolak token itu.
+- **Payload** adalah objek JSON lain: <mark>klaim-klaimnya</mark>. Klaim hanyalah pernyataan yang dibuat token — tentang siapa ini, siapa yang menerbitkannya, kapan ia berakhir. Klaim adalah pernyataan, bukan fakta; apakah mereka layak dipercaya sepenuhnya bergantung pada potongan ketiga.
+- **<mark>Tanda tangan</mark>** (signature) adalah buktinya. Ia dihitung atas dua potong pertama — atas teks terkodekan persis `header.payload` — menggunakan sebuah kunci. Jika ada yang mengubah satu karakter saja dari header atau payload, tanda tangan tidak lagi cocok, dan server yang memeriksa dengan benar akan menolak token itu.
 
-Dua kata yang terdengar mirip dan tidak boleh digabungkan: **penandatanganan** dan **enkripsi**. Penandatanganan membuktikan *asal dan keutuhan*: "pemegang kunci ini yang menghasilkan ini, dan ia belum diubah." Ia tidak menyembunyikan apa pun — payload tetap dapat dibaca semua orang. Enkripsi membuktikan *kerahasiaan*: "hanya pemegang kunci lain ini yang bisa membaca ini." Ia tentang menyembunyikan isi. Token bertanda tangan adalah amplop tersegel dengan jendela kaca; token terenkripsi adalah amplop buram. Kebanyakan JWT di dunia nyata ditandatangani, bukan dienkripsi, dan itulah sebabnya pembacaan yang akan Anda lakukan mungkin terjadi sama sekali.
+> [!IMPORTANT]
+> Dua kata yang terdengar mirip dan tidak boleh digabungkan: **penandatanganan** dan **enkripsi**. Penandatanganan membuktikan *asal dan keutuhan*: "pemegang kunci ini yang menghasilkan ini, dan ia belum diubah." Ia tidak menyembunyikan apa pun — payload tetap dapat dibaca semua orang. Enkripsi membuktikan *kerahasiaan*: "hanya pemegang kunci lain ini yang bisa membaca ini." Ia tentang menyembunyikan isi. Token bertanda tangan adalah amplop tersegel dengan jendela kaca; token terenkripsi adalah amplop buram. Kebanyakan JWT di dunia nyata ditandatangani, bukan dienkripsi, dan itulah sebabnya pembacaan yang akan Anda lakukan mungkin terjadi sama sekali.
 
-Spesifikasi — buku aturan publik, yang disebut RFC — memberi kedua bentuk itu nama. Token bertanda tangan adalah **JWS** (JSON Web Signature, RFC 7515), dan ia memiliki tiga segmen yang baru saja Anda temui. Token terenkripsi adalah **JWE** (JSON Web Encryption, RFC 7516), dan ia memiliki *lima* segmen, karena enkripsi memerlukan potongan tambahan: informasi pembungkus kunci dan bahan inisialisasi, istilah yang disinggung kembali secara singkat di bagian pembela. Spesifikasi JWT dasar itu sendiri adalah RFC 7519. Ketika bagian selanjutnya menyebut "daftar periksa RFC 8725", itu adalah dokumen Praktik Terbaik Terkini — buku aturan yang mengumpulkan, di satu tempat, bagaimana verifikator harus berperilaku untuk menghindari setiap kisah kegagalan dalam bab ini.
+```diff
+- Menandatangani token menyembunyikan payload-nya dari pembaca
++ Penandatanganan membuktikan asal dan keutuhan — payload tetap dapat dibaca semua orang
+```
 
-Nama-nama algoritma menjadi jelas setelah Anda melihat polanya. `HS256` berarti HMAC — sidik jari berkunci, dihitung dengan satu rahasia bersama — menggunakan fungsi hash SHA-256. Ia *simetris*: rahasia yang sama menandatangani dan memverifikasi, jadi setiap verifikator harus memegang rahasia itu sendiri. `RS256` berarti tanda tangan yang dibuat dengan RSA, sistem *asimetris* dengan dua kunci berbeda: kunci privat yang menandatangani dan dirahasiakan, serta kunci publik yang memverifikasi dan bisa diberikan kepada siapa pun. `ES256` adalah ide asimetris yang sama yang dibangun di atas matematika kurva eliptik alih-alih RSA. Simetris versus asimetris adalah persimpangan terpenting di bab ini: beberapa bencana klasik terjadi tepat di tempat sistem mencampuradukkan keduanya.
+
+Spesifikasi — buku aturan publik, yang disebut RFC — memberi kedua bentuk itu nama. Token bertanda tangan adalah **<mark>JWS</mark>** (JSON Web Signature, RFC 7515), dan ia memiliki tiga segmen yang baru saja Anda temui. Token terenkripsi adalah **JWE** (JSON Web Encryption, RFC 7516), dan ia memiliki *lima* segmen, karena enkripsi memerlukan potongan tambahan: informasi pembungkus kunci dan bahan inisialisasi, istilah yang disinggung kembali secara singkat di bagian pembela. Spesifikasi JWT dasar itu sendiri adalah RFC 7519. Ketika bagian selanjutnya menyebut "daftar periksa RFC 8725", itu adalah dokumen Praktik Terbaik Terkini — buku aturan yang mengumpulkan, di satu tempat, bagaimana verifikator harus berperilaku untuk menghindari setiap kisah kegagalan dalam bab ini.
+
+Nama-nama algoritma menjadi jelas setelah Anda melihat polanya. `HS256` berarti HMAC — sidik jari berkunci, dihitung dengan satu rahasia bersama — menggunakan fungsi hash SHA-256. Ia <mark>simetris</mark>: rahasia yang sama menandatangani dan memverifikasi, jadi setiap verifikator harus memegang rahasia itu sendiri. `RS256` berarti tanda tangan yang dibuat dengan RSA, sistem <mark>asimetris</mark> dengan dua kunci berbeda: kunci privat yang menandatangani dan dirahasiakan, serta kunci publik yang memverifikasi dan bisa diberikan kepada siapa pun. `ES256` adalah ide asimetris yang sama yang dibangun di atas matematika kurva eliptik alih-alih RSA. Simetris versus asimetris adalah persimpangan terpenting di bab ini: beberapa bencana klasik terjadi tepat di tempat sistem mencampuradukkan keduanya.
 
 ## Mendekode token asli dengan tangan
+
+> **Ide besar:** Klaim adalah pernyataan, bukan fakta; apakah klaim itu layak dipercaya bergantung sepenuhnya pada tanda tangannya.
 
 Cukup anatomi — mari membaca satu token. Ini adalah token asli dengan bentuk persis yang dipakai skill, diterbitkan untuk akun uji:
 
@@ -102,16 +130,31 @@ Nama klaim terdaftar — kosakata standar yang didefinisikan RFC — patut ditem
 | `iat` | Issued at | When it was created |
 | `jti` | JWT ID | A unique identifier for this token |
 
-Kolom header punya kosakata kecilnya sendiri. `alg` sudah Anda kenal. `typ` adalah tipe token. `kid`, *ID kunci*, memberi tahu server kunci mana yang dipakai untuk memverifikasi — label yang tampak tak berdosa yang menjadi seluruh kisah serangan nanti. Dan tiga kolom memberi tahu server tempat *mengambil* kunci atau kunci mana yang dibawa token itu sendiri: `jku` (URL kumpulan kunci), `x5u` (URL sertifikat), dan `jwk` (kuncinya sendiri, tertanam). Ingat ketiganya. Token yang tiba membawa kunci verifikasinya sendiri, atau petunjuk untuk mengambilnya, adalah orang asing yang menyerahkan surat rekomendasi yang mereka tulis tentang diri mereka sendiri — dan sebagian server, secara historis, menerima persis hal itu.
+Kolom header punya kosakata kecilnya sendiri. `alg` sudah Anda kenal. `typ` adalah tipe token. `kid`, <mark>ID kunci</mark>, memberi tahu server kunci mana yang dipakai untuk memverifikasi — label yang tampak tak berdosa yang menjadi seluruh kisah serangan nanti. Dan tiga kolom memberi tahu server tempat *mengambil* kunci atau kunci mana yang dibawa token itu sendiri: `jku` (URL kumpulan kunci), `x5u` (URL sertifikat), dan <mark>`jwk`</mark> (kuncinya sendiri, tertanam). Ingat ketiganya. Token yang tiba membawa kunci verifikasinya sendiri, atau petunjuk untuk mengambilnya, adalah orang asing yang menyerahkan surat rekomendasi yang mereka tulis tentang diri mereka sendiri — dan sebagian server, secara historis, menerima persis hal itu.
 
-Fase kerja pertama sang operator mencerminkan apa yang baru saja Anda lakukan, pada skala sedikit lebih besar: buat akun uji pada setiap tingkat hak istimewa yang tersedia, tangkap token asli untuk setiap akun dan setiap tipe token, dekode header dan payload secara lokal, dan catat algoritma, ID kunci, tipe, dan setiap klaim — ditambah masa berlaku, penerbit, dan audiens. Lalu petakan endpoint mana menerima tipe token mana. Belum ada serangan. Anda tidak bisa mengenali penerimaan yang abnormal hingga Anda tahu, dengan tepat, seperti apa keadaan normal.
+> [!TIP]
+> Fase kerja pertama sang operator mencerminkan apa yang baru saja Anda lakukan, pada skala sedikit lebih besar: buat akun uji pada setiap tingkat hak istimewa yang tersedia, tangkap token asli untuk setiap akun dan setiap tipe token, dekode header dan payload secara lokal, dan catat algoritma, ID kunci, tipe, dan setiap klaim — ditambah masa berlaku, penerbit, dan audiens. Lalu petakan endpoint mana menerima tipe token mana. Belum ada serangan. Anda tidak bisa mengenali penerimaan yang abnormal hingga Anda tahu, dengan tepat, seperti apa keadaan normal.
 
 ```mermaid
 flowchart TD
-    A["Mendekode token asli dengan tangan"] --> B["Langkah 1 · Petakan cara server memverifikasi"] --> C["Kisah 1-3 · none, kebingungan, rahasia lemah"] --> D["Kisah 4-6 · kid, kunci bawaan token, tanda tangan tak diperiksa"] --> E["Peta yang lebih luas: layanan, struktur, siklus hidup"] --> F["Sisi pembela"] --> G["Pelaporan dan uji ulang"]
+    A["Mendekode token asli dengan tangan"]
+    B["Langkah 1 · Petakan cara server memverifikasi"]
+    C["Kisah 1-3 · none, kebingungan, rahasia lemah"]
+    D["Kisah 4-6 · kid, kunci sendiri, tanda tangan tak diperiksa"]
+    E["Peta yang lebih luas: layanan, struktur, siklus hidup"]
+    F["Sisi pembela"]
+    G["Pelaporan dan uji ulang"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
 ```
 
 ## Langkah 1 — Petakan cara server memverifikasi, dengan mengubah satu hal dalam satu waktu
+
+> **Ide besar:** Perilaku terima/tolak server adalah peta logika verifikasinya, dan setiap mutasi adalah pasak penelitinya.
 
 Menguji keamanan JWT bersifat metodis alih-alih eksotis, dan fase ini adalah metodenya dalam bentuk paling murni. Sang operator mengirim serangkaian token ke endpoint terlindungi — endpoint yang menolak permintaan tanpa token sah — dan mencatat persis apa yang dilakukan server terhadap masing-masing:
 
@@ -126,11 +169,47 @@ Menguji keamanan JWT bersifat metodis alih-alih eksotis, dan fase ini adalah met
 
 Arah kerja untuk semua yang mengikuti adalah dari yang paling tidak invasif ke yang paling invasif: edit klaim dengan tanda tangan tidak sah terlebih dahulu, lalu token tanpa tanda tangan, lalu token yang ditandatangani ulang, lalu token berkunci penyerang. Setiap mutasi yang diterima mempersempit pemalsuan yang akan bekerja. Dan standar pembuktiannya tidak pernah berubah: dampak dibuktikan hanya dengan akun uji milik Anda, dan satu permintaan palsu yang diterima adalah pembuktian lengkap. Anda berhenti di sana.
 
+```mermaid
+flowchart TD
+    A["Token tiba di endpoint yang dilindungi"]
+    B["Baca header: algoritma dan ID kunci"]
+    C{"Apakah algoritmanya ada di daftar izinkan server?"}
+    D["Tolak: algoritma tidak diizinkan"]
+    E["Muat kunci yang ditetapkan untuk algoritma itu"]
+    F["Hitung ulang tanda tangan atas header.payload"]
+    G{"Apakah tanda tangannya cocok?"}
+    H["Tolak: verifikasi tanda tangan gagal"]
+    I["Validasi setiap klaim: kedaluwarsa, penerbit, audiens, tipe"]
+    J{"Apakah semua klaim lolos?"}
+    K["Tolak: validasi klaim gagal"]
+    L["Terima permintaan"]
+    A --> B
+    B --> C
+    C -->|"tidak"| D
+    C -->|"ya"| E
+    E --> F
+    F --> G
+    G -->|"tidak"| H
+    G -->|"ya"| I
+    I --> J
+    J -->|"tidak"| K
+    J -->|"ya"| L
+```
+
+
 ## Kisah satu — algoritma yang berarti "tanpa tanda tangan": alg=none
+
+> **Ide besar:** Token yang memilih none telah memilih "jangan periksa saya" — dan server yang menghormati pilihan itu menerima apa pun.
 
 Kolom header `alg` ada agar verifikator tahu resep mana yang dipakai untuk memeriksa tanda tangan. Satu nilai dalam registri tidak pernah dimaksudkan untuk penerapan nyata: `none`, yang berarti *tanpa tanda tangan sama sekali* — token meminta untuk dipercaya atas kata-katanya.
 
 Kisah kegagalannya menulis dirinya sendiri. Jika server membaca algoritma dari token — membiarkan token memilih metode verifikasinya sendiri — maka token yang memilih `none` telah memilih "jangan periksa saya." Siapa pun kemudian dapat menulis klaim apa pun yang mereka suka: subjek apa pun, peran apa pun, kedaluwarsa kapan pun, dengan segmen tanda tangan kosong, dan server yang mematuhi pilihan itu menerima semuanya.
+
+```diff
+- Header adalah tempat yang aman untuk mempelajari cara token harus diverifikasi
++ Server menetapkan algoritma dalam konfigurasinya sendiri; token tidak pernah memilih cara ia dinilai
+```
+
 
 Varian yang diuji sang operator, dan apa yang diselidiki masing-masing:
 
@@ -159,13 +238,15 @@ python3 jwt_tool.py "$TOKEN" -X n
 ```
 
 > [!NOTE]
-> Disiplin mode, dalam istilah skill sendiri: `-X a` dan `-X n` mengeluarkan token *kandidat* — mereka tidak mengirimnya. Setiap varian yang dikeluarkan tetap melewati catatan mutasi Anda dan pengiriman satu per satu, karena jwt_tool mengeluarkan beberapa pengodean dan hanya respons per varian yang memberi tahu Anda lapisan pengurai mana yang bereaksi.
+> Disiplin mode, dalam istilah skill sendiri: <kbd>-X a</kbd> dan <kbd>-X n</kbd> mengeluarkan token *kandidat* — mereka tidak mengirimnya. Setiap varian yang dikeluarkan tetap melewati catatan mutasi Anda dan pengiriman satu per satu, karena jwt_tool mengeluarkan beberapa pengodean dan hanya respons per varian yang memberi tahu Anda lapisan pengurai mana yang bereaksi.
 
 ## Kisah dua — kunci publik yang menjadi rahasia: kebingungan RS256 ke HS256
 
+> **Ide besar:** Server telah dibuat memperlakukan nilai yang diterbitkan sebagai rahasia, sehingga siapa pun dapat menandatangani apa pun.
+
 Inilah kegagalan paling mendidik di bab ini, jadi pelan-pelanlah.
 
-Ingat persimpangannya: RS256 bersifat asimetris. Penerbit menandatangani dengan kunci privat yang disimpannya, dan setiap layanan verifikator memakai *kunci publik* — publik justru karena aman dibagikan. Ia diterbitkan, dengan sengaja, di alamat standar: *endpoint JWKS*, `/.well-known/jwks.json`, di mana JWKS (JSON Web Key Set) hanyalah daftar kunci verifikasi yang diterbitkan dalam bentuk JSON. Siapa pun boleh mengambilnya. Itulah rancangannya, dan rancangan itu sehat.
+Ingat persimpangannya: RS256 bersifat asimetris. Penerbit menandatangani dengan kunci privat yang disimpannya, dan setiap layanan verifikator memakai *kunci publik* — publik justru karena aman dibagikan. Ia diterbitkan, dengan sengaja, di alamat standar: <mark>endpoint JWKS</mark>, `/.well-known/jwks.json`, di mana JWKS (JSON Web Key Set) hanyalah daftar kunci verifikasi yang diterbitkan dalam bentuk JSON. Siapa pun boleh mengambilnya. Itulah rancangannya, dan rancangan itu sehat.
 
 HS256 bersifat simetris: satu rahasia bersama menandatangani sekaligus memverifikasi.
 
@@ -181,7 +262,8 @@ Pengujiannya, langkah demi langkah:
 | 4 | Submit to a protected endpoint | Acceptance proves key-type confusion |
 | 5 | Vary key formatting (PEM with/without headers, trailing newline) | Identifies the exact library behaviour |
 
-Langkah 2 layak mendapat paragrafnya sendiri, karena di situlah penguji jujur keliru menyimpulkan "tidak rentan." Kunci publik RSA dapat ditulis dalam beberapa format byte: blok PEM — bentuk teks dengan baris header dan footer `-----BEGIN PUBLIC KEY-----` — persis sebagaimana diterbitkan, dengan atau tanpa baris baru terakhirnya; dengan karakter akhir baris berbeda; sebagai isi base64 mentah tanpa header atau footer; atau sebagai DER, bentuk biner dari struktur yang sama. HMAC tidak peduli pada struktur apa pun ini — ia memperlakukan rahasianya sebagai tumpukan byte buram — sehingga serangan hanya bekerja jika tumpukan yang Anda pakai untuk menandatangani *byte demi byte sama* dengan tumpukan yang dihasilkan pemuat kunci server. Skill meresepkan mencoba enam format, berurutan, masing-masing sebagai mutasi tercatat terpisah: PEM persis sebagaimana diterbitkan; yang sama dengan baris baru terakhir dicabut; yang sama dengan akhir baris CRLF; isi base64 mentah; byte DER dari SubjectPublicKeyInfo (dapat diperoleh dengan `openssl pkey -pubin -in pub.pem -outform DER`); dan, jika server mengekspos kunci sebagai JWK, serialisasi persis yang akan dibangun ulang oleh pemuatnya. jwt_tool mengotomatiskan upaya itu dengan berkas kunci publik target:
+> [!WARNING]
+> Langkah 2 layak mendapat paragrafnya sendiri, karena di situlah penguji jujur keliru menyimpulkan "tidak rentan." Kunci publik RSA dapat ditulis dalam beberapa format byte: blok PEM — bentuk teks dengan baris header dan footer `-----BEGIN PUBLIC KEY-----` — persis sebagaimana diterbitkan, dengan atau tanpa baris baru terakhirnya; dengan karakter akhir baris berbeda; sebagai isi base64 mentah tanpa header atau footer; atau sebagai DER, bentuk biner dari struktur yang sama. HMAC tidak peduli pada struktur apa pun ini — ia memperlakukan rahasianya sebagai tumpukan byte buram — sehingga serangan hanya bekerja jika tumpukan yang Anda pakai untuk menandatangani *byte demi byte sama* dengan tumpukan yang dihasilkan pemuat kunci server. Skill meresepkan mencoba enam format, berurutan, masing-masing sebagai mutasi tercatat terpisah: PEM persis sebagaimana diterbitkan; yang sama dengan baris baru terakhir dicabut; yang sama dengan akhir baris CRLF; isi base64 mentah; byte DER dari SubjectPublicKeyInfo (dapat diperoleh dengan `openssl pkey -pubin -in pub.pem -outform DER`); dan, jika server mengekspos kunci sebagai JWK, serialisasi persis yang akan dibangun ulang oleh pemuatnya. jwt_tool mengotomatiskan upaya itu dengan berkas kunci publik target:
 
 ```bash
 # Exploit: key confusion (RS->HS) — needs the target's public key file
@@ -199,13 +281,15 @@ Dan analisis kegagalannya, dinyatakan dengan kejujuran yang dituntut skill: jika
 | Server pins the algorithm in configuration | Low | Correct defence; record as a negative |
 | Separate keys per algorithm enforced by key ID | Low | kid binding to key type defeats confusion |
 
-Akar penyebabnya, disebutkan oleh RFC 8725 bagian 3.1 dan 3.2: verifikator harus memakai daftar izinkan algoritma yang eksplisit dan tidak boleh membiarkan token memilih di antara tipe kunci. Setiap kisah di bagian berikutnya adalah cara berbeda menyelundupkan pengaruh yang sama itu — token memilih bagaimana ia akan dinilai — melewati verifikator yang hanya tampak patuh.
+Akar penyebabnya, disebutkan oleh RFC 8725 bagian 3.1 dan 3.2: verifikator harus memakai <mark>daftar izinkan</mark> algoritma yang eksplisit dan tidak boleh membiarkan token memilih di antara tipe kunci. Setiap kisah di bagian berikutnya adalah cara berbeda menyelundupkan pengaruh yang sama itu — token memilih bagaimana ia akan dinilai — melewati verifikator yang hanya tampak patuh.
 
 ## Kisah tiga — rahasia yang bisa ditebak: pemecahan rahasia lemah
 
+> **Ide besar:** Pemecahan berhasil melawan asal-usul, bukan melawan entropi.
+
 Kembali ke token yang kita dekode. Ia adalah HS256: satu rahasia bersama menandatangani dan memverifikasi. Rancangan itu sah — banyak sistem memakainya dengan baik — tetapi ia memusatkan seluruh keamanan pada satu pertanyaan: *seberapa kuat rahasianya?*
 
-Jika rahasianya adalah nilai panjang yang dihasilkan secara acak, jawabannya adalah "cukup kuat sehingga menebak tidak ada harapan." Jika rahasianya adalah kata yang dipilih manusia — nama produk, nilai contoh dari tutorial, kata `secret` itu sendiri — maka siapa pun yang memegang satu token asli dapat memainkan permainan menebak luring, dan permainan itu berat sebelah menguntungkan penebak. Inilah sebabnya. Tanda tangan adalah sidik jari dari `header.payload` di bawah rahasia itu. Diberi token asli, penebak dapat mengambil rahasia kandidat, menghitung ulang sidik jari di mesin mereka sendiri, dan membandingkan. Cocok: rahasia ditemukan, dan ia kini dapat menandatangani *apa pun*. Tidak cocok: tebak lagi. Server tidak pernah terlibat, jadi tidak ada yang tercatat, tidak ada yang dibatasi lajunya, dan jutaan kandidat dapat dicoba. Itulah yang dibeli penyerang dengan kata "luring", dan itulah sebabnya pertahanannya adalah entropi — keacakan yang sesungguhnya — alih-alih kewaspadaan.
+Jika rahasianya adalah nilai panjang yang dihasilkan secara acak, jawabannya adalah "cukup kuat sehingga menebak tidak ada harapan." Jika rahasianya adalah kata yang dipilih manusia — nama produk, nilai contoh dari tutorial, kata `secret` itu sendiri — maka siapa pun yang memegang satu token asli dapat memainkan permainan menebak luring, dan permainan itu berat sebelah menguntungkan penebak. Inilah sebabnya. Tanda tangan adalah sidik jari dari `header.payload` di bawah rahasia itu. Diberi token asli, penebak dapat mengambil rahasia kandidat, menghitung ulang sidik jari di mesin mereka sendiri, dan membandingkan. Cocok: rahasia ditemukan, dan ia kini dapat menandatangani *apa pun*. Tidak cocok: tebak lagi. Server tidak pernah terlibat, jadi tidak ada yang tercatat, tidak ada yang dibatasi lajunya, dan jutaan kandidat dapat dicoba. Itulah yang dibeli penyerang dengan kata "<mark>luring</mark>", dan itulah sebabnya pertahanannya adalah <mark>entropi</mark> — keacakan yang sesungguhnya — alih-alih kewaspadaan.
 
 > [!WARNING]
 > Metode sang operator, berurutan. Pertama, daftar pendek rahasia bawaan dan yang terdokumentasi vendor — sedikit dan murah untuk diuji. Lalu rahasia yang diturunkan dari target: nama produk, nama perusahaan, hostname, nilai yang terlihat di konfigurasi publik atau pesan kesalahan. Lalu serangan kamus sungguhan, dibatasi waktu, dengan daftar kata sandi standar. Dan sepanjang itu, satu kebiasaan verifikasi: sebelum mempercayai penyiapannya, pastikan ia memulihkan rahasia yang Anda kendalikan, pada token yang Anda buat sendiri. Berkas masukan yang salah kode gagal diam-diam sebagai "tidak ada hasil", dan kegagalan diam tampak persis seperti rahasia yang kuat.
@@ -221,7 +305,7 @@ Dari mana rahasia lemah sebenarnya berasal — tabel asal-usul yang menjadi dasa
 | Target-derived | Product name, company name, hostname, project codename, with year/case/suffix mutations | Engagement knowledge; feed through hashcat rules rather than by hand |
 | Cross-environment reuse | The staging secret, obtained legitimately from a staging token in scope, tried against production | Your own staging test accounts |
 
-Pemecahan berhasil melawan asal-usul, bukan melawan entropi — kalimat itu adalah bagian ini dalam bentuk mini. Peralatan yang diresepkan skill adalah hashcat, alat pemulihan kata sandi standar, yang mode 16500-nya didedikasikan untuk JWT: ia mengambil token lengkap sebagai masukannya dan menguji rahasia kandidat dengan menghitung ulang HMAC dan membandingkan tanda tangan, menangani HS256, HS384, dan HS512 secara otomatis berdasarkan panjang tanda tangan.
+Pemecahan berhasil melawan asal-usul, bukan melawan entropi — kalimat itu adalah bagian ini dalam bentuk mini. Peralatan yang diresepkan skill adalah hashcat, alat pemulihan kata sandi standar, yang mode <kbd>16500</kbd>-nya didedikasikan untuk JWT: ia mengambil token lengkap sebagai masukannya dan menguji rahasia kandidat dengan menghitung ulang HMAC dan membandingkan tanda tangan, menangani HS256, HS384, dan HS512 secara otomatis berdasarkan panjang tanda tangan.
 
 ```bash
 # One genuine captured token per line in the hash file
@@ -267,6 +351,8 @@ Catat kategori sumber rahasia dalam laporan — "rahasianya adalah bawaan contoh
 
 ## Kisah empat — label yang memilih kunci: injeksi kid
 
+> **Ide besar:** Penyerang tidak lagi memilih kunci — mereka memprogram pencariannya.
+
 Header `kid` — ID kunci — ada agar server yang memegang beberapa kunci dapat memilih yang benar. Dengan sendirinya ia adalah label. Bahayanya ada pada cara label itu *dipakai*: pencarian kunci diimplementasikan dengan apa pun yang dimudahkan tumpukan — kueri basis data, jalur berkas, pencarian peta, kadang perintah shell pada peralatan lawas — dan jika label penyerang mengalir ke mesin itu tanpa disanitasi, penyerang tidak lagi memilih kunci. Mereka memprogram pencariannya.
 
 **Injeksi SQL melalui kid.** Jika pencarian dibangun dengan menempelkan label ke kueri basis data — pada dasarnya, "pilih kunci yang ID-nya adalah '<kid>'" — maka kid yang membawa tata bahasa SQL dapat menulis ulang kueri sehingga basis data mengembalikan string yang dipilih penyerang sebagai kunci verifikasi:
@@ -281,7 +367,8 @@ Penyerang kemudian menandatangani token dengan string persis itu sebagai rahasia
 
 **Injeksi perintah melalui kid.** Jarang pada tumpukan modern, hadir pada pembungkus shell dan skrip pengambilan kunci lawas: nilai kid yang mengandung `;`, `$(...)`, atau penanda backtick — ejaan yang membuat shell menjalankan perintah kedua. Standar pembuktiannya hanyalah perbedaan waktu atau kesalahan, atau pencarian out-of-band ke domain yang Anda kendalikan. Berhenti pada sinyal pertama.
 
-**Kejanggalan jalan cadangan.** Pada tumpukan bertipe longgar, nilai kid seperti `__proto__`, string kosong, atau non-string JSON — angka, larik, objek di header tempat string seharusnya berada — dapat mengenai cabang cadangan: kunci bawaan, kunci pertama dalam kumpulan, atau tanpa kunci sama sekali dengan verifikasi dilewati. Kirim masing-masing sebagai mutasinya sendiri dan catat cabang mana yang disiratkan pesan kesalahan.
+> [!NOTE]
+> **Kejanggalan jalan cadangan.** Pada tumpukan bertipe longgar, nilai kid seperti `__proto__`, string kosong, atau non-string JSON — angka, larik, objek di header tempat string seharusnya berada — dapat mengenai cabang cadangan: kunci bawaan, kunci pertama dalam kumpulan, atau tanpa kunci sama sekali dengan verifikasi dilewati. Kirim masing-masing sebagai mutasinya sendiri dan catat cabang mana yang disiratkan pesan kesalahan.
 
 Tabel ringkasnya, pada tingkat pembuktian:
 
@@ -297,6 +384,8 @@ Tabel ringkasnya, pada tingkat pembuktian:
 Akar penyebabnya, sekali lagi, adalah kepercayaan pada kolom header yang dikendalikan penyerang. `kid` menjangkau lebih banyak tempat pembuangan — lebih banyak jenis mesin — daripada kolom header mana pun, itulah sebabnya skill mengujinya bahkan ketika pengujian algoritma kembali bersih. Melewatkan kid karena `none` gagal adalah salah satu kesalahan klasik dalam pekerjaan ini.
 
 ## Kisah lima — token yang membawa kuncinya sendiri: jwk, jku, x5u, x5c
+
+> **Ide besar:** Verifikator memeriksa token terhadap kunci yang dipasok token itu sendiri — pernyataan keaslian yang ditandatangani sendiri.
 
 Keluarga kebingungan mencapai bentuknya yang paling murni di sini. Empat parameter header membiarkan token memengaruhi *dari mana kunci verifikasinya berasal*:
 
@@ -328,7 +417,8 @@ Disiplin pembuktian untuk keluarga ini: gunakan pasangan kunci baru yang dibuat 
 python3 jwt_tool.py "$TOKEN" -I -pc sub -pv test-acct-02 -pc role -pv admin -S hs256 -p 'lab-secret'
 ```
 
-Dan bahkan ketika substitusi kunci itu sendiri gagal — kunci yang diambil ditolak karena `kid` tidak cocok, atau validasi rantai sertifikat berjalan — *pengambilan* itu sendiri masih bisa menjadi temuan. Verifikator yang mengambil URL arbitrer dari header token dapat diarahkan ke alamat internal dalam lingkungan yang secara eksplisit dalam ruang lingkup — endpoint metadata cloud, port administrasi internal — mengubah pemeriksaan JWT menjadi primitif pemalsuan permintaan sisi server, cara membuat server mengirim permintaan yang tidak bisa dikirim penyerang secara langsung. Catat setiap pengambilan yang diterima server Anda; laporan menggambarkan orakel itu dengan jujur, entah pemalsuannya selesai atau tidak.
+> [!WARNING]
+> Dan bahkan ketika substitusi kunci itu sendiri gagal — kunci yang diambil ditolak karena `kid` tidak cocok, atau validasi rantai sertifikat berjalan — *pengambilan* itu sendiri masih bisa menjadi temuan. Verifikator yang mengambil URL arbitrer dari header token dapat diarahkan ke alamat internal dalam lingkungan yang secara eksplisit dalam ruang lingkup — endpoint metadata cloud, port administrasi internal — mengubah pemeriksaan JWT menjadi primitif pemalsuan permintaan sisi server, cara membuat server mengirim permintaan yang tidak bisa dikirim penyerang secara langsung. Catat setiap pengambilan yang diterima server Anda; laporan menggambarkan orakel itu dengan jujur, entah pemalsuannya selesai atau tidak.
 
 Varian `x5c` mencerminkan `jwk` tertanam dengan satu perangkap format: sertifikat dalam `x5c` adalah base64 — base64 standar, *bukan* base64url — dari sertifikat DER, menurut RFC 7515. Hasilkan sertifikat bertanda tangan sendiri untuk kunci Anda, tempatkan di `x5c`, tandatangani dengan kunci privat. Ia berhasil hanya jika verifikator mengekstrak kunci publik dari sertifikat daun tanpa memvalidasi rantai ke akar tepercaya — tetapi persis itulah yang secara historis dilakukan beberapa pembantu pustaka "ambil kunci dari header", karena `x5c` tampak berwibawa. Uji baik daun bertanda tangan sendiri maupun daun di bawah otoritas sertifikat terbitan sendiri yang Anda buat; penerimaan salah satunya adalah pembobolan penuh, dan penerimaan varian rantai tetapi bukan daun memberi tahu Anda logika rantai parsial ada.
 
@@ -346,6 +436,8 @@ python3 jwt_tool.py "$TOKEN"
 ```
 
 ## Kisah enam — tanda tangan yang tidak diperiksa siapa pun: bug verifikasi dan pengutak-atikan klaim
+
+> **Ide besar:** Uji satu klaim per token, dan matriksnya memberi tahu Anda persis klaim mana yang tidak pernah diperiksa server.
 
 Sebagian verifikator gagal tanpa tipu daya header sama sekali: kode verifikasinya sendiri yang salah. Ini diuji sebagai mutasi polos atas token asli, sebelum mengasumsikan rute eksotis diperlukan:
 
@@ -365,7 +457,7 @@ Sebagian verifikator gagal tanpa tipu daya header sama sekali: kode verifikasiny
 
 Dua catatan pola pustaka dari skill, dijelaskan berdasarkan mekanisme alih-alih panji versi. Di ekosistem Node, pola kegagalan yang bertahan lama adalah aplikasi memanggil fungsi verifikasi tanpa opsi yang mengunci algoritma yang diizinkan, membiarkan header token mengendalikan verifikasi — memungkinkan baik `none` (pada versi sangat lama) maupun kebingungan RS→HS. Dan untuk token kurva eliptik (`ES256`), selalu uji tanda tangan serba nol — pengodean base64url dari 64 byte nol — karena kelas cacat yang dipopulerkan CVE-2022-21449, masalah "Psychic Signatures" pada verifikasi ECDSA Java, di mana tanda tangan yang kedua komponennya nol terverifikasi sebagai sah untuk kunci mana pun karena implementasi gagal memeriksa rentangnya. Verifikator ECDSA mana pun yang melewatkan pemeriksaan rentang jatuh pada tanda tangan yang bisa Anda susun tanpa kunci sama sekali.
 
-Penyelidikan kesesuaian yang terkait: RFC 7515 mengharuskan verifikator menolak token yang header `crit`-nya — daftar ekstensi *kritis* yang harus dipahami untuk memproses token — menyebutkan ekstensi yang tidak mereka pahami. Verifikator yang tidak pernah bereaksi terhadap `crit` sama sekali tidak patuh dan patut ditandai bahkan tanpa pembobolan penuh.
+Penyelidikan kesesuaian yang terkait: RFC 7515 mengharuskan verifikator menolak token yang header <mark>`crit`</mark>-nya — daftar ekstensi *kritis* yang harus dipahami untuk memproses token — menyebutkan ekstensi yang tidak mereka pahami. Verifikator yang tidak pernah bereaksi terhadap `crit` sama sekali tidak patuh dan patut ditandai bahkan tanpa pembobolan penuh.
 
 **Pengutak-atikan klaim** adalah tempat semua ini menjadi dampak. Kegagalan tanda tangan memblokir edit klaim yang naif, jadi pengujian klaim entah mengikuti pemalsuan yang bekerja — rahasia yang terpecahkan, kebingungan, kunci tertanam yang diterima — atau mereka mengungkapkan bahwa verifikasi tanda tangan tidak ada. Disiplinnya adalah satu klaim per token: token multi-edit yang ditolak tidak memberi tahu Anda apa-apa, sedangkan matriks per klaim memberi tahu Anda persis klaim mana yang tidak pernah diperiksa server.
 
@@ -388,21 +480,26 @@ Urutan pembuktian untuk dampak, begitu jalur penandatanganan mana pun bekerja: p
 
 ## Peta yang lebih luas: kebingungan lintas layanan, serangan struktur, dan siklus hidup token
 
+> **Ide besar:** Validator terlemah dalam armada menentukan keamanan nyata semuanya.
+
 Token palsu bukanlah satu-satunya bentuk kegagalan. Tiga keluarga lanjutan melengkapi peta sang operator, dan masing-masing diuji dengan token asli dan kesabaran sama besarnya dengan pemalsuan.
 
-**Kebingungan lintas layanan dan penerbit.** Sistem jarang punya satu verifikator; mereka punya banyak, dan mereka menyimpang. Token dari aplikasi saudara bernilai rendah yang berbagi penerbit yang sama mungkin diterima API bernilai tinggi karena audiens tidak pernah diperiksa. Token dari lingkungan staging mungkin diterima di produksi karena kunci dan konfigurasi penerbit yang sama disalin melintasi keduanya. Token ID OIDC — token yang dimaksudkan membuktikan identitas kepada *klien* — mungkin diterima API sebagai token akses karena tipe dan audiens sama-sama tidak diperiksa. Token penyegaran yang diputar ulang sesudah rotasi mungkin mencetak token baru lagi, karena rotasi terjadi tanpa deteksi penggunaan ulang. Dan token asli yang dipakai sesudah perubahan kata sandi, atau sesudah keluar, mungkin begitu saja terus bekerja hingga kedaluwarsa, karena validasi tanpa keadaan tidak punya pencabutan dan tidak punya pemeriksaan versi: "keluar" bersifat kosmetik bagi token semacam itu. Setiap varian adalah pengujiannya sendiri, dengan sinyalnya sendiri, dan verifikator terlemah dalam armada menentukan keamanan nyata mereka semua.
+**Kebingungan lintas layanan dan penerbit.** Sistem jarang punya satu verifikator; mereka punya banyak, dan mereka menyimpang. Token dari aplikasi saudara bernilai rendah yang berbagi penerbit yang sama mungkin diterima API bernilai tinggi karena audiens tidak pernah diperiksa. Token dari lingkungan staging mungkin diterima di produksi karena kunci dan konfigurasi penerbit yang sama disalin melintasi keduanya. Token ID OIDC — token yang dimaksudkan membuktikan identitas kepada *klien* — mungkin diterima API sebagai token akses karena tipe dan audiens sama-sama tidak diperiksa. Token penyegaran yang diputar ulang sesudah rotasi mungkin mencetak token baru lagi, karena rotasi terjadi tanpa deteksi penggunaan ulang. Dan token asli yang dipakai sesudah perubahan kata sandi, atau sesudah keluar, mungkin begitu saja terus bekerja hingga kedaluwarsa, karena validasi tanpa keadaan tidak punya <mark>pencabutan</mark> dan tidak punya pemeriksaan versi: "keluar" bersifat kosmetik bagi token semacam itu. Setiap varian adalah pengujiannya sendiri, dengan sinyalnya sendiri, dan verifikator terlemah dalam armada menentukan keamanan nyata mereka semua.
 
-**Serangan struktur.** Ini menargetkan lapisan *di sekitar* tanda tangan — penguraian dan penanganan klaim — dan paling penting dalam sistem multikomponen di mana gerbang dan aplikasi membaca token yang sama dengan pengurai berbeda. Objek JSON dengan kunci ganda adalah kasus lambangnya: format mengizinkan penulisan mereka, pengurai tidak sepakat apakah nilai pertama atau terakhir yang menang, dan payload yang membawa klaim yang sama dua kali bisa menjadi dua identitas berbeda bagi dua komponen berbeda — sementara tanda tangan, jika Anda memegang jalur penandatanganan yang bekerja, mencakup byte mentah yang diverifikasi kedua pengurai. Kebingungan tipe adalah saudaranya: klaim `role` sebagai string versus larik versus objek; klaim `aud` yang diperiksa dengan uji "mengandung" yang menerima nilai yang sekadar *mengandung* audiens yang diharapkan sebagai substring; klaim `exp` yang dikirim sebagai string, yang tidak pernah dievaluasi sebagian perbandingan sebagai angka sama sekali. Masing-masing diuji dengan menandatangani bentuk cacat itu dan memperhatikan komponen mana bertindak atas bacaan mana; hasil yang terbelah — satu komponen mencatat satu identitas sementara yang lain melayani data milik yang lain — adalah temuan diferensial pengurai bahkan jika tidak ada komponen yang "salah" sendirian.
+**Serangan struktur.** Ini menargetkan lapisan *di sekitar* tanda tangan — penguraian dan penanganan klaim — dan paling penting dalam sistem multikomponen di mana gerbang dan aplikasi membaca token yang sama dengan pengurai berbeda. Objek JSON dengan kunci ganda adalah kasus lambangnya: format mengizinkan penulisan mereka, pengurai tidak sepakat apakah nilai pertama atau terakhir yang menang, dan payload yang membawa klaim yang sama dua kali bisa menjadi dua identitas berbeda bagi dua komponen berbeda — sementara tanda tangan, jika Anda memegang jalur penandatanganan yang bekerja, mencakup byte mentah yang diverifikasi kedua pengurai. Kebingungan tipe adalah saudaranya: klaim `role` sebagai string versus larik versus objek; klaim `aud` yang diperiksa dengan uji "mengandung" yang menerima nilai yang sekadar *mengandung* audiens yang diharapkan sebagai substring; klaim `exp` yang dikirim sebagai string, yang tidak pernah dievaluasi sebagian perbandingan sebagai angka sama sekali. Masing-masing diuji dengan menandatangani bentuk cacat itu dan memperhatikan komponen mana bertindak atas bacaan mana; hasil yang terbelah — satu komponen mencatat satu identitas sementara yang lain melayani data milik yang lain — adalah temuan <mark>diferensial pengurai</mark> bahkan jika tidak ada komponen yang "salah" sendirian.
 
-**Token terenkripsi, secara singkat dan jujur.** Token JWE — lima segmen, terenkripsi alih-alih bertanda tangan — menggeser tujuan dari memalsukan tanda tangan menjadi mendekripsi isi, atau membuat server mendekripsi isi pilihan penyerang dan berperilaku berbeda secara teramati. Kelas surveinya: orakel bantalan RSA1_5 lawas, di mana kesalahan yang dapat dibedakan antara "bantalan tidak sah" dan "bantalan sah, kegagalan berikutnya" membiarkan kueri adaptif memulihkan kunci enkripsi (laporkan orakelnya; dekripsi penuh adalah demonstrasi lab, bukan kebutuhan lapangan); penyalahgunaan parameter PBES2, di mana jumlah iterasi yang dipasok token dapat memaksa server membakar CPU per upaya verifikasi (satu token dengan jumlah yang dinaikkan sedang dan pengukuran latensi membuktikan parameter itu dihormati dan tidak dibatasi — jangan pernah nilai skala produksi di luar lab); penurunan algoritma yang memperkenalkan kembali pembungkus kunci yang lebih lemah; dan kompresi yang diterapkan sebelum enkripsi tanpa batas ukuran. Disiplin batas: menetapkan bahwa orakel *ada*, dengan beberapa lusin permintaan terklasifikasi, adalah hasil penilaian yang diserahkan.
+**Token terenkripsi, secara singkat dan jujur.** Token JWE — lima segmen, terenkripsi alih-alih bertanda tangan — menggeser tujuan dari memalsukan tanda tangan menjadi mendekripsi isi, atau membuat server mendekripsi isi pilihan penyerang dan berperilaku berbeda secara teramati. Kelas surveinya: <mark>orakel bantalan</mark> RSA1_5 lawas, di mana kesalahan yang dapat dibedakan antara "bantalan tidak sah" dan "bantalan sah, kegagalan berikutnya" membiarkan kueri adaptif memulihkan kunci enkripsi (laporkan orakelnya; dekripsi penuh adalah demonstrasi lab, bukan kebutuhan lapangan); penyalahgunaan parameter PBES2, di mana jumlah iterasi yang dipasok token dapat memaksa server membakar CPU per upaya verifikasi (satu token dengan jumlah yang dinaikkan sedang dan pengukuran latensi membuktikan parameter itu dihormati dan tidak dibatasi — jangan pernah nilai skala produksi di luar lab); penurunan algoritma yang memperkenalkan kembali pembungkus kunci yang lebih lemah; dan kompresi yang diterapkan sebelum enkripsi tanpa batas ukuran. Disiplin batas: menetapkan bahwa orakel *ada*, dengan beberapa lusin permintaan terklasifikasi, adalah hasil penilaian yang diserahkan.
 
-**Siklus hidup di sekitar token.** Token yang terverifikasi sempurna tetap dapat disalahgunakan jika siklus hidupnya rusak — tanpa pemalsuan sama sekali. Pengujiannya: hadirkan token asli sesudah kedaluwarsanya, dan di setiap layanan saudara, karena validasi berbeda per layanan; pakai token penyegaran yang sama dua kali, lalu putar ulang yang *lama* sesudah rotasi, karena sistem yang sehat mendeteksi penggunaan ulang dan mencabut seluruh keluarga token; hadirkan token penyegaran dan akses di tempat masing-masing secara bertukar; dan pakai token sesudah keluar dan sesudah perubahan kata sandi. Dua penyalahgunaan harus tetap dibedakan dalam laporan karena perbaikannya berbeda: *sidejacking* adalah mencuri token yang secara sah dipegang korban (pertahanan: kebersihan transportasi dan penyimpanan, masa berlaku pendek, pengikatan pengirim), sedangkan *fiksasi* adalah menanamkan token yang sudah diketahui penyerang ke aliran korban (pertahanan: selalu cetak token baru di sisi server saat autentikasi, jangan pernah terima pengidentifikasi token yang dipasok klien). Mencampurkan keduanya menghasilkan saran perbaikan yang tidak memperbaiki keduanya.
+> [!IMPORTANT]
+> **Siklus hidup di sekitar token.** Token yang terverifikasi sempurna tetap dapat disalahgunakan jika siklus hidupnya rusak — tanpa pemalsuan sama sekali. Pengujiannya: hadirkan token asli sesudah kedaluwarsanya, dan di setiap layanan saudara, karena validasi berbeda per layanan; pakai token penyegaran yang sama dua kali, lalu putar ulang yang *lama* sesudah rotasi, karena sistem yang sehat mendeteksi penggunaan ulang dan mencabut seluruh keluarga token; hadirkan token penyegaran dan akses di tempat masing-masing secara bertukar; dan pakai token sesudah keluar dan sesudah perubahan kata sandi. Dua penyalahgunaan harus tetap dibedakan dalam laporan karena perbaikannya berbeda: <mark>sidejacking</mark> adalah mencuri token yang secara sah dipegang korban (pertahanan: kebersihan transportasi dan penyimpanan, masa berlaku pendek, pengikatan pengirim), sedangkan <mark>fiksasi</mark> adalah menanamkan token yang sudah diketahui penyerang ke aliran korban (pertahanan: selalu cetak token baru di sisi server saat autentikasi, jangan pernah terima pengidentifikasi token yang dipasok klien). Mencampurkan keduanya menghasilkan saran perbaikan yang tidak memperbaiki keduanya.
 
 **Manajemen kunci, dinilai sebagai alur kerjanya sendiri.** Pemalsuan adalah satu jalan masuk; infrastruktur kunci adalah jalan lainnya. Sang operator mengambil JWKS dan dokumen penemuan OpenID dan membandingkannya: apakah lokasi kunci yang diiklankan cocok dengan tempat kunci sebenarnya tinggal, dan bisakah dokumen penemuan basi menunjuk ke host yang dinonaktifkan dan dapat didaftarkan ulang — pengambilalihan akar kepercayaan penandatanganan itu sendiri? Mereka memeriksa kunci tanpa `kid`, nilai `kid` ganda di bahan kunci berbeda, dan kunci yang penggunaan dinyatakannya salah; mereka mengukur berapa lama verifikator menyimpan kumpulan kunci di tembolok, karena peralihan dan pencabutan sama-sama tertinggal sebesar masa hidup tembolok itu; dan selama peralihan mereka menguji apakah kunci yang dipensiunkan tetap diterima lama sesudah penggantinya diterbitkan — kunci pensiun yang tidak pernah meninggalkan kumpulan adalah pintu kedua permanen, dan jika ia dipensiunkan *karena* dugaan kompromi, ia adalah temuannya. Pertanyaan asal-usul untuk laporan: di mana kunci privat tinggal, siapa yang bisa membacanya, apakah kunci yang sama dipakai bersama lintas lingkungan atau produk saudara, dan adakah rotasi terdokumentasi yang pernah benar-benar dijalankan? Kunci yang tidak pernah dirotasi sejak commit pertama proyek adalah temuan bahkan ketika tidak ada pemalsuan yang berhasil.
 
 **Data sensitif dalam token.** Terakhir, temuan tenang yang tidak memerlukan pemalsuan sama sekali. Karena payload dapat dibaca berdasarkan rancangan, apa pun yang ditempatkan di dalamnya terpapar kepada siapa pun yang bisa membaca token — termasuk log, peramban, dan jalur analitik. Data pribadi (email, telepon, nama lengkap, alamat), pengidentifikasi internal, daftar izin lengkap, dan yang terburuk rahasia itu sendiri — kunci API, rahasia sesi, bendera reset — semuanya mengubah pencurian token menjadi pencurian kredensial dan mengajarkan model hak istimewa kepada penyerang. Pengiriman dan penyimpanan memperburuknya: token di URL bocor ke log dan perujuk, token di penyimpanan lokal peramban dapat dibaca skrip mana pun di origin itu, dan token tanpa kedaluwarsa mengubah kebocoran apa pun menjadi kredensial permanen. Laporkan ini sebagaimana adanya — temuan paparan — secara terpisah dari temuan pemalsuan mana pun, dan jangan pernah menggelembungkan kemampuan mendekode semata menjadi kerentanan.
 
 ## Peralatan sang operator, dan skrip pemeriksaan
+
+> **Ide besar:** Catatan mutasi adalah yang mengubah "rasanya saya mengirim sesuatu seperti itu" menjadi reproduksi yang dapat dijalankan ulang peninjau.
 
 Peralatan dalam pekerjaan ini biasa saja; disiplin di sekitarnyalah kerajinannya. Di terminal — jendela perintah teks saja — sang operator menyimpan: one-liner dekode base64url lokal (base64 dengan terjemahan aman-URL dan bantalan dipulihkan) untuk pemeriksaan header dan payload tanpa situs pihak ketiga; `jq`, alat kecil yang mencetak JSON terdekode dengan rapi dan membedakan klaim asli dari klaim termutasi; `openssl`, untuk menghasilkan pasangan kunci uji, memeriksa sertifikat dan kunci publik, dan menghasilkan tanda tangan HMAC dan RSA dengan tangan; pustaka JWT lokal dalam bahasa skrip untuk menyusun varian token yang tepat — header khusus, byte kunci mentah, kecacatan bentuk yang disengaja; hashcat atau John the Ripper dalam mode HMAC-SHA256 untuk pemecahan luring yang dibatasi waktu pada Kisah tiga, dijalankan secara lokal; dan server HTTP kecil lokal, atau host statis mana pun yang Anda kendalikan, untuk meng-hosting JWKS uji selama pengujian `jku` dan `x5u`, dengan pencatatan akses diaktifkan — catatan itu menjadi bukti pengambilan yang diandalkan Kisah lima.
 
@@ -464,6 +561,8 @@ Catatan itu terasa seperti birokrasi selagi Anda menyimpannya dan seperti emas s
 
 ## Sisi pembela: pencegahan dan deteksi, kegagalan demi kegagalan
 
+> **Ide besar:** Server, bukan token, yang memutuskan bagaimana token dinilai.
+
 Setiap kisah di atas punya kendali spesifik yang menutupnya. "Pakai pustaka yang terpelihara" adalah prasyarat, tidak pernah keseluruhan perbaikan. Pemetaan yang diresepkan skill untuk bagian perbaikan laporan:
 
 | Attack class | Detection signal in logs/telemetry | Defence (specific) |
@@ -494,11 +593,15 @@ Catatan pertahanan, yang dikumpulkan menjadi kebiasaan sederhana, mengatakan hal
 
 ## Pelaporan, uji ulang, dan kesalahan yang membatalkan pekerjaan baik
 
+> **Ide besar:** Satu permintaan palsu yang diterima adalah pembuktian lengkap — meniru pengguna nyata, padahal akun uji membuktikan cacat yang sama, adalah kesalahan klasiknya.
+
 Temuan JWT distrukturkan sebagai Bukti → Temuan → Jalur. Buktinya adalah header dan payload terdekode dari token asli, disamarkan untuk menunjukkan struktur tanpa mengekspos kredensial yang hidup; catatan mutasi, setiap varian dengan endpoint dan responsnya; dan respons berpasangan yang bersama-sama membuktikan celah — token asli diterima, token rusak ditolak, token palsu diterima. Untuk rahasia yang terpecahkan, bukti mencatat tipe token, kategori daftar kata, dan waktu pemecahan, dengan rahasianya sendiri ditangani menurut aturan data. Untuk temuan `jku` atau `x5u`, buktinya adalah catatan server Anda yang menunjukkan target mengambil kumpulan kunci Anda. Temuan menyebutkan kegagalan verifikasi yang persis — algoritma tidak dikunci, kebingungan tipe kunci, sumber kunci yang dikendalikan penyerang, rahasia lemah, klaim yang tidak divalidasi — menyatakan dampak dalam istilah akun (akun uji mana yang disamarkan atau dinaikkan, dan apa yang bisa dijangkau token palsu), dan mengidentifikasi setiap layanan yang menerima token, karena cacat verifikasi bersama melipatgandakan dampak. Jalur memberikan reproduksi minimum, perbaikan spesifik yang dipetakan ke kegagalan itu, dan resep uji ulang: token palsu yang sama harus ditolak dengan kesalahan tanda tangan atau klaim sesudah perbaikan, sementara token asli tetap bekerja. Kebersihan laporan menutup lingkaran: samarkan tanda tangan dan rahasia dalam laporan bersama, simpan token lengkap hanya di penyimpanan bukti aman penugasan, nyatakan hasil negatif untuk keluarga besar yang Anda uji, dan musnahkan atau arsipkan token tersimpan dan bahan terpecahkan Anda menurut aturan data ketika pekerjaan berakhir.
 
 Dan kesalahan umum — masing-masing adalah cara nyata pekerjaan ini berjalan keliru — patut dibaca sebagai pemeriksaan diri terakhir. Menempelkan token langsung ke dekoder daring publik dan membocorkan kredensial. Melaporkan kemampuan mendekode atau klaim yang terlihat sebagai temuan kritis dengan sendirinya. Menyimpulkan serangan kebingungan gagal sesudah mencoba hanya satu format byte kunci publik. Mengubah beberapa klaim sekaligus dan tidak mempelajari apa-apa dari penolakan. Menguji pemalsuan hanya terhadap API utama sementara layanan saudara menerima token. Menyamar sebagai pengguna nyata ketika akun uji akan membuktikan cacat yang sama. Mengirimkan rahasia kandidat ke endpoint masuk langsung alih-alih memecahkan secara luring. Melupakan tipe token penyegaran, ID, dan lawas sementara hanya menguji token akses. Mengabaikan `kid` dan `jku` karena pengujian algoritma kembali bersih. Mengklaim rahasia kuat karena satu daftar kata melewatkannya. Kehilangan catatan mutasi, membuat temuan mustahil direproduksi atau diuji ulang. Dan merekomendasikan "pakai pustaka" tanpa menyebutkan perubahan konfigurasi persis yang dibutuhkan verifikator yang gagal.
 
 ## Kisah ini, diceritakan ulang dalam satu napas
+
+> **Ide besar:** Baca setiap token dengan cara yang sama: header, klaim, tanda tangan — dan tanyakan apa yang sebenarnya membuktikan ini.
 
 > Token adalah tiga potong teks: klaim yang bisa dibaca siapa pun, dan tanda tangan yang seharusnya membuktikan klaim-klaim itu diterbitkan oleh pihak tepercaya dan tidak pernah dimodifikasi.
 

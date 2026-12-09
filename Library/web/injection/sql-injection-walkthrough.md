@@ -3,7 +3,22 @@
 *You are here: Library ▸ Web Application ▸ Injection — up to the [Injection index](README.md) · [Web branch](../README.md) · [Library front door](../../README.md)*
 **Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
+```mermaid
+flowchart LR
+    A["Library"] --> B["Web Application"]
+    B --> C["Injection"]
+    C --> D["SQL Injection, Step by Step"]
+```
+
+
 This chapter follows one small bug on one ordinary page, all the way from "something looks odd here" to "here is the fix, and here is how we proved the fix works." The page is a product lookup: you type a product number, the site shows you that product. Nothing dramatic. And yet, underneath, the site is asking its database a question — and the way it builds that question decides whether a visitor can quietly rewrite the question itself. By the end you will understand, from the database's own point of view, how that rewriting happens, how a careful tester discovers it without causing harm, how they work out what the database is willing to reveal, how the same bug shows up when you read code instead of poking a website, and how it is fixed properly — not papered over, fixed.
+
+> [!NOTE]
+> **At a glance:** One product-lookup page glues visitor text into a SQL sentence — this chapter proves it with a quote, a true/false oracle, and the error, boolean, and timing channels, finds the same pattern in code, and fixes it by separating the sentence from the values.
+> - Proof starts with a baseline, one quote mark, and a true/false pair that turns the page into an oracle.
+> - Channels: errors read values aloud; boolean and timing channels answer one bit at a time; UNION returns whole rows.
+> - The fix is parameterization — grammar fixed before values arrive — proven by a retest that replays every probe.
+
 
 **Before you start:** you need the trunk foundations first — [01 · How the web works](../../01-foundations-how-the-web-works.md) and chapters 02 and 03 in the same Library root folder, which cover how a browser request reaches a server and comes back as a response. If words like "request," "parameter," and "server" still feel shaky, climb the trunk first; this chapter builds on those ideas and explains everything newer as it arrives. You also need one thing that is not knowledge at all: permission. Everything in this chapter is written for systems you own or systems you are explicitly authorized to test, with the permission written down before the first probe is sent. That gate is not decoration, and the first section below explains exactly what it means.
 
@@ -11,12 +26,14 @@ This chapter follows one small bug on one ordinary page, all the way from "somet
 
 ## First, the permission gate — in plain words
 
+> **The big idea:** Testing counts as testing only when someone with the right to say yes has said yes, in writing, about specific systems, for a specific window of time.
+
 Before any technique, there is a rule that decides whether the technique is testing or trespassing.
 
 > [!CAUTION]
 > **The gate:** Testing, in the sense used here, means this: someone who has the right to say yes has said yes, in writing, about specific systems, for a specific window of time, and you work inside what they said.
 
-That written record — the reference this book's skill calls the *scope record* — captures, at minimum:
+That written record — the reference this book's skill calls the <mark>scope record</mark> — captures, at minimum:
 
 | Field | What to record |
 |---|---|
@@ -45,9 +62,11 @@ The working rules that follow from the gate, in everyday language:
 - If a system outside the agreed scope answers a probe, stop, keep the evidence, and tell the authorizer before doing anything else.
 - If you stumble across real personal data, treat it as sensitive: take as little as possible, redact it in reports, and handle it under the engagement's data rules.
 
-Keep those rules in mind through every step below. They are why the story that follows stops, again and again, at *proof depth* — the smallest demonstration that settles the question — instead of wandering further just because it could.
+Keep those rules in mind through every step below. They are why the story that follows stops, again and again, at <mark>proof depth</mark> — the smallest demonstration that settles the question — instead of wandering further just because it could.
 
 ## The one idea everything else stands on
+
+> **The big idea:** Everything in this chapter is a variation on one question: who gets to write that sentence?
 
 From the foundations you already know the shape of a visit: your browser sends a request, a server program reads it, does some work, and sends a response back.
 
@@ -74,6 +93,8 @@ Read it left to right: `SELECT *` means "give me all the columns," `FROM product
 
 ## The vulnerable pattern, seen from the database's chair
 
+> **The big idea:** The database obeys the sentence it actually received — it cannot tell which characters were data and which were grammar.
+
 Sit, for a moment, where the database sits.
 
 The database receives a finished sentence of SQL text. It does not receive the programmer's intentions. It does not know which characters were typed by a visitor and which were written by the developer months ago. It parses — reads and interprets — the whole sentence as one piece of language, and it obeys the sentence it actually received.
@@ -99,29 +120,59 @@ That is the whole vulnerability, stated plainly:
 - The database obeyed the sentence it received, grammar and all.
 - Therefore the visitor could change what the sentence *does*, not just what it is *about*.
 
-Hold onto the database's point of view. Every discovery step below is just a tester asking, politely and in tiny increments: "Was my text treated as data, or did some of it get read as grammar?"
+```diff
+- The database knows which characters the visitor typed and treats them as data
++ The database receives one finished sentence and obeys its grammar, whoever typed the characters
+```
+
+
+> [!TIP]
+> Hold onto the database's point of view. Every discovery step below is just a tester asking, politely and in tiny increments: "Was my text treated as data, or did some of it get read as grammar?"
 
 ```mermaid
 flowchart TD
-    A["1 · Map the surface, take a baseline"] --> B["2 · First probe: one quote mark"] --> C["3 · True and false: build the oracle"] --> D["4-6 · Read the channel: errors, behaviour, timing"] --> E["7 · UNION: ask for a whole row"] --> F["8 · Find it by reading code"] --> G["9 · The proper fix"] --> H["10 · Retest: prove the fix"]
+    A["1 · Map the surface, take a baseline"]
+    B["2 · First probe: one quote mark"]
+    C["3 · True and false: build the oracle"]
+    D["4 · Error channel: the database complains"]
+    E["5 · Boolean channel: answers in behaviour"]
+    F["6 · Timing channel: answers in delay"]
+    G["7 · UNION: ask for a whole row"]
+    H["8 · Find it by reading code"]
+    I["9 · The proper fix"]
+    J["10 · Retest: prove the fix"]
+    A --> B
+    B --> C
+    C --> D
+    C --> E
+    C --> F
+    D --> G
+    E --> G
+    F --> G
+    G --> H
+    H --> I
+    I --> J
 ```
 
 ## Step 1 — Map the surface and take a clean baseline
+
+> **The big idea:** A change is only visible against a recorded normal — without a baseline, every observation is a guess about what normal would have looked like.
 
 Good testing starts boring, on purpose.
 
 The operator — the authorized tester working through this story — first walks the application the way a normal visitor would and lists every place where the site reads or writes stored data: search boxes, detail pages, lists, filters, sort controls, pagination, exports, imports, login forms, and reporting pages.
 
-For each place, they list every *input vector*: every route by which a visitor's value can travel — the query string in the address, form fields, JSON fields (values inside the structured text format APIs use), headers and cookies (the small labels a browser attaches to requests), and path segments (pieces of the address itself).
+For each place, they list every <mark>input vector</mark>: every route by which a visitor's value can travel — the query string in the address, form fields, JSON fields (values inside the structured text format APIs use), headers and cookies (the small labels a browser attaches to requests), and path segments (pieces of the address itself).
 
-For each input they note what kind of value it expects: a whole number, a short code, a date, a choice from a fixed list, or free text. And — this is the part beginners skip and professionals never do — they capture a *baseline*: one clean, honest request and its full response, recorded with its status code, its length, its timing, and the key markers in its body.
+For each input they note what kind of value it expects: a whole number, a short code, a date, a choice from a fixed list, or free text. And — this is the part beginners skip and professionals never do — they capture a <mark>baseline</mark>: one clean, honest request and its full response, recorded with its status code, its length, its timing, and the key markers in its body.
 
 > [!TIP]
 > Why the baseline matters is simple. Every later claim in this story is a comparison: "the response *changed* when I changed one thing." A change is only visible against a recorded normal. Without a baseline, every observation is a guess about what normal would have looked like.
 
-The operator also forms an early, humble guess about which database engine — which vendor's database software, such as MySQL, PostgreSQL, Microsoft SQL Server, Oracle, or SQLite — sits behind the page, based on headers, error pages, and technology signals. A guess is labelled a guess. Engines differ in grammar details, and later steps will confirm or correct this one; nothing is built on it yet.
+The operator also forms an early, humble guess about which <mark>database engine</mark> — which vendor's database software, such as MySQL, PostgreSQL, Microsoft SQL Server, Oracle, or SQLite — sits behind the page, based on headers, error pages, and technology signals. A guess is labelled a guess. Engines differ in grammar details, and later steps will confirm or correct this one; nothing is built on it yet.
 
-Priorities, at this stage, are practical: unauthenticated pages before pages that need a login, simple ID lookups and search before obscure reporting corners, and inputs that look loosely checked before inputs that look strongly typed.
+> [!TIP]
+> Priorities, at this stage, are practical: unauthenticated pages before pages that need a login, simple ID lookups and search before obscure reporting corners, and inputs that look loosely checked before inputs that look strongly typed.
 
 Our story now narrows to the one page we follow throughout: the product lookup, whose honest request looks like this:
 
@@ -134,7 +185,9 @@ The baseline response shows the product. Status normal, length noted, timing not
 
 ## Step 2 — The first probe: one quote mark, and what it can tell you
 
-The first probe is almost embarrassingly small: a single quote.
+> **The big idea:** One error is a lead, not a finding — each new probe rules out one innocent explanation.
+
+The first probe is almost embarrassingly small: a single quote, <kbd>'</kbd>.
 
 ```http
 GET /product?id=1' HTTP/1.1
@@ -152,7 +205,13 @@ That sentence is a fingerprint. It is unique to the MySQL family of databases (M
 > [!WARNING]
 > Notice the discipline, though. One error is a *lead*, not a finding. Error pages can be imitated, inputs can be rejected for unrelated reasons, and a single 500 response proves nothing by itself. The skill this chapter follows is blunt about it: a scanner alert alone is a lead, not a finding. So the operator keeps asking smaller, sharper questions.
 
-The next probes are *balanced* probes — inputs designed to restore the sentence's grammar if the quote really is breaking it:
+```diff
+- A scanner alert or a single 500 error proves an injection finding
++ A lead becomes a finding only when balanced probes rule out the innocent explanations
+```
+
+
+The next probes are <mark>balanced probes</mark> — inputs designed to restore the sentence's grammar if the quote really is breaking it:
 
 - A quote followed by a comment sequence, which tells the database "ignore the rest of this line," tidying away the leftover fragment.
 - A doubled quote pair, which in SQL grammar can mean "a quote inside the string" rather than "the string ends here."
@@ -165,9 +224,11 @@ One input changes at a time. Method, headers, session, and every other input sta
 
 ## Step 3 — True and false: teaching the page to answer yes or no
 
+> **The big idea:** The page becomes an oracle when the row appears exactly when your condition is true and vanishes exactly when it is false.
+
 The most important pair of probes in this whole chapter contains no error at all.
 
-The operator appends a condition that is always true, and then the same shape with a condition that is always false. On our MySQL page, one elegant version uses a *version comment* — a piece of grammar only MySQL executes, written `/*!50000 ... */`, whose contents run only on MySQL version 5.0.0 and later and are treated as an inert comment by every other engine:
+The operator appends a condition that is always true, and then the same shape with a condition that is always false. On our MySQL page, one elegant version uses a <mark>version comment</mark> — a piece of grammar only MySQL executes, written `/*!50000 ... */`, whose contents run only on MySQL version 5.0.0 and later and are treated as an inert comment by every other engine:
 
 ```http
 GET /product?id=1/*!50000%20AND%201=1*/ HTTP/1.1
@@ -180,22 +241,42 @@ Pause on why this pair is stronger evidence than the error was.
 
 Error text can be faked by a custom error page. A version comment cannot: no other engine runs it, and no innocent input-validation rule produces "the row appears exactly when the condition is true and vanishes exactly when it is false, through a MySQL-only construct." The page has become an <mark>oracle</mark> — a source that answers yes/no questions — and the answer is controlled by the tester's condition.
 
-This is also the moment the operator starts using the vocabulary of *channels*: the routes by which information comes back.
+This is also the moment the operator starts using the vocabulary of <mark>channels</mark>: the routes by which information comes back.
 
-- An **in-band** channel returns the answer in the normal response — either as an error message or as data rendered on the page.
-- A **blind** channel returns no data and no error, only a difference: this response versus that one, or fast versus slow.
-- An **out-of-band** channel makes the database itself reach out to infrastructure the tester controls, such as a listening server that records a lookup.
+- An **<mark>in-band</mark>** channel returns the answer in the normal response — either as an error message or as data rendered on the page.
+- A **<mark>blind</mark>** channel returns no data and no error, only a difference: this response versus that one, or fast versus slow.
+- An **<mark>out-of-band</mark>** channel makes the database itself reach out to infrastructure the tester controls, such as a listening server that records a lookup.
 
 Before claiming any channel, the operator confirms it properly:
 
 1. Reproduce the anomaly at least twice.
-2. Run a *negative control*: a harmless input of similar shape and length must not produce the signal. If everything produces the signal, the signal means nothing.
+2. Run a <mark>negative control</mark>: a harmless input of similar shape and length must not produce the signal. If everything produces the signal, the signal means nothing.
 3. Run a *graded control* where possible: two different true conditions and two different false conditions should sort consistently.
 4. Decide the minimum proof the report needs — and stop expanding once that proof is stable.
 
 That last point is the permission gate speaking again. The goal is a complete finding, and a finding is complete when the injection point, the context, the channel, the engine, and a reproducible difference are all recorded. It is not "everything the database could possibly give up." Those are different goals, and only the first one was authorized.
 
+```mermaid
+flowchart TD
+    A["Send a condition you control"]
+    B{"Does the row appear?"}
+    C["Condition read as true"]
+    D["Condition read as false"]
+    E["Make the condition ask about one unseen value"]
+    F["Record the answer, halve the range, ask again"]
+    A --> B
+    B -->|"yes"| C
+    B -->|"no"| D
+    C --> E
+    D --> E
+    E --> F
+    F -->|"range not yet closed"| A
+```
+
+
 ## Step 4 — When the database complains out loud: error-based reasoning
+
+> **The big idea:** Write grammar that deliberately causes an error, and the database reads the value you asked about aloud while complaining.
 
 Some applications make the tester's job easier by showing the database's error messages to the visitor. That is itself a design flaw worth reporting — error detail belongs in server logs, not in responses — but while it exists, it is a channel, and thinking through it teaches you how extraction really works.
 
@@ -246,13 +327,16 @@ Two honest limits belong here. First, other engines speak differently: PostgreSQ
 
 The reply — `invalid input syntax for type integer: "PostgreSQL 15.4 on x86_64-pc-linux-gnu..."` — again reads a value aloud inside a complaint. Second, an application may hide error text behind a custom error page while keeping the status and length differences. That does not end the story; it demotes the channel from error-based to blind, which is where we go next.
 
-And notice what the operator extracted: a version string and a database name. *Metadata* — facts about the system, not the system's contents. That restraint is deliberate and it is the standard for the whole chapter.
+> [!IMPORTANT]
+> And notice what the operator extracted: a version string and a database name. *Metadata* — facts about the system, not the system's contents. That restraint is deliberate and it is the standard for the whole chapter.
 
 ## Step 5 — When the page says nothing: boolean-blind reasoning
 
+> **The big idea:** You never see the value itself — only the shadow it casts on the page's behaviour, one bit at a time.
+
 Now imagine the error messages are switched off. The page either shows the product or shows nothing, and that is all you get. No data comes back directly, no complaint explains itself.
 
-Can a question still be answered? Yes — one bit at a time, by watching which of the two behaviours the page chooses. This is *boolean-blind* injection: "boolean" because every answer is true-or-false, "blind" because you never see the value itself, only the shadow it casts on the page's behaviour.
+Can a question still be answered? Yes — one bit at a time, by watching which of the two behaviours the page chooses. This is <mark>boolean-blind</mark> injection: "boolean" because every answer is true-or-false, "blind" because you never see the value itself, only the shadow it casts on the page's behaviour.
 
 The thinking is the heart of it, so take it slowly.
 
@@ -266,7 +350,7 @@ Against the lab target's engine, the questions look like this:
 1 AND ASCII(SUBSTRING((SELECT DATABASE()),1,1)) > 112
 ```
 
-`SUBSTRING(...,1,1)` takes the first character; `ASCII(...)` turns it into its code; the comparison asks whether that code is above a threshold. Each answer halves the remaining range. Seven comparisons pin down any printable character — the printable range is 95 values, and 2⁷ is 128 — which is why this is called *binary search*: you are not guessing letters, you are cutting a range of numbers in half, again and again.
+`SUBSTRING(...,1,1)` takes the first character; `ASCII(...)` turns it into its code; the comparison asks whether that code is above a threshold. Each answer halves the remaining range. Seven comparisons pin down any printable character — the printable range is 95 values, and 2⁷ is 128 — which is why this is called <mark>binary search</mark>: you are not guessing letters, you are cutting a range of numbers in half, again and again.
 
 Before hunting characters, the operator hunts the length the same way, so the work is bounded and planned:
 
@@ -289,9 +373,16 @@ There is a second hunting style, worth understanding because it fails more grace
 1 AND (ASCII(SUBSTRING((SELECT DATABASE()),1,1)) & 128) = 128
 ```
 
-Eight questions per character, always — never more, never fewer. That fixed cost has two practical virtues: the eight questions are independent, so they can be asked in parallel when the scope record permits it; and if one answer is corrupted by a hiccup, only one bit is wrong, and re-asking that one question repairs it. Binary search is cheaper on a quiet, serial connection; bit-wise is sturdier on a noisy one. Choosing between them is judgement, not ritual.
+Eight questions per character, always — never more, never fewer. That fixed cost has two practical virtues: the eight questions are independent, so they can be asked in parallel when the scope record permits it; and if one answer is corrupted by a hiccup, only one bit is wrong, and re-asking that one question repairs it. Choosing between them is judgement, not ritual:
 
-Often, though, the cleverest move is not hunting characters at all. Real names come from small vocabularies. A handful of membership questions can replace a long extraction:
+| Approach | Questions per character | Where it wins |
+|---|---|---|
+| Binary search | About seven, halving the range each time | Cheaper on a quiet, serial connection |
+| Bit-wise | Exactly eight, always | Sturdier on a noisy connection; one corrupted answer costs one bit |
+
+
+> [!TIP]
+> Often, though, the cleverest move is not hunting characters at all. Real names come from small vocabularies. A handful of membership questions can replace a long extraction:
 
 ```sql
 1 AND (SELECT DATABASE()) IN ('labshop','shop','store','app','prod','production')
@@ -358,6 +449,8 @@ Read the script as the habits, written down: ask one question, trust the marker,
 
 ## Step 6 — When even the shadow disappears: time-based reasoning
 
+> **The big idea:** Make the database wait only when the condition is true, and the clock becomes the oracle.
+
 Sometimes the page gives nothing at all: same status, same body, whether your condition is true or false. One channel remains — *time*.
 
 The idea is to make the database wait, but only when the condition is true. If "true" answers arrive noticeably later than "false" answers, the clock becomes the oracle. On MySQL, the conditional wait looks like this:
@@ -373,7 +466,7 @@ In words: "if the first character's code is above 100, sleep for two seconds; ot
                       THEN (SELECT 1 FROM pg_sleep(2)) ELSE 0 END)
 ```
 
-SQL Server, where the wait is a separate statement and therefore needs the driver to allow *stacked* statements — more than one statement in a single submission, a property of the driver as much as the engine:
+SQL Server, where the wait is a separate statement and therefore needs the driver to allow <mark>stacked statements</mark> — more than one statement in a single submission, a property of the driver as much as the engine:
 
 ```sql
 1; IF (SELECT DB_NAME())='ReportDB' WAITFOR DELAY '0:0:2'--
@@ -388,7 +481,8 @@ A timing claim is a *measurement* claim, and it stands or falls on calibration. 
 5. Rotate true, false, and baseline requests, five rounds minimum, and report the medians per class — never a single best sample.
 6. If any false or baseline sample crosses half the delay value, the channel is too noisy at that delay: raise the delay once, or abandon the timing channel and say so.
 
-The traps that manufacture false findings here are worth naming, because every one of them has fooled someone: a cold connection or a fresh TLS handshake (the encrypted-connection setup from the foundations) making the first request slow; a client silently retrying a slow request and doubling the observed time; the true branch being cached, making later true samples fast; and another tenant's batch job on the same machine, indistinguishable from your delay in a single sample. Rotation and repetition are the only defences — which is why the protocol demands rounds, not samples.
+> [!WARNING]
+> The traps that manufacture false findings here are worth naming, because every one of them has fooled someone: a cold connection or a fresh TLS handshake (the encrypted-connection setup from the foundations) making the first request slow; a client silently retrying a slow request and doubling the observed time; the true branch being cached, making later true samples fast; and another tenant's batch job on the same machine, indistinguishable from your delay in a single sample. Rotation and repetition are the only defences — which is why the protocol demands rounds, not samples.
 
 One engine-specific caution from the skill: MySQL's `SLEEP` inside a query that returns many rows sleeps *per row*, so a "two-second" delay can multiply. Pin the row count with the surrounding context — a single-ID lookup like ours — or the measurement is meaningless.
 
@@ -396,6 +490,8 @@ One engine-specific caution from the skill: MySQL's `SLEEP` inside a query that 
 > And the standing rule, again: time-based proofs are the most disruptive blind channel. Prefer boolean or error oracles whenever they exist, use the smallest delay that clears the jitter — typically two to five seconds for a proof, never tens by default — and stop immediately if delays begin to queue up for other users.
 
 ## Step 7 — Asking for a whole row at once: what UNION really does
+
+> **The big idea:** UNION stacks a second question's rows underneath the first — and the page renders them as if they belonged there.
 
 So far the operator has coaxed out single values through errors and shadows. There is a more direct channel, and understanding it conceptually completes the picture of what injection *is*.
 
@@ -434,7 +530,7 @@ When a page renders only the first row, many values can be collapsed into one fi
 -1 UNION SELECT 111, GROUP_CONCAT(table_name SEPARATOR 0x2c), 333 FROM information_schema.tables WHERE table_schema = DATABASE()#
 ```
 
-`information_schema` deserves a plain explanation: it is the database's own catalogue of itself — tables listing the tables, columns listing the columns — readable, in every engine in this chapter, for whatever the connected account is allowed to see. It is how an operator maps a database without touching its contents.
+<mark>`information_schema`</mark> deserves a plain explanation: it is the database's own catalogue of itself — tables listing the tables, columns listing the columns — readable, in every engine in this chapter, for whatever the connected account is allowed to see. It is how an operator maps a database without touching its contents.
 
 Honest cautions for this channel:
 
@@ -454,13 +550,16 @@ SELECT grantee, privilege_type FROM information_schema.user_privileges WHERE gra
 
 An empty result from the catalogue usually means the account has no grants on that schema — not that the schema is empty. And a permission error on the user list is itself evidence about the privilege context: what the application's account *cannot* do bounds what this bug could ever reach, and an honest report says so.
 
-A word on the remaining channel, out-of-band, for completeness: it makes the database initiate a network interaction — usually a DNS lookup, the address-book lookup of the internet — to infrastructure the tester controls, encoding at most a short synthetic marker. It is used only when every in-band and blind channel fails, only with listener infrastructure approved in the scope record, and a missing callback is recorded as *not observed*, never as *safe*: filtering, caching, and disabled features all suppress callbacks on perfectly vulnerable systems.
+> [!NOTE]
+> A word on the remaining channel, out-of-band, for completeness: it makes the database initiate a network interaction — usually a DNS lookup, the address-book lookup of the internet — to infrastructure the tester controls, encoding at most a short synthetic marker. It is used only when every in-band and blind channel fails, only with listener infrastructure approved in the scope record, and a missing callback is recorded as *not observed*, never as *safe*: filtering, caching, and disabled features all suppress callbacks on perfectly vulnerable systems.
 
 ## Step 8 — Finding the same bug by reading: code review
 
+> **The big idea:** For every escape-hatch hit, ask one question: does request data reach the string?
+
 Everything so far attacked the page from outside. The same bug can be found from inside, by reading code — and code review explains *why* the page behaved as it did, which black-box testing alone cannot.
 
-Modern applications rarely write raw SQL by hand for ordinary work. They use an *ORM* — an object-relational mapper, a library that turns "find the product with this name" in the programming language into SQL for you, and — for ordinary value bindings — binds those values safely. That is why classic injection survives not in the ORM's normal path but in its *escape hatches*: the features that let a developer hand the library a piece of raw SQL. Review means grepping — searching the codebase — for those hatches and tracing whether request data reaches them.
+Modern applications rarely write raw SQL by hand for ordinary work. They use an <mark>ORM</mark> — an object-relational mapper, a library that turns "find the product with this name" in the programming language into SQL for you, and — for ordinary value bindings — binds those values safely. That is why classic injection survives not in the ORM's normal path but in its <mark>escape hatches</mark>: the features that let a developer hand the library a piece of raw SQL. Review means grepping — searching the codebase — for those hatches and tracing whether request data reaches them.
 
 The skill works framework by framework. The pattern to recognize is always the same shape wearing different clothes.
 
@@ -601,9 +700,11 @@ Three review lessons deserve emphasis, because each has hidden a real bug behind
 
 - **A parameterized call can still bind the wrong variable** — for example binding a cleaned copy of the input while concatenating the original. Trace the exact variable, not the intention.
 - **A stored procedure can be safe outside and dynamic inside.** The call site binds its parameter beautifully, and then the procedure's body glues that parameter into a new sentence and executes it. The web tier looks clean; the bug lives one layer down. Read procedure bodies, or state plainly in the report that they were not available.
-- **Stored values detonate later.** A value saved safely today can be glued into a different query tomorrow — in an admin panel, an export, a batch job — often under a more privileged account. This is *second-order* injection, and it is why "the storing request tested clean" is not the end of an audit. The database is not a washing machine: a stored string is still attacker-controlled data.
+- **Stored values detonate later.** A value saved safely today can be glued into a different query tomorrow — in an admin panel, an export, a batch job — often under a more privileged account. This is <mark>second-order</mark> injection, and it is why "the storing request tested clean" is not the end of an audit. The database is not a washing machine: a stored string is still attacker-controlled data.
 
 ## Step 9 — The proper fix: separate the sentence from the values
+
+> **The big idea:** Send the sentence's shape first and the values separately, so the grammar is fixed before any visitor text arrives.
 
 Now the repair, and it is worth understanding *why* it works, because the why is what separates a fix from a filter.
 
@@ -612,7 +713,7 @@ Now the repair, and it is worth understanding *why* it works, because the why is
 + Separating the sentence from the values, so the grammar is fixed before any visitor text arrives
 ```
 
-The vulnerable pattern glued the sentence and the values into one text *before* the database saw them, so the database could not tell grammar from data. The proper fix — *parameterized queries*, also called *prepared statements* — reverses the order of events:
+The vulnerable pattern glued the sentence and the values into one text *before* the database saw them, so the database could not tell grammar from data. The proper fix — <mark>parameterized queries</mark>, also called <mark>prepared statements</mark> — reverses the order of events:
 
 1. The program sends the database the sentence's *shape* first, with a placeholder — a `?` or a named marker — where each value will go.
 2. The database parses that shape and fixes its grammar. The plan is set; the grammar can no longer change.
@@ -668,7 +769,7 @@ const rows = await prisma.$queryRaw`
 
 Three things parameterization does *not* do — and a proper fix handles each of them separately:
 
-**Identifiers cannot be bound.** A placeholder can stand for a value, never for a table name, a column name, a sort column, or a sort direction: the grammar needs those fixed before values arrive, in every engine. The fix for those slots is an *allow-list* — the program maps the visitor's choice through a fixed server-side list ("if they asked for `name`, use this column; if `price`, that one; anything else, refuse") so the only identifiers that can ever reach the sentence are ones the programmer wrote.
+**Identifiers cannot be bound.** A placeholder can stand for a value, never for a table name, a column name, a sort column, or a sort direction: the grammar needs those fixed before values arrive, in every engine. The fix for those slots is an <mark>allow-list</mark> — the program maps the visitor's choice through a fixed server-side list ("if they asked for `name`, use this column; if `price`, that one; anything else, refuse") so the only identifiers that can ever reach the sentence are ones the programmer wrote.
 
 **Patterns need their wildcards escaped.** Inside a `LIKE` search pattern, `%` and `_` are special characters that broaden the search. That is not grammar injection, but it is information leakage when a search crosses permission boundaries. The fix binds the value *and* escapes its wildcards, naming the escape character explicitly:
 
@@ -689,6 +790,8 @@ Around those core fixes, the defence notes add the supporting habits: validate t
 
 ## Step 10 — Retest: proving the fix, not just believing it
 
+> **The big idea:** A fix is a claim, and claims get tested — replay the original proof until it produces nothing at all.
+
 A fix is a claim, and claims get tested.
 
 The operator replays the original proof — the quote, the true/false pair, the version comment — and its variants, against the fixed page. After a real parameterization fix, none of them produces any difference at all: true and false behave identically, because the condition is never evaluated; it is just text being searched for.
@@ -707,6 +810,8 @@ The skill's verification checklist for a claimed fix is exactly those six items.
 Finally, the finding itself is written in the Evidence → Finding → Path shape the skill uses everywhere: the raw requests and responses as evidence; the interpreted result — endpoint, parameter, channel, engine, root cause, proven impact first and plausible impact clearly labelled — as the finding; and the attack path, blast radius, fix path, and retest record as the path. Error text is quoted verbatim, truncated values are reported as prefixes and called prefixes, and inferred facts are labelled inferred. A report that separates what was proven from what is plausible is more credible, and more actionable, than one that merges them.
 
 ## The story, retold in one breath
+
+> **The big idea:** Think like the database, measure like a scientist, stop like a professional.
 
 A page glued visitor text into a database sentence. A tester with written permission recorded a baseline, broke the sentence with one quote, proved grammar control with a true/false pair no innocent explanation could produce, and then — through errors when the database complained aloud, through behaviour when it stayed silent, and through the clock when it gave nothing else — asked it the smallest questions that proved the channel: a version, a database name, an account. The same gluing pattern turned up in code review, hiding in ORM escape hatches and procedure bodies. And the fix was not a filter and not a blocklist: it was separating the sentence from the values, so the grammar is fixed before any visitor text arrives — with allow-lists for the slots that can never be bound, least privilege for the account that asks, and a retest that replayed the proof until it produced nothing at all.
 

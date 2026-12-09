@@ -11,6 +11,14 @@
 > tooling: ask a precise question, gather with provenance, verify
 > before you believe.
 
+```mermaid
+graph TD
+    O["OSINT"]
+    O --> W["● recon-workflow-walkthrough"]
+    O --> T["○ osint-tooling-tour"]
+    O --> S["○ social-reconnaissance-explained"]
+```
+
 ## Grown leaves
 
 - **[Walking Through a Reconnaissance Workflow: From a Question to Evidence](recon-workflow-walkthrough.md)**

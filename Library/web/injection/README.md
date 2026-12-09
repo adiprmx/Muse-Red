@@ -10,6 +10,16 @@
 > on this twig is that one mistake wearing a different costume — a
 > database query, a template, an LDAP filter, a JavaScript prototype.
 
+```mermaid
+graph TD
+    I["Injection"]
+    I --> S["● sql-injection-walkthrough"]
+    I --> X["○ xss-explained"]
+    I --> N["○ nosql-and-ldap-injection-explained"]
+    I --> T["○ ssti-and-xxe-explained"]
+    I --> P["○ prototype-pollution-explained"]
+```
+
 ## Grown leaves
 
 - **[SQL Injection, Step by Step: One Bug, From First Suspicion to Proper Fix](sql-injection-walkthrough.md)**

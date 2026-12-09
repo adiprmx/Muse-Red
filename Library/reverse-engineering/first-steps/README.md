@@ -10,6 +10,13 @@
 > what the file is, what it admits to, and how an analyst forms a
 > hypothesis worth testing.
 
+```mermaid
+graph TD
+    F["First Steps"]
+    F --> B["● reading-a-binary"]
+    F --> W["○ the-re-workflow-explained"]
+```
+
 ## Grown leaves
 
 - **[Reading a Binary](reading-a-binary.md)** — *Level: Going

@@ -115,112 +115,215 @@ through the tree, not another shelf.
 ● = grown (a real chapter you can read now) · ○ = on the map
 (planned; named here and in the build-out plan — no empty files)
 
+```mermaid
+graph TD
+    L["Library - the trunk and canopy"]
+    L --> T["Trunk - foundations, chapters 00 to 05"]
+    L --> C["concepts - wing, the dictionary shelf"]
+    L --> H["○ history - wing, background and landmarks"]
+    L --> G1["Branches - web and api"]
+    L --> G2["Branches - auth, active-directory and recon"]
+    L --> G3["Branches - network, wireless, cloud and mobile"]
+    L --> G4["Branches - iot, infrastructure, exploit-dev and fuzzing"]
+    L --> G5["Branches - cryptography, privilege-escalation, post-exploitation and database"]
+    L --> G6["Branches - social-engineering, supply-chain, ai-security, ot-ics and thick-client"]
+    L --> G7["Branches - reverse-engineering, malware and security-operations"]
+    L --> G8["Branches - forensics, threat, code-audit and utility"]
+    L --> G9["Branches - blockchain, physical, automotive and telecom"]
+    L --> G10["Branches - grc-privacy, game and purple-team"]
 ```
-Library/                                    ← the trunk
-├── README.md                               ← this front door (+ README.id.md)
-├── 00-about-this-library.md                ● what this library is, and how it is built
-├── 01-foundations-how-the-web-works.md     ● Start here: the web, from zero
-├── 02-foundations-networks-systems-and-identity.md
-│                                           ● Start here: networks, systems, identity
-├── 03-foundations-how-security-work-is-framed.md
-│                                           ● Start here: authorization, scope, evidence, reporting
-├── 04-foundations-how-code-runs.md         ○ planned: processes, memory, and code from zero
-├── 05-foundations-reading-logs-and-packets.md
-│                                           ○ planned: reading the two raw materials of the field
-│
-├── concepts/                               ← wing: the dictionary shelf
-│   ├── glossary.md                         ● 124 terms, defined for humans
-│   └── ○ encryption-explained · hashing-explained · trust-and-identity · the-language-of-risk
-│
-├── history/                                ○ wing (planned): background & landmarks
-│   └── ○ how-the-professions-split · landmark-incidents-explained
-│       · how-the-web-got-its-attack-surface · the-rise-of-the-soc
-│
-├── web/                    (24 skills)     ● branch grown
-│   ├── injection/                          ● twig grown
-│   │   └── sql-injection-walkthrough.md    ●
-│   └── ○ browser-side · server-side · application-logic
-├── api/                    (4 skills)      ○ branch
-│   └── ○ discovery-and-design · auth-on-apis
-├── auth/                   (5 skills)      ● branch grown
-│   ├── tokens-and-sessions/                ● twig grown
-│   │   └── jwt-walkthrough.md              ●
-│   └── ○ federation · passwords-and-recovery
-├── active-directory/       (4 skills)      ○ branch
-│   └── ○ directory-foundations · abuse-paths
-├── recon/                  (5 skills)      ● branch grown
-│   ├── osint/                              ● twig grown
-│   │   └── recon-workflow-walkthrough.md   ●
-│   └── ○ dns-and-domains · personas
-├── network/                (3 skills)      ○ branch
-│   └── ○ local-network · edge-devices
-├── wireless/               (11 skills)     ● branch grown
-│   ├── radio-basics-explained.md           ● (branch-root leaf: the physics)
-│   └── ○ wifi · short-range · wide-area-and-sdr
-├── cloud/                  (5 skills)      ○ branch
-│   └── ○ cloud-foundations · saas-suites
-├── mobile/                 (2 skills)      ○ branch
-│   └── ○ app-testing
-├── iot/                    (6 skills)      ○ branch
-│   └── ○ firmware · hardware · advanced-techniques
-├── infrastructure/         (7 skills)      ○ branch
-│   └── ○ initial-access-and-ops · command-and-control · evasion-and-opsec
-├── exploit-dev/            (5 skills)      ● branch grown
-│   ├── memory-corruption/                  ● twig grown
-│   │   └── what-a-crash-really-is.md       ●
-│   └── ○ mitigations
-├── fuzzing/                (4 skills)      ○ branch
-│   └── ○ fuzzing-craft · vulnerability-research
-├── cryptography/           (2 skills)      ○ branch
-│   └── ○ applied-crypto
-├── privilege-escalation/   (2 skills)      ○ branch
-│   └── ○ linux · windows
-├── post-exploitation/      (3 skills)      ○ branch
-│   └── ○ movement-and-persistence · exfiltration
-├── database/               (1 skill)       ○ branch
-│   └── ○ database-security
-├── social-engineering/     (3 skills)      ○ branch
-│   └── ○ phishing · voice-and-sms
-├── supply-chain/           (3 skills)      ○ branch
-│   └── ○ dependencies · pipelines
-├── ai-security/            (2 skills)      ○ branch
-│   └── ○ llm-security
-├── ot-ics/                 (1 skill)       ○ branch
-│   └── ○ industrial-systems
-├── thick-client/           (3 skills)      ○ branch
-│   └── ○ desktop-and-browser
-├── reverse-engineering/    (15 skills)     ● branch grown
-│   ├── first-steps/                        ● twig grown
-│   │   └── reading-a-binary.md             ●
-│   └── ○ tooling · platforms · specialist
-├── malware/                (2 skills)      ○ branch
-│   └── ○ analysis · detection-content
-├── security-operations/    (5 skills)      ● branch grown
-│   ├── alert-triage/                       ● twig grown
-│   │   └── soc-alert-triage-walkthrough.md ●
-│   └── ○ logs-and-monitoring · platforms-and-automation
-├── forensics/              (3 skills)      ○ branch
-│   └── ○ disk-and-memory · response
-├── threat/                 (3 skills)      ○ branch
-│   └── ○ intelligence · hunting-and-detection
-├── code-audit/             (2 skills)      ○ branch
-│   └── ○ review-craft
-├── utility/                (3 skills)      ○ branch
-│   └── ○ reporting-craft · rapid-assessment
-├── blockchain/             (3 skills)      ○ branch
-│   └── ○ smart-contracts · wallets
-├── physical/               (2 skills)      ○ branch
-│   └── ○ access-control · entry
-├── automotive/             (2 skills)      ○ branch
-│   └── ○ vehicle-systems
-├── telecom/                (1 skill)       ○ branch
-│   └── ○ mobile-networks
-├── grc-privacy/            (4 skills)      ○ branch
-│   └── ○ governance · privacy-and-programs
-├── game/                   (1 skill)       ○ branch
-│   └── ○ game-security
-└── purple-team/            (4 skills)      ○ branch
-    └── ○ emulation · operations
+
+```mermaid
+graph TD
+    L["Library - the trunk"]
+    L --> F["README.md - this front door"]
+    L --> A["● 00-about-this-library.md - what this library is, and how it is built"]
+    L --> B["● 01-foundations-how-the-web-works.md - Start here, the web from zero"]
+    L --> C["● 02-foundations-networks-systems-and-identity.md - Start here, networks, systems, identity"]
+    L --> D["● 03-foundations-how-security-work-is-framed.md - Start here, authorization, scope, evidence, reporting"]
+    L --> E["○ 04-foundations-how-code-runs.md - planned, processes, memory, and code from zero"]
+    L --> G["○ 05-foundations-reading-logs-and-packets.md - planned, reading the two raw materials of the field"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> C["concepts - wing, the dictionary shelf"]
+    C --> G["● glossary.md - 124 terms, defined for humans"]
+    C --> P1["○ encryption-explained"]
+    C --> P2["○ hashing-explained"]
+    C --> P3["○ trust-and-identity"]
+    C --> P4["○ the-language-of-risk"]
+    L --> H["○ history - wing, background and landmarks"]
+    H --> H1["○ how-the-professions-split"]
+    H --> H2["○ landmark-incidents-explained"]
+    H --> H3["○ how-the-web-got-its-attack-surface"]
+    H --> H4["○ the-rise-of-the-soc"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> W["● web - 24 skills, branch grown"]
+    W --> WI["● injection - twig grown"]
+    WI --> WS["● sql-injection-walkthrough.md"]
+    W --> WB["○ browser-side"]
+    W --> WV["○ server-side"]
+    W --> WA["○ application-logic"]
+    L --> A["○ api - 4 skills, branch"]
+    A --> AD["○ discovery-and-design"]
+    A --> AA["○ auth-on-apis"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> AU["● auth - 5 skills, branch grown"]
+    AU --> AT["● tokens-and-sessions - twig grown"]
+    AT --> AJ["● jwt-walkthrough.md"]
+    AU --> AF["○ federation"]
+    AU --> AP["○ passwords-and-recovery"]
+    L --> AD["○ active-directory - 4 skills, branch"]
+    AD --> ADF["○ directory-foundations"]
+    AD --> ADA["○ abuse-paths"]
+    L --> R["● recon - 5 skills, branch grown"]
+    R --> RO["● osint - twig grown"]
+    RO --> RW["● recon-workflow-walkthrough.md"]
+    R --> RD["○ dns-and-domains"]
+    R --> RP["○ personas"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> N["○ network - 3 skills, branch"]
+    N --> NL["○ local-network"]
+    N --> NE["○ edge-devices"]
+    L --> WI["● wireless - 11 skills, branch grown"]
+    WI --> WR["● radio-basics-explained.md - branch-root leaf, the physics"]
+    WI --> WW["○ wifi"]
+    WI --> WS["○ short-range"]
+    WI --> WD["○ wide-area-and-sdr"]
+    L --> C["○ cloud - 5 skills, branch"]
+    C --> CF["○ cloud-foundations"]
+    C --> CS["○ saas-suites"]
+    L --> M["○ mobile - 2 skills, branch"]
+    M --> MA["○ app-testing"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> I["○ iot - 6 skills, branch"]
+    I --> IF["○ firmware"]
+    I --> IH["○ hardware"]
+    I --> IA["○ advanced-techniques"]
+    L --> IN["○ infrastructure - 7 skills, branch"]
+    IN --> II["○ initial-access-and-ops"]
+    IN --> IC["○ command-and-control"]
+    IN --> IE["○ evasion-and-opsec"]
+    L --> E["● exploit-dev - 5 skills, branch grown"]
+    E --> EM["● memory-corruption - twig grown"]
+    EM --> EW["● what-a-crash-really-is.md"]
+    E --> ET["○ mitigations"]
+    L --> F["○ fuzzing - 4 skills, branch"]
+    F --> FC["○ fuzzing-craft"]
+    F --> FV["○ vulnerability-research"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> C["○ cryptography - 2 skills, branch"]
+    C --> CA["○ applied-crypto"]
+    L --> P["○ privilege-escalation - 2 skills, branch"]
+    P --> PL["○ linux"]
+    P --> PW["○ windows"]
+    L --> X["○ post-exploitation - 3 skills, branch"]
+    X --> XM["○ movement-and-persistence"]
+    X --> XE["○ exfiltration"]
+    L --> D["○ database - 1 skill, branch"]
+    D --> DS["○ database-security"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> S["○ social-engineering - 3 skills, branch"]
+    S --> SP["○ phishing"]
+    S --> SV["○ voice-and-sms"]
+    L --> U["○ supply-chain - 3 skills, branch"]
+    U --> UD["○ dependencies"]
+    U --> UP["○ pipelines"]
+    L --> A["○ ai-security - 2 skills, branch"]
+    A --> AL["○ llm-security"]
+    L --> O["○ ot-ics - 1 skill, branch"]
+    O --> OI["○ industrial-systems"]
+    L --> T["○ thick-client - 3 skills, branch"]
+    T --> TD["○ desktop-and-browser"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> R["● reverse-engineering - 15 skills, branch grown"]
+    R --> RF["● first-steps - twig grown"]
+    RF --> RB["● reading-a-binary.md"]
+    R --> RT["○ tooling"]
+    R --> RP["○ platforms"]
+    R --> RS["○ specialist"]
+    L --> M["○ malware - 2 skills, branch"]
+    M --> MA["○ analysis"]
+    M --> MD["○ detection-content"]
+    L --> S["● security-operations - 5 skills, branch grown"]
+    S --> SA["● alert-triage - twig grown"]
+    SA --> SW["● soc-alert-triage-walkthrough.md"]
+    S --> SL["○ logs-and-monitoring"]
+    S --> SP["○ platforms-and-automation"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> F["○ forensics - 3 skills, branch"]
+    F --> FD["○ disk-and-memory"]
+    F --> FR["○ response"]
+    L --> T["○ threat - 3 skills, branch"]
+    T --> TI["○ intelligence"]
+    T --> TH["○ hunting-and-detection"]
+    L --> C["○ code-audit - 2 skills, branch"]
+    C --> CR["○ review-craft"]
+    L --> U["○ utility - 3 skills, branch"]
+    U --> UR["○ reporting-craft"]
+    U --> UA["○ rapid-assessment"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> B["○ blockchain - 3 skills, branch"]
+    B --> BS["○ smart-contracts"]
+    B --> BW["○ wallets"]
+    L --> P["○ physical - 2 skills, branch"]
+    P --> PA["○ access-control"]
+    P --> PE["○ entry"]
+    L --> A["○ automotive - 2 skills, branch"]
+    A --> AV["○ vehicle-systems"]
+    L --> T["○ telecom - 1 skill, branch"]
+    T --> TM["○ mobile-networks"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> G["○ grc-privacy - 4 skills, branch"]
+    G --> GG["○ governance"]
+    G --> GP["○ privacy-and-programs"]
+    L --> GM["○ game - 1 skill, branch"]
+    GM --> GS["○ game-security"]
+    L --> PT["○ purple-team - 4 skills, branch"]
+    PT --> PE["○ emulation"]
+    PT --> PO["○ operations"]
 ```
 
 Every ● leaf above exists as an English + Indonesian pair. Every

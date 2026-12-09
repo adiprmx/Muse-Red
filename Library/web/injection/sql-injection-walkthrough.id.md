@@ -3,7 +3,22 @@
 *Anda di sini: Library ▸ Aplikasi Web ▸ Injeksi — naik ke [indeks Injeksi](README.id.md) · [cabang Web](../README.id.md) · [pintu depan Library](../../README.id.md)*
 **Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
+```mermaid
+flowchart LR
+    A["Library"] --> B["Aplikasi Web"]
+    B --> C["Injeksi"]
+    C --> D["Injeksi SQL, Langkah demi Langkah"]
+```
+
+
 Bab ini mengikuti satu bug kecil di satu halaman biasa, dari "ada yang aneh di sini" sampai "ini perbaikannya, dan ini cara kami membuktikan perbaikan itu bekerja." Halamannya adalah pencarian produk: Anda mengetik nomor produk, situs menampilkan produk itu. Tidak ada yang dramatis. Namun di baliknya, situs itu sedang mengajukan pertanyaan kepada basis datanya — dan cara situs menyusun pertanyaan itulah yang menentukan apakah seorang pengunjung bisa diam-diam menulis ulang pertanyaannya sendiri. Di akhir bab, Anda akan memahami, dari sudut pandang basis data itu sendiri, bagaimana penulisan ulang itu terjadi, bagaimana seorang penguji yang cermat menemukannya tanpa menimbulkan kerusakan, bagaimana mereka mencari tahu apa yang bersedia diungkapkan oleh basis data, bagaimana bug yang sama muncul ketika Anda membaca kode alih-alih mengutak-atik situs, dan bagaimana bug itu diperbaiki dengan benar — bukan ditambal, melainkan diperbaiki.
+
+> [!NOTE]
+> **Sekilas:** Satu halaman pencarian produk menempelkan teks pengunjung ke dalam kalimat SQL — bab ini membuktikannya dengan satu tanda kutip, orakel benar/salah, dan kanal kesalahan, boolean, dan waktu, menemukan pola yang sama dalam kode, dan memperbaikinya dengan memisahkan kalimat dari nilai.
+> - Pembuktian dimulai dengan garis dasar, satu tanda kutip, dan pasangan benar/salah yang mengubah halaman menjadi orakel.
+> - Kanal: kesalahan membacakan nilai dengan suara keras; kanal boolean dan waktu menjawab satu bit dalam satu waktu; UNION mengembalikan seluruh baris.
+> - Perbaikannya adalah parameterisasi — tata bahasa ditetapkan sebelum nilai tiba — dibuktikan dengan uji ulang yang memutar ulang setiap penyelidikan.
+
 
 **Sebelum mulai:** Anda perlu fondasi batang terlebih dahulu — [01 · Cara kerja web](../../01-foundations-how-the-web-works.id.md) serta bab 02 dan 03 di folder akar Library yang sama, yang membahas bagaimana permintaan peramban mencapai server dan kembali sebagai respons. Jika kata-kata seperti "permintaan", "parameter", dan "server" masih terasa goyah, naiklah ke batang dulu; bab ini dibangun di atas ide-ide itu dan menjelaskan semua yang lebih baru saat istilah itu muncul. Anda juga memerlukan satu hal yang sama sekali bukan pengetahuan: izin. Semua isi bab ini ditulis untuk sistem yang Anda miliki sendiri atau sistem yang secara eksplisit Anda diizinkan untuk mengujinya, dengan izin yang dicatat tertulis sebelum penyelidikan pertama dikirim. Gerbang itu bukan hiasan, dan bagian pertama di bawah ini menjelaskan persis maksudnya.
 
@@ -11,12 +26,14 @@ Bab ini mengikuti satu bug kecil di satu halaman biasa, dari "ada yang aneh di s
 
 ## Pertama, gerbang izin — dengan kata-kata sederhana
 
+> **Ide besar:** Pengujian terhitung sebagai pengujian hanya bila seseorang yang berhak berkata ya telah berkata ya, secara tertulis, tentang sistem tertentu, untuk jendela waktu tertentu.
+
 Sebelum teknik apa pun, ada satu aturan yang menentukan apakah teknik itu adalah pengujian atau pelanggaran.
 
 > [!CAUTION]
 > **Gerbangnya:** Pengujian, dalam arti yang dipakai di sini, berarti: seseorang yang berhak mengatakan ya telah mengatakan ya, secara tertulis, tentang sistem tertentu, untuk jangka waktu tertentu, dan Anda bekerja di dalam apa yang mereka katakan.
 
-Catatan tertulis itu — yang oleh skill buku ini disebut *catatan ruang lingkup* (scope record) — mencatat, minimal:
+Catatan tertulis itu — yang oleh skill buku ini disebut <mark>catatan ruang lingkup</mark> (scope record) — mencatat, minimal:
 
 | Field | What to record |
 |---|---|
@@ -45,9 +62,11 @@ Aturan kerja yang mengikuti gerbang itu, dalam bahasa sehari-hari:
 - Jika sebuah sistem di luar ruang lingkup yang disepakati menjawab sebuah penyelidikan, berhenti, simpan buktinya, dan beri tahu pemberi izin sebelum melakukan apa pun lagi.
 - Jika Anda tanpa sengaja menemukan data pribadi nyata, perlakukan sebagai data sensitif: ambil sesedikit mungkin, samarkan dalam laporan, dan tangani menurut aturan data penugasan.
 
-Ingat aturan-aturan itu dalam setiap langkah di bawah ini. Itulah sebabnya kisah berikut ini berhenti, berulang kali, pada *kedalaman pembuktian* — demonstrasi terkecil yang menyelesaikan pertanyaan — alih-alih berkelana lebih jauh hanya karena bisa.
+Ingat aturan-aturan itu dalam setiap langkah di bawah ini. Itulah sebabnya kisah berikut ini berhenti, berulang kali, pada <mark>kedalaman pembuktian</mark> — demonstrasi terkecil yang menyelesaikan pertanyaan — alih-alih berkelana lebih jauh hanya karena bisa.
 
 ## Satu ide yang menjadi tumpuan semua hal lain
+
+> **Ide besar:** Seluruh bab ini adalah variasi dari satu pertanyaan: siapa yang boleh menulis kalimat itu?
 
 Dari fondasi, Anda sudah mengetahui bentuk sebuah kunjungan: peramban Anda mengirim permintaan, program server membacanya, melakukan suatu pekerjaan, dan mengirim respons kembali.
 
@@ -73,6 +92,8 @@ Baca dari kiri ke kanan: `SELECT *` berarti "beri saya semua kolom", `FROM produ
 
 ## Pola yang rentan, dilihat dari kursi basis data
 
+> **Ide besar:** Basis data mematuhi kalimat yang benar-benar diterimanya — ia tidak bisa membedakan karakter mana yang data dan mana yang tata bahasa.
+
 Duduklah, sejenak, di tempat basis data duduk.
 
 Basis data menerima sebuah kalimat SQL yang sudah jadi. Ia tidak menerima niat sang pemrogram. Ia tidak tahu karakter mana yang diketik pengunjung dan mana yang ditulis pengembang berbulan-bulan lalu. Ia mengurai — membaca dan menafsirkan — seluruh kalimat sebagai satu kesatuan bahasa, dan ia mematuhi kalimat yang benar-benar diterimanya.
@@ -97,29 +118,59 @@ Itulah keseluruhan kerentanannya, dinyatakan dengan gamblang:
 - Basis data mematuhi kalimat yang diterimanya, beserta seluruh tata bahasanya.
 - Oleh karena itu pengunjung bisa mengubah apa yang *dilakukan* kalimat itu, bukan hanya apa yang menjadi *pokok pembicaraannya*.
 
-Pegang terus sudut pandang basis data itu. Setiap langkah penemuan di bawah ini hanyalah seorang penguji yang bertanya, dengan sopan dan dalam kenaikan yang kecil-kecil: "Apakah teks saya diperlakukan sebagai data, atau sebagian darinya dibaca sebagai tata bahasa?"
+```diff
+- Basis data tahu karakter mana yang diketik pengunjung dan memperlakukannya sebagai data
++ Basis data menerima satu kalimat utuh dan mematuhi tata bahasanya, siapa pun yang mengetik karakternya
+```
+
+
+> [!TIP]
+> Pegang terus sudut pandang basis data itu. Setiap langkah penemuan di bawah ini hanyalah seorang penguji yang bertanya, dengan sopan dan dalam kenaikan yang kecil-kecil: "Apakah teks saya diperlakukan sebagai data, atau sebagian darinya dibaca sebagai tata bahasa?"
 
 ```mermaid
 flowchart TD
-    A["1 · Petakan permukaan, ambil garis dasar"] --> B["2 · Penyelidikan pertama: satu tanda kutip"] --> C["3 · Benar dan salah: ajari halaman menjawab ya atau tidak"] --> D["4-6 · Baca kanalnya: kesalahan, perilaku, waktu"] --> E["7 · UNION: meminta seluruh baris sekaligus"] --> F["8 · Menemukan bug yang sama dengan membaca kode"] --> G["9 · Perbaikan yang benar"] --> H["10 · Uji ulang: membuktikan perbaikan"]
+    A["1 · Petakan permukaan, ambil garis dasar"]
+    B["2 · Penyelidikan pertama: satu tanda kutip"]
+    C["3 · Benar dan salah: bangun orakel"]
+    D["4 · Kanal kesalahan: basis data mengeluh"]
+    E["5 · Kanal boolean: jawaban dalam perilaku"]
+    F["6 · Kanal waktu: jawaban dalam penundaan"]
+    G["7 · UNION: minta seluruh baris"]
+    H["8 · Temukan dengan membaca kode"]
+    I["9 · Perbaikan yang benar"]
+    J["10 · Uji ulang: buktikan perbaikan"]
+    A --> B
+    B --> C
+    C --> D
+    C --> E
+    C --> F
+    D --> G
+    E --> G
+    F --> G
+    G --> H
+    H --> I
+    I --> J
 ```
 
 ## Langkah 1 — Petakan permukaan dan ambil garis dasar yang bersih
+
+> **Ide besar:** Perubahan hanya terlihat terhadap keadaan normal yang tercatat — tanpa garis dasar, setiap pengamatan adalah tebakan tentang wujud normal.
 
 Pengujian yang baik dimulai dengan membosankan, dengan sengaja.
 
 Sang operator — penguji berwenang yang bekerja mengikuti kisah ini — pertama-tama menyusuri aplikasi sebagaimana pengunjung biasa, dan mencatat setiap tempat di mana situs membaca atau menulis data tersimpan: kotak pencarian, halaman detail, daftar, filter, kendali urutan, penomoran halaman, ekspor, impor, formulir masuk, dan halaman laporan.
 
-Untuk setiap tempat, mereka mencatat setiap *vektor masukan*: setiap rute yang dapat dilalui nilai pengunjung — string kueri di alamat, kolom formulir, kolom JSON (nilai di dalam format teks terstruktur yang dipakai API), header dan cookie (label kecil yang dilampirkan peramban pada permintaan), dan segmen jalur (potongan alamat itu sendiri).
+Untuk setiap tempat, mereka mencatat setiap <mark>vektor masukan</mark>: setiap rute yang dapat dilalui nilai pengunjung — string kueri di alamat, kolom formulir, kolom JSON (nilai di dalam format teks terstruktur yang dipakai API), header dan cookie (label kecil yang dilampirkan peramban pada permintaan), dan segmen jalur (potongan alamat itu sendiri).
 
-Untuk setiap masukan mereka mencatat jenis nilai yang diharapkannya: bilangan bulat, kode pendek, tanggal, pilihan dari daftar tetap, atau teks bebas. Dan — ini bagian yang dilewati pemula dan tidak pernah dilewati profesional — mereka menangkap sebuah *garis dasar* (baseline): satu permintaan yang bersih dan jujur beserta respons lengkapnya, dicatat dengan kode status, panjang, waktu, dan penanda kunci di dalam isinya.
+Untuk setiap masukan mereka mencatat jenis nilai yang diharapkannya: bilangan bulat, kode pendek, tanggal, pilihan dari daftar tetap, atau teks bebas. Dan — ini bagian yang dilewati pemula dan tidak pernah dilewati profesional — mereka menangkap sebuah <mark>garis dasar</mark> (baseline): satu permintaan yang bersih dan jujur beserta respons lengkapnya, dicatat dengan kode status, panjang, waktu, dan penanda kunci di dalam isinya.
 
 > [!TIP]
 > Mengapa garis dasar penting, alasannya sederhana. Setiap klaim selanjutnya dalam kisah ini adalah perbandingan: "responsnya *berubah* ketika saya mengubah satu hal." Perubahan hanya terlihat terhadap keadaan normal yang tercatat. Tanpa garis dasar, setiap pengamatan adalah tebakan tentang seperti apa keadaan normalnya.
 
-Sang operator juga membentuk tebakan awal yang rendah hati tentang mesin basis data mana — perangkat lunak basis data dari vendor mana, seperti MySQL, PostgreSQL, Microsoft SQL Server, Oracle, atau SQLite — yang berada di belakang halaman, berdasarkan header, halaman kesalahan, dan sinyal teknologi. Tebakan diberi label tebakan. Mesin-mesin berbeda dalam rincian tata bahasa, dan langkah-langkah berikutnya akan membenarkan atau mengoreksi tebakan ini; tidak ada yang dibangun di atasnya untuk saat ini.
+Sang operator juga membentuk tebakan awal yang rendah hati tentang <mark>mesin basis data</mark> mana — perangkat lunak basis data dari vendor mana, seperti MySQL, PostgreSQL, Microsoft SQL Server, Oracle, atau SQLite — yang berada di belakang halaman, berdasarkan header, halaman kesalahan, dan sinyal teknologi. Tebakan diberi label tebakan. Mesin-mesin berbeda dalam rincian tata bahasa, dan langkah-langkah berikutnya akan membenarkan atau mengoreksi tebakan ini; tidak ada yang dibangun di atasnya untuk saat ini.
 
-Prioritas, pada tahap ini, bersifat praktis: halaman tanpa autentikasi sebelum halaman yang memerlukan masuk, pencarian ID sederhana dan pencarian sebelum sudut pelaporan yang jarang dipakai, dan masukan yang tampak diperiksa longgar sebelum masukan yang tampak bertipe kuat.
+> [!TIP]
+> Prioritas, pada tahap ini, bersifat praktis: halaman tanpa autentikasi sebelum halaman yang memerlukan masuk, pencarian ID sederhana dan pencarian sebelum sudut pelaporan yang jarang dipakai, dan masukan yang tampak diperiksa longgar sebelum masukan yang tampak bertipe kuat.
 
 Kisah kita kini menyempit ke satu halaman yang kita ikuti sepanjang bab: pencarian produk, yang permintaan jujurnya tampak seperti ini:
 
@@ -132,7 +183,9 @@ Respons garis dasar menampilkan produk itu. Status normal, panjang dicatat, wakt
 
 ## Langkah 2 — Penyelidikan pertama: satu tanda kutip, dan apa yang bisa dikatakannya kepada Anda
 
-Penyelidikan pertama hampir memalukan kecilnya: satu tanda kutip.
+> **Ide besar:** Satu kesalahan adalah petunjuk, bukan temuan — setiap penyelidikan baru menyingkirkan satu penjelasan yang tak berdosa.
+
+Penyelidikan pertama hampir memalukan kecilnya: satu tanda kutip, <kbd>'</kbd>.
 
 ```http
 GET /product?id=1' HTTP/1.1
@@ -150,7 +203,13 @@ Kalimat itu adalah sidik jari. Ia unik bagi keluarga basis data MySQL (MySQL dan
 > [!WARNING]
 > Namun perhatikan kedisiplinannya. Satu kesalahan adalah *petunjuk*, bukan temuan. Halaman kesalahan bisa ditiru, masukan bisa ditolak karena alasan yang tidak terkait, dan satu respons 500 tidak membuktikan apa pun dengan sendirinya. Skill yang diikuti bab ini tegas soal itu: peringatan pemindai saja adalah petunjuk, bukan temuan. Jadi sang operator terus mengajukan pertanyaan yang lebih kecil dan lebih tajam.
 
-Penyelidikan berikutnya adalah penyelidikan *seimbang* — masukan yang dirancang untuk memulihkan tata bahasa kalimat jika tanda kutip itu benar-benar merusaknya:
+```diff
+- Peringatan pemindai atau satu kesalahan 500 saja membuktikan temuan injeksi
++ Petunjuk menjadi temuan hanya bila penyelidikan seimbang menyingkirkan penjelasan yang tak berdosa
+```
+
+
+Penyelidikan berikutnya adalah penyelidikan <mark>seimbang</mark> — masukan yang dirancang untuk memulihkan tata bahasa kalimat jika tanda kutip itu benar-benar merusaknya:
 
 - Tanda kutip diikuti urutan komentar, yang memberi tahu basis data "abaikan sisa baris ini", merapikan potongan yang tertinggal.
 - Pasangan tanda kutip ganda, yang dalam tata bahasa SQL bisa berarti "tanda kutip di dalam string" alih-alih "string berakhir di sini".
@@ -163,9 +222,11 @@ Satu masukan berubah dalam satu waktu. Metode, header, sesi, dan setiap masukan 
 
 ## Langkah 3 — Benar dan salah: mengajari halaman menjawab ya atau tidak
 
+> **Ide besar:** Halaman menjadi orakel ketika baris muncul tepat saat syarat Anda benar dan lenyap tepat saat syarat itu salah.
+
 Pasangan penyelidikan terpenting di seluruh bab ini tidak mengandung kesalahan sama sekali.
 
-Sang operator menambahkan syarat yang selalu benar, lalu bentuk yang sama dengan syarat yang selalu salah. Pada halaman MySQL kita, satu versi yang elegan memakai *komentar versi* — potongan tata bahasa yang hanya dijalankan MySQL, ditulis `/*!50000 ... */`, yang isinya berjalan hanya pada MySQL versi 5.0.0 ke atas dan diperlakukan sebagai komentar biasa oleh setiap mesin lain:
+Sang operator menambahkan syarat yang selalu benar, lalu bentuk yang sama dengan syarat yang selalu salah. Pada halaman MySQL kita, satu versi yang elegan memakai <mark>komentar versi</mark> — potongan tata bahasa yang hanya dijalankan MySQL, ditulis `/*!50000 ... */`, yang isinya berjalan hanya pada MySQL versi 5.0.0 ke atas dan diperlakukan sebagai komentar biasa oleh setiap mesin lain:
 
 ```http
 GET /product?id=1/*!50000%20AND%201=1*/ HTTP/1.1
@@ -178,22 +239,42 @@ Berhentilah sejenak pada mengapa pasangan ini adalah bukti yang lebih kuat darip
 
 Teks kesalahan bisa dipalsukan oleh halaman kesalahan khusus. Komentar versi tidak bisa: tidak ada mesin lain yang menjalankannya, dan tidak ada aturan validasi masukan yang tak berdosa menghasilkan "baris muncul tepat ketika syaratnya benar dan lenyap tepat ketika syaratnya salah, melalui konstruksi khusus MySQL." Halaman itu telah menjadi sebuah <mark>orakel</mark> — sumber yang menjawab pertanyaan ya/tidak — dan jawabannya dikendalikan oleh syarat sang penguji.
 
-Inilah juga saat sang operator mulai memakai kosakata *kanal*: rute kembalinya informasi.
+Inilah juga saat sang operator mulai memakai kosakata <mark>kanal</mark>: rute kembalinya informasi.
 
-- Kanal **in-band** mengembalikan jawaban dalam respons normal — entah sebagai pesan kesalahan atau sebagai data yang ditampilkan di halaman.
-- Kanal **buta** (blind) tidak mengembalikan data dan tidak pula kesalahan, hanya perbedaan: respons ini versus respons itu, atau cepat versus lambat.
-- Kanal **out-of-band** membuat basis data itu sendiri menjangkau keluar ke infrastruktur yang dikendalikan penguji, seperti server pendengar yang mencatat sebuah pencarian.
+- Kanal **<mark>in-band</mark>** mengembalikan jawaban dalam respons normal — entah sebagai pesan kesalahan atau sebagai data yang ditampilkan di halaman.
+- Kanal **<mark>buta</mark>** (blind) tidak mengembalikan data dan tidak pula kesalahan, hanya perbedaan: respons ini versus respons itu, atau cepat versus lambat.
+- Kanal **<mark>out-of-band</mark>** membuat basis data itu sendiri menjangkau keluar ke infrastruktur yang dikendalikan penguji, seperti server pendengar yang mencatat sebuah pencarian.
 
 Sebelum mengklaim kanal apa pun, sang operator memastikannya dengan benar:
 
 1. Reproduksi anomali itu setidaknya dua kali.
-2. Jalankan *kontrol negatif*: masukan tak berbahaya dengan bentuk dan panjang serupa tidak boleh menghasilkan sinyal itu. Jika segala sesuatu menghasilkan sinyal, sinyal itu tidak berarti apa-apa.
+2. Jalankan <mark>kontrol negatif</mark>: masukan tak berbahaya dengan bentuk dan panjang serupa tidak boleh menghasilkan sinyal itu. Jika segala sesuatu menghasilkan sinyal, sinyal itu tidak berarti apa-apa.
 3. Jalankan *kontrol berjenjang* bila memungkinkan: dua syarat benar yang berbeda dan dua syarat salah yang berbeda seharusnya terurut secara konsisten.
 4. Putuskan pembuktian minimum yang dibutuhkan laporan — dan berhenti mengembangkan begitu pembuktian itu stabil.
 
 Poin terakhir itu adalah gerbang izin yang berbicara lagi. Tujuannya adalah temuan yang lengkap, dan temuan lengkap adalah ketika titik injeksi, konteks, kanal, mesin, dan perbedaan yang dapat direproduksi semuanya tercatat. Bukan "segala sesuatu yang mungkin bisa diserahkan oleh basis data." Keduanya adalah tujuan yang berbeda, dan hanya yang pertama yang diizinkan.
 
+```mermaid
+flowchart TD
+    A["Kirim syarat yang Anda kendalikan"]
+    B{"Apakah barisnya muncul?"}
+    C["Syarat terbaca benar"]
+    D["Syarat terbaca salah"]
+    E["Buat syarat itu bertanya tentang satu nilai yang tak terlihat"]
+    F["Catat jawabannya, bagi dua rentangnya, tanya lagi"]
+    A --> B
+    B -->|"ya"| C
+    B -->|"tidak"| D
+    C --> E
+    D --> E
+    E --> F
+    F -->|"rentang belum tertutup"| A
+```
+
+
 ## Langkah 4 — Ketika basis data mengeluh dengan suara keras: penalaran berbasis kesalahan
+
+> **Ide besar:** Tulis tata bahasa yang sengaja menyebabkan kesalahan, dan basis data akan membacakan nilai yang Anda tanyakan dengan suara keras sambil mengeluh.
 
 Sebagian aplikasi memudahkan pekerjaan penguji dengan menampilkan pesan kesalahan basis data kepada pengunjung. Itu sendiri adalah cacat desain yang patut dilaporkan — rincian kesalahan seharusnya berada di log server, bukan di respons — tetapi selagi ia ada, ia adalah sebuah kanal, dan memikirkannya mengajarkan kepada Anda bagaimana ekstraksi sebenarnya bekerja.
 
@@ -244,13 +325,16 @@ Dua batas jujur termasuk di sini. Pertama, mesin lain berbicara secara berbeda: 
 
 Balasannya — `invalid input syntax for type integer: "PostgreSQL 15.4 on x86_64-pc-linux-gnu..."` — sekali lagi membacakan nilai dengan suara keras di dalam sebuah keluhan. Kedua, aplikasi dapat menyembunyikan teks kesalahan di balik halaman kesalahan khusus sambil mempertahankan perbedaan status dan panjang. Itu tidak mengakhiri kisah; ia menurunkan kanal dari berbasis kesalahan menjadi buta, yang menjadi tujuan kita berikutnya.
 
-Dan perhatikan apa yang diekstrak sang operator: string versi dan nama basis data. *Metadata* — fakta tentang sistem, bukan isi sistem. Kesederhanaan itu disengaja dan menjadi standar untuk seluruh bab.
+> [!IMPORTANT]
+> Dan perhatikan apa yang diekstrak sang operator: string versi dan nama basis data. *Metadata* — fakta tentang sistem, bukan isi sistem. Kesederhanaan itu disengaja dan menjadi standar untuk seluruh bab.
 
 ## Langkah 5 — Ketika halaman tidak mengatakan apa-apa: penalaran buta boolean
 
+> **Ide besar:** Anda tidak pernah melihat nilainya sendiri — hanya bayangan yang ditimbulkannya pada perilaku halaman, satu bit dalam satu waktu.
+
 Sekarang bayangkan pesan kesalahan dimatikan. Halaman entah menampilkan produk atau tidak menampilkan apa-apa, dan hanya itu yang Anda dapatkan. Tidak ada data yang kembali secara langsung, tidak ada keluhan yang menjelaskan dirinya.
 
-Masih bisakah pertanyaan dijawab? Ya — satu bit dalam satu waktu, dengan memperhatikan perilaku mana dari dua perilaku yang dipilih halaman. Inilah injeksi *buta boolean*: "boolean" karena setiap jawaban benar-atau-salah, "buta" karena Anda tidak pernah melihat nilainya sendiri, hanya bayangan yang ditimbulkannya pada perilaku halaman.
+Masih bisakah pertanyaan dijawab? Ya — satu bit dalam satu waktu, dengan memperhatikan perilaku mana dari dua perilaku yang dipilih halaman. Inilah injeksi <mark>buta boolean</mark>: "boolean" karena setiap jawaban benar-atau-salah, "buta" karena Anda tidak pernah melihat nilainya sendiri, hanya bayangan yang ditimbulkannya pada perilaku halaman.
 
 Pemikirannya adalah inti dari langkah ini, jadi pelan-pelanlah.
 
@@ -264,7 +348,7 @@ Terhadap mesin target lab, pertanyaan-pertanyaannya tampak seperti ini:
 1 AND ASCII(SUBSTRING((SELECT DATABASE()),1,1)) > 112
 ```
 
-`SUBSTRING(...,1,1)` mengambil karakter pertama; `ASCII(...)` mengubahnya menjadi kodenya; perbandingan menanyakan apakah kode itu di atas ambang tertentu. Setiap jawaban membagi dua rentang yang tersisa. Tujuh perbandingan memastikan karakter tercetak mana pun — rentang tercetak adalah 95 nilai, dan 2⁷ adalah 128 — itulah sebabnya ini disebut *pencarian biner*: Anda tidak menebak huruf, Anda memotong rentang angka menjadi dua, berulang-ulang.
+`SUBSTRING(...,1,1)` mengambil karakter pertama; `ASCII(...)` mengubahnya menjadi kodenya; perbandingan menanyakan apakah kode itu di atas ambang tertentu. Setiap jawaban membagi dua rentang yang tersisa. Tujuh perbandingan memastikan karakter tercetak mana pun — rentang tercetak adalah 95 nilai, dan 2⁷ adalah 128 — itulah sebabnya ini disebut <mark>pencarian biner</mark>: Anda tidak menebak huruf, Anda memotong rentang angka menjadi dua, berulang-ulang.
 
 Sebelum memburu karakter, sang operator memburu panjangnya dengan cara yang sama, agar pekerjaan terbatas dan terencana:
 
@@ -287,9 +371,16 @@ Ada gaya perburuan kedua, yang patut dipahami karena ia gagal dengan lebih anggu
 1 AND (ASCII(SUBSTRING((SELECT DATABASE()),1,1)) & 128) = 128
 ```
 
-Delapan pertanyaan per karakter, selalu — tidak pernah lebih, tidak pernah kurang. Biaya tetap itu punya dua keutamaan praktis: kedelapan pertanyaan itu independen, sehingga bisa diajukan secara paralel bila catatan ruang lingkup mengizinkannya; dan jika satu jawaban rusak oleh gangguan, hanya satu bit yang salah, dan mengajukan ulang satu pertanyaan itu memperbaikinya. Pencarian biner lebih murah pada koneksi yang tenang dan serial; bitwise lebih kokoh pada koneksi yang bising. Memilih di antara keduanya adalah pertimbangan, bukan ritual.
+Delapan pertanyaan per karakter, selalu — tidak pernah lebih, tidak pernah kurang. Biaya tetap itu punya dua keutamaan praktis: kedelapan pertanyaan itu independen, sehingga bisa diajukan secara paralel bila catatan ruang lingkup mengizinkannya; dan jika satu jawaban rusak oleh gangguan, hanya satu bit yang salah, dan mengajukan ulang satu pertanyaan itu memperbaikinya. Memilih di antara keduanya adalah penilaian, bukan ritual:
 
-Sering kali, langkah paling cerdik bukanlah memburu karakter sama sekali. Nama-nama nyata berasal dari kosakata kecil. Segelintir pertanyaan keanggotaan dapat menggantikan ekstraksi yang panjang:
+| Pendekatan | Pertanyaan per karakter | Di mana ia unggul |
+|---|---|---|
+| Pencarian biner | Sekitar tujuh, membagi dua rentang setiap kali | Lebih murah pada koneksi serial yang tenang |
+| Per-bit | Tepat delapan, selalu | Lebih kokoh pada koneksi yang bising; satu jawaban rusak hanya merusak satu bit |
+
+
+> [!TIP]
+> Sering kali, langkah paling cerdik bukanlah memburu karakter sama sekali. Nama-nama nyata berasal dari kosakata kecil. Segelintir pertanyaan keanggotaan dapat menggantikan ekstraksi yang panjang:
 
 ```sql
 1 AND (SELECT DATABASE()) IN ('labshop','shop','store','app','prod','production')
@@ -356,6 +447,8 @@ Baca skrip itu sebagai kebiasaan-kebiasaan tadi, yang dituliskan: ajukan satu pe
 
 ## Langkah 6 — Ketika bahkan bayangan pun lenyap: penalaran berbasis waktu
 
+> **Ide besar:** Buat basis data menunggu hanya bila syaratnya benar, dan jam menjadi orakelnya.
+
 Kadang halaman tidak memberikan apa-apa sama sekali: status sama, isi sama, entah syarat Anda benar atau salah. Satu kanal tersisa — *waktu*.
 
 Idenya adalah membuat basis data menunggu, tetapi hanya ketika syaratnya benar. Jika jawaban "benar" tiba terasa lebih lambat daripada jawaban "salah", jam menjadi orakelnya. Pada MySQL, penantian bersyarat tampak seperti ini:
@@ -371,7 +464,7 @@ Dalam kata-kata: "jika kode karakter pertama di atas 100, tidur selama dua detik
                       THEN (SELECT 1 FROM pg_sleep(2)) ELSE 0 END)
 ```
 
-SQL Server, di mana penantian adalah pernyataan terpisah dan karenanya memerlukan driver yang mengizinkan pernyataan *bertumpuk* (stacked) — lebih dari satu pernyataan dalam satu pengiriman, sifat yang ditentukan driver sama besarnya dengan mesin:
+SQL Server, di mana penantian adalah pernyataan terpisah dan karenanya memerlukan driver yang mengizinkan pernyataan <mark>bertumpuk</mark> (stacked) — lebih dari satu pernyataan dalam satu pengiriman, sifat yang ditentukan driver sama besarnya dengan mesin:
 
 ```sql
 1; IF (SELECT DB_NAME())='ReportDB' WAITFOR DELAY '0:0:2'--
@@ -386,7 +479,8 @@ Klaim waktu adalah klaim *pengukuran*, dan ia berdiri atau jatuh pada kalibrasi.
 5. Putar permintaan benar, salah, dan garis dasar, minimal lima putaran, dan laporkan median per kelas — jangan pernah satu sampel terbaik.
 6. Jika sampel salah atau garis dasar mana pun melampaui separuh nilai penundaan, kanal itu terlalu bising pada penundaan tersebut: naikkan penundaan satu kali, atau tinggalkan kanal waktu dan katakan demikian.
 
-Perangkap yang memproduksi temuan palsu di sini patut disebutkan namanya, karena setiap perangkap telah menipu seseorang: koneksi dingin atau jabat tangan TLS baru (penyiapan koneksi terenkripsi dari fondasi) yang membuat permintaan pertama lambat; klien yang diam-diam mencoba ulang permintaan lambat dan menggandakan waktu teramati; cabang benar yang tersimpan di tembolok sehingga sampel benar berikutnya menjadi cepat; dan pekerjaan batch tenant lain pada mesin yang sama, yang tidak bisa dibedakan dari penundaan Anda dalam satu sampel. Rotasi dan pengulangan adalah satu-satunya pertahanan — itulah sebabnya protokol menuntut putaran, bukan sampel.
+> [!WARNING]
+> Perangkap yang memproduksi temuan palsu di sini patut disebutkan namanya, karena setiap perangkap telah menipu seseorang: koneksi dingin atau jabat tangan TLS baru (penyiapan koneksi terenkripsi dari fondasi) yang membuat permintaan pertama lambat; klien yang diam-diam mencoba ulang permintaan lambat dan menggandakan waktu teramati; cabang benar yang tersimpan di tembolok sehingga sampel benar berikutnya menjadi cepat; dan pekerjaan batch tenant lain pada mesin yang sama, yang tidak bisa dibedakan dari penundaan Anda dalam satu sampel. Rotasi dan pengulangan adalah satu-satunya pertahanan — itulah sebabnya protokol menuntut putaran, bukan sampel.
 
 Satu peringatan khusus mesin dari skill: `SLEEP` MySQL di dalam kueri yang mengembalikan banyak baris akan tidur *per baris*, sehingga penundaan "dua detik" bisa berlipat. Kunci jumlah baris dengan konteks di sekitarnya — pencarian ID tunggal seperti milik kita — atau pengukurannya tidak berarti.
 
@@ -394,6 +488,8 @@ Satu peringatan khusus mesin dari skill: `SLEEP` MySQL di dalam kueri yang menge
 > Dan aturan tetapnya, sekali lagi: pembuktian berbasis waktu adalah kanal buta yang paling mengganggu. Utamakan orakel boolean atau kesalahan kapan pun mereka ada, gunakan penundaan terkecil yang melampaui jitter — biasanya dua sampai lima detik untuk pembuktian, jangan pernah puluhan secara bawaan — dan berhenti segera jika penundaan mulai mengantre bagi pengguna lain.
 
 ## Langkah 7 — Meminta seluruh baris sekaligus: apa yang sebenarnya dilakukan UNION
+
+> **Ide besar:** UNION menumpuk baris pertanyaan kedua di bawah pertanyaan pertama — dan halaman menampilkannya seolah baris itu memang miliknya.
 
 Sejauh ini sang operator membujuk keluar nilai-nilai tunggal melalui kesalahan dan bayangan. Ada kanal yang lebih langsung, dan memahaminya secara konseptual melengkapi gambaran tentang apa *itu* injeksi.
 
@@ -432,7 +528,7 @@ Ketika halaman hanya menampilkan baris pertama, banyak nilai dapat dilipat menja
 -1 UNION SELECT 111, GROUP_CONCAT(table_name SEPARATOR 0x2c), 333 FROM information_schema.tables WHERE table_schema = DATABASE()#
 ```
 
-`information_schema` layak dijelaskan dengan sederhana: ia adalah katalog basis data tentang dirinya sendiri — tabel yang mencatat tabel, kolom yang mencatat kolom — yang dapat dibaca, pada setiap mesin dalam bab ini, untuk apa pun yang diizinkan dilihat oleh akun yang terhubung. Ia adalah cara operator memetakan basis data tanpa menyentuh isinya.
+<mark>`information_schema`</mark> layak dijelaskan dengan sederhana: ia adalah katalog basis data tentang dirinya sendiri — tabel yang mencatat tabel, kolom yang mencatat kolom — yang dapat dibaca, pada setiap mesin dalam bab ini, untuk apa pun yang diizinkan dilihat oleh akun yang terhubung. Ia adalah cara operator memetakan basis data tanpa menyentuh isinya.
 
 Peringatan jujur untuk kanal ini:
 
@@ -452,13 +548,16 @@ SELECT grantee, privilege_type FROM information_schema.user_privileges WHERE gra
 
 Hasil kosong dari katalog biasanya berarti akun itu tidak punya hak atas skema tersebut — bukan bahwa skemanya kosong. Dan kesalahan izin pada daftar pengguna itu sendiri adalah bukti tentang konteks hak istimewa: apa yang *tidak bisa* dilakukan akun aplikasi membatasi apa yang bisa dicapai bug ini, dan laporan yang jujur menyatakannya demikian.
 
-Sepatah kata tentang kanal yang tersisa, out-of-band, demi kelengkapan: ia membuat basis data memulai interaksi jaringan — biasanya pencarian DNS, pencarian buku alamat internet — ke infrastruktur yang dikendalikan penguji, mengodekan paling banyak penanda sintetis pendek. Ia dipakai hanya ketika setiap kanal in-band dan buta gagal, hanya dengan infrastruktur pendengar yang disetujui dalam catatan ruang lingkup, dan panggilan balik yang hilang dicatat sebagai *tidak teramati*, jangan pernah sebagai *aman*: penyaringan, tembolok, dan fitur yang dinonaktifkan semuanya menekan panggilan balik pada sistem yang sangat rentan sekalipun.
+> [!NOTE]
+> Sepatah kata tentang kanal yang tersisa, out-of-band, demi kelengkapan: ia membuat basis data memulai interaksi jaringan — biasanya pencarian DNS, pencarian buku alamat internet — ke infrastruktur yang dikendalikan penguji, mengodekan paling banyak penanda sintetis pendek. Ia dipakai hanya ketika setiap kanal in-band dan buta gagal, hanya dengan infrastruktur pendengar yang disetujui dalam catatan ruang lingkup, dan panggilan balik yang hilang dicatat sebagai *tidak teramati*, jangan pernah sebagai *aman*: penyaringan, tembolok, dan fitur yang dinonaktifkan semuanya menekan panggilan balik pada sistem yang sangat rentan sekalipun.
 
 ## Langkah 8 — Menemukan bug yang sama dengan membaca: tinjauan kode
 
+> **Ide besar:** Untuk setiap temuan pintu keluar darurat, ajukan satu pertanyaan: apakah data permintaan mencapai string itu?
+
 Semua yang sejauh ini menyerang halaman dari luar. Bug yang sama dapat ditemukan dari dalam, dengan membaca kode — dan tinjauan kode menjelaskan *mengapa* halaman berperilaku sebagaimana adanya, yang tidak bisa dilakukan pengujian kotak hitam sendirian.
 
-Aplikasi modern jarang menulis SQL mentah dengan tangan untuk pekerjaan biasa. Mereka memakai *ORM* — object-relational mapper, pustaka yang mengubah "temukan produk dengan nama ini" dalam bahasa pemrograman menjadi SQL untuk Anda, dan — untuk pengikatan nilai biasa — mengikat nilai-nilai itu dengan aman. Itulah sebabnya injeksi klasik bertahan bukan di jalur normal ORM melainkan di *pintu keluar daruratnya* (escape hatch): fitur yang memungkinkan pengembang menyerahkan sepotong SQL mentah kepada pustaka. Tinjauan berarti melakukan grep — mencari di basis kode — untuk pintu-pintu keluar itu dan menelusuri apakah data permintaan mencapainya.
+Aplikasi modern jarang menulis SQL mentah dengan tangan untuk pekerjaan biasa. Mereka memakai <mark>ORM</mark> — object-relational mapper, pustaka yang mengubah "temukan produk dengan nama ini" dalam bahasa pemrograman menjadi SQL untuk Anda, dan — untuk pengikatan nilai biasa — mengikat nilai-nilai itu dengan aman. Itulah sebabnya injeksi klasik bertahan bukan di jalur normal ORM melainkan di <mark>pintu keluar daruratnya</mark> (escape hatch): fitur yang memungkinkan pengembang menyerahkan sepotong SQL mentah kepada pustaka. Tinjauan berarti melakukan grep — mencari di basis kode — untuk pintu-pintu keluar itu dan menelusuri apakah data permintaan mencapainya.
 
 Skill bekerja kerangka demi kerangka. Pola yang harus dikenali selalu berbentuk sama dengan pakaian berbeda.
 
@@ -599,9 +698,11 @@ Tiga pelajaran tinjauan layak ditekankan, karena masing-masing telah menyembunyi
 
 - **Panggilan terparameterisasi tetap bisa mengikat variabel yang salah** — misalnya mengikat salinan masukan yang sudah dibersihkan sementara yang asli ditempelkan. Telusuri variabel persisnya, bukan niatnya.
 - **Prosedur tersimpan bisa aman di luar dan dinamis di dalam.** Situs pemanggil mengikat parameternya dengan indah, lalu badan prosedur menempelkan parameter itu ke kalimat baru dan menjalankannya. Lapisan web tampak bersih; bug tinggal satu lapisan di bawahnya. Baca badan prosedur, atau nyatakan dengan gamblang dalam laporan bahwa mereka tidak tersedia.
-- **Nilai tersimpan meledak belakangan.** Nilai yang disimpan dengan aman hari ini bisa ditempelkan ke kueri berbeda esok hari — di panel admin, ekspor, pekerjaan batch — sering kali di bawah akun yang lebih berhak istimewa. Inilah injeksi *orde kedua*, dan itulah sebabnya "permintaan penyimpanan teruji bersih" bukanlah akhir audit. Basis data bukanlah mesin cuci: string tersimpan tetaplah data yang dikendalikan penyerang.
+- **Nilai tersimpan meledak belakangan.** Nilai yang disimpan dengan aman hari ini bisa ditempelkan ke kueri berbeda esok hari — di panel admin, ekspor, pekerjaan batch — sering kali di bawah akun yang lebih berhak istimewa. Inilah injeksi <mark>orde kedua</mark>, dan itulah sebabnya "permintaan penyimpanan teruji bersih" bukanlah akhir audit. Basis data bukanlah mesin cuci: string tersimpan tetaplah data yang dikendalikan penyerang.
 
 ## Langkah 9 — Perbaikan yang benar: pisahkan kalimat dari nilai
+
+> **Ide besar:** Kirim bentuk kalimatnya terlebih dahulu dan nilai-nilainya secara terpisah, sehingga tata bahasa ditetapkan sebelum teks pengunjung mana pun tiba.
 
 Sekarang perbaikannya, dan ada baiknya memahami *mengapa* ia bekerja, karena alasan itulah yang membedakan perbaikan dari filter.
 
@@ -610,7 +711,7 @@ Sekarang perbaikannya, dan ada baiknya memahami *mengapa* ia bekerja, karena ala
 + Memisahkan kalimat dari nilai, sehingga tata bahasa ditetapkan sebelum teks pengunjung mana pun tiba
 ```
 
-Pola yang rentan menempelkan kalimat dan nilai menjadi satu teks *sebelum* basis data melihatnya, sehingga basis data tidak bisa membedakan tata bahasa dari data. Perbaikan yang benar — *kueri terparameterisasi*, juga disebut *pernyataan yang disiapkan* (prepared statement) — membalik urutan kejadiannya:
+Pola yang rentan menempelkan kalimat dan nilai menjadi satu teks *sebelum* basis data melihatnya, sehingga basis data tidak bisa membedakan tata bahasa dari data. Perbaikan yang benar — <mark>kueri terparameterisasi</mark>, juga disebut <mark>pernyataan yang disiapkan</mark> (prepared statement) — membalik urutan kejadiannya:
 
 1. Program mengirimkan kepada basis data *bentuk* kalimat terlebih dahulu, dengan penampung — tanda `?` atau penanda bernama — di tempat setiap nilai akan masuk.
 2. Basis data mengurai bentuk itu dan menetapkan tata bahasanya. Rencananya sudah pasti; tata bahasa tidak bisa berubah lagi.
@@ -666,7 +767,7 @@ const rows = await prisma.$queryRaw`
 
 Tiga hal yang *tidak* dilakukan parameterisasi — dan perbaikan yang benar menangani masing-masing secara terpisah:
 
-**Pengidentifikasi tidak bisa diikat.** Penampung bisa menggantikan nilai, tidak pernah nama tabel, nama kolom, kolom urutan, atau arah urutan: tata bahasa membutuhkan mereka tetap sebelum nilai tiba, pada setiap mesin. Perbaikan untuk slot-slot itu adalah *daftar izinkan* (allow-list) — program memetakan pilihan pengunjung melalui daftar tetap di sisi server ("jika mereka meminta `name`, pakai kolom ini; jika `price`, kolom itu; selain itu, tolak") sehingga satu-satunya pengidentifikasi yang bisa mencapai kalimat adalah yang ditulis pemrogram.
+**Pengidentifikasi tidak bisa diikat.** Penampung bisa menggantikan nilai, tidak pernah nama tabel, nama kolom, kolom urutan, atau arah urutan: tata bahasa membutuhkan mereka tetap sebelum nilai tiba, pada setiap mesin. Perbaikan untuk slot-slot itu adalah <mark>daftar izinkan</mark> (allow-list) — program memetakan pilihan pengunjung melalui daftar tetap di sisi server ("jika mereka meminta `name`, pakai kolom ini; jika `price`, kolom itu; selain itu, tolak") sehingga satu-satunya pengidentifikasi yang bisa mencapai kalimat adalah yang ditulis pemrogram.
 
 **Pola perlu wildcard-nya diloloskan.** Di dalam pola pencarian `LIKE`, `%` dan `_` adalah karakter khusus yang memperluas pencarian. Itu bukan injeksi tata bahasa, tetapi ia adalah kebocoran informasi ketika pencarian melintasi batas izin. Perbaikannya mengikat nilai *dan* meloloskan wildcard-nya, dengan menyebutkan karakter lolos secara eksplisit:
 
@@ -687,6 +788,8 @@ Di sekitar perbaikan inti itu, catatan pertahanan menambahkan kebiasaan pendukun
 
 ## Langkah 10 — Uji ulang: membuktikan perbaikan, bukan sekadar memercayainya
 
+> **Ide besar:** Perbaikan adalah klaim, dan klaim diuji — putar ulang pembuktian awal sampai ia tidak menghasilkan apa-apa sama sekali.
+
 Perbaikan adalah klaim, dan klaim diuji.
 
 Sang operator memutar ulang pembuktian asli — tanda kutip, pasangan benar/salah, komentar versi — dan variannya, terhadap halaman yang diperbaiki. Sesudah perbaikan parameterisasi yang sesungguhnya, tidak satu pun menghasilkan perbedaan apa pun: benar dan salah berperilaku identik, karena syarat itu tidak pernah dievaluasi; ia hanyalah teks yang dicari.
@@ -705,6 +808,8 @@ Daftar periksa verifikasi skill untuk klaim perbaikan adalah persis keenam item 
 Terakhir, temuan itu sendiri ditulis dalam bentuk Bukti → Temuan → Jalur yang dipakai skill di mana-mana: permintaan dan respons mentah sebagai bukti; hasil yang ditafsirkan — endpoint, parameter, kanal, mesin, akar penyebab, dampak yang terbukti terlebih dahulu dan dampak yang masuk akal diberi label jelas — sebagai temuan; dan jalur serangan, radius ledakan, jalur perbaikan, serta catatan uji ulang sebagai jalur. Teks kesalahan dikutip kata per kata, nilai yang terpotong dilaporkan sebagai awalan dan disebut awalan, dan fakta yang disimpulkan diberi label disimpulkan. Laporan yang memisahkan apa yang terbukti dari apa yang masuk akal lebih bisa dipercaya, dan lebih bisa ditindaklanjuti, daripada laporan yang menggabungkan keduanya.
 
 ## Kisah ini, diceritakan ulang dalam satu napas
+
+> **Ide besar:** Berpikirlah seperti basis data, ukurlah seperti ilmuwan, berhentilah seperti profesional.
 
 Sebuah halaman menempelkan teks pengunjung ke dalam kalimat basis data. Seorang penguji dengan izin tertulis mencatat garis dasar, merusak kalimat dengan satu tanda kutip, membuktikan kendali tata bahasa dengan pasangan benar/salah yang tidak bisa dihasilkan penjelasan tak berdosa, lalu — melalui kesalahan ketika basis data mengeluh dengan suara keras, melalui perilaku ketika ia diam, dan melalui jam ketika ia tidak memberi apa-apa lagi — mengajukan pertanyaan terkecil yang membuktikan kanal: sebuah versi, nama basis data, sebuah akun. Pola penempelan yang sama muncul dalam tinjauan kode, bersembunyi di pintu keluar ORM dan badan prosedur. Dan perbaikannya bukanlah filter dan bukan daftar blokir: ia adalah memisahkan kalimat dari nilai, sehingga tata bahasa ditetapkan sebelum teks pengunjung mana pun tiba — dengan daftar izinkan untuk slot yang tidak akan pernah bisa diikat, hak paling sedikit untuk akun yang bertanya, dan uji ulang yang memutar pembuktian itu hingga tidak menghasilkan apa-apa sama sekali.
 

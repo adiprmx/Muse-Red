@@ -2,6 +2,15 @@
 *You are here: Library (trunk) — back to the [Library front door](README.md)*
 **Level:** <kbd>Start here</kbd> — written for a reader with no security background at all.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Trunk: the opening chapters"]
+    C["Chapter 00: About This Library"]
+    A --> B
+    B --> C
+```
+
 This chapter is the front door behind the front door. It explains, in
 ordinary language, what Muse-Red is, why it was built, how its two
 halves fit together, and how you — a human reader, with or without
@@ -24,7 +33,14 @@ else here. For the complete map of the collection, see the
 [Learning Path](../LEARNING-PATH.md); for the project's own summary,
 the [repository README](../README.md).
 
+> [!NOTE]
+> **At a glance:** Muse-Red is a library of 155 security skills in 36 categories, written first for AI agents.
+> Its second half, this Library, teaches the same field to humans from zero, in English and Indonesian.
+> Everything stands inside one frame: permission before action, evidence always, and numbers that are measured, not claimed.
+
 ## Start with the everyday picture
+
+> **The big idea:** Security work is finding flaws before the wrong person does, proving they are real, explaining them clearly, and helping get them fixed.
 
 Almost everything in modern life runs on computer systems: bank
 accounts, hospital records, delivery apps, the computers inside a
@@ -58,20 +74,23 @@ does:
    field the report is not paperwork after the work — it is the
    work, in the form other people can act on.
 
-Hold those two facts and you already understand Muse-Red's shape:
-real techniques, taught completely, inside a frame of permission and
-honest reporting that is never optional.
+> [!TIP]
+> Hold those two facts and you already understand Muse-Red's shape:
+> real techniques, taught completely, inside a frame of permission and
+> honest reporting that is never optional.
 
 ## What Muse-Red is, in one place
 
+> **The big idea:** Muse-Red is a library of security knowledge: the full working detail of how the job is done, written down — not slogans.
+
 Muse-Red is a library of security knowledge — a large, organised
-collection of written methodology. Methodology means the working
+collection of written <mark>methodology</mark>. Methodology means the working
 knowledge of how a job is actually done: what to check, in what
 order, with which tools, what the results mean, and how to write it
 up. Not slogans, but the full working detail, written down.
 
-The library lives in a repository: the project's home folder, kept
-under version control — a system that records every change ever made
+The library lives in a <mark>repository</mark>: the project's home folder, kept
+under <mark>version control</mark> — a system that records every change ever made
 to every file, so the work's history can be inspected. The canonical
 repository, the original from which every copy descends, is
 github.com/adiprmx/Muse-Red. It was created by adip (GitHub name:
@@ -81,7 +100,7 @@ adiprmx) on 2026-12-08, and released publicly the same day as version
 At the time of writing, the measured size of the skills collection —
 and in this project, sizes are measurements, not claims — is:
 
-- **155 skills.** A skill is one self-contained written file that
+- **155 skills.** A <mark>skill</mark> is one self-contained written file that
   teaches one topic completely, from permission checks to self-review.
 - **36 categories**, from web applications and wireless networks to
   specialist ground such as vehicle security, factory systems, and
@@ -98,7 +117,14 @@ start and never relaxed: no skill ships thin, no topic ships missing,
 and no number is published unless it was actually measured. Length
 follows the subject, and padding is treated as a defect.
 
+```diff
+- Sizes in this project are claims to be believed
++ Sizes are measurements, not claims — every number published was actually measured
+```
+
 ## Why this library exists
+
+> **The big idea:** Give an agent shallow material and it works shallowly; this library was built at the depth of the working notes of a human expert.
 
 **The first problem: most written security knowledge for AI
 assistants was shallow.** An AI agent, in this book, means a software
@@ -134,18 +160,20 @@ this chapter, and this whole tree of chapters, exists.
 
 ## The two halves of one library
 
+> **The big idea:** The skills are the workbench and the Library is the teacher — neither half is a summary of the other.
+
 The repository has two halves, built for two different readers, and
 they only make sense together. Neither is a summary of the other.
 
 **The first half is `Skills/` — the workbench.** This is the original
 library: 155 skill files, each a complete operator reference for one
 topic, stored in `Skills/` under its category. A skill file is named
-`SKILL.md` — Markdown, the plain-text formatting system this whole
+`SKILL.md` — <mark>Markdown</mark>, the plain-text formatting system this whole
 repository is written in. Each skill follows the same strict build:
 
-1. **An authorization gate first.** Before any active step, the file
+1. **An <mark>authorization gate</mark> first.** Before any active step, the file
    requires the operator to record the target (the exact system to be
-   tested), the scope (what is and is not included), and the
+   tested), the <mark>scope</mark> (what is and is not included), and the
    authorization (whose permission, given how). No recorded
    permission, no active action. This gate is not decoration.
 2. **A numbered workflow.** The job, step by step, in the order a
@@ -165,7 +193,7 @@ repository is written in. Each skill follows the same strict build:
    sourceable, and nothing was invented for length.
 
 Skills are written for AI agents first — primarily for Muse — in a
-standard, portable format: a short header, called frontmatter, gives
+standard, portable format: a short header, called <mark>frontmatter</mark>, gives
 the skill's name and a precise description of when to use it, which
 is how an agent decides to open it. Nothing in the format is private
 to one company, so other agents can use the same files, and a human
@@ -199,7 +227,28 @@ when you meet it in the wild."
 > for trained hands; the Library is the medical school next door. A
 > health system needs both buildings. So does this repository.
 
+```mermaid
+flowchart TD
+    A["A reader question"]
+    B["Library chapter: understanding first"]
+    C["Skill file: complete operator detail"]
+    D["Authorized work, inside the gate"]
+    E["Evidence, finding, and report"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+```
+
+| | `Skills/` — the workbench | `Library/` — the teacher |
+|---|---|---|
+| Written for | AI agents first, primarily Muse | Human readers, from zero |
+| Its voice | "Do these steps, in this order" | "Here is the problem, and why people solved it this way" |
+| What it gives you | The complete operational detail: every variant, every edge case | Understanding: what a topic is, why it matters, what good work looks like |
+
 ## A teacher for everyone: the two-audience design
+
+> **The big idea:** Simpler words, always; simpler ideas, never — the teaching layer is added on top of complete substance, never traded against it.
 
 The Library was designed for two audiences at once — and neither may
 be served by short-changing the other.
@@ -220,17 +269,18 @@ accurately. Serving the beginner by quietly removing the hard parts
 would betray both audiences — the beginner would learn a fiction,
 and the expert would learn nothing.
 
-The reconciliation is **altitude**. Early chapters — the trunk of the
-tree, explained next — fly low and slow: full teaching, term by term.
-As chapters climb into specialised ground, the assumed knowledge
-climbs with them, honestly signalled by the level marker near the top
-of every chapter, so you know what a chapter expects before you
-invest in it. Where gentle teaching and complete substance will not
-fit in one smooth flow, the chapter layers itself: teaching layer
-first, then a clearly marked deeper section. The teaching layer is
-always an addition on top of complete substance — never a trade
-against depth, accuracy, or completeness. Nothing may be sacrificed
-to make the work easier. Simpler words, always. Simpler ideas, never.
+> [!IMPORTANT]
+> The reconciliation is **<mark>altitude</mark>**. Early chapters — the trunk of the
+> tree, explained next — fly low and slow: full teaching, term by term.
+> As chapters climb into specialised ground, the assumed knowledge
+> climbs with them, honestly signalled by the level marker near the top
+> of every chapter, so you know what a chapter expects before you
+> invest in it. Where gentle teaching and complete substance will not
+> fit in one smooth flow, the chapter layers itself: teaching layer
+> first, then a clearly marked deeper section. The teaching layer is
+> always an addition on top of complete substance — never a trade
+> against depth, accuracy, or completeness. Nothing may be sacrificed
+> to make the work easier. Simpler words, always. Simpler ideas, never.
 
 **The bilingual rule.** Every Library chapter ships as a pair: this
 English chapter, and its Indonesian twin beside it — the same
@@ -246,10 +296,12 @@ read is a locked door; this project's instinct is to unlock doors.
 
 ## The tree: how this Library is organised
 
+> **The big idea:** The tree grows outward from the trunk, in order, and every part of it must be complete at its own level.
+
 The Library is organised as a tree, and the metaphor is load-bearing
 — it is how the owner directs the Library's growth, not decoration.
 
-- **The trunk** is where you are now: the opening chapters, carrying
+- **The <mark>trunk</mark>** is where you are now: the opening chapters, carrying
   the ideas everything else stands on — what this library is, what
   security work is, how it is framed by permission and evidence.
   Trunk chapters assume nothing and teach from zero.
@@ -287,23 +339,33 @@ Three rules govern the tree's growth:
 
 ```mermaid
 flowchart LR
-    A["Catalogue: the master list"] --> B["Router: the root SKILL.md"] --> C["Validator: the inspector"] --> D["CI: the inspector on duty"]
+    A["Catalogue: the master list"]
+    B["Router: the root SKILL.md"]
+    C["Validator: the inspector"]
+    D["CI: the inspector on duty"]
+    E["Published index: muse-skills.json"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
 ```
 
 ## The machinery underneath: catalogue, router, validator, CI
 
+> **The big idea:** The published numbers stay honest because drift fails a machine check, not because everyone promises to be careful.
+
 A library of 155 files only stays trustworthy if machines check the
 boring promises automatically. Four pieces of machinery do that here.
 
-**The catalogue (`catalogue.json`) is the master list.** It is a
+**The <mark>catalogue</mark> (`catalogue.json`) is the master list.** It is a
 single file, written in JSON — a plain-text format for structured
 lists that computers read easily — recording every category and
-skill: its short name (called a slug), its title, its focus in one
+skill: its short name (called a <mark>slug</mark>), its title, its focus in one
 line, and its status. If a skill is not in the catalogue, it is not
 part of the library. The catalogue is the single source of truth the
 other machinery reads.
 
-**The root `SKILL.md` is the router.** It maps the whole library in
+**The root `SKILL.md` is the <mark>router</mark>.** It maps the whole library in
 one file: every category, every skill, a one-line description of
 each. Routing means directing a question to the right specialist: an
 agent — or a human — reads the router, matches the task to one
@@ -312,7 +374,7 @@ from it. Nobody loads 155 files to answer one question. The router
 also carries the library-wide authorization gate and hat-spectrum
 framing, so the rules are met before any specialism is reached.
 
-**The validator (`tools/validate-skills.py`) is the inspector.** It
+**The <mark>validator</mark> (`tools/validate-skills.py`) is the inspector.** It
 checks every written skill against the library standard,
 automatically: frontmatter present, its name matching its folder;
 the description long and precise enough to route by; the
@@ -329,25 +391,28 @@ python3 tools/validate-skills.py
 When every skill passes, it says so; when one fails, it names the
 file and the reason.
 
-**CI is the inspector on duty, permanently.** CI stands for
-continuous integration: a service that re-runs checks automatically
-every time the repository changes. Here it lives in
-`.github/workflows/validate.yml` and runs on every push (every
-upload of changes) and every proposed change. It runs the validator,
-plus one check with real teeth: it regenerates the index file
-(`muse-skills.json`, produced from the catalogue by
-`tools/regen-index.py`) and fails if the result differs from the
-committed file. In plain words, if someone adds a skill but forgets
-the index, or edits the index to claim something the files do not
-support, the build turns red until the drift is fixed. The published
-numbers stay honest because drift fails a machine check, not because
-everyone promises to be careful. TESTING.md records what the checks
-found — including, honourably, what is *not* claimed: no recorded
-live-agent sessions are published, and the file says so rather than
-dressing up samples as evidence. State what was measured, state what
-was not: that habit is the house style, and these chapters follow it.
+> [!IMPORTANT]
+> **<mark>CI</mark> is the inspector on duty, permanently.** CI stands for
+> continuous integration: a service that re-runs checks automatically
+> every time the repository changes. Here it lives in
+> `.github/workflows/validate.yml` and runs on every push (every
+> upload of changes) and every proposed change. It runs the validator,
+> plus one check with real teeth: it regenerates the index file
+> (`muse-skills.json`, produced from the catalogue by
+> `tools/regen-index.py`) and fails if the result differs from the
+> committed file. In plain words, if someone adds a skill but forgets
+> the index, or edits the index to claim something the files do not
+> support, the build turns red until the drift is fixed. The published
+> numbers stay honest because drift fails a machine check, not because
+> everyone promises to be careful. TESTING.md records what the checks
+> found — including, honourably, what is *not* claimed: no recorded
+> live-agent sessions are published, and the file says so rather than
+> dressing up samples as evidence. State what was measured, state what
+> was not: that habit is the house style, and these chapters follow it.
 
 ## How a human uses this repository
+
+> **The big idea:** Read the Library to understand, then follow the signposts down to the skill that holds the complete operator reference.
 
 You do not need any of the machinery above to use Muse-Red as a
 reader. The working pattern is deliberately simple:
@@ -366,14 +431,15 @@ reader. The working pattern is deliberately simple:
    not, ordering the categories into start-here, next, and advanced
    routes with an honest difficulty level for every skill.
 
-If you work with an AI agent, the pattern inverts. You state an
-authorized target and scope in plain words — "test the login page of
-the staging copy of our own shop, nothing outside it" — and the
-agent reads the router, opens the matching skills, follows their
-authorization gate before touching anything, works the workflow, and
-reports back in the evidence-to-finding-to-path form Chapter 03
-explains. Your job in that loop is the human one: own the
-permission, read the report, decide what gets fixed.
+> [!TIP]
+> If you work with an AI agent, the pattern inverts. You state an
+> authorized target and scope in plain words — "test the login page of
+> the staging copy of our own shop, nothing outside it" — and the
+> agent reads the router, opens the matching skills, follows their
+> authorization gate before touching anything, works the workflow, and
+> reports back in the evidence-to-finding-to-path form Chapter 03
+> explains. Your job in that loop is the human one: own the
+> permission, read the report, decide what gets fixed.
 
 To keep your own copy, the project's quickstart is one command:
 
@@ -385,12 +451,14 @@ Everything in it is plain text; no special software is needed.
 
 ## The hat spectrum: black surface, white hands, gray honesty
 
+> **The big idea:** Technique knowledge is neutral; authorization is not — that one line never moves, in any colour.
+
 Security culture sorts people by hat colour — a borrowing from old
 films, where the villain wore black and the hero wore white. Each
 colour names a different relationship between knowledge and
 permission.
 
-**Black hat** names attackers who act without permission, for their
+**<mark>Black hat</mark>** names attackers who act without permission, for their
 own gain or someone else's harm. Muse-Red teaches the black-hat
 *technique surface*: how real adversaries actually operate, grounded
 in recorded behaviour — the MITRE ATT&CK knowledge base and public
@@ -399,7 +467,7 @@ reason: you cannot faithfully imitate an adversary you do not
 understand, nor defend honestly against attacks seen only in
 sanitised form.
 
-**White hat** names the people who use the same knowledge with
+**<mark>White hat</mark>** names the people who use the same knowledge with
 permission, to defend: testers hired to attack a system so its owners
 can fix it first, defenders who study attacks to detect them, and
 researchers who report flaws so they get repaired. Everything here
@@ -416,17 +484,17 @@ defence can be measured), and defence itself.
 > research in controlled environments, and practice competitions. Use
 > against any other target is misuse, without qualification.
 
-**Gray hat** names the honest middle territory, and this library
+**<mark>Gray hat</mark>** names the honest middle territory, and this library
 refuses to pretend it does not exist. Independent researchers do find
 real flaws in systems nobody hired them to test; published scope —
 the written list of what a programme allows — sometimes has genuine
 edge cases; and a researcher can land outside scope by accident,
 through a redirect or a mislabelled asset. Gray-hat territory is
-where responsible disclosure lives: reporting a flaw privately to
+where <mark>responsible disclosure</mark> lives: reporting a flaw privately to
 its owner, giving them a fair chance to fix it, and publishing only
 under an agreed timeline or policy. Muse-Red treats this territory
 as methodology, with concrete procedure and clear legal and ethical
-boundaries — disclosure timelines, safe harbor (a programme's
+boundaries — disclosure timelines, <mark>safe harbor</mark> (a programme's
 written promise not to pursue good-faith, in-scope, rule-following
 research legally), conservative reading of ambiguous scope, and
 exactly what to do after realising you have strayed outside it.
@@ -436,10 +504,12 @@ is not.
 
 ## The rules that never bend
 
+> **The big idea:** Permission before action, nothing invented, depth measured rather than asserted, and honesty about limits.
+
 Four commitments run through every file in this repository. A reader
 who trusts nothing else here can check these against any file.
 
-- **Permission before action.** Every skill opens with its
+- **<mark>Permission</mark> before action.** Every skill opens with its
   authorization gate; every Library chapter teaches inside the same
   frame. Nothing here treats permission as paperwork for later.
 - **Nothing invented.** Every named technique must be real and
@@ -455,7 +525,14 @@ who trusts nothing else here can check these against any file.
   does not claim, what the project has not verified — stated in the
   open, where a reader will meet them. Expect that habit everywhere.
 
+```diff
+- Permission is paperwork you sort out after the testing
++ Permission before action: no recorded permission, no active action
+```
+
 ## The license, in plain words
+
+> **The big idea:** Anyone may use this library and earn a living with it — but you must credit it, you may not take its name, and derivatives stay under the same license.
 
 Muse-Red is published under its own license, the **Muse-Red License
 (MRL) v1.0**, kept in the repository's LICENSE file. This section is
@@ -490,6 +567,8 @@ the license itself is short and readable, and its terms are these:
 
 ## Who made this, and where the original lives
 
+> **The big idea:** Muse-Red is an original library by adip, created on 2026-12-08, and the canonical original lives at github.com/adiprmx/Muse-Red.
+
 Muse-Red is an original library by **adip** (GitHub: **adiprmx**),
 created on **2026-12-08**. The canonical repository — the original,
 against which every copy is a copy — is
@@ -509,6 +588,8 @@ Learning Path — and now this Library — were built. This Library wave
 does not demote the first two audiences. It completes the third.
 
 ## What this library is not
+
+> **The big idea:** Owning this library authorises nothing — permission comes only from a system owner, a contract, or a published programme scope.
 
 - **It is not permission.** Owning this library authorises nothing.
   Permission comes only from a system's owner, a contract, or a
@@ -532,6 +613,8 @@ does not demote the first two audiences. It completes the third.
 
 ## Deeper: why the honesty machinery matters more than the size
 
+> **The big idea:** Size is the easiest property of a library to fake, so this project built machines whose only job is to make its own claims checkable.
+
 It would be easy to read the census — 155 skills, 36 categories,
 197,091 lines — as the point of the project. It is not. Size is the
 easiest property of a library to fake and the least useful to trust,
@@ -547,6 +630,8 @@ worth reporting. A library that teaches evidence discipline expects
 to be held to it, and this one asks to be.
 
 ## Sources & further reading
+
+> **The big idea:** MITRE ATT&CK is the public knowledge base of adversary behaviour that this library grounds its technique surface in.
 
 - adip (adiprmx), *Muse-Red repository* — the canonical original,
   including README.md, SECURITY.md, SKILL.md (master router),

@@ -11,6 +11,16 @@
 > operator — mulailah dari batang (bab fondasi 01–03 di akar
 > Library), lalu panjatlah ke sini.
 
+```mermaid
+graph TD
+    W["Aplikasi Web"]
+    W --> I["● Injeksi - sudah tumbuh"]
+    I --> S["● sql-injection-walkthrough"]
+    W --> B["○ Sisi peramban - terencana, csrf-and-cors-explained, open-redirects-and-parameter-pollution"]
+    W --> V["○ Sisi server - terencana, ssrf-explained, file-uploads-explained, deserialization-explained, request-smuggling-and-race-conditions"]
+    W --> A["○ Logika aplikasi - terencana, idor-and-access-control-explained, business-logic-explained, cache-attacks-explained, graphql-and-websockets-explained, http3-and-quic-explained, waf-bypass-and-rce-chains"]
+```
+
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/web](../../Skills/web).
 

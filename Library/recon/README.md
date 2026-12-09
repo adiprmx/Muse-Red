@@ -11,6 +11,17 @@
 > between watching from the street and touching the door handle. It
 > is the human companion to the 5 skills under `Skills/recon/`.
 
+```mermaid
+graph TD
+    R["Reconnaissance"]
+    R --> O["● OSINT - grown"]
+    O --> W["● recon-workflow-walkthrough"]
+    R --> D["○ DNS and domains - planned"]
+    D --> D1["○ dns-attacks-explained"]
+    R --> P["○ Personas - planned"]
+    P --> P1["○ persona-development-explained"]
+```
+
 The full operator reference for this branch lives in
 [Skills/recon](../../Skills/recon).
 

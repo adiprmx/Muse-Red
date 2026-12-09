@@ -12,6 +12,19 @@
 > manusiawi bagi 5 skill di bawah `Skills/auth/`; panjatlah batang
 > terlebih dahulu (bab fondasi 02 membahas identitas dari nol).
 
+```mermaid
+graph TD
+    A["Autentikasi dan Identitas"]
+    A --> T["● Token dan Sesi - sudah tumbuh"]
+    T --> J["● jwt-walkthrough"]
+    A --> F["○ Federasi - terencana"]
+    F --> F1["○ saml-and-sso-explained"]
+    F --> F2["○ identity-providers-explained"]
+    A --> P["○ Kata sandi dan pemulihan - terencana"]
+    P --> P1["○ passwords-and-mfa-explained"]
+    P --> P2["○ account-recovery-explained"]
+```
+
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/auth](../../Skills/auth).
 

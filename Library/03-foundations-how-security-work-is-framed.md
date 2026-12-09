@@ -2,6 +2,19 @@
 *You are here: Library (trunk) — back to the [Library front door](README.md)*
 **Level:** <kbd>Start here</kbd> — written for a reader with no security background at all.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Foundations (trunk)"]
+    C["Chapter 03: How Security Work Is Framed"]
+    D["SECURITY.md: the binding authorized-use policy"]
+    E["Security reporting skill: the operator reference"]
+    A --> B
+    B --> C
+    C --> D
+    C --> E
+```
+
 Every other chapter in this Library teaches some part of security
 work: how a kind of system is tested, how an attack works, how a
 defence is built. This chapter teaches none of that. It teaches the
@@ -27,7 +40,16 @@ the binding authorized-use statement is [SECURITY.md](../SECURITY.md).
 Later chapters assume this frame everywhere: when a technique
 chapter says "with permission," it means what this chapter defines.
 
+> [!NOTE]
+> **At a glance:** This chapter teaches no technique; it teaches the frame the work hangs inside:
+> — <mark>authorization</mark>: real permission, from someone entitled to give it, recorded before work begins;
+> — <mark>scope</mark> and rules of engagement: the written boundary of the work and the agreement about how it is done;
+> — <mark>evidence discipline</mark> and reporting: work recorded so it can be checked, and findings handed over honestly.
+> Without that frame, even a brilliant test is not security work; it is an incident someone else has to clean up.
+
 ## Start where everyone starts: someone owns the system
+
+> **The big idea:** What separates the locksmith from the burglar is not skill, tools, or technique — it is one fact: the homeowner asked.
 
 Forget computers for a moment. Imagine a locksmith, who knows how
 locks work and owns tools that can open many of them. None of that
@@ -47,15 +69,15 @@ afterwards — including when honouring them is inconvenient.
 
 Five ordinary ideas carry the whole frame:
 
-1. **Authorization** — real permission, from someone entitled to give
+1. **<mark>Authorization</mark>** — real permission, from someone entitled to give
    it, recorded before work begins.
-2. **Scope** — the written boundary of what that permission covers,
+2. **<mark>Scope</mark>** — the written boundary of what that permission covers,
    and what it does not.
-3. **Rules of engagement** — the working agreement about how the
+3. **<mark>Rules of engagement</mark>** — the working agreement about how the
    testing will be done, so permission survives contact with reality.
-4. **Evidence discipline** — the habit of recording work so that
+4. **<mark>Evidence discipline</mark>** — the habit of recording work so that
    someone else can check it, trust it, and act on it.
-5. **Reporting and disclosure** — how findings are handed over, to
+5. **<mark>Reporting and disclosure</mark>** — how findings are handed over, to
    the client who commissioned them or to the owner who never asked
    but needs to know.
 
@@ -65,6 +87,8 @@ Five ordinary ideas carry the whole frame:
 > the handling.
 
 ## Authorization: permission that can be pointed to
+
+> **The big idea:** Authorization means permission to perform specified actions on specified systems, given by someone with the right to give it, in a form that can be shown later.
 
 <mark>Authorization</mark> means permission to perform specified actions on
 specified systems, given by someone with the right to give it, in a
@@ -86,8 +110,8 @@ entitlement is part of the tester's job, not an insult to the offer.
 **Specified, not general.** Real authorization names the target:
 which systems, applications, network ranges, and environments. An
 environment, here, means a separate copy of a system kept for a
-separate purpose — production is the live one real users depend on;
-staging is a rehearsal copy built for testing. Permission for the
+separate purpose — <mark>production</mark> is the live one real users depend on;
+<mark>staging</mark> is a rehearsal copy built for testing. Permission for the
 rehearsal copy says nothing about the live one, and the difference
 matters: a mistake on the live system is a real outage for real
 people. Authorization also names the giver, their role, the
@@ -117,7 +141,7 @@ words because they cover nearly all legitimate work:
 
 - Systems you own yourself.
 - Systems you have explicit written permission to test.
-- Bug-bounty programmes, within their published scope. A bug bounty
+- Bug-bounty programmes, within their published scope. A <mark>bug bounty</mark>
   is a standing public invitation: an organisation names the systems
   the public may test, the kinds of flaws it wants reported, and the
   rewards it pays for valid reports. The published policy *is* the
@@ -125,20 +149,26 @@ words because they cover nearly all legitimate work:
   further.
 - Security research in controlled environments: systems set up for
   the purpose, isolated from other people's data and services, where
-  an experiment's blast radius — the damage it could do if it went
+  an experiment's <mark>blast radius</mark> — the damage it could do if it went
   wrong — stops at your own walls.
-- Practice competitions, usually called CTFs (Capture the Flag):
+- Practice competitions, usually called <mark>CTFs</mark> (Capture the Flag):
   events where systems are built to be attacked, inside the event's
   own rules.
 
-Notice what is absent from that list: curiosity about a stranger's
-system, however interesting; a flaw you can already see from outside,
-however obvious; a good intention to warn the owner afterwards.
-None of those is permission. The next sections explain what to do
-instead — because the field has an honest answer for the researcher
-who finds a flaw nobody hired them to find, and it is called
-responsible disclosure. But the answer is never "test first, frame
-later."
+> [!WARNING]
+> Notice what is absent from that list: curiosity about a stranger's
+> system, however interesting; a flaw you can already see from outside,
+> however obvious; a good intention to warn the owner afterwards.
+> None of those is permission. The next sections explain what to do
+> instead — because the field has an honest answer for the researcher
+> who finds a flaw nobody hired them to find, and it is called
+> responsible disclosure. But the answer is never "test first, frame
+> later."
+
+```diff
+- Curiosity, an obvious flaw, and a good intention to warn the owner are permission
++ None of those is permission — the honest answer is responsible disclosure
+```
 
 > [!WARNING]
 > **Retesting needs permission too.** Checking the owner's fixes is
@@ -151,7 +181,9 @@ later."
 
 ## Scope: the written boundary of the work
 
-If authorization is the *yes*, scope is the shape of the yes. Scope
+> **The big idea:** If authorization is the yes, scope is the shape of the yes — and the dangerous mistakes happen at its edges, not its centre.
+
+If authorization is the *yes*, scope is the shape of the yes. <mark>Scope</mark>
 is the written definition of what is included in the permission and
 — just as important — what is explicitly excluded. A scope document
 that only lists inclusions is half-written, because the dangerous
@@ -170,10 +202,10 @@ A complete scope settles, in writing:
   processor the shop hands customers to, the parent company's other
   brands, the personal accounts of staff.
 - **Prohibited techniques.** Methods forbidden even on in-scope
-  systems. Common examples: denial-of-service testing — deliberately
+  systems. Common examples: <mark>denial-of-service</mark> testing — deliberately
   overwhelming a system to see if it falls over — which most owners
   forbid because a successful test is indistinguishable from a
-  successful attack on their customers; and social engineering of
+  successful attack on their customers; and <mark>social engineering</mark> of
   staff, meaning tricking people rather than machines, which many
   engagements exclude or fence with extra rules.
 - **The testing window.** When testing may happen: dates, hours, and
@@ -193,38 +225,48 @@ Three interpretation rules govern scope when its text meets the real
 world, and this library teaches them exactly as its reporting skill
 practises them.
 
-**The written scope controls.** A friendly phone call in which a
-client contact says "oh, go ahead and check the other site too" does
-not extend scope. Expansions are real when they are written down —
-an amended document, a message in the engagement record — and the
-report notes them. This protects everyone: the tester from acting on
-a misunderstanding, the contact from having authorised something
-beyond their own authority by accident, and the owner from a dispute
-nobody can settle.
+> [!IMPORTANT]
+> **The written scope controls.** A friendly phone call in which a
+> client contact says "oh, go ahead and check the other site too" does
+> not extend scope. Expansions are real when they are written down —
+> an amended document, a message in the engagement record — and the
+> report notes them. This protects everyone: the tester from acting on
+> a misunderstanding, the contact from having authorised something
+> beyond their own authority by accident, and the owner from a dispute
+> nobody can settle.
 
-**Ambiguity resolves narrowly.** If an asset might belong to a third
-party, or might be out of scope, it is treated as out of scope until
-clarified in writing. The direction of the default is the whole
-point: when unsure, the professional does less, asks, and waits —
-never more, on the theory that forgiveness is easier than permission.
-In this field, it usually is not.
+> [!WARNING]
+> **Ambiguity resolves narrowly.** If an asset might belong to a third
+> party, or might be out of scope, it is treated as out of scope until
+> clarified in writing. The direction of the default is the whole
+> point: when unsure, the professional does less, asks, and waits —
+> never more, on the theory that forgiveness is easier than permission.
+> In this field, it usually is not.
 
-**Some things that look like permission are not.** A `security.txt`
-file — a standardised small file a website may publish, defined by
-RFC 9116, giving a contact address for security reports — is a
-mailbox, not a licence. Its own standard says so: it tells you where
-to send a report, and grants no right to go looking for something to
-report. Likewise, a vulnerability disclosure programme (a published
-invitation to report flaws, often shortened to VDP) is not
-automatically a bug bounty: many offer recognition only, no payment,
-and no promise beyond what their text states. And safe harbor —
-explained fully later in this chapter — protects only research that
-stays inside the programme's own rules. Reading a policy's actual
-text, rather than its reputation, is a scope skill in itself.
+> [!CAUTION]
+> **Some things that look like permission are not.** A `security.txt`
+> file — a standardised small file a website may publish, defined by
+> RFC 9116, giving a contact address for security reports — is a
+> mailbox, not a licence. Its own standard says so: it tells you where
+> to send a report, and grants no right to go looking for something to
+> report. Likewise, a vulnerability disclosure programme (a published
+> invitation to report flaws, often shortened to <mark>VDP</mark>) is not
+> automatically a bug bounty: many offer recognition only, no payment,
+> and no promise beyond what their text states. And safe harbor —
+> explained fully later in this chapter — protects only research that
+> stays inside the programme's own rules. Reading a policy's actual
+> text, rather than its reputation, is a scope skill in itself.
+
+```diff
+- A security.txt file is a licence to go looking for something to report
++ A security.txt file is a mailbox, not a licence — it grants no right to test
+```
 
 ## Rules of engagement: the working agreement
 
-Scope says *where* the work may happen. The rules of engagement —
+> **The big idea:** Scope says where the work may happen; the rules of engagement say how, so permission survives contact with reality.
+
+Scope says *where* the work may happen. The <mark>rules of engagement</mark> —
 often shortened to RoE — say *how* it will happen, day to day, so
 that two organisations (or an organisation and an independent
 tester) can cooperate under pressure without improvising their
@@ -241,14 +283,14 @@ A serious RoE settles, before work begins:
   *not* told — measuring whether the defence notices is part of the
   exercise — but a small number of named people always know, and can
   call the test off. An exercise nobody can stop is a hazard.
-- **Stop conditions.** The events that end testing immediately: real
+- **<mark>Stop conditions</mark>.** The events that end testing immediately: real
   people's data appearing where test data was expected, a production
   service degrading, signs that a *real* attacker is active in the
   same systems at the same time. On a stop condition, the tester
   stops, preserves their notes, and escalates; testing through a
   live incident contaminates two investigations at once.
 - **Proof limits.** How far a flaw may be pushed to prove it real.
-  The standard is minimum sufficient proof: demonstrate the door
+  The standard is <mark>minimum sufficient proof</mark>: demonstrate the door
   opens; do not walk the building. Read the one record that proves
   the access flaw, ideally your own test record; do not download the
   customer list to show you could have. Every extra record touched
@@ -271,7 +313,24 @@ scope, settles the question. Professionals are not more trusted
 than other people. They are more *documented*, and that is the
 difference.
 
+```mermaid
+flowchart TD
+    A["Authorization: permission that can be pointed to"]
+    B["Scope: the written boundary of the work"]
+    C["Rules of engagement: the working agreement"]
+    D["The work: testing, emulation, research"]
+    E["Evidence discipline: work that can be checked"]
+    F["Reporting: the deliverable handed over"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+```
+
 ## Four activities that look alike from outside
+
+> **The big idea:** Testing, emulation, research, and crime can look identical from outside — the difference lives entirely in permission, purpose, and handling.
 
 From a distance — from a network log, say, or a news report — the
 following four activities can look identical. The same request hits
@@ -282,28 +341,28 @@ cannot tell the hero from the criminal, and neither, some days, can
 the law. Learn to tell them apart, because your own work will be
 judged by which one it actually was.
 
-**Testing** is the systematic examination of a system, with its
+**<mark>Testing</mark>** is the systematic examination of a system, with its
 owner's permission, to find vulnerabilities and prove them just far
-enough to be believed and fixed. A penetration test — often shortened
+enough to be believed and fixed. A <mark>penetration test</mark> — often shortened
 to pentest — is the best-known form: a tester adopts an attacker's
 methods against a defined scope, for a defined time, and delivers a
 report. Vulnerability assessment is its broader, shallower cousin:
 wider coverage, less deep proof per flaw. Both live or die by the
 report they produce; a test nobody can act on is an expensive story.
 
-**Emulation** is rehearsal with a named enemy. In adversary
+**<mark>Emulation</mark>** is rehearsal with a named enemy. In adversary
 emulation, testers imitate the behaviour of a specific real attacker
 or kind of attacker — the groups catalogued in MITRE ATT&CK are the
 usual scripts — so the owner can measure not just whether flaws
 exist, but whether the defence *notices, responds, and recovers*
 when a realistic attack unfolds. Emulation needs everything testing
 needs, plus extra care of its own: emulated attacks are the closest
-thing to real ones, so stop conditions, watchers, and deconfliction
+thing to real ones, so stop conditions, watchers, and <mark>deconfliction</mark>
 — telling a planned emulated action apart from a real attack in
 progress — must be agreed precisely. Emulation is the heart of
 red-team and purple-team work, explained at this chapter's end.
 
-**Research** is the open-ended pursuit of understanding: how a class
+**<mark>Research</mark>** is the open-ended pursuit of understanding: how a class
 of flaw works, whether a widely used component hides one, how a
 defence behaves under pressure. Research happens in laboratories, on
 systems the researcher owns, on deliberately vulnerable practice
@@ -316,7 +375,7 @@ flaw in a real product turns up. Most of the field's knowledge
 ultimately comes from research, which is why this library treats its
 rules seriously instead of treating researchers as suspects.
 
-**Crime** is the same hands, without the frame: accessing systems
+**<mark>Crime</mark>** is the same hands, without the frame: accessing systems
 without authorization, or beyond the authorization given; taking,
 altering, or destroying data; demanding money for silence, for
 stolen data, or for not publishing a flaw. Crime is defined by the
@@ -328,6 +387,8 @@ professional work. Anyone who says the line is about *how advanced*
 the method was is selling something.
 
 ## The line, stated plainly
+
+> **The big idea:** Technique knowledge is neutral; authorization is not — the act is what the law and professional ethics judge.
 
 This library states the legal and ethical line the same way
 everywhere, and this chapter is where it lives:
@@ -357,13 +418,13 @@ teacher who hides them teaches a fiction:
    country says about a specific act. For that, the honest answer is
    a qualified lawyer in that jurisdiction — and needing one is
    normal, not a failure.
-2. **Permission is necessary, not always sufficient.** Staying inside
+2. **<mark>Permission</mark> is necessary, not always sufficient.** Staying inside
    scope keeps research defensible; it does not make every in-scope
    act wise. Owners' rules about data, load, and timing exist
    because a permitted test can still cause real harm if performed
-   carelessly. The frame is permission *plus* care: minimum proof,
+   carelessly. The frame is permission *plus* care: <mark>minimum proof</mark>,
    minimum data, minimum disturbance.
-3. **Good faith must be visible, not just felt.** The researcher's
+3. **<mark>Good faith</mark> must be visible, not just felt.** The researcher's
    protection in every grey area below is the same: contemporaneous
    notes showing what was done, when, and why; prompt reporting; and
    behaviour a neutral reader would recognise as an attempt to help.
@@ -372,21 +433,24 @@ teacher who hides them teaches a fiction:
 
 ## Evidence discipline: work that can be checked
 
+> **The big idea:** Claims are cheap; evidence is what makes a claim worth an engineering budget.
+
 Testing produces claims: "this door opens," "that record leaks,"
 "your watchers did not notice for three days." Claims are cheap.
-Evidence is what makes a claim worth an engineering budget — and
+<mark>Evidence</mark> is what makes a claim worth an engineering budget — and
 evidence discipline is the set of habits that keeps evidence
 trustworthy from the moment it is captured to the day it is
 re-examined, possibly by someone hostile to its conclusions.
 
-**Notes, taken at the time.** Professionals keep a working record as
-they go: what was tried, against what, when, with which account, and
-what happened — including the failures. Negative results matter: "we
-tested this and it held" is a finding an owner can rely on only if
-the test was recorded, and limitations written from memory at the
-end are unreliable in ways their author cannot see. The findings
-register — the running list of candidate findings — opens on day
-one, not at report time.
+> [!TIP]
+> **Notes, taken at the time.** Professionals keep a working record as
+> they go: what was tried, against what, when, with which account, and
+> what happened — including the failures. Negative results matter: "we
+> tested this and it held" is a finding an owner can rely on only if
+> the test was recorded, and limitations written from memory at the
+> end are unreliable in ways their author cannot see. The findings
+> register — the running list of candidate findings — opens on day
+> one, not at report time.
 
 > [!TIP]
 > **Timestamps, with timezones.** Every captured artefact is dated,
@@ -396,7 +460,7 @@ one, not at report time.
 > attribution let evidence survive the question "are you sure this
 > came from *our* system, during *your* window?"
 
-**Reproducibility.** A result counts when a competent colleague who
+**<mark>Reproducibility</mark>.** A result counts when a competent colleague who
 was not there can follow the recorded steps and reach the same
 result. Reproduction steps are therefore written as a recipe:
 preconditions, the account used, the exact actions, and what was
@@ -415,7 +479,7 @@ confidence, never dressed as a proven finding.
 > require publishing a real customer's data, and a report that does so
 > has committed a small version of the harm it was hired to prevent.
 
-**Chain of custody, in concept.** In forensic work — the branch
+**<mark>Chain of custody</mark>, in concept.** In forensic work — the branch
 that examines systems after an incident, often for legal
 proceedings — evidence handling hardens into chain of custody: a
 documented, unbroken record of who held an item, when, and what
@@ -429,26 +493,32 @@ audits exactly this: scope validity and evidence traceability.
 
 ```mermaid
 flowchart LR
-    A["Evidence: the captured, inspectable proof"] --> B["Finding: the professional conclusion built on evidence"] --> C["Path: what the finding means for action"]
+    A["Evidence: the captured, inspectable proof"]
+    B["Finding: the professional conclusion built on evidence"]
+    C["Path: what the finding means for action"]
+    A --> B
+    B --> C
 ```
 
 ## From evidence to finding to path
+
+> **The big idea:** Evidence without a finding is a pile of screenshots; a finding without a path is a complaint.
 
 This library's reports are built in a fixed shape, named in the root
 router and used by every skill: **Evidence → Finding → Path**. It is
 worth learning as three separate ideas, because collapsing them is
 where weak reports — and dishonest ones — are born.
 
-**Evidence** is the captured, inspectable proof: the request and the
+**<mark>Evidence</mark>** is the captured, inspectable proof: the request and the
 response, the screenshot showing the result state, the log lines,
 the tool output with its tool, version, and time. Evidence is not
 an opinion. Two readers looking at the same evidence should agree
 about what it shows, even if they later disagree about what it
 means.
 
-**A finding** is the professional conclusion built on evidence: one
+**A <mark>finding</mark>** is the professional conclusion built on evidence: one
 vulnerability, stated precisely — what the weakness is, where it
-lives, why it exists (its root cause: the underlying mistake, of
+lives, why it exists (its <mark>root cause</mark>: the underlying mistake, of
 which the visible symptom is one instance), and what was actually
 demonstrated. Findings are organised by root cause, not by scanner
 output: the same mistake appearing on twelve pages is one finding
@@ -463,7 +533,7 @@ execute, and the step by which the repair will be verified. A title
 should be a factual sentence — the weakness, the location, the
 effect — never a headline.
 
-**A path** is what the finding means for action: how it connects to
+**A <mark>path</mark>** is what the finding means for action: how it connects to
 other findings (weaknesses that are minor alone can chain into a
 serious route through a system), what fixing it requires, in what
 order it should be fixed relative to its neighbours, and how the
@@ -474,7 +544,7 @@ and close.
 
 ### Severity without theatre
 
-Attached to every finding is a severity judgement — how bad is this,
+Attached to every finding is a <mark>severity</mark> judgement — how bad is this,
 really — and this library treats severity as a discipline, not a
 drama. Three rules carry most of the weight:
 
@@ -485,7 +555,7 @@ drama. Three rules carry most of the weight:
   attention" destroy the currency of every honest rating around
   them, and experienced owners learn to discount the inflator, not
   the scale.
-- **Severity is not risk.** The widely used scoring system CVSS —
+- **Severity is not <mark>risk</mark>.** The widely used scoring system <mark>CVSS</mark> —
   the Common Vulnerability Scoring System, maintained by the Forum
   of Incident Response and Security Teams (FIRST) — measures the
   technical severity of a vulnerability: how it is reached, what it
@@ -501,24 +571,32 @@ drama. Three rules carry most of the weight:
   hired to provide.
 - **Context has honest instruments.** Where a finding matches a
   published vulnerability, public instruments add context without
-  theatre: EPSS, also from FIRST, estimates the probability that a
+  theatre: <mark>EPSS</mark>, also from FIRST, estimates the probability that a
   published flaw will be exploited in the near term; the US
   Cybersecurity and Infrastructure Security Agency (CISA) maintains
   a catalogue of vulnerabilities confirmed exploited in the wild, so
-  a listed flaw is not theoretical; and SSVC, a decision framework
+  a listed flaw is not theoretical; and <mark>SSVC</mark>, a decision framework
   from CERT/CC, turns scoring into an action word — track, attend,
   act. In bounty programmes, the Bugcrowd Vulnerability Rating
   Taxonomy provides a shared baseline priority by flaw type, which a
   submission adjusts with stated reasons, not a shout of "critical."
 
-Severity disputes are normal, and a good finding pre-empts the
-honest ones: it states the privileges required, shows the role used,
-records compensating controls observed, with evidence either way,
-and never confuses "hard to find" with "hard to exploit" — obscurity
-is not a scoring input. The rating that survives review is the one
-whose every step points at evidence in the same document.
+> [!TIP]
+> Severity disputes are normal, and a good finding pre-empts the
+> honest ones: it states the privileges required, shows the role used,
+> records compensating controls observed, with evidence either way,
+> and never confuses "hard to find" with "hard to exploit" — obscurity
+> is not a scoring input. The rating that survives review is the one
+> whose every step points at evidence in the same document.
+
+```diff
+- Severity is risk, so a bare CVSS number settles the priority
++ CVSS measures technical severity, not risk — priority is discussed separately, with reasons
+```
 
 ## Reporting is the deliverable
+
+> **The big idea:** The testing ends; the report is what gets budgeted, ticketed, audited, and re-read — the report is the deliverable.
 
 Newcomers imagine the test is the product and the report its
 receipt. Professionals know it is the other way round. The testing
@@ -551,7 +629,7 @@ that decorate shelves:
   weaknesses: named recipients, a stated classification, redaction
   of credentials and personal data, and third-party sharing only as
   the engagement terms allow and the client decides.
-- **Retest closes the loop.** Findings are closed on evidence, not
+- **<mark>Retest</mark> closes the loop.** Findings are closed on evidence, not
   on assurances. The retest repeats the original reproduction
   against the fixed system, checks the same weakness in the sibling
   places the original finding listed, and issues verdicts per
@@ -562,12 +640,14 @@ that decorate shelves:
 
 ## When there is no client: responsible disclosure
 
+> **The big idea:** The field's honest answer for a flaw nobody hired you to find is responsible disclosure — coordination, not confrontation.
+
 Everything so far assumed a commissioning owner. But flaws are also
 found by people nobody commissioned: a researcher studying a
 product, a user who notices something odd and digs one step deeper,
 a professional who finds the flaw lives in the vendor's service.
 This is the gray-hat territory Chapter 00 named, and the field's
-answer is **responsible disclosure** — also called coordinated
+answer is **<mark>responsible disclosure</mark>** — also called coordinated
 disclosure, because at its best it is coordination, not confrontation.
 
 The shape of the practice, as this library's reporting skill teaches
@@ -590,7 +670,7 @@ consistent worldwide even though every programme's details differ:
    programme's published one, or the one agreed in writing. Test a
    fix only if invited or if the programme permits retesting.
 5. **Coordinate the ending.** Where the flaw qualifies, a public
-   identifier (a CVE ID, assigned by an authorised numbering
+   identifier (a <mark>CVE ID</mark>, assigned by an authorised numbering
    authority — researchers request them; they do not assign their
    own) and an advisory are agreed, including credit. Publication
    happens on the agreed date, of the agreed material.
@@ -598,6 +678,19 @@ consistent worldwide even though every programme's details differ:
    pressure a vendor is not disclosure practice on any major
    platform; it ends protections and endangers the very users the
    disclosure was supposed to protect.
+
+```mermaid
+flowchart TD
+    A["Verify, minimally"]
+    B["Find the right door; report privately"]
+    C["Record the clock: date, channel, what was sent"]
+    D["Talk, then wait: observe the agreed timeline"]
+    E["Coordinate the ending: CVE ID and advisory"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+```
 
 **About timelines, honestly.** No universal deadline exists, and a
 teacher owes you the disagreement instead of a slogan. The standard
@@ -620,19 +713,20 @@ concrete new date are reasonable, granted in writing. Silence is
 escalated — to programme support, then a coordinator — not
 published into.
 
-**Safe harbor, precisely.** Safe harbor is a written commitment, in
-a programme's policy, that the organisation will not pursue legal
-action — and will support the researcher if third parties complain —
-for good-faith research that complies with that policy. Every word
-is load-bearing. The protection is the *policy's*, not the
-researcher's feeling of good faith; it covers in-scope, rule-following
-research, and does not reach out-of-scope assets, prohibited
-techniques, or proofs that helped themselves to other users' data.
-Some programmes adopt shared standard texts — the disclose.io
-community framework gives programmes and researchers common language
-— and others write their own. Read the actual text on the actual
-programme page, and keep a dated copy: policies change, and the copy
-from the day you tested describes your permission.
+> [!IMPORTANT]
+> **Safe harbor, precisely.** <mark>Safe harbor</mark> is a written commitment, in
+> a programme's policy, that the organisation will not pursue legal
+> action — and will support the researcher if third parties complain —
+> for good-faith research that complies with that policy. Every word
+> is load-bearing. The protection is the *policy's*, not the
+> researcher's feeling of good faith; it covers in-scope, rule-following
+> research, and does not reach out-of-scope assets, prohibited
+> techniques, or proofs that helped themselves to other users' data.
+> Some programmes adopt shared standard texts — the disclose.io
+> community framework gives programmes and researchers common language
+> — and others write their own. Read the actual text on the actual
+> programme page, and keep a dated copy: policies change, and the copy
+> from the day you tested describes your permission.
 
 **Scope edge cases, without romance.** Real programmes have ragged
 edges, and this library's rules for them are conservative by design.
@@ -688,42 +782,45 @@ skill, is:
    redirect target, say — and change your setup so it cannot recur
    silently.
 
-The missteps that destroy researchers here are the mirror image:
-continuing "since I am already in," sitting on the discovery for
-weeks, or teasing it publicly to force a response. Each converts a
-defensible accident into conduct no policy protects.
+> [!WARNING]
+> The missteps that destroy researchers here are the mirror image:
+> continuing "since I am already in," sitting on the discovery for
+> weeks, or teasing it publicly to force a response. Each converts a
+> defensible accident into conduct no policy protects.
 
 ## The colour-named teams
+
+> **The big idea:** Red proves, blue detects and responds, yellow prevents, white governs, and purple makes the whole system learn.
 
 The field organises its people, loosely, by colours — conventions,
 not laws, which organisations bend — and this chapter is where this
 Library defines them.
 
-- **Red team** — the attackers-for-hire, inside the frame. A red
+- **<mark>Red team</mark>** — the attackers-for-hire, inside the frame. A red
   team pursues objectives as a real adversary would — get to the
   crown-jewel system, prove the path — using emulation as much as
   testing, and measuring the defence as much as the flaws. Their
   product is a narrative with evidence: how far a realistic attacker
   gets, and what the organisation saw while it happened.
-- **Blue team** — the defenders. They build and run the watching:
+- **<mark>Blue team</mark>** — the defenders. They build and run the watching:
   monitoring, detection, and response; they triage alerts (an alert
   is a system's raised hand: *look here*), hunt for intruders the
   alerts missed, and contain incidents. Blue work fills this
   Library's security-operations, forensics, and threat-hunting
   branches, and is measured in what it catches, and how fast.
-- **Purple team** — not a third army, but a discipline of
+- **<mark>Purple team</mark>** — not a third army, but a discipline of
   collaboration: red and blue working the same exercise in the open,
   so each emulated technique is immediately paired with "did we see
   it, and how would we see it better?" Purple work turns exercises
   into a feedback loop that steadily closes detection gaps, mapped
   against the adversary catalogue both sides share.
-- **White team** — the referees and governors of an exercise: the
+- **<mark>White team</mark>** — the referees and governors of an exercise: the
   people who own the scope, the rules of engagement, the stop
   conditions, and the deconfliction between exercise and reality.
   Where the term is used, the white team is the frame, given a
   colour of its own — which tells you how seriously the field takes
   this chapter's subject.
-- **Yellow team** — the builders: developers and architects who
+- **<mark>Yellow team</mark>** — the builders: developers and architects who
   write the systems everyone else attacks and defends, practising
   secure design and secure coding. The name is the least
   standardised of the five — some organisations fold building into
@@ -739,6 +836,8 @@ faster than any part could alone. The colours are a division of
 labour inside one permission, not rival tribes.
 
 ## Deeper: the framing checklist, and how framing fails
+
+> **The big idea:** How a thing was done — permitted, bounded, evidenced, reported — is not the wrapper around the result; it is half the result.
 
 For the reader who will one day sit on either side of this work —
 commissioning it, performing it, or receiving its reports — this

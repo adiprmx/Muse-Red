@@ -12,6 +12,16 @@
 > membaca itu: perlahan di ranting langkah pertama, pada kedalaman
 > profesional penuh di daun-daun terjauh.
 
+```mermaid
+graph TD
+    R["Rekayasa Balik"]
+    R --> F["● Langkah Pertama - sudah tumbuh"]
+    F --> B["● reading-a-binary"]
+    R --> T["○ Perangkat - terencana, ghidra-tour, ida-and-binary-ninja, radare2-first-steps"]
+    R --> P["○ Platform - terencana, apk-reversing-explained, dotnet-and-js-reversing, go-rust-and-macos-reversing"]
+    R --> S["○ Spesialis - terencana, anti-analysis-explained, vm-and-dsl-reversing, protocol-reversing, diffing-and-patch-analysis"]
+```
+
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/reverse-engineering](../../Skills/reverse-engineering).
 

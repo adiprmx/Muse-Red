@@ -12,6 +12,13 @@
 > disiplin di bawah tekanan waktu, dengan catatan yang cukup baik
 > untuk dipertahankan belakangan.
 
+```mermaid
+graph TD
+    A["Triase Alert"]
+    A --> W["● soc-alert-triage-walkthrough"]
+    A --> E["○ escalation-explained"]
+```
+
 ## Daun yang sudah tumbuh
 
 - **[Menelusuri Triase Alert SOC: Dari Antrean Bising Menjadi Keputusan yang Bisa Dipertahankan](soc-alert-triage-walkthrough.id.md)**

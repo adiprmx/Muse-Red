@@ -12,6 +12,14 @@
 > balik perangkatnya: ajukan pertanyaan yang tepat, kumpulkan
 > dengan asal-usul yang jelas, verifikasi sebelum percaya.
 
+```mermaid
+graph TD
+    O["OSINT"]
+    O --> W["● recon-workflow-walkthrough"]
+    O --> T["○ osint-tooling-tour"]
+    O --> S["○ social-reconnaissance-explained"]
+```
+
 ## Daun yang sudah tumbuh
 
 - **[Menelusuri Alur Kerja Rekonaisans: Dari Satu Pertanyaan Menjadi Bukti](recon-workflow-walkthrough.id.md)**

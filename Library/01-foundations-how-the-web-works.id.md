@@ -3,15 +3,31 @@
 *Anda di sini: Library (batang) — kembali ke [pintu depan Library](README.id.md)*
 **Tingkat:** <kbd>Mulai dari sini</kbd> — ditulis untuk pembaca tanpa latar belakang keamanan sama sekali.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Batang: bab-bab pembuka"]
+    C["Bab 01: Cara Kerja Web"]
+    A --> B
+    B --> C
+```
+
 Bab ini menjelaskan apa yang sebenarnya terjadi, langkah demi langkah, dalam beberapa detik antara kamu mengetikkan sebuah alamat di browser dan sebuah halaman muncul di layarmu. Bab ini ditulis untuk orang yang memakai web setiap hari tetapi belum pernah diperlihatkan apa yang ada di balik lantainya. Di akhir bab, kamu akan mampu mengikuti satu permintaan biasa — membuka halaman sebuah toko, misalnya — melewati setiap mesin yang disentuhnya, dan kamu akan memahami mengapa setiap mesin itu juga merupakan tempat di mana sesuatu bisa berjalan salah. Bagian kedua itu penting: hampir semua hal dalam bab-bab keamanan di Library ini terjadi di suatu titik sepanjang perjalanan yang digambarkan bab ini, jadi bab inilah peta tempat seluruh isi buku ini bergantung.
 
 **Sebelum mulai:** Tidak ada. Kalau kamu bisa memakai komputer dan browser web, kamu sudah punya semua yang dibutuhkan. Beberapa perintah opsional muncul di sepanjang bab; semuanya aman dijalankan di mesinmu sendiri dan dijelaskan sebelum muncul.
 
 **Ke mana arah bab ini:** Bab batang berikutnya, [Jaringan, Sistem, dan Identitas](02-foundations-networks-systems-and-identity.id.md), menjelaskan tanah tempat perjalanan ini berjalan. Setelah itu, cabang web dari Library ini dibangun langsung di atas bab ini, dan skill-skill web langsung di [`Skills/web/`](../Skills/web/) mengasumsikan kamu sudah tahu semua yang diajarkan di sini.
 
+> [!NOTE]
+> **Sekilas:** Satu tekanan Enter memicu sebuah rantai: DNS menemukan komputernya, TCP membuka jalannya, dan HTTP membawa suratnya.
+> Cookie memalsukan ingatan pada protokol yang melupakan segalanya, dan TLS menyegel percakapan dari pembaca di tengah jalan.
+> Setiap lompatan memercayai sesuatu yang dikatakan lompatan sebelumnya — dan kepercayaan itu, lompatan demi lompatan, adalah tempat permukaan serangan hidup.
+
 ## Mulai dari tempatmu berdiri: web terasa instan
 
-Kamu mengetik `www.example-shop.com`, menekan Enter, dan sebuah halaman muncul. Rasanya seperti satu tindakan, sama seperti menyalakan saklar lampu terasa seperti satu tindakan. Tetapi sama seperti saklar itu menyembunyikan kabel, stasiun listrik, dan jaringan listrik, satu tekanan Enter itu memicu rangkaian pekerjaan terpisah yang dilakukan mesin-mesin terpisah, kebanyakan dimiliki organisasi yang berbeda, di gedung yang berbeda, kadang di negara yang berbeda.
+> **Ide besar:** Satu tekanan Enter memicu rantai pekerjaan terpisah oleh mesin-mesin terpisah — dan setiap langkah melibatkan setidaknya satu mesin yang memercayai sesuatu yang dikatakan mesin lain kepadanya.
+
+Kamu mengetik `www.example-shop.com`, menekan <kbd>Enter</kbd>, dan sebuah halaman muncul. Rasanya seperti satu tindakan, sama seperti menyalakan saklar lampu terasa seperti satu tindakan. Tetapi sama seperti saklar itu menyembunyikan kabel, stasiun listrik, dan jaringan listrik, satu tekanan Enter itu memicu rangkaian pekerjaan terpisah yang dilakukan mesin-mesin terpisah, kebanyakan dimiliki organisasi yang berbeda, di gedung yang berbeda, kadang di negara yang berbeda.
 
 Berikut seluruh rangkaiannya dalam satu napas, sebelum kita melambatkannya:
 
@@ -28,6 +44,8 @@ Setiap langkah memakai seperangkat aturan yang berbeda, dan setiap langkah melib
 
 ## Browser: jauh lebih dari sekadar jendela
 
+> **Ide besar:** Browser bukanlah layar pasif: ia mengambil, menyimpan, menjaga, dan menjalankan program milik orang lain.
+
 Kebanyakan orang membayangkan browser sebagai semacam layar televisi untuk internet: ia menayangkan apa yang "ada" di sebuah situs web. Gambaran itu keliru dengan cara yang penting.
 
 Browser lebih tepat dibayangkan sebagai sebuah kantor kecil yang sangat sibuk yang kamu pekerjakan. Ketika kamu memberinya sebuah alamat, ia melakukan setidaknya lima pekerjaan berbeda:
@@ -38,11 +56,19 @@ Browser lebih tepat dibayangkan sebagai sebuah kantor kecil yang sangat sibuk ya
 - **Ia menjalankan program orang lain.** Halaman modern tiba sebagian dalam bentuk instruksi — kode, kebanyakan dalam bahasa bernama JavaScript — dan browsermu *menjalankan* kode itu di mesinmu. Halaman yang kamu lihat sering kali dibangun di dalam browsermu, oleh kode situs itu, memakai bahan-bahan yang dikirim situs itu.
 - **Ia berdiri menjaga.** Karena ia menjalankan kode orang asing di samping tab perbankanmu, browser menegakkan aturan pemisahan ketat antar situs, yang akan kita temui nanti di bab ini.
 
-Mengapa ini penting untuk keamanan? Karena browser bukanlah layar pasif. Ia adalah program yang mengambil, menyimpan, dan menjalankan sesuatu — dan apa pun yang mengambil, menyimpan, dan menjalankan sesuatu bisa diberi hal yang salah, diminta menyimpan hal yang salah, atau ditipu untuk menjalankan hal yang salah. Ketika bab-bab berikutnya berbicara tentang serangan "di browser", kantor inilah yang mereka maksud.
+> [!IMPORTANT]
+> Mengapa ini penting untuk keamanan? Karena browser bukanlah layar pasif. Ia adalah program yang mengambil, menyimpan, dan menjalankan sesuatu — dan apa pun yang mengambil, menyimpan, dan menjalankan sesuatu bisa diberi hal yang salah, diminta menyimpan hal yang salah, atau ditipu untuk menjalankan hal yang salah. Ketika bab-bab berikutnya berbicara tentang serangan "di browser", kantor inilah yang mereka maksud.
 
 Konsekuensi kedua: ketika sesuatu di sebuah halaman berperilaku aneh, "situs web yang melakukannya" sering kali hanya separuh cerita. Situs itu mengirim bahan dan instruksi; browsermu yang memasak. Orang keamanan belajar bertanya, untuk setiap masalah: *sisi mana yang melakukan ini — pengirimnya, atau mesinku sendiri?*
 
+```diff
+- Browser adalah layar pasif yang menayangkan apa yang ada di sebuah situs web
++ Browser mengambil, menyimpan, menjaga, dan menjalankan program — ia membangun halaman secara langsung, dari potongan-potongan yang dikirim banyak pihak
+```
+
 ## Apa isi sebuah halaman sebenarnya
+
+> **Ide besar:** Browsermu tidak sedang menayangkan sebuah halaman kepadamu — ia membangunnya, secara langsung, dari potongan-potongan yang dikirim banyak pihak, sebagian di antaranya adalah program.
 
 Satu lagi bagian dari pekerjaan browser layak mendapat momennya sendiri, karena ia menjelaskan mengapa "memuat sebuah halaman" tidak pernah berarti satu permintaan. Jawaban pertama yang diterima browser — HTML-nya — paling tepat dipahami sebagai *daftar komponen beserta instruksi perakitannya*, bukan sebagai halaman jadi. Di dalamnya, browser menemukan rujukan seperti:
 
@@ -57,13 +83,15 @@ Pertama, **sebuah halaman adalah kerumunan, bukan dokumen** — potongan-potonga
 
 Kedua, **potongan skrip adalah kode yang berjalan di mesinmu.** Sebuah skrip bisa menulis ulang halaman sementara kamu menonton, mengawasi apa yang kamu ketik ke halaman itu, mengambil data lagi, dan mengirim data kembali — semua dalam kekuasaan yang diberikan browser kepadanya. Ini memang disengaja; web modern adalah aplikasi, bukan dokumen. Ini juga berarti pertanyaan "apakah aku memercayai halaman ini?" sebagian adalah pertanyaan "apakah aku memercayai setiap skrip yang dipilih halaman ini untuk disertakan?" — termasuk skrip yang disertakan penulis situs itu dari pihak ketiga dan mungkin tidak pernah ia baca.
 
-Ketiga, **aturan perakitannya adalah batas keamanan.** Karena potongan dari banyak asal digabungkan menjadi satu halaman, browser harus memutuskan apa yang boleh dilihat dan disentuh setiap potongan. Hukum intinya — kode dari satu asal tidak boleh begitu saja membaca halaman dan data milik asal lain di dalam browsermu — disebut **kebijakan same-origin** (same-origin policy), dan sebagian mengejutkan besar dari keamanan web adalah menegakkannya, mengakalinya secara sengaja (dengan mekanisme izin yang akan kamu temui nanti), atau mengeksploitasi tempat-tempat di mana sebuah situs secara tidak sengaja membebaskan dirinya dari hukum itu.
+Ketiga, **aturan perakitannya adalah batas keamanan.** Karena potongan dari banyak asal digabungkan menjadi satu halaman, browser harus memutuskan apa yang boleh dilihat dan disentuh setiap potongan. Hukum intinya — kode dari satu asal tidak boleh begitu saja membaca halaman dan data milik asal lain di dalam browsermu — disebut **<mark>kebijakan same-origin</mark>** (same-origin policy), dan sebagian mengejutkan besar dari keamanan web adalah menegakkannya, mengakalinya secara sengaja (dengan mekanisme izin yang akan kamu temui nanti), atau mengeksploitasi tempat-tempat di mana sebuah situs secara tidak sengaja membebaskan dirinya dari hukum itu.
 
 > Simpan gambaran ini: browsermu tidak sedang menayangkan sebuah halaman kepadamu. Ia *membangun* satu halaman, secara langsung, dari potongan-potongan yang dikirim banyak pihak, sebagian di antaranya adalah program. Semua hal di cabang web mengikuti dari sini.
 
 ## Alamat itu sendiri: membaca sebuah URL
 
-Alamat yang kamu ketik disebut **URL** (Uniform Resource Locator — dalam kata-kata sederhana, alamat lengkap dari satu hal spesifik di web). Ia layak dilihat perlahan, karena setiap bagiannya dipakai oleh mesin yang berbeda di sepanjang jalan. Bedah yang satu ini:
+> **Ide besar:** URL bukanlah tempat, melainkan seperangkat instruksi: pakai aturan ini, pergi ke host ini, ketuk pintu ini, minta path ini.
+
+Alamat yang kamu ketik disebut **<mark>URL</mark>** (Uniform Resource Locator — dalam kata-kata sederhana, alamat lengkap dari satu hal spesifik di web). Ia layak dilihat perlahan, karena setiap bagiannya dipakai oleh mesin yang berbeda di sepanjang jalan. Bedah yang satu ini:
 
 ```
 https://www.example-shop.com:443/products/shoes?colour=red#reviews
@@ -80,7 +108,9 @@ Perhatikan apa URL itu sebenarnya: bukan sebuah tempat, melainkan seperangkat in
 
 ## Menemukan komputernya: DNS, direktori internet
 
-Komputer di internet dicapai dengan angka yang disebut **alamat IP** (alamat Internet Protocol — anggap saja sebagai nomor telepon untuk mesin). Sebuah alamat tampak seperti `93.184.216.34` (gaya lama, IPv4) atau rangkaian angka dan huruf yang lebih panjang dipisahkan titik dua (gaya baru, IPv6). Manusia buruk dalam mengingat angka dan bagus dalam mengingat nama, jadi internet menyimpan direktori yang menerjemahkan nama menjadi angka. Sistem direktori itu disebut **DNS** — Domain Name System (Sistem Nama Domain).
+> **Ide besar:** DNS adalah rantai direktori yang jawabannya dipercayai komputermu — dan disimpan dalam cache.
+
+Komputer di internet dicapai dengan angka yang disebut **<mark>alamat IP</mark>** (alamat Internet Protocol — anggap saja sebagai nomor telepon untuk mesin). Sebuah alamat tampak seperti `93.184.216.34` (gaya lama, IPv4) atau rangkaian angka dan huruf yang lebih panjang dipisahkan titik dua (gaya baru, IPv6). Manusia buruk dalam mengingat angka dan bagus dalam mengingat nama, jadi internet menyimpan direktori yang menerjemahkan nama menjadi angka. Sistem direktori itu disebut **<mark>DNS</mark>** — Domain Name System (Sistem Nama Domain).
 
 Analogi sehari-hari: DNS adalah aplikasi kontak di ponselmu. Kamu mengetuk "Ibu"; ponsel mencari nomornya; panggilan pergi ke nomor itu, bukan ke namanya. Jika seseorang diam-diam mengubah nomor yang tersimpan di bawah "Ibu", kamu akan menelepon orang asing sementara layarmu tetap bertuliskan "Ibu". Pegang analogi itu — ia hampir persis menggambarkan cara kerja satu kelas serangan yang nyata.
 
@@ -95,6 +125,23 @@ Ketika browsermu membutuhkan nomor untuk `www.example-shop.com`, inilah yang ter
 5. **Jawabannya berjalan kembali, dengan waktu kedaluwarsa.** Setiap jawaban membawa **TTL** (time to live — berapa detik jawaban itu boleh disimpan sebelum bertanya lagi). Resolvermu dan komputermu menyimpan jawaban itu selama itu, itulah sebabnya pekerjaan kaki lengkap hanya terjadi sesekali.
 
 Dua hal yang patut diperhatikan. Pertama, DNS adalah *rantai orang yang memberitahumu sesuatu*. Komputermu memercayai jawaban yang diterimanya. Kedua, bentuk klasik DNS mengajukan pertanyaannya dalam teks polos yang bisa dibaca — siapa pun yang berada di posisi bisa mengawasi lalu lintasnya bisa melihat nama apa saja yang kamu cari, dan siapa pun yang berada di posisi bisa mengganggu bisa mencoba menjawab lebih cepat daripada direktori sebenarnya dengan nomor pilihannya sendiri. Bentuk DNS yang lebih baru dan terlindungi memang ada (mereka membungkus pertanyaan dalam enkripsi, dengan nama seperti DNS over HTTPS), dan browser makin banyak memakainya, tetapi bentuk polosnya masih tersebar luas. Bab-bab berikutnya tentang serangan jaringan akan kembali ke pengintaian maupun penggangguannya.
+
+```mermaid
+flowchart TD
+    A["Cache browser: periksa buku catatan sendiri dulu"]
+    B["Cache sistem operasi"]
+    C["Resolver: layanan bantuan direktori"]
+    D["Server root: siapa yang menyimpan daftar dot-com"]
+    E["Direktori dot-com: siapa yang menyimpan nama toko"]
+    F["Server direktori toko: nomor yang sebenarnya"]
+    G["Jawaban kembali dengan TTL"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+```
 
 ### Nama-namanya sendiri: berlapis, dan disewa
 
@@ -124,19 +171,28 @@ Kedua perintah itu tidak mengubah apa pun; keduanya hanya mengajukan pertanyaan 
 
 ## Sampai ke sana: jalan, truk, dan pintu
 
+> **Ide besar:** Semua berjalan berkeping-keping: TCP adalah kurir hati-hati yang menyusunnya kembali secara berurutan, UDP adalah kartu pos yang menukar keandalan dengan kecepatan, dan port memutuskan program mana yang menerima setiap paket.
+
 Mengetahui nomornya tidak sama dengan melakukan percakapan. Tiga gagasan lagi membawa permintaanmu melintasi dunia, dan masing-masing punya inti berbahasa sederhana.
 
 ### Paket: semua berjalan berkeping-keping
 
-Tidak ada yang melintasi internet dalam satu potong utuh. Permintaanmu — dan halaman yang kembali — dipotong menjadi bungkusan kecil bernama **paket**, masing-masing dilabeli asal dan tujuannya, seperti halaman-halaman surat panjang yang diposkan dalam amplop bernomor terpisah. Bungkusan-bungkusan itu bisa mengambil rute berbeda dan tiba tidak berurutan. Maka sesuatu di setiap ujung harus menangani penyusunan kembali dan halaman yang hilang, yang persis merupakan pembagian antara dua gagasan berikutnya.
+Tidak ada yang melintasi internet dalam satu potong utuh. Permintaanmu — dan halaman yang kembali — dipotong menjadi bungkusan kecil bernama **<mark>paket</mark>**, masing-masing dilabeli asal dan tujuannya, seperti halaman-halaman surat panjang yang diposkan dalam amplop bernomor terpisah. Bungkusan-bungkusan itu bisa mengambil rute berbeda dan tiba tidak berurutan. Maka sesuatu di setiap ujung harus menangani penyusunan kembali dan halaman yang hilang, yang persis merupakan pembagian antara dua gagasan berikutnya.
 
 ### TCP dan UDP: kurir yang hati-hati dan kartu pos
 
-**TCP** (Transmission Control Protocol) adalah kurir yang hati-hati. Sebelum data sungguhan bergerak, kedua mesin saling menyapa secara formal dan sepakat untuk berbicara — pertukaran pembuka singkat yang disebut insinyur sebagai *handshake* (jabat tangan). Setelah itu, TCP menomori setiap bungkusan, penerima mengonfirmasi setiap kedatangan, bungkusan yang hilang dikirim ulang, dan semuanya diserahkan ke program yang menunggu dalam urutan yang benar. Jika TCP melakukan pekerjaannya, program di setiap ujung bisa berpura-pura memiliki pipa privat yang andal, padahal di bawahnya, bungkusan-bungkusan dilempar melintasi jaringan yang kacau. Harga dari kehati-hatian ini adalah pesan tambahan dan waktu tunggu tambahan. Hampir semua hal di bab ini — halaman web, email, transfer berkas — menumpang di TCP karena kebenaran lebih penting daripada menghemat milidetik.
+**<mark>TCP</mark>** (Transmission Control Protocol) adalah kurir yang hati-hati. Sebelum data sungguhan bergerak, kedua mesin saling menyapa secara formal dan sepakat untuk berbicara — pertukaran pembuka singkat yang disebut insinyur sebagai *handshake* (jabat tangan). Setelah itu, TCP menomori setiap bungkusan, penerima mengonfirmasi setiap kedatangan, bungkusan yang hilang dikirim ulang, dan semuanya diserahkan ke program yang menunggu dalam urutan yang benar. Jika TCP melakukan pekerjaannya, program di setiap ujung bisa berpura-pura memiliki pipa privat yang andal, padahal di bawahnya, bungkusan-bungkusan dilempar melintasi jaringan yang kacau. Harga dari kehati-hatian ini adalah pesan tambahan dan waktu tunggu tambahan. Hampir semua hal di bab ini — halaman web, email, transfer berkas — menumpang di TCP karena kebenaran lebih penting daripada menghemat milidetik.
 
-**UDP** (User Datagram Protocol) adalah kartu pos. Kamu menulis alamatnya, memasukkannya ke kotak pos, dan keterlibatanmu berakhir di situ: tanpa sapaan, tanpa konfirmasi, tanpa pengiriman ulang, tanpa janji soal urutan. Kebanyakan kartu pos tiba; sebagian tidak; tidak ada yang memberitahumu mana yang mana. Itu terdengar lebih buruk, dan untuk halaman web memang akan lebih buruk. Tetapi untuk suara dan video langsung, bungkusan yang terlambat adalah bungkusan yang tidak berguna — tidak ada gunanya mengirim ulang suku kata dari tiga detik lalu — jadi aplikasi-aplikasi itu dengan senang hati menukar keandalan dengan kecepatan. Pertanyaan DNS secara tradisional menumpang di UDP untuk alasan yang sama: pertanyaannya kecil, dan jika tidak ada jawaban yang kembali, bertanya lagi itu murah.
+**<mark>UDP</mark>** (User Datagram Protocol) adalah kartu pos. Kamu menulis alamatnya, memasukkannya ke kotak pos, dan keterlibatanmu berakhir di situ: tanpa sapaan, tanpa konfirmasi, tanpa pengiriman ulang, tanpa janji soal urutan. Kebanyakan kartu pos tiba; sebagian tidak; tidak ada yang memberitahumu mana yang mana. Itu terdengar lebih buruk, dan untuk halaman web memang akan lebih buruk. Tetapi untuk suara dan video langsung, bungkusan yang terlambat adalah bungkusan yang tidak berguna — tidak ada gunanya mengirim ulang suku kata dari tiga detik lalu — jadi aplikasi-aplikasi itu dengan senang hati menukar keandalan dengan kecepatan. Pertanyaan DNS secara tradisional menumpang di UDP untuk alasan yang sama: pertanyaannya kecil, dan jika tidak ada jawaban yang kembali, bertanya lagi itu murah.
 
 Perbedaan yang relevan dengan keamanan: percakapan TCP punya pembukaan formal yang diikuti kedua pihak, yang membuat pihak ketiga lebih sulit berpura-pura secara meyakinkan sebagai salah satu ujungnya. Pertukaran UDP tidak punya upacara semacam itu, jadi berpura-pura lebih mudah dan aplikasi yang dibangun di atas UDP harus menambahkan pemeriksaan mereka sendiri bila itu penting.
+
+| | TCP — kurir yang hati-hati | UDP — kartu pos |
+|---|---|---|
+| Pembukaan | Handshake formal sebelum data nyata apa pun bergerak | Tanpa sapaan sama sekali |
+| Pengiriman | Setiap bungkusan dikonfirmasi; bungkusan yang hilang dikirim ulang | Tanpa konfirmasi dan tanpa pengiriman ulang |
+| Urutan | Diserahkan ke program dalam urutan yang benar | Tanpa janji tentang urutan |
+| Cocok untuk | Halaman web, email, transfer berkas — kebenaran lebih dulu | Suara dan video langsung, serta pertanyaan DNS kecil — kecepatan lebih dulu |
 
 ### Port: pintu-pintu pada mesin
 
@@ -156,7 +212,9 @@ Sebagian pintu punya penyewa kebiasaan, layak dikenal dari penampilannya:
 
 ## Percakapannya sendiri: HTTP
 
-Sekarang kedua mesin bisa berbicara. Aturan percakapan web disebut **HTTP** (HyperText Transfer Protocol). Lepaskan jargonnya dan HTTP adalah format surat yang ketat: satu pihak menulis permintaan dalam tata letak yang disepakati, pihak lain menulis respons dalam tata letak yang disepakati, dan kemudian — inilah bagian yang mengejutkan pemula — percakapannya, menurut aturannya, *selesai*. HTTP itu **stateless** (tanpa keadaan): setiap permintaan ditangani seolah-olah kedua mesin belum pernah bertemu sebelumnya. Web terasa berkesinambungan hanya karena kedua pihak bekerja keras memalsukan ingatan, yang akan kita bahas sebentar lagi.
+> **Ide besar:** HTTP adalah format surat yang ketat — dan ia stateless: setiap permintaan ditangani seolah-olah kedua mesin belum pernah bertemu.
+
+Sekarang kedua mesin bisa berbicara. Aturan percakapan web disebut **<mark>HTTP</mark>** (HyperText Transfer Protocol). Lepaskan jargonnya dan HTTP adalah format surat yang ketat: satu pihak menulis permintaan dalam tata letak yang disepakati, pihak lain menulis respons dalam tata letak yang disepakati, dan kemudian — inilah bagian yang mengejutkan pemula — percakapannya, menurut aturannya, *selesai*. HTTP itu **<mark>stateless</mark>** (tanpa keadaan): setiap permintaan ditangani seolah-olah kedua mesin belum pernah bertemu sebelumnya. Web terasa berkesinambungan hanya karena kedua pihak bekerja keras memalsukan ingatan, yang akan kita bahas sebentar lagi.
 
 ### Anatomi sebuah permintaan
 
@@ -307,11 +365,13 @@ Baca sekali lagi dengan mata segar dan perhatikan apa yang kini kamu miliki: kam
 
 ## Ingatan pada protokol yang pelupa: cookie dan sesi
 
-HTTP melupakan segalanya antar permintaan. Namun kamu masuk ke sebuah toko satu kali dan tetap masuk melintasi lima puluh halaman. Sesuatu pasti membawa identitasmu dari permintaan ke permintaan, dan sesuatu itu adalah **cookie**.
+> **Ide besar:** Siapa pun yang menunjukkan tiket diperlakukan sebagai pemiliknya — nilai cookie, pada hakikatnya, adalah identitas masukmu selama ia berlaku.
+
+HTTP melupakan segalanya antar permintaan. Namun kamu masuk ke sebuah toko satu kali dan tetap masuk melintasi lima puluh halaman. Sesuatu pasti membawa identitasmu dari permintaan ke permintaan, dan sesuatu itu adalah **<mark>cookie</mark>**.
 
 Cookie adalah catatan nama-dan-nilai kecil. Server menyerahkannya ke browsermu dalam header respons `Set-Cookie` — kamu melihatnya pada respons di atas: `Set-Cookie: session=9f2ka71hd; …`. Browsermu menyimpannya, dan sejak itu, setiap permintaan ke situs itu secara otomatis menyertakan catatan itu dalam header `Cookie`. Server membaca catatan itu, mengenalinya, dan memperlakukan permintaan itu sebagai berasal dari *kamu, yang masih masuk*.
 
-Bayangkan tiket penitipan mantel. Kamu menyerahkan mantelmu (masuk) satu kali; petugas memberimu tiket (cookie-nya); setiap interaksi berikutnya, kamu cukup menunjukkan tiketnya. Buku besar petugas — daftar yang mencocokkan nomor tiket dengan mantel — hidup di sisi server. Entri buku besar itu adalah **sesi** (session): ingatan server tentang siapa kamu, apa isi keranjangmu, dan apa yang boleh kamu lakukan, semua diarsipkan di bawah nilai yang tampak acak pada tiketmu.
+Bayangkan tiket penitipan mantel. Kamu menyerahkan mantelmu (masuk) satu kali; petugas memberimu tiket (cookie-nya); setiap interaksi berikutnya, kamu cukup menunjukkan tiketnya. Buku besar petugas — daftar yang mencocokkan nomor tiket dengan mantel — hidup di sisi server. Entri buku besar itu adalah **<mark>sesi</mark>** (session): ingatan server tentang siapa kamu, apa isi keranjangmu, dan apa yang boleh kamu lakukan, semua diarsipkan di bawah nilai yang tampak acak pada tiketmu.
 
 Tiga konsekuensi mengikuti, dan masing-masing menjadi bab nanti di Library ini:
 
@@ -319,9 +379,17 @@ Tiga konsekuensi mengikuti, dan masing-masing menjadi bab nanti di Library ini:
 2. **Cetakan kecil pada tiket itu penting.** Kata-kata tambahan setelah nilai pada `Set-Cookie` adalah instruksi kepada browser tentang penanganannya: `HttpOnly` berarti "skrip di halaman tidak boleh membaca catatan ini" (sehingga skrip jahat tidak bisa mencurinya), `Secure` berarti "kirim ini hanya lewat koneksi terenkripsi," dan `SameSite` membatasi kapan catatan itu dilampirkan pada permintaan yang datang dari situs lain. Bendera-bendera kecil ini adalah keputusan keamanan yang memikul beban, ditetapkan (atau dilupakan) oleh siapa pun yang menulis situs itu.
 3. **Sesi berakhir karena keputusan, bukan karena fisika.** Keluar (logout) memberitahu server untuk merobek entri buku besarnya. Jika ia tidak melakukannya — jika tiketnya tetap bekerja setelah "keluar", atau bekerja selamanya — jendela penyalahgunaan tetap terbuka. Masa hidup sesi adalah kebijakan, ditulis dalam kode, dan kebijakan yang ditulis dengan ceroboh gagal secara diam-diam.
 
-Tidak semua cookie adalah tiket sesi. Situs juga memakainya untuk mengingat preferensi dan, yang terkenal buruk, untuk melacak kunjunganmu demi iklan. Mekanismenya identik; tujuannya berbeda. Yang penting di sini adalah mekanismenya: *browser secara otomatis melampirkan catatan tersimpan pada permintaan, tanpa bertanya kepadamu setiap kali.* Keterbukaan membantu itu adalah mesin web yang sudah-login — dan, ketika permintaan bisa dipicu oleh situs lain, sebuah bahaya yang diperiksa bab-bab berikutnya dengan saksama.
+> [!TIP]
+> Tidak semua cookie adalah tiket sesi. Situs juga memakainya untuk mengingat preferensi dan, yang terkenal buruk, untuk melacak kunjunganmu demi iklan. Mekanismenya identik; tujuannya berbeda. Yang penting di sini adalah mekanismenya: *browser secara otomatis melampirkan catatan tersimpan pada permintaan, tanpa bertanya kepadamu setiap kali.* Keterbukaan membantu itu adalah mesin web yang sudah-login — dan, ketika permintaan bisa dipicu oleh situs lain, sebuah bahaya yang diperiksa bab-bab berikutnya dengan saksama.
+
+```diff
+- HTTP mengingatmu antar permintaan
++ HTTP itu stateless dan melupakan segalanya — cookie dan sesi di sisi server memalsukan ingatannya
+```
 
 ## Mengapa dibangun seperti ini: tiga era dalam lima menit
+
+> **Ide besar:** Setiap lapisan dalam perjalanan adalah bekas luka dari web yang melampaui bentuk sebelumnya — dokumen, lalu aplikasi, lalu skala.
 
 Perjalanan di atas bisa tampak direkayasa berlebihan. Mengapa tidak satu komputer yang menyimpan halaman jadi? Karena web melampaui gambaran itu tiga kali, dan setiap lapisan dalam perjalanan adalah bekas luka dari satu pelampauan:
 
@@ -335,7 +403,9 @@ Pegang sejarah ini dan tumpukan modern berhenti tampak sewenang-wenang: setiap l
 
 ## Caching: ingatan web untuk hal-hal yang tidak berubah
 
-Satu mekanisme lagi layak mendapat tempat dalam gambaran inti, karena ia menjelaskan kecepatan web sekaligus satu keluarga kesalahannya yang mengejutkan. Mengambil itu mahal — dalam waktu, dalam jarak, dalam beban pada mesin toko — jadi web mengingat jawaban di mana pun ia bisa. Ini adalah **caching**, dan kamu sudah menemui tiga rumahnya tanpa kata itu ditekankan:
+> **Ide besar:** Cache adalah ingatan, dan setiap ingatan memunculkan pertanyaan: untuk siapa ini diingat?
+
+Satu mekanisme lagi layak mendapat tempat dalam gambaran inti, karena ia menjelaskan kecepatan web sekaligus satu keluarga kesalahannya yang mengejutkan. Mengambil itu mahal — dalam waktu, dalam jarak, dalam beban pada mesin toko — jadi web mengingat jawaban di mana pun ia bisa. Ini adalah **<mark>caching</mark>**, dan kamu sudah menemui tiga rumahnya tanpa kata itu ditekankan:
 
 - **Browsermu** menyimpan salinan bahan yang sudah diambilnya — gambar, skrip, gaya — dan memakainya lagi pada kunjunganmu berikutnya alih-alih meminta lagi.
 - **Tepi CDN** menyimpan salinan di dekat seluruh kota pengunjung, menjawab dari lingkungan sekitar alih-alih dari asal.
@@ -343,17 +413,20 @@ Satu mekanisme lagi layak mendapat tempat dalam gambaran inti, karena ia menjela
 
 Apa yang memutuskan apakah salinan boleh disimpan, dan berapa lama, dan ditunjukkan kepada siapa? Kebanyakan header `Cache-Control` pada respons, yang ditulis oleh situs. "Foto produk ini boleh disimpan sehari, oleh siapa pun" adalah instruksi yang masuk akal. "Halaman akun pelanggan ini boleh disimpan dan dipakai ulang" akan menjadi bencana — pengunjung berikutnya bisa diserahkan halaman *milikmu* dari cache — jadi respons personal ditandai `private` atau `no-store`, dan penandaan itu, sekali lagi, adalah kebijakan yang ditulis manusia yang dipercayai perangkat lunak.
 
-Prinsip yang dibawa ke depan: **cache adalah ingatan, dan setiap ingatan memunculkan pertanyaan "untuk siapa ini diingat?"** Ketika jawaban pertanyaan itu diterapkan dengan ceroboh — respons privat disimpan dalam ingatan bersama, ingatan bersama dikunci terlalu longgar pada alamatnya — data satu orang bisa disajikan kepada orang lain tanpa ada mesin yang "rusak" dalam pengertian konvensional. Mesin-mesin itu melakukan persis apa yang diperintahkan kepada mereka. Perintahnyalah yang salah.
+> [!IMPORTANT]
+> Prinsip yang dibawa ke depan: **cache adalah ingatan, dan setiap ingatan memunculkan pertanyaan "untuk siapa ini diingat?"** Ketika jawaban pertanyaan itu diterapkan dengan ceroboh — respons privat disimpan dalam ingatan bersama, ingatan bersama dikunci terlalu longgar pada alamatnya — data satu orang bisa disajikan kepada orang lain tanpa ada mesin yang "rusak" dalam pengertian konvensional. Mesin-mesin itu melakukan persis apa yang diperintahkan kepada mereka. Perintahnyalah yang salah.
 
 ## Amplop terkunci: HTTPS dan TLS
 
-HTTP polos ditulis di kartu pos. Setiap mesin yang membantu membawa permintaanmu — dan jumlahnya banyak, seperti ditunjukkan bagian berikutnya — bisa membacanya, dan pembawa yang cukup tepat posisinya bisa mengubahnya. Itu bisa ditoleransi untuk web berisi dokumen publik. Itu tidak bisa ditoleransi untuk web berisi kata sandi dan pembayaran, jadi web menumbuhkan amplop terkunci: **HTTPS**, yang hanyalah HTTP yang dibawa di dalam lapisan pelindung bernama **TLS** (Transport Layer Security).
+> **Ide besar:** Enkripsi menjawab apakah siapa pun di tengah dapat membaca atau mengubah percakapan — tidak pernah apakah kamu harus memercayai pihak di ujung sana.
+
+HTTP polos ditulis di kartu pos. Setiap mesin yang membantu membawa permintaanmu — dan jumlahnya banyak, seperti ditunjukkan bagian berikutnya — bisa membacanya, dan pembawa yang cukup tepat posisinya bisa mengubahnya. Itu bisa ditoleransi untuk web berisi dokumen publik. Itu tidak bisa ditoleransi untuk web berisi kata sandi dan pembayaran, jadi web menumbuhkan amplop terkunci: **<mark>HTTPS</mark>**, yang hanyalah HTTP yang dibawa di dalam lapisan pelindung bernama **TLS** (Transport Layer Security).
 
 ### Apa yang sebenarnya dicapai handshake
 
 Ketika browsermu terhubung ke alamat `https`, sebelum data halaman apa pun bergerak, kedua ujung melakukan upacara pembukaan TLS. Dalam kata-kata sederhana, ia mencapai tiga hal:
 
-1. **Perkenalan dengan bukti.** Server menyajikan **sertifikat** — dokumen identitas digital yang menyatakan "kunci ini milik `www.example-shop.com`," ditandatangani oleh **otoritas sertifikat** (certificate authority), satu dari sekumpulan organisasi yang dikonfigurasi untuk dipercayai browsermu sebagai pemeriksa identitas. Browsermu memverifikasi tanda tangannya dan memeriksa bahwa nama pada dokumen cocok dengan situs yang kamu minta. Jika dokumennya gagal, kamu mendapat halaman peringatan browser yang terkenal itu — yang merupakan sistem yang *bekerja*, dan tidak boleh diklik lewati dengan santai.
+1. **Perkenalan dengan bukti.** Server menyajikan **<mark>sertifikat</mark>** — dokumen identitas digital yang menyatakan "kunci ini milik `www.example-shop.com`," ditandatangani oleh **otoritas sertifikat** (certificate authority), satu dari sekumpulan organisasi yang dikonfigurasi untuk dipercayai browsermu sebagai pemeriksa identitas. Browsermu memverifikasi tanda tangannya dan memeriksa bahwa nama pada dokumen cocok dengan situs yang kamu minta. Jika dokumennya gagal, kamu mendapat halaman peringatan browser yang terkenal itu — yang merupakan sistem yang *bekerja*, dan tidak boleh diklik lewati dengan santai.
 2. **Menyepakati rahasia bersama di depan umum.** Melalui pertukaran matematis (rinciannya secara jujur berada di luar bab ini, dan tidak ada hal berikutnya yang bergantung padanya), browser dan server berakhir memegang kunci rahasia yang sama, padahal semua yang mereka katakan satu sama lain selama pertukaran bisa didengar. Rasanya seperti trik sulap; ini adalah matematika yang teruji baik, dan inilah alasan sisa percakapan bisa bersifat privat.
 3. **Menyegel percakapan.** Sejak itu, semuanya — permintaan, cookie yang menumpang di dalamnya, halaman yang kembali — dienkripsi dengan rahasia itu: diacak sehingga pembawa di tengah hanya melihat derau, dan disegel sehingga pengubahan isi dalam perjalanan bisa dideteksi dan menyebabkan koneksi gagal alih-alih diam-diam mengantarkan data yang diubah.
 
@@ -363,7 +436,7 @@ Kamu bisa memeriksa sertifikat nyata dari mesinmu sendiri, terhadap situs yang s
 openssl s_client -connect example.com:443 -servername example.com
 ```
 
-Keluaran menunjukkan sertifikat yang disajikan server — untuk siapa ia diterbitkan, siapa yang menerbitkannya, dan tanggal-tanggal masa berlakunya — diikuti rincian koneksi terenkripsi yang dibangun. (Tekan `Ctrl+C` untuk keluar.) Tidak ada yang diubah; ini adalah upacara pembukaan yang sama yang dilakukan browsermu, dengan tirai terbuka.
+Keluaran menunjukkan sertifikat yang disajikan server — untuk siapa ia diterbitkan, siapa yang menerbitkannya, dan tanggal-tanggal masa berlakunya — diikuti rincian koneksi terenkripsi yang dibangun. (Tekan <kbd>Ctrl</kbd>+<kbd>C</kbd> untuk keluar.) Tidak ada yang diubah; ini adalah upacara pembukaan yang sama yang dilakukan browsermu, dengan tirai terbuka.
 
 ### Handshake, diperlambat
 
@@ -379,7 +452,7 @@ Karena upacara ini tak terlihat dalam pemakaian sehari-hari, ia layak diceritaka
 
 Presisi di sini mencegah kebingungan bertahun-tahun, jadi mari kita tepat.
 
-**TLS melindungi percakapan dalam perjalanan.** Pengamat jaringan di antara kamu dan situs tidak bisa membaca kata sandimu saat ia berjalan, tidak bisa membaca halaman yang kamu terima, dan tidak bisa menulis ulangnya tanpa terdeteksi. Ia juga memberimu kepastian yang wajar bahwa mesin yang kamu capai memegang sertifikat untuk nama yang kamu ketik — bahwa kamu berbicara dengan *seorang* pemegang dokumen nama itu, bukan dengan penyusup acak di jalur.
+**<mark>TLS</mark> melindungi percakapan dalam perjalanan.** Pengamat jaringan di antara kamu dan situs tidak bisa membaca kata sandimu saat ia berjalan, tidak bisa membaca halaman yang kamu terima, dan tidak bisa menulis ulangnya tanpa terdeteksi. Ia juga memberimu kepastian yang wajar bahwa mesin yang kamu capai memegang sertifikat untuk nama yang kamu ketik — bahwa kamu berbicara dengan *seorang* pemegang dokumen nama itu, bukan dengan penyusup acak di jalur.
 
 **TLS tidak membuat situs itu sendiri bisa dipercaya.** Situs penipuan bisa memperoleh sertifikat yang sepenuhnya sah untuk namanya sendiri — sertifikat membuktikan kendali atas sebuah nama, bukan kejujuran — itulah sebabnya ikon gembok berarti "percakapan ini privat," tidak pernah "situs ini aman." TLS juga tidak melindungi data *sebelum* dikirim atau *setelah* tiba: halaman jahat diantarkan ke browsermu dengan enkripsi setia yang sama seperti halaman baik, dan informasi yang kamu ketik ke sebuah halaman bisa dikirim oleh kode halaman itu ke mana pun penulisnya kehendaki — lewat koneksi terenkripsi yang sepenuhnya sah. Ia tidak menyembunyikan *situs mana* yang kamu kunjungi dari pengamat jaringan (namanya diungkapkan selama penyiapan, dan alamat yang kamu hubungi terlihat secara desain), walau ia menyembunyikan halaman mana di situs itu yang kamu baca dan apa yang kamu lakukan di sana. Dan ia tidak melakukan apa pun terhadap perilaku server itu sendiri: toko di ujung sana tetap menerima rincianmu dalam bentuk polos, karena memang harus, agar bisa melayanimu. Apa yang dilakukannya dengan rincian itu adalah urusan kodenya dan karakternya, bukan urusan TLS.
 
@@ -388,10 +461,22 @@ Presisi di sini mencegah kebingungan bertahun-tahun, jadi mari kita tepat.
 
 ```mermaid
 flowchart TD
-    A["Perangkat dan browsermu"] --> B["DNS"] --> C["Tepi CDN"] --> D["Pintu depan: reverse proxy dan penyeimbang beban"] --> E["Server aplikasi"] --> F["Basis data"]
+    A["Perangkat dan browsermu"]
+    B["DNS"]
+    C["Tepi CDN"]
+    D["Pintu depan: reverse proxy dan penyeimbang beban"]
+    E["Server aplikasi"]
+    F["Basis data"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
 ```
 
 ## Satu permintaan, dari ujung ke ujung: perjalanan lengkap
+
+> **Ide besar:** Seluruh bangunan bekerja karena setiap kepercayaan biasanya beralasan — keamanan adalah apa yang terjadi di jahitan tempat ia tidak beralasan.
 
 Waktunya merakit semuanya. Kamu berada di ponselmu, di Wi-Fi rumahmu, dan kamu mengetuk tautan ke `https://www.example-shop.com/products/shoes?colour=red`. Berikut perjalanannya, lompatan demi lompatan. (Tokonya rekaan; perjalanannya adalah perjalanan standar.)
 
@@ -401,9 +486,9 @@ Waktunya merakit semuanya. Kamu berada di ponselmu, di Wi-Fi rumahmu, dan kamu m
 
 **Lompatan 2 — jaringan rumahmu dan penyedia.** Ponselmu menyerahkan paket ke routermu, yang menyerahkannya ke jaringan penyedia internetmu, yang menyerahkannya terus melintasi jaringan lain, masing-masing memilih lompatan berikutnya berdasarkan alamat tujuan, seperti kantor sortir pos meneruskan surat berdasarkan kode posnya tanpa peduli isinya. Di bawah HTTP polos para pembawa ini bisa membaca segalanya; karena ini HTTPS, begitu percakapan tersegel dimulai mereka melihat aliran terenkripsi ke sebuah alamat, dan tidak lebih dari itu.
 
-**Lompatan 3 — tepi CDN.** Alamat yang diberikan DNS adalah milik **CDN** — content delivery network (jaringan pengantaran konten), perusahaan yang bisnisnya menyimpan salinan konten situs populer di banyak kota, sehingga permintaanmu mendarat di mesin yang secara fisik dekat denganmu alih-alih melintasi samudra. **Server tepi** (edge server) CDN menerima koneksimu dan melakukan upacara TLS dengan browsermu — ia memegang sertifikat untuk nama toko itu, karena toko mengizinkannya. Jika hal yang kamu minta adalah bahan statis (foto produk, berkas gaya), server tepi bisa menjawab dari salinannya sendiri di tempat, dan perjalanan berakhir lebih awal. Tetapi kamu meminta halaman yang bergantung pada *kamu* — loginmu, mata uangmu, stok hari ini — jadi tepi meneruskan permintaan itu.
+**Lompatan 3 — tepi CDN.** Alamat yang diberikan DNS adalah milik **<mark>CDN</mark>** — content delivery network (jaringan pengantaran konten), perusahaan yang bisnisnya menyimpan salinan konten situs populer di banyak kota, sehingga permintaanmu mendarat di mesin yang secara fisik dekat denganmu alih-alih melintasi samudra. **Server tepi** (edge server) CDN menerima koneksimu dan melakukan upacara TLS dengan browsermu — ia memegang sertifikat untuk nama toko itu, karena toko mengizinkannya. Jika hal yang kamu minta adalah bahan statis (foto produk, berkas gaya), server tepi bisa menjawab dari salinannya sendiri di tempat, dan perjalanan berakhir lebih awal. Tetapi kamu meminta halaman yang bergantung pada *kamu* — loginmu, mata uangmu, stok hari ini — jadi tepi meneruskan permintaan itu.
 
-**Lompatan 4 — pintu depan: reverse proxy dan penyeimbang beban.** Permintaan tiba di infrastruktur toko itu sendiri dan disambut oleh **reverse proxy**. Proxy hanyalah perantara yang meneruskan pesan; reverse proxy berdiri di depan server-server, menerima semua permintaan masuk atas nama mereka. Berpasangan erat dengannya — sering kali program yang sama memakai kedua topi — adalah **penyeimbang beban** (load balancer), yang memilih server aplikasi toko yang mana dari sekian banyak yang identik akan menangani permintaan ini, menyebarkan pekerjaan agar tidak ada satu mesin yang tenggelam. Pintu depan juga bisa memeriksa ulang permintaan terhadap aturan keamanan, menambahkan header yang mencatat dari mana permintaan berasal, dan membuang header yang tidak dipercayainya. Mesin-mesin dalam toko tidak pernah kamu alamatkan secara langsung; penjaga gerbang ini adalah satu-satunya wajah publik.
+**Lompatan 4 — pintu depan: reverse proxy dan penyeimbang beban.** Permintaan tiba di infrastruktur toko itu sendiri dan disambut oleh **<mark>reverse proxy</mark>**. Proxy hanyalah perantara yang meneruskan pesan; reverse proxy berdiri di depan server-server, menerima semua permintaan masuk atas nama mereka. Berpasangan erat dengannya — sering kali program yang sama memakai kedua topi — adalah **<mark>penyeimbang beban</mark>** (load balancer), yang memilih server aplikasi toko yang mana dari sekian banyak yang identik akan menangani permintaan ini, menyebarkan pekerjaan agar tidak ada satu mesin yang tenggelam. Pintu depan juga bisa memeriksa ulang permintaan terhadap aturan keamanan, menambahkan header yang mencatat dari mana permintaan berasal, dan membuang header yang tidak dipercayainya. Mesin-mesin dalam toko tidak pernah kamu alamatkan secara langsung; penjaga gerbang ini adalah satu-satunya wajah publik.
 
 **Lompatan 5 — server aplikasi.** Kini permintaan mencapai program yang *adalah* toko itu: **server aplikasi** (application server). Ia membaca cookie-mu, memeriksa buku besar sesi, dan kini tahu permintaan ini milik pelanggan yang sudah masuk. Ia menerapkan aturan toko — logika bisnisnya: "sepatu, disaring ke warna merah, dihargai dalam mata uang pelanggan ini, menyembunyikan apa pun yang kehabisan stok di wilayah mereka." Untuk menerapkan aturan itu ia membutuhkan fakta, jadi ia beralih ke lompatan terakhir.
 
@@ -411,11 +496,14 @@ Waktunya merakit semuanya. Kamu berada di ponselmu, di Wi-Fi rumahmu, dan kamu m
 
 **Perjalanan pulang.** Aplikasi menenun fakta-fakta itu menjadi halaman (atau menjadi data terstruktur yang akan dirender oleh kode halaman), dan respons menelusuri kembali rantainya: aplikasi → pintu depan → tepi CDN (yang bisa menyimpan salinan apa pun yang bisa di-cache) → para penyedia → routermu → ponselmu. Browsermu membaca HTML, menemukan ia membutuhkan dua puluh bahan lagi — gambar, gaya, skrip — dan mengeluarkan dua puluh permintaan lagi, kebanyakan dijawab cepat oleh CDN terdekat. Ia menjalankan skripnya, menata halaman, dan melukis sepatu di layarmu. Waktu berlalu, pada koneksi yang baik: sekitar satu detik, yang pengalaman sadarmu darinya hanyalah satu ketukan dan satu halaman.
 
-Baca perjalanan itu sekali lagi dan hitung hubungan kepercayaannya. Browsermu memercayai jawaban DNS. Ia memercayai tanda tangan otoritas sertifikat. CDN dipercayai dengan isi percakapan tersegelmu — karena ia mengakhiri enkripsinya, ia *bisa* membaca permintaan itu, secara desain dan atas pilihan toko. Pintu depan dipercayai meneruskan header dengan jujur. Aplikasi memercayai cookie berarti "ini pelanggannya." Basis data memercayai aplikasi hanya mengajukan pertanyaan yang boleh diajukan. Seluruh bangunan bekerja karena setiap kepercayaan *biasanya* beralasan. Keamanan adalah apa yang terjadi di jahitan tempat ia tidak beralasan.
+> [!IMPORTANT]
+> Baca perjalanan itu sekali lagi dan hitung hubungan kepercayaannya. Browsermu memercayai jawaban DNS. Ia memercayai tanda tangan otoritas sertifikat. CDN dipercayai dengan isi percakapan tersegelmu — karena ia mengakhiri enkripsinya, ia *bisa* membaca permintaan itu, secara desain dan atas pilihan toko. Pintu depan dipercayai meneruskan header dengan jujur. Aplikasi memercayai cookie berarti "ini pelanggannya." Basis data memercayai aplikasi hanya mengajukan pertanyaan yang boleh diajukan. Seluruh bangunan bekerja karena setiap kepercayaan *biasanya* beralasan. Keamanan adalah apa yang terjadi di jahitan tempat ia tidak beralasan.
 
 ## Di mana permukaan serangan hidup, lompatan demi lompatan
 
-**Permukaan serangan** (attack surface) adalah istilah yang layak didefinisikan secara sederhana: keseluruhan tempat di mana orang luar bisa berinteraksi dengan sebuah sistem — dan karenanya keseluruhan tempat di mana interaksi bisa disalahgunakan. Setiap lompatan di atas menyumbang sebagian. Bagian ini adalah peta, bukan manual: ia menamai *di mana* masalah hidup dan *mengapa*, sehingga ketika bab-bab berikutnya mengajarkan teknik tertentu, kamu bisa menempatkan masing-masing pada perjalanan ini.
+> **Ide besar:** Hampir setiap kerentanan web adalah kasus satu mesin memercayai sesuatu yang seharusnya ia periksa.
+
+**<mark>Permukaan serangan</mark>** (attack surface) adalah istilah yang layak didefinisikan secara sederhana: keseluruhan tempat di mana orang luar bisa berinteraksi dengan sebuah sistem — dan karenanya keseluruhan tempat di mana interaksi bisa disalahgunakan. Setiap lompatan di atas menyumbang sebagian. Bagian ini adalah peta, bukan manual: ia menamai *di mana* masalah hidup dan *mengapa*, sehingga ketika bab-bab berikutnya mengajarkan teknik tertentu, kamu bisa menempatkan masing-masing pada perjalanan ini.
 
 - **Di browser.** Ia menjalankan kode situs dan menyimpan cookie serta kata sandi tersimpanmu. Serangan di sini bertujuan membuat kode *mereka* berjalan di browser *milikmu* di bawah identitas situs tepercaya, atau mencuri catatan yang disimpan browsermu. Aturan pemisahan browser antar situs adalah tembok yang coba dilintasi serangan-serangan ini.
 - **Di DNS.** Direktori bisa dibohongi, dan jawabannya dipercayai. Racuni jawabannya dan korban tiba di mesin penyerang sementara layar mereka menunjukkan nama yang benar — serangan aplikasi kontak dari tadi. DNS juga merupakan sumber pengintaian: catatan publiknya mengungkapkan banyak hal tentang bagaimana sistem sebuah organisasi diatur.
@@ -442,6 +530,8 @@ Perhatikan pola di semua ini: **hampir setiap kerentanan web adalah kasus satu m
 
 ## Kesalahpahaman yang dipensiunkan bab ini
 
+> **Ide besar:** Gembok berarti percakapannya privat — tidak pernah berarti situs di ujung sana aman.
+
 Mengajar sebagian adalah membuang gambaran yang salah. Berikut yang paling ingin disingkirkan bab ini, masing-masing digantikan oleh gambaran yang seharusnya kini kamu pegang:
 
 - **"Gembok berarti situs aman."** Tidak — gembok berarti *percakapannya* privat dan ujung sana memegang sertifikat untuk nama yang kamu ketik. Situs penipuan juga memegang sertifikat.
@@ -459,6 +549,8 @@ Mengajar sebagian adalah membuang gambaran yang salah. Berikut yang paling ingin
 
 ## Bab ini dalam satu halaman
 
+> **Ide besar:** URL adalah seperangkat instruksi, DNS menerjemahkan namanya, HTTP membawa suratnya, cookie memalsukan ingatannya, dan TLS menyegel amplopnya.
+
 Jika kamu tidak mengingat apa pun lagi, ingatlah urutan ini dan kalimat-kalimat ini:
 
 - **URL** adalah seperangkat instruksi: aturan, host, pintu, path, dan data tambahan.
@@ -473,6 +565,8 @@ Jika kamu tidak mengingat apa pun lagi, ingatlah urutan ini dan kalimat-kalimat 
 
 ## Apa yang dibuka bab ini
 
+> **Ide besar:** Untuk setiap perilaku web yang kamu temui mulai sekarang, tanyakan: lompatan mana, mesin mana, memercayai apa?
+
 Kini kamu memegang peta tempat seluruh cabang web Library ini digambar. Ketika bab berikutnya berkata "server memercayai header `Host`," kamu tahu mesin mana itu, di mana ia duduk, dan apa itu header. Ketika sebuah teknik melibatkan cookie, kamu tahu siapa yang menulisnya, siapa yang membawanya, dan mengapa memilikinya begitu berkuasa. Ketika sebuah bab membahas ruang antara pintu depan dan aplikasi, kamu pernah berdiri di ruang itu.
 
 Secara konkret, bab ini membuka:
@@ -484,6 +578,8 @@ Secara konkret, bab ini membuka:
 Bab batang berikutnya, [Jaringan, Sistem, dan Identitas](02-foundations-networks-systems-and-identity.id.md), turun satu tingkat dan naik satu tingkat pada saat yang sama: turun ke bagaimana jaringan dan sistem operasi disusun, dan naik ke bagaimana identitas manusia direpresentasikan dalam mesin — dua fondasi yang sengaja dipakai bab ini tanpa dijelaskan.
 
 ## Mendalami lebih jauh
+
+> **Ide besar:** Model intinya bertahan di setiap versi yang lebih baru: permintaan dan respons, header dan body, kepercayaan di setiap lompatan.
 
 Bagian-bagian di atas adalah inti yang lengkap; tidak ada hal berikutnya di Library yang mensyaratkan lebih dari itu. Bagian ini untuk pembaca yang menginginkan lapisan presisi berikutnya pada beberapa titik yang sengaja dilicinkan inti di atas.
 
@@ -529,6 +625,8 @@ Bagian-bagian di atas adalah inti yang lengkap; tidak ada hal berikutnya di Libr
 
 ## Pertanyaan untuk direnungkan
 
+> **Ide besar:** Jika kamu dapat menjawab pertanyaan-pertanyaan ini dengan kata-kata sederhana, petanya adalah milikmu.
+
 Tanpa latihan, tanpa target — hanya pertanyaan-pertanyaan yang seharusnya bisa ditanyakan berkat bab ini, layak diputar-putar sebelum melanjutkan:
 
 - Ketika kamu masuk ke sebuah situs dan ia "mengingatmu" selama sebulan, apa tepatnya yang diingat, di mana setiap separuh ingatan itu hidup, dan apa yang perlu disalin pencuri untuk menjadi kamu?
@@ -542,6 +640,8 @@ Tanpa latihan, tanpa target — hanya pertanyaan-pertanyaan yang seharusnya bisa
 - Mengapa server bisa melayani banyak situs dari satu alamat IP — dan fakta sehari-hari apa tentang header yang membuat hal itu mungkin sekaligus sesekali berbahaya?
 
 ## Sumber & bacaan lanjutan
+
+> **Ide besar:** RFC adalah otoritas terakhir tentang apa protokol itu sebenarnya, dan MDN adalah pemberhentian pertama terbaik untuk apa pun yang berhadapan dengan browser.
 
 - MDN Web Docs, *An overview of HTTP* dan *How the Web works* — dokumentasi rujukan Mozilla, pendamping berbahasa sederhana standar untuk bab ini: https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview dan https://developer.mozilla.org/en-US/docs/Learn/Getting_started_with_the_web/How_the_Web_works
 - MDN Web Docs, *HTTP cookies* dan rujukan `Set-Cookie`: https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies

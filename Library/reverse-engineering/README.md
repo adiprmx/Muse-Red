@@ -11,6 +11,16 @@
 > This branch teaches the reading: slowly at the first-steps twig,
 > at full professional depth at the furthest leaves.
 
+```mermaid
+graph TD
+    R["Reverse Engineering"]
+    R --> F["● First Steps - grown"]
+    F --> B["● reading-a-binary"]
+    R --> T["○ Tooling - planned, ghidra-tour, ida-and-binary-ninja, radare2-first-steps"]
+    R --> P["○ Platforms - planned, apk-reversing-explained, dotnet-and-js-reversing, go-rust-and-macos-reversing"]
+    R --> S["○ Specialist - planned, anti-analysis-explained, vm-and-dsl-reversing, protocol-reversing, diffing-and-patch-analysis"]
+```
+
 The full operator reference for this branch lives in
 [Skills/reverse-engineering](../../Skills/reverse-engineering).
 

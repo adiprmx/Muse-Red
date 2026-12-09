@@ -3,6 +3,14 @@
 *Anda di sini: Library ▸ Nirkabel & RF — naik ke [cabang Nirkabel](README.id.md) · [pintu depan Library](../README.id.md)*
 **Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Nirkabel & RF"]
+    C["Dasar-Dasar Radio, Dijelaskan"]
+    A --> B --> C
+```
+
 Anda sudah mengenal jaringan: kabel, switch, alamat, paket. Nirkabel tampak seperti cerita yang sama, hanya kabelnya dicabut. Padahal bukan. Di balik setiap percakapan Wi-Fi, Bluetooth, atau kunci pintar ada peristiwa fisik — gelombang yang bergerak menembus udara — dan gelombang itu tunduk pada fisika, bukan pada aturan perangkat lunak. Bab ini membangun gambaran fisik itu perlahan dan jujur, karena setiap skill keamanan nirkabel di library ini diam-diam mengasumsikan Anda sudah memilikinya. Di akhir bab, kata-kata seperti *kanal*, *pita*, *mode monitor*, dan *handshake* tidak lagi menjadi jargon yang harus dihafal. Semuanya akan menjadi hal yang bisa Anda bayangkan.
 
 **Sebelum mulai:** fondasi batang dulu — [bab Library 01–03](../README.id.md) membahas cara Muse-Red berpikir tentang sistem, jaringan, dan bukti. Anda sebaiknya sudah tahu, dalam bahasa sehari-hari, apa itu alamat IP, alamat MAC, dan paket. Anda **tidak** memerlukan latar belakang radio apa pun. Anda tidak memerlukan matematika di luar kali dan bagi. Setiap angka di bab ini entah dihitung di depan Anda atau diberi label sebagai penyederhanaan yang jujur dan dibulatkan.
@@ -11,7 +19,16 @@ Anda sudah mengenal jaringan: kabel, switch, alamat, paket. Nirkabel tampak sepe
 
 ---
 
+> [!NOTE]
+> **Sekilas:**
+> Di balik setiap percakapan nirkabel ada peristiwa fisik — gelombang dalam medan elektromagnetik, yang digambarkan oleh frekuensi, panjang gelombang, daya, dan fase.
+> Bab ini menunjukkan bagaimana antena dan modulasi menaruh informasi ke atas gelombang itu, dan mengapa medium bersama membuat keamanan nirkabel menjadi disiplin yang berbeda.
+> Lalu ia menyusuri percakapan pertemuannya — beacon, probe, asosiasi, dan jabat tangan empat arah — tempat keamanan Wi-Fi diputuskan di depan umum.
+> Tangkapan, akan Anda lihat, adalah bukti dengan syarat melekat: satu radio, satu kanal, satu lebar, satu masa diam.
+
 ## 1. Sinyal radio adalah gelombang, bukan kabel
+> **Ide besar:** Sinyal radio adalah gelombang dalam medan elektromagnetik: frekuensi, panjang gelombang, daya, dan fase menggambarkan setiap percakapan di cabang ini.
+
 
 ### 1.1 Mulailah dari sesuatu yang bisa Anda rasakan
 
@@ -29,7 +46,7 @@ Tiga penyederhanaan jujur, berlabel apa adanya:
 
 Setiap percakapan radio di library ini, cepat atau lambat, digambarkan oleh empat gagasan. Pelajari empat hal ini dan sisanya hanyalah kosakata.
 
-**Frekuensi — seberapa sering gelombang berulang.** Frekuensi menghitung berapa banyak siklus gelombang penuh yang melewati satu titik dalam satu detik. Satuannya adalah <mark>hertz</mark>, ditulis Hz. Satu hertz berarti satu siklus per detik. Sinyal Wi-Fi pada 2,4 GHz berulang sekitar 2.400.000.000 kali per detik. Huruf-huruf awalan ini adalah kata ukuran biasa:
+**<mark>Frekuensi</mark> — seberapa sering gelombang berulang.** Frekuensi menghitung berapa banyak siklus gelombang penuh yang melewati satu titik dalam satu detik. Satuannya adalah <mark>hertz</mark>, ditulis Hz. Satu hertz berarti satu siklus per detik. Sinyal Wi-Fi pada 2,4 GHz berulang sekitar 2.400.000.000 kali per detik. Huruf-huruf awalan ini adalah kata ukuran biasa:
 
 | Awalan | Arti | Contoh |
 |--------|------|--------|
@@ -39,7 +56,7 @@ Setiap percakapan radio di library ini, cepat atau lambat, digambarkan oleh empa
 
 Jangkar kehidupan sehari-hari: listrik rumah berdengung pada 50 atau 60 Hz. Radio hidup jutaan hingga miliaran kali lebih cepat dari itu.
 
-**Panjang gelombang — seberapa panjang satu siklus di ruang.** Jika frekuensi mengatakan seberapa *sering* gelombang berulang, panjang gelombang mengatakan seberapa *banyak ruang* yang dipakai satu pengulangan. Panjang gelombang ditulis dengan huruf Yunani lambda (λ). Ia diukur dalam meter atau sentimeter seperti panjang apa pun.
+**<mark>Panjang gelombang</mark> — seberapa panjang satu siklus di ruang.** Jika frekuensi mengatakan seberapa *sering* gelombang berulang, panjang gelombang mengatakan seberapa *banyak ruang* yang dipakai satu pengulangan. Panjang gelombang ditulis dengan huruf Yunani lambda (λ). Ia diukur dalam meter atau sentimeter seperti panjang apa pun.
 
 Frekuensi dan panjang gelombang terkunci bersama oleh satu fakta: gelombang merambat dengan kecepatan cahaya di udara, sangat dekat dengan 299.792.458 meter per detik. Untuk hitungan mental yang jujur kita membulatkannya menjadi 300.000.000 meter per detik dan mengatakannya terus terang.
 
@@ -57,19 +74,30 @@ Contoh terhitung, dengan kecepatan yang dibulatkan:
 | 5 GHz | 300.000.000 ÷ 5.000.000.000 | 6 cm |
 | 6 GHz | 300.000.000 ÷ 6.000.000.000 | 5 cm |
 
-Bacalah polanya, karena pola ini tidak pernah berhenti penting: **frekuensi lebih tinggi berarti panjang gelombang lebih pendek.** Satu kalimat itu menjelaskan ukuran antena, cara sinyal menembus dinding, dan mengapa pita yang berbeda berperilaku seperti dunia yang berbeda.
+> [!IMPORTANT]
+> Bacalah polanya, karena pola ini tidak pernah berhenti penting: **frekuensi lebih tinggi berarti panjang gelombang lebih pendek.** Satu kalimat itu menjelaskan ukuran antena, cara sinyal menembus dinding, dan mengapa pita yang berbeda berperilaku seperti dunia yang berbeda.
 
 **Amplitudo dan daya — seberapa kuat gelombangnya.** Riak kolam yang lebih tinggi membawa lebih banyak energi daripada riak kecil. Kekuatan gelombang radio disebut **daya**-nya. Daya menentukan seberapa jauh sinyal tetap bisa dipakai sebelum memudar ke dalam derau latar. Bagian 2 memberikan perlakuan khususnya sendiri untuk daya, karena kerja keamanan membicarakannya terus-menerus.
 
 **Fase — gelombang sedang berada di titik mana dalam siklusnya.** Dua gelombang dengan frekuensi sama bisa tiba sejajar (puncak-puncaknya bersamaan) atau berlawanan (puncak yang satu bertemu lembah yang lain). Sejajar, keduanya saling menambah. Berlawanan, keduanya saling meniadakan. Anda tidak akan menghitung fase di bab ini, tetapi Anda memerlukan gagasannya untuk satu fakta nanti: pantulan bisa membuat sinyal kuat di satu titik dan hampir lenyap satu meter jauhnya, tanpa alasan lain selain salinan-salinannya tiba tidak sefase.
 
+```mermaid
+flowchart LR
+    A["Pemancar: arus berayun dalam antena"]
+    B["Gelombang merambat melalui medium bersama"]
+    C["Dinding, jarak, dan derau mengambil bagiannya"]
+    D["Antena penerima: gelombang mengayunkan arus"]
+    E["Demodulasi memulihkan bit-bitnya"]
+    A --> B --> C --> D --> E
+```
+
 ### 1.3 Spektrum: sebuah lingkungan, bukan kekosongan
 
-Semua gelombang radio, dari setiap frekuensi, membentuk satu rentang berkesinambungan yang disebut **spektrum elektromagnetik**. Cahaya tampak adalah irisan kecilnya, jauh di atas Wi-Fi. Radio adalah ujung berfrekuensi rendah dari spektrum yang sama.
+Semua gelombang radio, dari setiap frekuensi, membentuk satu rentang berkesinambungan yang disebut **<mark>spektrum elektromagnetik</mark>**. Cahaya tampak adalah irisan kecilnya, jauh di atas Wi-Fi. Radio adalah ujung berfrekuensi rendah dari spektrum yang sama.
 
 Pemerintah membagi bagian radio menjadi irisan-irisan bernama dan memberi lisensi siapa yang boleh memancar di mana, dan seberapa keras. Itu bukan birokrasi demi birokrasi. Dua pemancar pada frekuensi yang sama di tempat yang sama adalah dua orang yang meneriakkan kalimat yang sama serentak: tidak ada yang bisa dipahami.
 
-Sebagian irisan disisihkan sebagai **pita ISM** — Industrial, Scientific, and Medical — tempat perangkat tanpa lisensi berdaya rendah boleh beroperasi jika mengikuti aturan pita itu. Hampir setiap perangkat di cabang ini hidup di pita ISM:
+Sebagian irisan disisihkan sebagai **<mark>pita ISM</mark>** — Industrial, Scientific, and Medical — tempat perangkat tanpa lisensi berdaya rendah boleh beroperasi jika mengikuti aturan pita itu. Hampir setiap perangkat di cabang ini hidup di pita ISM:
 
 - Pita ISM 2,4 GHz berjalan dari 2,400 sampai 2,4835 GHz. Wi-Fi, Bluetooth, Zigbee, dan oven microwave berbagi pita ini. Ya, oven itu. Ia memanaskan makanan dengan energi radio di dekat frekuensi yang sama dengan yang dipakai laptop Anda, dan itulah mengapa oven yang bocor bisa mengganggu panggilan Wi-Fi.
 - Pita ISM dan jarak-pendek sub-GHz, seperti wilayah 868 MHz di Eropa dan wilayah 915 MHz di Amerika Utara, menampung meteran, alarm, dan sensor.
@@ -84,10 +112,12 @@ Keamanan nirkabel dibangun di atas kalimat tersebut.
 ---
 
 ## 2. Daya, jarak, dan mengapa dinding adalah masalah pendapat
+> **Ide besar:** Tidak ada dinding di tepi jaringan — sinyal terus melemah sampai derau menang.
+
 
 ### 2.1 Daya dihitung dalam satuan yang aneh tetapi berguna
 
-Insinyur radio mengukur daya dalam **dBm**: desibel relatif terhadap satu miliwatt. Desibel adalah skala perbandingan, bukan skala hitungan. Anda tidak memerlukan rumusnya. Anda memerlukan titik-titik patokannya, dan semuanya eksak:
+Insinyur radio mengukur daya dalam **<mark>dBm</mark>**: desibel relatif terhadap satu miliwatt. Desibel adalah skala perbandingan, bukan skala hitungan. Anda tidak memerlukan rumusnya. Anda memerlukan titik-titik patokannya, dan semuanya eksak:
 
 | Daya | Dalam satuan sederhana | Arti sehari-hari |
 |------|------------------------|------------------|
@@ -108,7 +138,7 @@ Di ruang terbuka, gelombang menyebar seperti permukaan balon yang mengembang. En
 - Gandakan jaraknya, dan (di ruang bebas) daya yang diterima jatuh menjadi kira-kira seperempatnya.
 - Tidak ada dinding di tepi sebuah jaringan. Sinyal tidak berhenti di garis tanah milik Anda. Ia hanya terus melemah sampai derau yang menang.
 
-**Derau** (noise) adalah desis latar yang didengar setiap penerima: panas di elektroniknya sendiri, pemancar jauh, mesin listrik, alam semesta itu sendiri. Sinyal hanya bisa dipakai selama ia berdiri jelas di atas lantai derau itu. Insinyur menyebut jaraknya **rasio sinyal-terhadap-derau**. Saat jarak itu menutup, pertama kecepatan turun, lalu koneksi putus. Tidak ada kejadian dramatis pada jarak tetap tertentu, dan itulah mengapa pertanyaan "seberapa jauh jaringan ini menjangkau?" tidak pernah punya satu jawaban yang jujur.
+**<mark>Derau</mark>** (noise) adalah desis latar yang didengar setiap penerima: panas di elektroniknya sendiri, pemancar jauh, mesin listrik, alam semesta itu sendiri. Sinyal hanya bisa dipakai selama ia berdiri jelas di atas lantai derau itu. Insinyur menyebut jaraknya **rasio sinyal-terhadap-derau**. Saat jarak itu menutup, pertama kecepatan turun, lalu koneksi putus. Tidak ada kejadian dramatis pada jarak tetap tertentu, dan itulah mengapa pertanyaan "seberapa jauh jaringan ini menjangkau?" tidak pernah punya satu jawaban yang jujur.
 
 ### 2.3 Material ikut memilih pada setiap gelombang
 
@@ -128,7 +158,8 @@ Dua aturan bersembunyi di dalam tabel itu.
 
 Pertama, **panjang gelombang yang lebih pendek umumnya menembus material bangunan biasa lebih buruk** daripada yang lebih panjang. Itulah mengapa Wi-Fi 2,4 GHz (gelombang 12,5 cm) biasanya menjangkau lebih jauh menembus rumah daripada 5 GHz (6 cm), dan mengapa sensor sub-GHz (gelombang 35 cm dan lebih panjang) bisa terdengar melintasi sebuah ladang. Batas jujurnya: ini kecenderungan, bukan hukum — bukaan, sudut, dan material bisa membalik perbandingan tunggal mana pun. Gelombang menyelinap lewat celah yang sebanding dengan ukurannya, jadi pintu adalah jalan raya bagi setiap pita di sini, dan kusen pintu logam bisa membayangi semuanya.
 
-Kedua, gelombang yang terhalang sering malah **memantul**. Di dalam ruangan, penerima Anda mendengar bukan satu gelombang melainkan banyak salinan yang tiba lewat jalur berbeda, pada waktu dan fase yang sedikit berbeda. Ini disebut **multipath** (lintasan jamak). Multipath adalah alasan mengapa menggeser laptop sepuluh sentimeter bisa menyelamatkan koneksi yang sekarat: Anda berpindah keluar dari titik peniadaan.
+> [!TIP]
+> Kedua, gelombang yang terhalang sering malah **memantul**. Di dalam ruangan, penerima Anda mendengar bukan satu gelombang melainkan banyak salinan yang tiba lewat jalur berbeda, pada waktu dan fase yang sedikit berbeda. Ini disebut **multipath** (lintasan jamak). Multipath adalah alasan mengapa menggeser laptop sepuluh sentimeter bisa menyelamatkan koneksi yang sekarat: Anda berpindah keluar dari titik peniadaan.
 
 ### 2.4 Makna keamanan dari seluruh fisika ini
 
@@ -143,7 +174,14 @@ Kenetralan itu adalah pokok bahasan Bagian 5. Pertama, kita perlu menaruh inform
 
 ---
 
+```diff
+- Jaringan berhenti di tepi properti
++ Sinyal terus menyebar dan melemah sampai derau menang — perimeternya adalah di mana pun ia tetap bisa diuraikan
+```
+
 ## 3. Antena: bagaimana listrik menjadi gelombang
+> **Ide besar:** Antena menukar arus dengan gelombang pada ukuran yang ditetapkan fisika, dan gain membentuk daya, bukan menciptakannya.
+
 
 ### 3.1 Apa yang sebenarnya dilakukan antena
 
@@ -162,7 +200,7 @@ Inilah mengapa ponsel bisa menyembunyikan antena Wi-Fi-nya tetapi sensor ladang 
 
 ### 3.2 Gain: membentuk, bukan menciptakan
 
-Deskripsi antena sering membanggakan **gain**, diukur dalam dBi. Gain **bukan** berarti antena menciptakan daya. Ia berarti antena memusatkan daya yang sama ke beberapa arah dengan mengorbankan arah lain — seperti menangkupkan tangan di sekitar mulut, atau menukar bola lampu telanjang dengan senter. Lampu dan senter mungkin memakai energi yang sama; senter melempar berkas yang lebih kecil dan lebih terang.
+Deskripsi antena sering membanggakan **<mark>gain</mark>**, diukur dalam dBi. Gain **bukan** berarti antena menciptakan daya. Ia berarti antena memusatkan daya yang sama ke beberapa arah dengan mengorbankan arah lain — seperti menangkupkan tangan di sekitar mulut, atau menukar bola lampu telanjang dengan senter. Lampu dan senter mungkin memakai energi yang sama; senter melempar berkas yang lebih kecil dan lebih terang.
 
 ```diff
 - Gain berarti antena menciptakan daya
@@ -176,15 +214,17 @@ Untuk kerja keamanan ini memotong dua arah, secara harfiah. Pembela menyurvei ke
 
 ### 3.3 Banyak antena: MIMO dalam satu paragraf jujur
 
-Wi-Fi modern sering memakai beberapa antena sekaligus, teknik yang disebut **MIMO** — multiple input, multiple output (masukan jamak, keluaran jamak). Ingat multipath, banyaknya salinan pantulan itu? MIMO mengubah gangguan itu menjadi kapasitas ekstra, mengirim data berbeda pada jalur berbeda, atau menggabungkan salinan untuk membersihkan satu aliran. Penyederhanaan jujur: kita tidak akan membuka matematikanya. Yang penting di sini hanyalah ini: rantai antena jamak berarti banyak pandangan yang sedikit berbeda atas ruang udara yang sama, dan perangkat keras tangkapan mencatat rantai mana yang mendengar setiap frame, saat ia memang melaporkan perincian itu.
+Wi-Fi modern sering memakai beberapa antena sekaligus, teknik yang disebut **<mark>MIMO</mark>** — multiple input, multiple output (masukan jamak, keluaran jamak). Ingat multipath, banyaknya salinan pantulan itu? MIMO mengubah gangguan itu menjadi kapasitas ekstra, mengirim data berbeda pada jalur berbeda, atau menggabungkan salinan untuk membersihkan satu aliran. Penyederhanaan jujur: kita tidak akan membuka matematikanya. Yang penting di sini hanyalah ini: rantai antena jamak berarti banyak pandangan yang sedikit berbeda atas ruang udara yang sama, dan perangkat keras tangkapan mencatat rantai mana yang mendengar setiap frame, saat ia memang melaporkan perincian itu.
 
 ---
 
 ## 4. Menaruh informasi ke atas gelombang: modulasi
+> **Ide besar:** Modulasi menulis informasi ke atas gelombang dengan memvariasikan pola yang disepakati — menukar kecepatan dengan ketahanan, dari momen ke momen.
+
 
 ### 4.1 Gelombang polos tidak mengatakan apa-apa
 
-Gelombang murni yang tidak berubah tidak membawa pesan, seperti nada musik yang ditahan tidak membawa kata-kata. Untuk mengirim informasi, pemancar harus *mengubah* gelombang dalam pola yang disepakati. Mengubah gelombang untuk membawa informasi disebut **modulasi**. Memulihkan informasi di ujung sana disebut **demodulasi**.
+Gelombang murni yang tidak berubah tidak membawa pesan, seperti nada musik yang ditahan tidak membawa kata-kata. Untuk mengirim informasi, pemancar harus *mengubah* gelombang dalam pola yang disepakati. Mengubah gelombang untuk membawa informasi disebut **<mark>modulasi</mark>**. Memulihkan informasi di ujung sana disebut **demodulasi**.
 
 Bayangkan tiga hal yang bisa Anda ubah dari sebuah nada:
 
@@ -196,7 +236,7 @@ Sistem asli menggabungkan gagasan-gagasan ini dalam alfabet yang lebih kaya. Gag
 
 ### 4.2 Simbol, laju, dan pertukaran kecepatan-lawan-ketahanan
 
-Setiap pola berbeda yang bisa dibuat pengirim adalah **simbol**. Jika sistem hanya punya dua simbol, setiap simbol membawa satu bit. Dengan lebih banyak simbol, setiap simbol membawa lebih banyak bit — tetapi simbol-simbol itu duduk lebih rapat di ruang-pola, sehingga derau lebih mudah mengacaukan yang satu dengan yang lain.
+Setiap pola berbeda yang bisa dibuat pengirim adalah **<mark>simbol</mark>**. Jika sistem hanya punya dua simbol, setiap simbol membawa satu bit. Dengan lebih banyak simbol, setiap simbol membawa lebih banyak bit — tetapi simbol-simbol itu duduk lebih rapat di ruang-pola, sehingga derau lebih mudah mengacaukan yang satu dengan yang lain.
 
 Pertukaran itu mengatur seluruh kehidupan nirkabel:
 
@@ -212,6 +252,8 @@ Transmisi asli bukan simbol mentah dari ujung ke ujung. Frame — bundel beralam
 ---
 
 ## 5. Mengapa keamanan nirkabel adalah disiplin yang berbeda
+> **Ide besar:** Di udara, jaringan Anda sudah datang kepada penyerang: mediumnya adalah ruangan itu, dan mendengarkan tidak meninggalkan jejak.
+
 
 ### 5.1 Gambaran berkabel yang sudah Anda kenal
 
@@ -240,17 +282,20 @@ Karena siapa pun dalam jangkauan berdiri di depan pintu, keamanan nirkabel bersa
 3. **Obrolan manajemen adalah permukaan serangan.** Frame yang mengatur jaringan, selama sebagian besar sejarah Wi-Fi, dikirim tanpa perlindungan. Memalsukannya karena itu gratis, dan banyak serangan nirkabel klasik persis adalah pemalsuan itu.
 4. **Inventaris adalah kontrol keamanan.** Anda tidak bisa melindungi radio yang tidak Anda ketahui keberadaannya. Karena itu ada satu skill utuh yang didedikasikan untuk reconnaissance: memetakan ruang udara sebelum menilainya.
 
-Semua ini tidak membuat nirkabel tanpa harapan. Ia membuatnya *jujur*: setiap kontrol harus bekerja di depan hadirin yang mendengar semuanya dan bisa berbicara atas nama siapa pun sampai terbukti sebaliknya.
+> [!IMPORTANT]
+> Semua ini tidak membuat nirkabel tanpa harapan. Ia membuatnya *jujur*: setiap kontrol harus bekerja di depan hadirin yang mendengar semuanya dan bisa berbicara atas nama siapa pun sampai terbukti sebaliknya.
 
 ---
 
 ## 6. Kanal dan pita: mengatur udara
+> **Ide besar:** Kanal mengubah spektrum berkesinambungan menjadi ruang parkir bernomor — dan satu radio hanya bisa duduk di tepat satu ruang pada satu saat.
+
 
 ### 6.1 Apa itu kanal
 
-Pemancar tidak memakai satu frekuensi eksak. Sinyalnya menyebar pada rentang frekuensi kecil di sekitar pusat, seperti nada penyanyi punya badan, bukan hanya titik tinggi nada. Rentang itu adalah **bandwidth** sinyal — lebarnya, diukur dalam hertz seperti frekuensi itu sendiri.
+Pemancar tidak memakai satu frekuensi eksak. Sinyalnya menyebar pada rentang frekuensi kecil di sekitar pusat, seperti nada penyanyi punya badan, bukan hanya titik tinggi nada. Rentang itu adalah **<mark>bandwidth</mark>** sinyal — lebarnya, diukur dalam hertz seperti frekuensi itu sendiri.
 
-**Kanal** adalah frekuensi pusat bernama yang disepakati (ditambah lebar yang disepakati) di dalam sebuah pita. Kanal mengubah spektrum yang berkesinambungan menjadi tempat parkir bernomor yang bisa disepakati perangkat: "tala ke kanal 6" adalah instruksi yang bisa diikuti kedua ujung dengan tepat.
+**<mark>Kanal</mark>** adalah frekuensi pusat bernama yang disepakati (ditambah lebar yang disepakati) di dalam sebuah pita. Kanal mengubah spektrum yang berkesinambungan menjadi tempat parkir bernomor yang bisa disepakati perangkat: "tala ke kanal 6" adalah instruksi yang bisa diikuti kedua ujung dengan tepat.
 
 ### 6.2 Pita 2,4 GHz, ramai secara jujur
 
@@ -258,7 +303,8 @@ Pada pita 2,4 GHz, kanal Wi-Fi diberi nomor 1 sampai 11 dalam aturan FCC (Amerik
 
 Itulah mengapa skill mengulang satu rencana seperti pepatah: **dalam rencana FCC, hanya kanal 1, 6, dan 11 yang tidak saling tumpang tindih pada lebar 20 MHz.** Setiap kombinasi lain berbagi spektrum dan karenanya berbagi waktu udara dan interferensi. Interferensi, dalam kata sederhana, adalah energi lain di kanal Anda yang membuat simbol Anda lebih sulit dibaca — Wi-Fi tetangga, loncatan Bluetooth, oven yang bocor.
 
-Kanal lebih lebar ada di sini (40 MHz), tetapi pada pita sesempit ini mereka menelan dua dari tiga ruang bersih sekaligus, dan itulah mengapa desain yang hati-hati biasanya tetap pada 20 MHz di 2,4 GHz.
+> [!TIP]
+> Kanal lebih lebar ada di sini (40 MHz), tetapi pada pita sesempit ini mereka menelan dua dari tiga ruang bersih sekaligus, dan itulah mengapa desain yang hati-hati biasanya tetap pada 20 MHz di 2,4 GHz.
 
 ### 6.3 Pita 5 GHz: lebih banyak ruang, lebih banyak aturan
 
@@ -310,6 +356,8 @@ Satu radio biasa bisa ditala ke tepat satu kanal, pada satu lebar, pada suatu sa
 ---
 
 ## 7. Bagaimana perangkat Wi-Fi bertemu: percakapan asosiasi
+> **Ide besar:** Keamanan Wi-Fi diputuskan di tempat terbuka, dalam beacon, probe, asosiasi, dan jabat tangan empat arah, sebelum frame data apa pun dilindungi.
+
 
 Bagian ini menyusuri percakapan yang diasumsikan skill keamanan sudah bisa Anda bayangkan. Nama-nama dulu, dalam kata sederhana:
 
@@ -321,12 +369,18 @@ Bagian ini menyusuri percakapan yang diasumsikan skill keamanan sudah bisa Anda 
 
 ```mermaid
 flowchart LR
-    A["7.1 · Beacon"] --> B["7.2 · Probe"] --> C["7.3 · Autentikasi"] --> D["7.3 · Asosiasi"] --> E["7.4 · Handshake empat arah"]
+    A["7.1 · Beacon: AP memperkenalkan diri"]
+    B["7.2 · Probe: klien memanggil"]
+    C["7.3 · Autentikasi Open System"]
+    D["7.3 · Asosiasi: klien terpasang"]
+    E["7.4 · Handshake empat arah"]
+    F["Frame data terenkripsi"]
+    A --> B --> C --> D --> E --> F
 ```
 
 ### 7.1 Beacon: jaringan memperkenalkan diri, selamanya
 
-Kira-kira sepuluh kali per detik (setiap 102,4 ms secara bawaan), setiap radio AP menyiarkan **beacon**: frame manajemen yang mengatakan, kira-kira, "Aku ada, namaku ini, di kanal ini, dan inilah yang bisa kulakukan dan yang kutuntut."
+Kira-kira sepuluh kali per detik (setiap 102,4 ms secara bawaan), setiap radio AP menyiarkan **<mark>beacon</mark>**: frame manajemen yang mengatakan, kira-kira, "Aku ada, namaku ini, di kanal ini, dan inilah yang bisa kulakukan dan yang kutuntut."
 
 Beacon membawa klaim kemampuan dan keamanan dalam bidang terstruktur yang disebut information element. Jantung keamanannya adalah **elemen RSN**, yang mendaftar metode enkripsi dan autentikasi yang ditawarkan jaringan. Aturan skill overview pantas ditekankan: **elemen RSN dalam beacon asli adalah kebenaran; label pada kotak adalah pemasaran.** Beacon juga, secara historis dan secara desain, dikirim dalam teks terang dan tanpa autentikasi: siapa pun bisa membaca tawarannya, dan siapa pun bisa menyalinnya. Ingat kedua separuh kalimat itu pada Bagian 7.5.
 
@@ -364,7 +418,7 @@ Versi WPA2-Personal bekerja seperti ini, secara konsep, dengan nama hanya dipert
 - **Pesan 3:** AP, setelah memverifikasi MIC, mengirim buktinya sendiri dan menyerahkan kunci grup yang dipakai untuk lalu lintas broadcast, terenkripsi di bawah kunci sesi baru.
 - **Pesan 4:** klien mengonfirmasi. Kedua pihak kini mengenkripsi frame data dengan kunci segar per sesi, dan percakapan pembuka berakhir.
 
-Lalu lintas itu berjalan dalam frame bernama **EAPOL** — pembawa percakapan kunci ini di udara.
+Lalu lintas itu berjalan dalam frame bernama **<mark>EAPOL</mark>** — pembawa percakapan kunci ini di udara.
 
 > [!IMPORTANT]
 > Sekarang konsekuensi keamanannya, dinyatakan seterang yang dinyatakan skill overview: **pesan 1 dan 2 saja bisa cukup bagi pendengar untuk menguji tebakan frasa sandi secara offline, di rumah, selamanya.** Setiap tebakan bisa diregangkan, diubah menjadi kunci kandidat, dan diperiksa terhadap MIC yang ditangkap. Tidak ada apa pun di AP yang membatasi laju tebakan yang dibuat secara privat. Jadi pada jaringan WPA2-Personal, frasa sandi bukanlah satu kontrol di antara banyak kontrol — setelah penangkapan, ia secara efektif adalah keseluruhan kontrol, dan kekuatannya adalah temuannya.
@@ -405,20 +459,27 @@ Segala sesuatu di udara adalah satu dari tiga jenis. Reconnaissance kebanyakan h
 ---
 
 ## 8. Adaptor, mode monitor, dan apa sebenarnya tangkapan itu
+> **Ide besar:** Tangkapan adalah bukti dengan syarat melekat: satu radio, satu kanal, satu lebar, satu titik, satu masa diam.
+
 
 ### 8.1 Adaptor punya mode, dan mode adalah pekerjaannya
 
 Radio di laptop bisa bekerja dalam **mode** berbeda:
 
 - **Mode managed** adalah kehidupan normal. Adaptor bergabung dengan satu jaringan, pada satu kanal, dan perangkat keras diam-diam membuang hampir segala hal lain yang didengarnya: jaringan lain, klien lain, frame manajemen, frame rusak. Sistem operasi menerima frame rapi bergaya Ethernet, seolah Wi-Fi adalah kabel.
-- **Mode monitor** adalah mode penilai. Adaptor tidak bergabung dengan apa pun dan tidak memancar apa pun dengan sendirinya. Ia duduk pada satu kanal dan menyerahkan *semua yang bisa diuraikannya* ke host, dalam format frame asli Wi-Fi, termasuk frame manajemen dan kontrol.
+- **<mark>Mode monitor</mark>** adalah mode penilai. Adaptor tidak bergabung dengan apa pun dan tidak memancar apa pun dengan sendirinya. Ia duduk pada satu kanal dan menyerahkan *semua yang bisa diuraikannya* ke host, dalam format frame asli Wi-Fi, termasuk frame manajemen dan kontrol.
 - **Mode AP** membuat adaptor bertindak sebagai access point. Ia penting untuk kerja lab, bukan untuk mendengarkan.
 
 Mode monitor sering dikacaukan dengan gagasan berkabel tentang mode promiscuous. Keduanya sepupu, bukan kembar. Tangkapan promiscuous berkabel melihat setiap frame pada segmennya. Tangkapan mode monitor melihat setiap frame yang **radio ini, ditala ke kanal ini, pada lebar ini, di titik ini, di atas derau, selama diam ini** bisa uraikan. Rangkaian kata itu bukan kepedanterian. Ia adalah perbedaan antara bukti dan tebakan, dan skill reconnaissance membangun seluruh metodenya — waktu diam, pola loncatan, tangkapan terkunci, lintasan berulang — di atas penghormatan terhadapnya.
 
+```diff
+- Mode monitor mendengar segala sesuatu di setiap kanal
++ Mode monitor mendengar apa yang bisa diuraikan satu radio, pada satu kanal, pada satu lebar, di satu titik
+```
+
 ### 8.2 Radiotap: buku catatan lab tangkapan
 
-Tangkapan mode monitor tidak menyimpan frame telanjang. Setiap frame didahului **header radiotap**: metadata yang ditambahkan *driver*, yang tidak pernah menjadi bagian frame di udara. Ia mencatat hal-hal seperti:
+Tangkapan mode monitor tidak menyimpan frame telanjang. Setiap frame didahului **<mark>header radiotap</mark>**: metadata yang ditambahkan *driver*, yang tidak pernah menjadi bagian frame di udara. Ia mencatat hal-hal seperti:
 
 | Bidang radiotap | Apa yang diberitahukannya kepada analis |
 |-----------------|------------------------------------------|
@@ -429,7 +490,8 @@ Tangkapan mode monitor tidak menyimpan frame telanjang. Setiap frame didahului *
 | Cap waktu | Jam adaptor saat frame tiba |
 | Indeks antena | Rantai antena mana yang mendengarnya |
 
-Dua disiplin mengikuti. Pertama, mencabut radiotap menghancurkan bukti kanal dan lokasi; skill menyimpannya, selalu. Kedua, bidang yang tidak disediakan driver berarti *tidak ada*, bukan nol. Tangkapan tanpa nilai sinyal adalah tangkapan yang drivernya diam tentang sinyal — keterbatasan yang ditulis dalam catatan metode, bukan celah yang diisi angka karangan.
+> [!WARNING]
+> Dua disiplin mengikuti. Pertama, mencabut radiotap menghancurkan bukti kanal dan lokasi; skill menyimpannya, selalu. Kedua, bidang yang tidak disediakan driver berarti *tidak ada*, bukan nol. Tangkapan tanpa nilai sinyal adalah tangkapan yang drivernya diam tentang sinyal — keterbatasan yang ditulis dalam catatan metode, bukan celah yang diisi angka karangan.
 
 ### 8.3 Mengapa chipset dan driver adalah takdir
 
@@ -448,6 +510,8 @@ Dengan mode monitor dan radiotap dipahami, file tangkapan berhenti menjadi kotak
 ---
 
 ## 9. Keluarga nirkabel lain: fisika yang sama, tawar-menawar berbeda
+> **Ide besar:** Keluarga lain adalah fisika yang sama dengan tawar-menawar berbeda — dan kerusakan hampir tidak pernah ada pada gelombangnya.
+
 
 Segala sesuatu sejauh ini bisa digeneralisasi. Setiap keluarga di bawah adalah fisika gelombang yang sama, gagasan modulasi yang sama, masalah medium bersama yang sama — ditala ke tawar-menawar berbeda di antara jangkauan, kecepatan, daya, dan biaya. Bacalah mereka sebagai variasi, bukan subjek baru.
 
@@ -502,6 +566,8 @@ Satu fisika, enam tawar-menawar, satu moral berulang: **yang jebol hampir tidak 
 ---
 
 ## 10. Ke mana pergi dari sini
+> **Ide besar:** Reconnaissance lebih dulu, peta keamanan kedua, spesialis ketiga — pasif sebelum aktif, bukti sebelum klaim.
+
 
 Anda kini memegang gambaran yang diasumsikan setiap skill nirkabel:
 
@@ -523,6 +589,8 @@ Dari pintu depan ini, cabang membuka berurutan:
 Kerjakan berurutan, di lab atau pada jaringan yang Anda miliki atau yang secara eksplisit Anda diizinkan menilai. Pasif sebelum aktif, bukti sebelum klaim, dan fisika — seperti kini bisa Anda lihat sendiri — di bawah segalanya.
 
 ## Sumber & bacaan lanjutan
+> **Ide besar:** Keluarga standar 802.11 dan spesifikasi WPA3 adalah sumber primer di balik gambaran bab ini.
+
 
 - IEEE 802.11 — keluarga standar Wireless LAN; sumber utama untuk frame, kanal, dan PMF (802.11w).
 - Wi-Fi Alliance, *WPA3 Specification* — SAE, H2E, dan aturan keamanan 6 GHz yang dinyatakan di Bagian 6.4.

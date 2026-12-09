@@ -11,6 +11,16 @@
 > kesalahan yang sama dengan kostum berbeda — kueri basis data,
 > template, filter LDAP, prototipe JavaScript.
 
+```mermaid
+graph TD
+    I["Injeksi"]
+    I --> S["● sql-injection-walkthrough"]
+    I --> X["○ xss-explained"]
+    I --> N["○ nosql-and-ldap-injection-explained"]
+    I --> T["○ ssti-and-xxe-explained"]
+    I --> P["○ prototype-pollution-explained"]
+```
+
 ## Daun yang sudah tumbuh
 
 - **[Injeksi SQL, Langkah demi Langkah: Satu Bug, dari Kecurigaan Pertama sampai Perbaikan yang Benar](sql-injection-walkthrough.id.md)**

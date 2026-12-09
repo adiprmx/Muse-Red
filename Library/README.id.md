@@ -133,112 +133,215 @@ adalah jalan yang melintasi pohon, bukan rak lain.
 ○ = ada di peta (terencana; disebutkan namanya di sini dan di
 rencana pembangunan — tanpa berkas kosong)
 
+```mermaid
+graph TD
+    L["Library - batang dan kanopi"]
+    L --> T["Batang - fondasi, bab 00 sampai 05"]
+    L --> C["concepts - sayap, rak kamus"]
+    L --> H["○ history - sayap, latar belakang dan tonggak"]
+    L --> G1["Cabang - web dan api"]
+    L --> G2["Cabang - auth, active-directory dan recon"]
+    L --> G3["Cabang - network, wireless, cloud dan mobile"]
+    L --> G4["Cabang - iot, infrastructure, exploit-dev dan fuzzing"]
+    L --> G5["Cabang - cryptography, privilege-escalation, post-exploitation dan database"]
+    L --> G6["Cabang - social-engineering, supply-chain, ai-security, ot-ics dan thick-client"]
+    L --> G7["Cabang - reverse-engineering, malware dan security-operations"]
+    L --> G8["Cabang - forensics, threat, code-audit dan utility"]
+    L --> G9["Cabang - blockchain, physical, automotive dan telecom"]
+    L --> G10["Cabang - grc-privacy, game dan purple-team"]
 ```
-Library/                                    ← batang
-├── README.md                               ← pintu depan ini (+ README.id.md)
-├── 00-about-this-library.md                ● apa library ini, dan bagaimana ia dibangun
-├── 01-foundations-how-the-web-works.md     ● Mulai dari sini: web, dari nol
-├── 02-foundations-networks-systems-and-identity.md
-│                                           ● Mulai dari sini: jaringan, sistem, identitas
-├── 03-foundations-how-security-work-is-framed.md
-│                                           ● Mulai dari sini: izin, ruang lingkup, bukti, pelaporan
-├── 04-foundations-how-code-runs.md         ○ terencana: proses, memori, dan kode dari nol
-├── 05-foundations-reading-logs-and-packets.md
-│                                           ○ terencana: membaca dua bahan mentah bidang ini
-│
-├── concepts/                               ← sayap: rak kamus
-│   ├── glossary.md                         ● 124 istilah, didefinisikan untuk manusia
-│   └── ○ encryption-explained · hashing-explained · trust-and-identity · the-language-of-risk
-│
-├── history/                                ○ sayap (terencana): latar belakang & tonggak
-│   └── ○ how-the-professions-split · landmark-incidents-explained
-│       · how-the-web-got-its-attack-surface · the-rise-of-the-soc
-│
-├── web/                    (24 skills)     ● cabang sudah tumbuh
-│   ├── injection/                          ● ranting sudah tumbuh
-│   │   └── sql-injection-walkthrough.md    ●
-│   └── ○ browser-side · server-side · application-logic
-├── api/                    (4 skills)      ○ cabang
-│   └── ○ discovery-and-design · auth-on-apis
-├── auth/                   (5 skills)      ● cabang sudah tumbuh
-│   ├── tokens-and-sessions/                ● ranting sudah tumbuh
-│   │   └── jwt-walkthrough.md              ●
-│   └── ○ federation · passwords-and-recovery
-├── active-directory/       (4 skills)      ○ cabang
-│   └── ○ directory-foundations · abuse-paths
-├── recon/                  (5 skills)      ● cabang sudah tumbuh
-│   ├── osint/                              ● ranting sudah tumbuh
-│   │   └── recon-workflow-walkthrough.md   ●
-│   └── ○ dns-and-domains · personas
-├── network/                (3 skills)      ○ cabang
-│   └── ○ local-network · edge-devices
-├── wireless/               (11 skills)     ● cabang sudah tumbuh
-│   ├── radio-basics-explained.md           ● (daun akar cabang: fisikanya)
-│   └── ○ wifi · short-range · wide-area-and-sdr
-├── cloud/                  (5 skills)      ○ cabang
-│   └── ○ cloud-foundations · saas-suites
-├── mobile/                 (2 skills)      ○ cabang
-│   └── ○ app-testing
-├── iot/                    (6 skills)      ○ cabang
-│   └── ○ firmware · hardware · advanced-techniques
-├── infrastructure/         (7 skills)      ○ cabang
-│   └── ○ initial-access-and-ops · command-and-control · evasion-and-opsec
-├── exploit-dev/            (5 skills)      ● cabang sudah tumbuh
-│   ├── memory-corruption/                  ● ranting sudah tumbuh
-│   │   └── what-a-crash-really-is.md       ●
-│   └── ○ mitigations
-├── fuzzing/                (4 skills)      ○ cabang
-│   └── ○ fuzzing-craft · vulnerability-research
-├── cryptography/           (2 skills)      ○ cabang
-│   └── ○ applied-crypto
-├── privilege-escalation/   (2 skills)      ○ cabang
-│   └── ○ linux · windows
-├── post-exploitation/      (3 skills)      ○ cabang
-│   └── ○ movement-and-persistence · exfiltration
-├── database/               (1 skill)       ○ cabang
-│   └── ○ database-security
-├── social-engineering/     (3 skills)      ○ cabang
-│   └── ○ phishing · voice-and-sms
-├── supply-chain/           (3 skills)      ○ cabang
-│   └── ○ dependencies · pipelines
-├── ai-security/            (2 skills)      ○ cabang
-│   └── ○ llm-security
-├── ot-ics/                 (1 skill)       ○ cabang
-│   └── ○ industrial-systems
-├── thick-client/           (3 skills)      ○ cabang
-│   └── ○ desktop-and-browser
-├── reverse-engineering/    (15 skills)     ● cabang sudah tumbuh
-│   ├── first-steps/                        ● ranting sudah tumbuh
-│   │   └── reading-a-binary.md             ●
-│   └── ○ tooling · platforms · specialist
-├── malware/                (2 skills)      ○ cabang
-│   └── ○ analysis · detection-content
-├── security-operations/    (5 skills)      ● cabang sudah tumbuh
-│   ├── alert-triage/                       ● ranting sudah tumbuh
-│   │   └── soc-alert-triage-walkthrough.md ●
-│   └── ○ logs-and-monitoring · platforms-and-automation
-├── forensics/              (3 skills)      ○ cabang
-│   └── ○ disk-and-memory · response
-├── threat/                 (3 skills)      ○ cabang
-│   └── ○ intelligence · hunting-and-detection
-├── code-audit/             (2 skills)      ○ cabang
-│   └── ○ review-craft
-├── utility/                (3 skills)      ○ cabang
-│   └── ○ reporting-craft · rapid-assessment
-├── blockchain/             (3 skills)      ○ cabang
-│   └── ○ smart-contracts · wallets
-├── physical/               (2 skills)      ○ cabang
-│   └── ○ access-control · entry
-├── automotive/             (2 skills)      ○ cabang
-│   └── ○ vehicle-systems
-├── telecom/                (1 skill)       ○ cabang
-│   └── ○ mobile-networks
-├── grc-privacy/            (4 skills)      ○ cabang
-│   └── ○ governance · privacy-and-programs
-├── game/                   (1 skill)       ○ cabang
-│   └── ○ game-security
-└── purple-team/            (4 skills)      ○ cabang
-    └── ○ emulation · operations
+
+```mermaid
+graph TD
+    L["Library - batang"]
+    L --> F["README.md - pintu depan ini"]
+    L --> A["● 00-about-this-library.md - apa library ini, dan bagaimana ia dibangun"]
+    L --> B["● 01-foundations-how-the-web-works.md - Mulai dari sini, web dari nol"]
+    L --> C["● 02-foundations-networks-systems-and-identity.md - Mulai dari sini, jaringan, sistem, identitas"]
+    L --> D["● 03-foundations-how-security-work-is-framed.md - Mulai dari sini, izin, ruang lingkup, bukti, pelaporan"]
+    L --> E["○ 04-foundations-how-code-runs.md - terencana, proses, memori, dan kode dari nol"]
+    L --> G["○ 05-foundations-reading-logs-and-packets.md - terencana, membaca dua bahan mentah bidang ini"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> C["concepts - sayap, rak kamus"]
+    C --> G["● glossary.md - 124 istilah, didefinisikan untuk manusia"]
+    C --> P1["○ encryption-explained"]
+    C --> P2["○ hashing-explained"]
+    C --> P3["○ trust-and-identity"]
+    C --> P4["○ the-language-of-risk"]
+    L --> H["○ history - sayap, latar belakang dan tonggak"]
+    H --> H1["○ how-the-professions-split"]
+    H --> H2["○ landmark-incidents-explained"]
+    H --> H3["○ how-the-web-got-its-attack-surface"]
+    H --> H4["○ the-rise-of-the-soc"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> W["● web - 24 skills, cabang sudah tumbuh"]
+    W --> WI["● injection - ranting sudah tumbuh"]
+    WI --> WS["● sql-injection-walkthrough.md"]
+    W --> WB["○ browser-side"]
+    W --> WV["○ server-side"]
+    W --> WA["○ application-logic"]
+    L --> A["○ api - 4 skills, cabang"]
+    A --> AD["○ discovery-and-design"]
+    A --> AA["○ auth-on-apis"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> AU["● auth - 5 skills, cabang sudah tumbuh"]
+    AU --> AT["● tokens-and-sessions - ranting sudah tumbuh"]
+    AT --> AJ["● jwt-walkthrough.md"]
+    AU --> AF["○ federation"]
+    AU --> AP["○ passwords-and-recovery"]
+    L --> AD["○ active-directory - 4 skills, cabang"]
+    AD --> ADF["○ directory-foundations"]
+    AD --> ADA["○ abuse-paths"]
+    L --> R["● recon - 5 skills, cabang sudah tumbuh"]
+    R --> RO["● osint - ranting sudah tumbuh"]
+    RO --> RW["● recon-workflow-walkthrough.md"]
+    R --> RD["○ dns-and-domains"]
+    R --> RP["○ personas"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> N["○ network - 3 skills, cabang"]
+    N --> NL["○ local-network"]
+    N --> NE["○ edge-devices"]
+    L --> WI["● wireless - 11 skills, cabang sudah tumbuh"]
+    WI --> WR["● radio-basics-explained.md - daun akar cabang, fisikanya"]
+    WI --> WW["○ wifi"]
+    WI --> WS["○ short-range"]
+    WI --> WD["○ wide-area-and-sdr"]
+    L --> C["○ cloud - 5 skills, cabang"]
+    C --> CF["○ cloud-foundations"]
+    C --> CS["○ saas-suites"]
+    L --> M["○ mobile - 2 skills, cabang"]
+    M --> MA["○ app-testing"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> I["○ iot - 6 skills, cabang"]
+    I --> IF["○ firmware"]
+    I --> IH["○ hardware"]
+    I --> IA["○ advanced-techniques"]
+    L --> IN["○ infrastructure - 7 skills, cabang"]
+    IN --> II["○ initial-access-and-ops"]
+    IN --> IC["○ command-and-control"]
+    IN --> IE["○ evasion-and-opsec"]
+    L --> E["● exploit-dev - 5 skills, cabang sudah tumbuh"]
+    E --> EM["● memory-corruption - ranting sudah tumbuh"]
+    EM --> EW["● what-a-crash-really-is.md"]
+    E --> ET["○ mitigations"]
+    L --> F["○ fuzzing - 4 skills, cabang"]
+    F --> FC["○ fuzzing-craft"]
+    F --> FV["○ vulnerability-research"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> C["○ cryptography - 2 skills, cabang"]
+    C --> CA["○ applied-crypto"]
+    L --> P["○ privilege-escalation - 2 skills, cabang"]
+    P --> PL["○ linux"]
+    P --> PW["○ windows"]
+    L --> X["○ post-exploitation - 3 skills, cabang"]
+    X --> XM["○ movement-and-persistence"]
+    X --> XE["○ exfiltration"]
+    L --> D["○ database - 1 skill, cabang"]
+    D --> DS["○ database-security"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> S["○ social-engineering - 3 skills, cabang"]
+    S --> SP["○ phishing"]
+    S --> SV["○ voice-and-sms"]
+    L --> U["○ supply-chain - 3 skills, cabang"]
+    U --> UD["○ dependencies"]
+    U --> UP["○ pipelines"]
+    L --> A["○ ai-security - 2 skills, cabang"]
+    A --> AL["○ llm-security"]
+    L --> O["○ ot-ics - 1 skill, cabang"]
+    O --> OI["○ industrial-systems"]
+    L --> T["○ thick-client - 3 skills, cabang"]
+    T --> TD["○ desktop-and-browser"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> R["● reverse-engineering - 15 skills, cabang sudah tumbuh"]
+    R --> RF["● first-steps - ranting sudah tumbuh"]
+    RF --> RB["● reading-a-binary.md"]
+    R --> RT["○ tooling"]
+    R --> RP["○ platforms"]
+    R --> RS["○ specialist"]
+    L --> M["○ malware - 2 skills, cabang"]
+    M --> MA["○ analysis"]
+    M --> MD["○ detection-content"]
+    L --> S["● security-operations - 5 skills, cabang sudah tumbuh"]
+    S --> SA["● alert-triage - ranting sudah tumbuh"]
+    SA --> SW["● soc-alert-triage-walkthrough.md"]
+    S --> SL["○ logs-and-monitoring"]
+    S --> SP["○ platforms-and-automation"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> F["○ forensics - 3 skills, cabang"]
+    F --> FD["○ disk-and-memory"]
+    F --> FR["○ response"]
+    L --> T["○ threat - 3 skills, cabang"]
+    T --> TI["○ intelligence"]
+    T --> TH["○ hunting-and-detection"]
+    L --> C["○ code-audit - 2 skills, cabang"]
+    C --> CR["○ review-craft"]
+    L --> U["○ utility - 3 skills, cabang"]
+    U --> UR["○ reporting-craft"]
+    U --> UA["○ rapid-assessment"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> B["○ blockchain - 3 skills, cabang"]
+    B --> BS["○ smart-contracts"]
+    B --> BW["○ wallets"]
+    L --> P["○ physical - 2 skills, cabang"]
+    P --> PA["○ access-control"]
+    P --> PE["○ entry"]
+    L --> A["○ automotive - 2 skills, cabang"]
+    A --> AV["○ vehicle-systems"]
+    L --> T["○ telecom - 1 skill, cabang"]
+    T --> TM["○ mobile-networks"]
+```
+
+```mermaid
+graph TD
+    L["Library"]
+    L --> G["○ grc-privacy - 4 skills, cabang"]
+    G --> GG["○ governance"]
+    G --> GP["○ privacy-and-programs"]
+    L --> GM["○ game - 1 skill, cabang"]
+    GM --> GS["○ game-security"]
+    L --> PT["○ purple-team - 4 skills, cabang"]
+    PT --> PE["○ emulation"]
+    PT --> PO["○ operations"]
 ```
 
 Setiap daun ● di atas hadir sebagai pasangan Bahasa Inggris +

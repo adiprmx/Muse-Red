@@ -3,7 +3,22 @@
 *You are here: Library ▸ Auth & Identity ▸ Tokens & Sessions — up to the [Tokens & Sessions index](README.md) · [Auth branch](../README.md) · [Library front door](../../README.md)*
 **Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
+```mermaid
+flowchart LR
+    A["Library"] --> B["Auth & Identity"]
+    B --> C["Tokens & Sessions"]
+    C --> D["JWTs, Step by Step"]
+```
+
+
 From the foundations you know the basic shape of the modern web: a browser or an app sends requests, and a server answers them. One idea from the trunk carries this whole chapter: HTTP, the protocol those requests travel in, has no memory. Each request arrives alone, and the server, on its own, does not know that this request came from the same person who logged in a minute ago. So applications hand the visitor a <mark>token</mark> — a small piece of text the visitor's app presents with every request, the way you show a wristband every time you re-enter a venue instead of buying a ticket again. The most common token format on the modern web is the JSON Web Token, the JWT. This chapter takes one genuine token apart, slowly and by hand, until you can see exactly what it claims and what proves those claims; then it walks, story by story, through the classic ways real systems have failed to check that proof — and finishes on the defender's side, showing how each failure is prevented and detected.
+
+> [!NOTE]
+> **At a glance:** A JWT is three pieces of text — a header, a set of claims, and a signature — and every failure in this chapter is a server accepting claims whose signature did not prove them.
+> - The walk: decode a genuine token by hand, then map how the server verifies by changing one thing at a time.
+> - The failures: alg=none, RS256-to-HS256 confusion, weak secrets, kid injection, tokens carrying their own keys, and signatures nobody checked.
+> - The defence: the server pins the algorithm and the keys, validates every claim on every request, and retests with forged tokens.
+
 
 **Before you start:** you need the trunk foundations first — [01 · How the web works](../../01-foundations-how-the-web-works.md) and chapters 02 and 03 in the same Library root folder, which cover how a request reaches a server, what headers are, and how responses come back. Everything newer than that — signatures, keys, encoding — is explained in ordinary words at first use in this chapter. You also need permission: everything here is written for systems you own or are explicitly authorized to test, with test accounts created for the work.
 
@@ -13,6 +28,8 @@ From the foundations you know the basic shape of the modern web: a browser or an
 **The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — every attack family in depth, the lab scripts, the full key-management assessment — is the skill file: [Skills/auth/offensive-jwt/SKILL.md](../../../Skills/auth/offensive-jwt/SKILL.md). When this chapter walks one path, the skill is where the whole map lives.
 
 ## First, the permission gate — in plain words
+
+> **The big idea:** Reading and forging are different acts, and only the written scope authorizes the second.
 
 Before any token is touched, the operator — the authorized tester in this story — records the work in writing:
 
@@ -37,7 +54,7 @@ The rules that follow from that record, in everyday language:
 - Treat every captured token as a live credential — because that is what it is. Store it securely, redact it in reports, and never paste a real token into a third-party online decoder website: whoever runs that site would then hold your credential.
 - Crack secrets only against tokens issued for the engagement, and run the cracking on your own hardware, never against the live server.
 - If a forged token unexpectedly grants access beyond the test scope, stop, preserve the evidence, and notify the escalation contact before continuing.
-- Keep a *mutation log*: every token variant you send, the endpoint you sent it to, and the response. JWT findings are only credible when they are reproducible, and the log is what makes them so.
+- Keep a <mark>mutation log</mark>: every token variant you send, the endpoint you sent it to, and the response. JWT findings are only credible when they are reproducible, and the log is what makes them so.
 
 One distinction to fix in your mind before we begin, because blurring it produces bad reports. Three different results are often confused: a token can be *decoded* (that is by design, and is not a finding), a token can *contain sensitive data* (that is an exposure finding), and a modified or forged token can be *accepted* (that is an authentication bypass). Only the third proves a verification failure. This chapter is mostly about the third — and about understanding the first well enough to attempt it honestly.
 
@@ -48,27 +65,38 @@ One distinction to fix in your mind before we begin, because blurring it produce
 
 ## What a JWT actually is
 
+> **The big idea:** Encoding is not encryption — anyone can reverse it with no key and no permission.
+
 A JSON Web Token is three pieces of text joined by two dots:
 
 ```text
 header.payload.signature
 ```
 
-That is the entire format. Each piece is *base64url-encoded*, a phrase worth unpacking in plain words. Base64 is a way of writing arbitrary bytes — the raw ones-and-zeroes data a computer works with — using only ordinary printable characters, so the data can travel safely inside text formats like a web address or a header. Base64url is its URL-safe dialect: two characters that would cause trouble in addresses are swapped for safer ones, and the padding characters plain base64 adds at the end are dropped. Encoding is not encryption and not protection of any kind: anyone can reverse it with no key and no permission, the way anyone can read a notice written in a public alphabet. Keep that sentence in mind; half the misunderstandings in this field die right there.
+That is the entire format. Each piece is <mark>base64url-encoded</mark>, a phrase worth unpacking in plain words. Base64 is a way of writing arbitrary bytes — the raw ones-and-zeroes data a computer works with — using only ordinary printable characters, so the data can travel safely inside text formats like a web address or a header. Base64url is its URL-safe dialect: two characters that would cause trouble in addresses are swapped for safer ones, and the padding characters plain base64 adds at the end are dropped. Encoding is not encryption and not protection of any kind: anyone can reverse it with no key and no permission, the way anyone can read a notice written in a public alphabet. Keep that sentence in mind; half the misunderstandings in this field die right there.
 
 The three pieces, one at a time:
 
 - The **header** is a small JSON object — JSON being the structured text format, built from named fields and values, that web APIs use everywhere. The header names the *algorithm* used to sign the token and may carry hints about which key verifies it. "Algorithm" here means the exact mathematical recipe; the names you will meet, like `HS256` and `RS256`, are explained below.
-- The **payload** is another JSON object: the *claims*. A claim is simply a statement the token makes — who this is about, who issued it, when it expires. Claims are assertions, not facts; whether they deserve trust depends entirely on the third piece.
-- The **signature** is the proof. It is computed over the first two pieces — over the exact encoded text `header.payload` — using a key. If anyone changes so much as one character of the header or payload, the signature no longer matches, and a server that checks properly will refuse the token.
+- The **payload** is another JSON object: the <mark>claims</mark>. A claim is simply a statement the token makes — who this is about, who issued it, when it expires. Claims are assertions, not facts; whether they deserve trust depends entirely on the third piece.
+- The **<mark>signature</mark>** is the proof. It is computed over the first two pieces — over the exact encoded text `header.payload` — using a key. If anyone changes so much as one character of the header or payload, the signature no longer matches, and a server that checks properly will refuse the token.
 
-Two words that sound alike and must not be merged: **signing** and **encryption**. Signing proves *origin and integrity*: "the holder of this key produced this, and it has not been altered." It hides nothing — the payload stays readable by everyone. Encryption proves *confidentiality*: "only the holder of this other key can read this." It is about hiding content. A signed token is a sealed envelope with a glass window; an encrypted token is an opaque envelope. Most JWTs in the wild are signed, not encrypted, which is why the reading you are about to do is possible at all.
+> [!IMPORTANT]
+> Two words that sound alike and must not be merged: **signing** and **encryption**. Signing proves *origin and integrity*: "the holder of this key produced this, and it has not been altered." It hides nothing — the payload stays readable by everyone. Encryption proves *confidentiality*: "only the holder of this other key can read this." It is about hiding content. A signed token is a sealed envelope with a glass window; an encrypted token is an opaque envelope. Most JWTs in the wild are signed, not encrypted, which is why the reading you are about to do is possible at all.
 
-The specifications — the public rulebooks, called RFCs — give these two shapes names. A signed token is a **JWS** (JSON Web Signature, RFC 7515), and it has the three segments you just met. An encrypted token is a **JWE** (JSON Web Encryption, RFC 7516), and it has *five* segments, because encryption needs extra pieces: the key-wrapping information and the initialization material, terms the defender section revisits briefly. The base JWT specification itself is RFC 7519. When a later section says "the RFC 8725 checklist," that is the Best Current Practices document — the rulebook that collects, in one place, how verifiers must behave to avoid every failure story in this chapter.
+```diff
+- Signing a token hides its payload from readers
++ Signing proves origin and integrity — the payload stays readable by everyone
+```
 
-The algorithm names decode plainly once you see the pattern. `HS256` means an HMAC — a keyed fingerprint, computed with one shared secret — using the SHA-256 hash function. It is *symmetric*: the same secret signs and verifies, so every verifier must hold the secret itself. `RS256` means a signature made with RSA, an *asymmetric* system with two different keys: a private key that signs and is kept secret, and a public key that verifies and can be given to anyone. `ES256` is the same asymmetric idea built on elliptic-curve mathematics instead of RSA. Symmetric versus asymmetric is the single most important fork in this chapter: several classic disasters happen precisely where a system confuses the two.
+
+The specifications — the public rulebooks, called RFCs — give these two shapes names. A signed token is a **<mark>JWS</mark>** (JSON Web Signature, RFC 7515), and it has the three segments you just met. An encrypted token is a **JWE** (JSON Web Encryption, RFC 7516), and it has *five* segments, because encryption needs extra pieces: the key-wrapping information and the initialization material, terms the defender section revisits briefly. The base JWT specification itself is RFC 7519. When a later section says "the RFC 8725 checklist," that is the Best Current Practices document — the rulebook that collects, in one place, how verifiers must behave to avoid every failure story in this chapter.
+
+The algorithm names decode plainly once you see the pattern. `HS256` means an HMAC — a keyed fingerprint, computed with one shared secret — using the SHA-256 hash function. It is <mark>symmetric</mark>: the same secret signs and verifies, so every verifier must hold the secret itself. `RS256` means a signature made with RSA, an <mark>asymmetric</mark> system with two different keys: a private key that signs and is kept secret, and a public key that verifies and can be given to anyone. `ES256` is the same asymmetric idea built on elliptic-curve mathematics instead of RSA. Symmetric versus asymmetric is the single most important fork in this chapter: several classic disasters happen precisely where a system confuses the two.
 
 ## Decoding a real token by hand
+
+> **The big idea:** Claims are assertions, not facts; whether they deserve trust depends entirely on the signature.
 
 Enough anatomy — let us read one. This is a genuine token of exactly the shape the skill works with, issued for a test account:
 
@@ -102,16 +130,31 @@ The registered claim names — the standard vocabulary the RFC defines — are w
 | `iat` | Issued at | When it was created |
 | `jti` | JWT ID | A unique identifier for this token |
 
-Header fields have their own small vocabulary. `alg` you know. `typ` is the token type. `kid`, the *key ID*, tells the server which key to verify with — an innocent-looking label that becomes a whole attack story later. And three fields tell the server where to *fetch* the key or which key the token itself carries: `jku` (a URL of a key set), `x5u` (a URL of a certificate), and `jwk` (the key itself, embedded). Remember those three. A token that arrives carrying its own verification key, or directions to fetch one, is a stranger handing you the reference letter they wrote about themselves — and some servers, historically, have accepted exactly that.
+Header fields have their own small vocabulary. `alg` you know. `typ` is the token type. `kid`, the <mark>key ID</mark>, tells the server which key to verify with — an innocent-looking label that becomes a whole attack story later. And three fields tell the server where to *fetch* the key or which key the token itself carries: `jku` (a URL of a key set), `x5u` (a URL of a certificate), and <mark>`jwk`</mark> (the key itself, embedded). Remember those three. A token that arrives carrying its own verification key, or directions to fetch one, is a stranger handing you the reference letter they wrote about themselves — and some servers, historically, have accepted exactly that.
 
-The operator's first working phase mirrors what you just did, at slightly larger scale: create test accounts at each privilege level available, capture genuine tokens for each account and each token type, decode header and payload locally, and record the algorithm, key ID, type, and every claim — plus lifetimes, issuers, and audiences. Then map which endpoints accept which token types. No attacks yet. You cannot recognize an abnormal acceptance until you know, precisely, what normal looks like.
+> [!TIP]
+> The operator's first working phase mirrors what you just did, at slightly larger scale: create test accounts at each privilege level available, capture genuine tokens for each account and each token type, decode header and payload locally, and record the algorithm, key ID, type, and every claim — plus lifetimes, issuers, and audiences. Then map which endpoints accept which token types. No attacks yet. You cannot recognize an abnormal acceptance until you know, precisely, what normal looks like.
 
 ```mermaid
 flowchart TD
-    A["Decode a real token by hand"] --> B["Step 1 · Map how the server verifies"] --> C["Stories 1-3 · none, confusion, weak secret"] --> D["Stories 4-6 · kid, own key, unchecked signature"] --> E["The wider map: services, structure, lifecycle"] --> F["The defender's half"] --> G["Reporting and retest"]
+    A["Decode a real token by hand"]
+    B["Step 1 · Map how the server verifies"]
+    C["Stories 1-3 · none, confusion, weak secret"]
+    D["Stories 4-6 · kid, own key, unchecked signature"]
+    E["The wider map: services, structure, lifecycle"]
+    F["The defender's half"]
+    G["Reporting and retest"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
 ```
 
 ## Step 1 — Map how the server verifies, by changing one thing at a time
+
+> **The big idea:** The server's accept/reject behaviour is a map of its verification logic, and each mutation is a surveyor's pin.
 
 Testing JWT security is methodical rather than exotic, and this phase is the method in its purest form. The operator sends a series of tokens to a protected endpoint — an endpoint that refuses requests without a valid token — and records exactly what the server does with each:
 
@@ -126,11 +169,47 @@ Testing JWT security is methodical rather than exotic, and this phase is the met
 
 The working direction for everything that follows is from least invasive to most: claim edits with an invalid signature first, then unsigned tokens, then re-signed tokens, then attacker-keyed tokens. Each accepted mutation narrows the forgery that will work. And the proof standard never changes: impact is proven only with test accounts you own, and one accepted forged request is a complete proof. You stop there.
 
+```mermaid
+flowchart TD
+    A["Token arrives at a protected endpoint"]
+    B["Read the header: algorithm and key ID"]
+    C{"Is the algorithm on the server allow-list?"}
+    D["Reject: algorithm not allowed"]
+    E["Load the pinned key for that algorithm"]
+    F["Recompute the signature over header.payload"]
+    G{"Does the signature match?"}
+    H["Reject: signature verification failed"]
+    I["Validate every claim: expiry, issuer, audience, type"]
+    J{"Do all claims check out?"}
+    K["Reject: claim validation failed"]
+    L["Accept the request"]
+    A --> B
+    B --> C
+    C -->|"no"| D
+    C -->|"yes"| E
+    E --> F
+    F --> G
+    G -->|"no"| H
+    G -->|"yes"| I
+    I --> J
+    J -->|"no"| K
+    J -->|"yes"| L
+```
+
+
 ## Story one — the algorithm that means "no signature": alg=none
+
+> **The big idea:** A token that chooses none has chosen "do not check me" — and a server that honours the choice accepts anything.
 
 The header field `alg` exists so the verifier knows which recipe to check the signature with. One value in the registry was never meant for real deployments: `none`, which means *no signature at all* — the token asks to be taken on its word.
 
 The failure story writes itself. If a server reads the algorithm from the token — letting the token choose its own verification method — then a token that chooses `none` has chosen "do not check me." Anyone can then write any claims they like: any subject, any role, any expiry, with an empty signature segment, and a server that honours the choice accepts the lot.
+
+```diff
+- The header is a safe place to learn how a token should be verified
++ The server pins the algorithm in its own configuration; the token never chooses how it is judged
+```
+
 
 The variants the operator tests, and what each one probes:
 
@@ -159,13 +238,15 @@ python3 jwt_tool.py "$TOKEN" -X n
 ```
 
 > [!NOTE]
-> Mode discipline, in the skill's own terms: `-X a` and `-X n` output *candidate* tokens — they do not send them. Each emitted variant still goes through your mutation log and one-at-a-time submission, because jwt_tool emits several encodings and only the per-variant responses tell you which parser layer reacted.
+> Mode discipline, in the skill's own terms: <kbd>-X a</kbd> and <kbd>-X n</kbd> output *candidate* tokens — they do not send them. Each emitted variant still goes through your mutation log and one-at-a-time submission, because jwt_tool emits several encodings and only the per-variant responses tell you which parser layer reacted.
 
 ## Story two — the public key that became a secret: RS256 to HS256 confusion
 
+> **The big idea:** The server has been made to treat a published value as a secret, so anyone can sign anything.
+
 This is the most instructive failure in the chapter, so take it slowly.
 
-Recall the fork: RS256 is asymmetric. The issuer signs with a private key it keeps, and every verifying service uses the *public* key — public precisely because it is safe to share. It is published, on purpose, at a standard address: the *JWKS endpoint*, `/.well-known/jwks.json`, where JWKS (JSON Web Key Set) is simply the published list of verification keys in JSON form. Anyone may fetch it. That is the design, and the design is sound.
+Recall the fork: RS256 is asymmetric. The issuer signs with a private key it keeps, and every verifying service uses the *public* key — public precisely because it is safe to share. It is published, on purpose, at a standard address: the <mark>JWKS endpoint</mark>, `/.well-known/jwks.json`, where JWKS (JSON Web Key Set) is simply the published list of verification keys in JSON form. Anyone may fetch it. That is the design, and the design is sound.
 
 HS256 is symmetric: one shared secret both signs and verifies.
 
@@ -181,7 +262,8 @@ The test, step by step:
 | 4 | Submit to a protected endpoint | Acceptance proves key-type confusion |
 | 5 | Vary key formatting (PEM with/without headers, trailing newline) | Identifies the exact library behaviour |
 
-Step 2 deserves its own paragraph, because it is where honest testers wrongly conclude "not vulnerable." An RSA public key can be written down in several byte formats: the PEM block — the text form with `-----BEGIN PUBLIC KEY-----` header and footer lines — exactly as published, with or without its final newline; with different line-ending characters; as the raw base64 body with no header or footer; or as DER, the binary form of the same structure. HMAC does not care about any of this structure — it treats its secret as an opaque pile of bytes — so the attack only works if the pile you sign with is *byte-for-byte* the pile the server's key loader produces. The skill prescribes trying six formats, in order, each as a separate logged mutation: the PEM exactly as published; the same with the trailing newline stripped; the same with CRLF line endings; the raw base64 body; the DER bytes of the SubjectPublicKeyInfo (obtainable with `openssl pkey -pubin -in pub.pem -outform DER`); and, if the server exposes the key as a JWK, the exact serialization its loader would rebuild. jwt_tool automates the attempt with the target's public key file:
+> [!WARNING]
+> Step 2 deserves its own paragraph, because it is where honest testers wrongly conclude "not vulnerable." An RSA public key can be written down in several byte formats: the PEM block — the text form with `-----BEGIN PUBLIC KEY-----` header and footer lines — exactly as published, with or without its final newline; with different line-ending characters; as the raw base64 body with no header or footer; or as DER, the binary form of the same structure. HMAC does not care about any of this structure — it treats its secret as an opaque pile of bytes — so the attack only works if the pile you sign with is *byte-for-byte* the pile the server's key loader produces. The skill prescribes trying six formats, in order, each as a separate logged mutation: the PEM exactly as published; the same with the trailing newline stripped; the same with CRLF line endings; the raw base64 body; the DER bytes of the SubjectPublicKeyInfo (obtainable with `openssl pkey -pubin -in pub.pem -outform DER`); and, if the server exposes the key as a JWK, the exact serialization its loader would rebuild. jwt_tool automates the attempt with the target's public key file:
 
 ```bash
 # Exploit: key confusion (RS->HS) — needs the target's public key file
@@ -199,13 +281,15 @@ And the failure analysis, stated with the honesty the skill demands: if all six 
 | Server pins the algorithm in configuration | Low | Correct defence; record as a negative |
 | Separate keys per algorithm enforced by key ID | Low | kid binding to key type defeats confusion |
 
-The root cause, named by RFC 8725 sections 3.1 and 3.2: verifiers must use an explicit allow-list of algorithms and must not let the token select among key types. Every story in the next sections is a different way of smuggling that same influence — the token choosing how it will be judged — past a verifier that only looks compliant.
+The root cause, named by RFC 8725 sections 3.1 and 3.2: verifiers must use an explicit <mark>allow-list</mark> of algorithms and must not let the token select among key types. Every story in the next sections is a different way of smuggling that same influence — the token choosing how it will be judged — past a verifier that only looks compliant.
 
 ## Story three — the secret that was guessable: weak-secret cracking
 
+> **The big idea:** Cracking succeeds against provenance, not against entropy.
+
 Return to our decoded token. It is HS256: one shared secret signs and verifies. That design is legitimate — many systems use it well — but it concentrates all security into one question: *how strong is the secret?*
 
-If the secret is a long, randomly generated value, the answer is "strong enough that guessing is hopeless." If the secret is a word a human picked — a product name, a tutorial's example value, the word `secret` itself — then anyone holding one genuine token can play an offline guessing game, and the game is rigged in the guesser's favour. Here is why. The signature is a fingerprint of `header.payload` under the secret. Given a genuine token, a guesser can take a candidate secret, recompute the fingerprint on their own machine, and compare. Match: the secret is found, and it can now sign *anything*. No match: guess again. The server is never involved, so nothing is logged, nothing is rate-limited, and millions of candidates can be tried. That is what "offline" buys the attacker, and it is why the defence is entropy — genuine randomness — rather than vigilance.
+If the secret is a long, randomly generated value, the answer is "strong enough that guessing is hopeless." If the secret is a word a human picked — a product name, a tutorial's example value, the word `secret` itself — then anyone holding one genuine token can play an offline guessing game, and the game is rigged in the guesser's favour. Here is why. The signature is a fingerprint of `header.payload` under the secret. Given a genuine token, a guesser can take a candidate secret, recompute the fingerprint on their own machine, and compare. Match: the secret is found, and it can now sign *anything*. No match: guess again. The server is never involved, so nothing is logged, nothing is rate-limited, and millions of candidates can be tried. That is what "<mark>offline</mark>" buys the attacker, and it is why the defence is <mark>entropy</mark> — genuine randomness — rather than vigilance.
 
 > [!WARNING]
 > The operator's method, in order. First, a short list of default and vendor-documented secrets — few and cheap to test. Then secrets derived from the target: product name, company name, hostnames, values seen in public configuration or error messages. Then a real dictionary attack, time-boxed, with a standard password wordlist. And throughout, one verification habit: before trusting the setup, confirm it recovers a secret you control, on a token you made yourself. A mis-encoded input file fails silently as "no hits," and a silent failure looks exactly like a strong secret.
@@ -221,7 +305,7 @@ Where weak secrets actually come from — the provenance table the skill builds 
 | Target-derived | Product name, company name, hostname, project codename, with year/case/suffix mutations | Engagement knowledge; feed through hashcat rules rather than by hand |
 | Cross-environment reuse | The staging secret, obtained legitimately from a staging token in scope, tried against production | Your own staging test accounts |
 
-Cracking succeeds against provenance, not against entropy — that sentence is the section in miniature. The tooling the skill prescribes is hashcat, the standard password-recovery tool, whose mode 16500 is dedicated to JWTs: it takes the complete token as its input and tests candidate secrets by recomputing the HMAC and comparing signatures, handling HS256, HS384, and HS512 automatically based on signature length.
+Cracking succeeds against provenance, not against entropy — that sentence is the section in miniature. The tooling the skill prescribes is hashcat, the standard password-recovery tool, whose mode <kbd>16500</kbd> is dedicated to JWTs: it takes the complete token as its input and tests candidate secrets by recomputing the HMAC and comparing signatures, handling HS256, HS384, and HS512 automatically based on signature length.
 
 ```bash
 # One genuine captured token per line in the hash file
@@ -267,6 +351,8 @@ Record the secret's source category in the report — "the secret was the jwt.io
 
 ## Story four — the label that chooses the key: kid injection
 
+> **The big idea:** The attacker is no longer choosing a key — they are programming the lookup.
+
 The `kid` header — the key ID — exists so a server holding several keys can pick the right one. In itself it is a label. The danger is in how the label is *used*: key lookup is implemented with whatever the stack makes easy — a database query, a file path, a map lookup, occasionally a shell command in legacy tooling — and if the attacker's label flows into that machinery unsanitized, the attacker is no longer choosing a key. They are programming the lookup.
 
 **SQL injection through kid.** If the lookup is built by gluing the label into a database query — in effect, "select the key whose ID is '<kid>'" — then a kid carrying SQL grammar can rewrite the query so the database returns a string the attacker chose as the verification key:
@@ -281,7 +367,8 @@ The attacker then signs the token with that exact string as the HMAC secret, and
 
 **Command injection through kid.** Rare in modern stacks, present in shell wrappers and legacy key-fetch scripts: kid values containing `;`, `$(...)`, or backtick markers — the spellings that make a shell run a second command. The proof standard is a timing or error difference only, or an out-of-band lookup to a domain you control. Stop at the first signal.
 
-**Fallback quirks.** In loosely typed stacks, kid values like `__proto__`, an empty string, or JSON non-strings — a number, an array, an object in the header where a string belongs — can hit fallback branches: the default key, the first key in the set, or no key at all with verification skipped. Send each as its own mutation and record which branch the error message implies.
+> [!NOTE]
+> **Fallback quirks.** In loosely typed stacks, kid values like `__proto__`, an empty string, or JSON non-strings — a number, an array, an object in the header where a string belongs — can hit fallback branches: the default key, the first key in the set, or no key at all with verification skipped. Send each as its own mutation and record which branch the error message implies.
 
 The summary table, at proof level:
 
@@ -297,6 +384,8 @@ The summary table, at proof level:
 The root cause, one more time, is trust in an attacker-controlled header field. The `kid` reaches more sinks — more kinds of machinery — than any other header field, which is why the skill tests it even when the algorithm tests come back clean. Skipping kid because `none` failed is one of the classic mistakes in this work.
 
 ## Story five — the token that brings its own key: jwk, jku, x5u, x5c
+
+> **The big idea:** The verifier checks the token against the key the token itself supplied — a self-signed assertion of its own authenticity.
 
 The confusion family reaches its purest form here. Four header parameters let a token influence *where its verification key comes from*:
 
@@ -328,7 +417,8 @@ Proof discipline for this family: use a fresh key pair created for the engagemen
 python3 jwt_tool.py "$TOKEN" -I -pc sub -pv test-acct-02 -pc role -pv admin -S hs256 -p 'lab-secret'
 ```
 
-And even when key substitution itself fails — the fetched keys rejected because the `kid` does not match, or certificate chain validation runs — the *fetch* may still be a finding. A verifier that fetches arbitrary URLs from token headers can be pointed at internal addresses in an explicitly in-scope environment — cloud metadata endpoints, internal administration ports — turning the JWT check into a server-side request forgery primitive, a way of making the server send requests the attacker cannot send directly. Log every fetch your server receives; the report describes the oracle honestly, whether or not the forgery completed.
+> [!WARNING]
+> And even when key substitution itself fails — the fetched keys rejected because the `kid` does not match, or certificate chain validation runs — the *fetch* may still be a finding. A verifier that fetches arbitrary URLs from token headers can be pointed at internal addresses in an explicitly in-scope environment — cloud metadata endpoints, internal administration ports — turning the JWT check into a server-side request forgery primitive, a way of making the server send requests the attacker cannot send directly. Log every fetch your server receives; the report describes the oracle honestly, whether or not the forgery completed.
 
 The `x5c` variant mirrors embedded `jwk` with one format trap: the certificates in `x5c` are base64 — standard base64, *not* base64url — of the DER certificate, per RFC 7515. Generate a self-signed certificate for your own key, place it in `x5c`, sign with the private key. It succeeds only if the verifier extracts the public key from the leaf certificate without validating the chain to a trusted root — but that is exactly what several library "get key from header" helpers did historically, because `x5c` looks authoritative. Test both a self-signed leaf and a leaf under a self-issued certificate authority you create; acceptance of either is a full bypass, and acceptance of the chain variant but not the leaf tells you partial chain logic exists.
 
@@ -346,6 +436,8 @@ python3 jwt_tool.py "$TOKEN"
 ```
 
 ## Story six — the signature nobody checked: verification bugs and claim tampering
+
+> **The big idea:** Test one claim per token, and the matrix tells you exactly which claims the server never inspects.
 
 Some verifiers fail without any header trickery at all: the verification code itself is wrong. These are tested as plain mutations of a genuine token, before assuming the exotic routes are needed:
 
@@ -365,7 +457,7 @@ Some verifiers fail without any header trickery at all: the verification code it
 
 Two library-pattern notes from the skill, described by mechanism rather than by version banner. In the Node ecosystem, the long-standing failure pattern was applications calling the verify function without the option that pins the allowed algorithms, letting the token's header drive verification — enabling both `none` (in very old versions) and RS→HS confusion. And for elliptic-curve tokens (`ES256`), always test the all-zero signature — the base64url encoding of 64 zero bytes — because of the flaw class made famous by CVE-2022-21449, the "Psychic Signatures" issue in Java's ECDSA verification, where a signature whose two components are both zero verified as valid for any key because the implementation failed to check their range. Any ECDSA verifier that skips range checks falls to a signature you can construct with no key at all.
 
-A related conformance probe: RFC 7515 requires verifiers to reject tokens whose `crit` header — a list of *critical* extensions that must be understood to process the token — names extensions they do not understand. A verifier that never reacts to `crit` at all is non-conformant and worth flagging even without a full bypass.
+A related conformance probe: RFC 7515 requires verifiers to reject tokens whose <mark>`crit`</mark> header — a list of *critical* extensions that must be understood to process the token — names extensions they do not understand. A verifier that never reacts to `crit` at all is non-conformant and worth flagging even without a full bypass.
 
 **Claim tampering** is where all of this becomes impact. Signature failures block naive claim edits, so claim tests either follow a working forgery — a cracked secret, a confusion, an accepted embedded key — or they reveal that signature verification is absent. The discipline is one claim per token: a rejected multi-edit token tells you nothing, while a per-claim matrix tells you exactly which claims the server never inspects.
 
@@ -388,21 +480,26 @@ The proof sequence for impact, once any signing path works: forge a token for yo
 
 ## The wider map: confusion across services, structure attacks, and the token lifecycle
 
+> **The big idea:** The weakest validator in the fleet defines the real security of all of them.
+
 A forged token is not the only shape of failure. Three further families complete the operator's map, and each is tested with genuine tokens and patience as much as with forgeries.
 
-**Confusion across services and issuers.** Systems rarely have one verifier; they have many, and they drift. A token from a low-value sibling application sharing the same issuer may be accepted by the high-value API because the audience was never checked. A token from the staging environment may be accepted in production because the same keys and issuer configuration were copied across. An OIDC ID token — the token meant to prove identity to the *client* — may be accepted by the API as an access token because type and audience were both unchecked. A refresh token replayed after rotation may mint fresh tokens again, because rotation happened without reuse detection. And a genuine token used after a password change, or after logout, may simply keep working until it expires, because stateless validation has no revocation and no version check: "logout" is cosmetic for such tokens. Each variant is its own test, with its own signal, and the weakest validator in the fleet defines the real security of all of them.
+**Confusion across services and issuers.** Systems rarely have one verifier; they have many, and they drift. A token from a low-value sibling application sharing the same issuer may be accepted by the high-value API because the audience was never checked. A token from the staging environment may be accepted in production because the same keys and issuer configuration were copied across. An OIDC ID token — the token meant to prove identity to the *client* — may be accepted by the API as an access token because type and audience were both unchecked. A refresh token replayed after rotation may mint fresh tokens again, because rotation happened without reuse detection. And a genuine token used after a password change, or after logout, may simply keep working until it expires, because stateless validation has no <mark>revocation</mark> and no version check: "logout" is cosmetic for such tokens. Each variant is its own test, with its own signal, and the weakest validator in the fleet defines the real security of all of them.
 
-**Structure attacks.** These target the layers *around* the signature — parsing and claim handling — and matter most in multi-component systems where a gateway and an application read the same token with different parsers. JSON objects with duplicate keys are the emblematic case: the format allows writing them, parsers disagree on whether the first or last value wins, and a payload carrying the same claim twice can be two different identities to two different components — while the signature, if you hold any working signing path, covers the raw bytes both parsers verify. Type confusion is the sibling: a `role` claim as a string versus an array versus an object; an `aud` claim checked with a "contains" test that accepts a value merely *containing* the expected audience as a substring; an `exp` claim delivered as a string, which some comparisons never evaluate as a number at all. Each is tested by signing the malformed shape and watching which component acts on which reading; a split result — one component logging one identity while another serves another's data — is a parser-differential finding even if neither component is "wrong" alone.
+**Structure attacks.** These target the layers *around* the signature — parsing and claim handling — and matter most in multi-component systems where a gateway and an application read the same token with different parsers. JSON objects with duplicate keys are the emblematic case: the format allows writing them, parsers disagree on whether the first or last value wins, and a payload carrying the same claim twice can be two different identities to two different components — while the signature, if you hold any working signing path, covers the raw bytes both parsers verify. Type confusion is the sibling: a `role` claim as a string versus an array versus an object; an `aud` claim checked with a "contains" test that accepts a value merely *containing* the expected audience as a substring; an `exp` claim delivered as a string, which some comparisons never evaluate as a number at all. Each is tested by signing the malformed shape and watching which component acts on which reading; a split result — one component logging one identity while another serves another's data — is a <mark>parser-differential</mark> finding even if neither component is "wrong" alone.
 
-**Encrypted tokens, briefly and honestly.** JWE tokens — five segments, encrypted rather than signed — shift the goal from forging a signature to decrypting content, or making the server decrypt attacker-chosen content and behave observably differently. The survey classes: the legacy RSA1_5 padding oracle, where distinguishable errors between "padding invalid" and "padding valid, later failure" let adaptive queries recover the encryption key (report the oracle; full decryption is a lab demonstration, not a field requirement); PBES2 parameter abuse, where a token-supplied iteration count can force the server to burn CPU per verification attempt (one token with a moderately raised count and a latency measurement proves the parameter is honoured and uncapped — never production-scale values outside a lab); algorithm downgrades that reintroduce weaker key-wrapping; and compression applied before encryption without a size cap. Boundary discipline: establishing that an oracle *exists*, with a few dozen classified requests, is the assessment deliverable.
+**Encrypted tokens, briefly and honestly.** JWE tokens — five segments, encrypted rather than signed — shift the goal from forging a signature to decrypting content, or making the server decrypt attacker-chosen content and behave observably differently. The survey classes: the legacy RSA1_5 <mark>padding oracle</mark>, where distinguishable errors between "padding invalid" and "padding valid, later failure" let adaptive queries recover the encryption key (report the oracle; full decryption is a lab demonstration, not a field requirement); PBES2 parameter abuse, where a token-supplied iteration count can force the server to burn CPU per verification attempt (one token with a moderately raised count and a latency measurement proves the parameter is honoured and uncapped — never production-scale values outside a lab); algorithm downgrades that reintroduce weaker key-wrapping; and compression applied before encryption without a size cap. Boundary discipline: establishing that an oracle *exists*, with a few dozen classified requests, is the assessment deliverable.
 
-**The lifecycle around the token.** A perfectly verified token can still be abused if the lifecycle is broken — no forgery required. The tests: present a genuine token after its expiry, and across every sibling service, since validation differs per service; use the same refresh token twice, then replay the *old* one after rotation, because healthy systems detect reuse and revoke the whole token family; present refresh and access tokens in each other's places; and use a token after logout and after a password change. Two abuses must be kept distinct in reports because their fixes differ: *sidejacking* is stealing a token the victim legitimately holds (defence: transport and storage hygiene, short lifetimes, sender-constraining), while *fixation* is implanting a token the attacker already knows into the victim's flow (defence: always mint a fresh token server-side at authentication, never accept client-supplied token identifiers). Conflating them produces remediation advice that fixes neither.
+> [!IMPORTANT]
+> **The lifecycle around the token.** A perfectly verified token can still be abused if the lifecycle is broken — no forgery required. The tests: present a genuine token after its expiry, and across every sibling service, since validation differs per service; use the same refresh token twice, then replay the *old* one after rotation, because healthy systems detect reuse and revoke the whole token family; present refresh and access tokens in each other's places; and use a token after logout and after a password change. Two abuses must be kept distinct in reports because their fixes differ: <mark>sidejacking</mark> is stealing a token the victim legitimately holds (defence: transport and storage hygiene, short lifetimes, sender-constraining), while <mark>fixation</mark> is implanting a token the attacker already knows into the victim's flow (defence: always mint a fresh token server-side at authentication, never accept client-supplied token identifiers). Conflating them produces remediation advice that fixes neither.
 
 **Key management, assessed as its own workstream.** Forgery is one way in; the key infrastructure is the other. The operator fetches the JWKS and the OpenID discovery document and compares them: does the advertised key location match where keys actually live, and could a stale discovery document point at a decommissioned, re-registerable host — a takeover of the signing trust root itself? They check for keys with no `kid`, duplicate `kid` values across different key material, and keys whose declared use is wrong; they measure how long verifiers cache the key set, because rollover and revocation both lag by that cache lifetime; and during rollover they test whether the retired key remains accepted long after its replacement is published — a retired key that never leaves the set is a permanent second door, and if it was retired *because* of suspected compromise, it is the finding. The provenance questions for the report: where does the private key live, who can read it, is the same key shared across environments or sibling products, and is there a documented rotation that has ever actually been executed? A key that has never been rotated since the project's first commit is a finding even when no forgery succeeded.
 
 **Sensitive data in tokens.** Finally, the quiet finding that needs no forgery at all. Because payloads are readable by design, anything placed in them is exposed to everyone who can read the token — including logs, browsers, and analytics pipelines. Personal data (email, phone, full name, address), internal identifiers, full permission lists, and worst of all secrets themselves — API keys, session secrets, reset flags — all turn token theft into credential theft and teach attackers the privilege model. Delivery and storage compound it: tokens in URLs leak into logs and referrers, tokens in browser local storage are readable by any script on the origin, and tokens without expiry turn any leak into a permanent credential. Report this as what it is — an exposure finding — separately from any forgery finding, and never inflate mere decodability into a vulnerability.
 
 ## The operator's toolkit, and the inspection script
+
+> **The big idea:** The mutation log is what turns "I think I sent something like that" into a reproduction a reviewer can re-run.
 
 The tools in this work are ordinary; the discipline around them is the craft. On the terminal — the text-only command window — the operator keeps: a local base64url decode one-liner (base64 with URL-safe translation and padding restored) for header and payload inspection without third-party sites; `jq`, a small tool that pretty-prints decoded JSON and diffs genuine claims against mutated ones; `openssl`, for generating test key pairs, inspecting certificates and public keys, and producing HMAC and RSA signatures by hand; a local JWT library in a scripting language for building precise token variants — custom headers, raw key bytes, deliberate malformations; hashcat or John the Ripper in HMAC-SHA256 mode for the offline, time-boxed cracking of Story three, run locally; and a small local HTTP server, or any static host you control, for hosting a test JWKS during `jku` and `x5u` testing, with access logging enabled — that log being the fetch evidence Story five relies on.
 
@@ -464,6 +561,8 @@ The log feels like bureaucracy while you keep it and like gold afterwards: it is
 
 ## The defender's half: prevention and detection, failure by failure
 
+> **The big idea:** The server, not the token, decides how tokens are judged.
+
 Every story above has a specific control that closes it. "Use a maintained library" is the precondition, never the whole fix. The mapping the skill prescribes for the report's remediation section:
 
 | Attack class | Detection signal in logs/telemetry | Defence (specific) |
@@ -494,11 +593,15 @@ The defence notes, gathered into plain habits, say the same thing from the build
 
 ## Reporting, retest, and the mistakes that undo good work
 
+> **The big idea:** One accepted forged request is a complete proof — impersonating a real user, when a test account proves the same flaw, is the classic mistake.
+
 A JWT finding is structured as Evidence → Finding → Path. The evidence is the genuine token's decoded header and payload, redacted to show structure without exposing a live credential; the mutation log, each variant with its endpoint and response; and the paired responses that together prove the gap — genuine token accepted, corrupted token rejected, forged token accepted. For a cracked secret, the evidence records the token type, the wordlist category, and the time to crack, with the secret itself handled under the data rules. For a `jku` or `x5u` finding, it is your server log showing the target fetching your key set. The finding names the exact verification failure — algorithm not pinned, key type confusion, attacker-controlled key source, weak secret, unvalidated claim — states the impact in account terms (which test account was impersonated or elevated, and what the forged token could reach), and identifies every service that accepted the token, because shared verification flaws multiply impact. The path gives the minimal reproduction, the specific fix mapped to that failure, and the retest recipe: the same forged token must be rejected with a signature or claim error after the fix, while genuine tokens still work. Report hygiene closes the loop: redact signatures and secrets in shared reports, keep full tokens only in the engagement's secure evidence store, state negative results for the major families you tested, and destroy or archive your stored tokens and cracked material under the data rules when the work ends.
 
 And the common mistakes — each one a real way this work goes wrong — are worth reading as a final self-check. Pasting live tokens into public online decoders and leaking credentials. Reporting decodability or visible claims as a critical finding by itself. Concluding the confusion attack fails after trying only one public-key byte format. Changing several claims at once and learning nothing from a rejection. Testing forgery against only the main API while a sibling service accepts the token. Impersonating a real user when a test account would prove the same flaw. Submitting candidate secrets to the live login endpoint instead of cracking offline. Forgetting refresh, ID, and legacy token types while testing only the access token. Ignoring `kid` and `jku` because the algorithm tests came back clean. Claiming a secret is strong because one wordlist missed it. Losing the mutation log, making the finding impossible to reproduce or retest. And recommending "use a library" without naming the exact configuration change the failing verifier needs.
 
 ## The story, retold in one breath
+
+> **The big idea:** Read every token the same way: header, claims, signature — and ask what actually proves this.
 
 > A token is three pieces of text: claims anyone can read, and a signature that is supposed to prove those claims were issued by a trusted party and never modified.
 

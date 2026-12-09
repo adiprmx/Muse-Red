@@ -12,6 +12,24 @@
 > akar cabang karena ia adalah tanah tempat setiap ranting berdiri:
 > fisikanya.
 
+```mermaid
+graph TD
+    W["Nirkabel dan RF"]
+    W --> R["● radio-basics-explained - daun akar cabang"]
+    W --> F["○ Wi-Fi - terencana"]
+    F --> F1["○ wifi-security-explained"]
+    F --> F2["○ wpa2-and-wpa3-explained"]
+    F --> F3["○ enterprise-wifi-and-evil-twins"]
+    F --> F4["○ wps-explained"]
+    W --> S["○ Jarak pendek - terencana"]
+    S --> S1["○ bluetooth-and-ble-explained"]
+    S --> S2["○ zigbee-zwave-and-mesh-explained"]
+    W --> A["○ Area luas dan SDR - terencana"]
+    A --> A1["○ lorawan-explained"]
+    A --> A2["○ sdr-first-steps"]
+    A --> A3["○ gps-and-gnss-spoofing-explained"]
+```
+
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/wireless](../../Skills/wireless).
 

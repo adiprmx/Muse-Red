@@ -12,6 +12,15 @@
 > pun konsep itu secara jujur membutuhkannya. Ia tidak punya padanan
 > di `Skills/`; ia ada karena para pembaca membutuhkannya.
 
+```mermaid
+flowchart TD
+    A["Konsep"] --> B["Glosarium"]
+    A --> C["encryption-explained ○"]
+    A --> D["hashing-explained ○"]
+    A --> E["trust-and-identity ○"]
+    A --> F["the-language-of-risk ○"]
+```
+
 ## Daun yang sudah tumbuh
 
 - **[Glosarium](glossary.id.md)** — *Tingkat: Mulai dari sini.* 124

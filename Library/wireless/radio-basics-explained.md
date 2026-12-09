@@ -3,6 +3,14 @@
 *You are here: Library ▸ Wireless & RF — up to the [Wireless branch](README.md) · [Library front door](../README.md)*
 **Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Wireless"]
+    C["Radio Basics, Explained"]
+    A --> B --> C
+```
+
 You already know networks: cables, switches, addresses, packets. Wireless looks like the same story with the cables removed. It is not. Underneath every Wi-Fi, Bluetooth, or smart-lock conversation there is a physical event — a wave moving through air — and that wave obeys physics, not software rules. This chapter builds that physical picture slowly and honestly, because every wireless security skill in this library quietly assumes you have it. By the end, words like *channel*, *band*, *monitor mode*, and *handshake* will not be jargon to memorise. They will be things you can picture.
 
 **Before you start:** the trunk foundations first — [Library chapters 01–03](../README.md) cover how Muse-Red thinks about systems, networks, and evidence. You should already know, in ordinary terms, what an IP address, a MAC address, and a packet are. You do **not** need any radio background. You do not need mathematics beyond multiplying and dividing. Every number in this chapter is either computed in front of you or labelled as a rounded, honest simplification.
@@ -11,7 +19,16 @@ You already know networks: cables, switches, addresses, packets. Wireless looks 
 
 ---
 
+> [!NOTE]
+> **At a glance:**
+> Under every wireless conversation is a physical event — a wave in an electromagnetic field, described by frequency, wavelength, power, and phase.
+> This chapter shows how antennas and modulation put information on that wave, and why the shared medium makes wireless security a different discipline.
+> It then walks the meeting conversation — beacons, probes, association, and the four-way handshake — where Wi-Fi's security is decided in public.
+> A capture, you will see, is evidence with conditions attached: one radio, one channel, one width, one dwell.
+
 ## 1. A radio signal is a wave, not a wire
+> **The big idea:** A radio signal is a wave in an electromagnetic field: frequency, wavelength, power, and phase describe every conversation in this branch.
+
 
 ### 1.1 Start with something you can feel
 
@@ -39,7 +56,7 @@ Every radio conversation in this library is described, sooner or later, by four 
 
 Daily-life anchor: mains electricity hums at 50 or 60 Hz. Radio lives millions to billions of times faster than that.
 
-**Wavelength — how long one cycle is in space.** If frequency says how *often* the wave repeats, wavelength says how *much room* one repetition takes. Wavelength is written with the Greek letter lambda (λ). It is measured in metres or centimetres like any length.
+**<mark>Wavelength</mark> — how long one cycle is in space.** If frequency says how *often* the wave repeats, wavelength says how *much room* one repetition takes. Wavelength is written with the Greek letter lambda (λ). It is measured in metres or centimetres like any length.
 
 Frequency and wavelength are locked together by one fact: the wave travels at the speed of light in air, very close to 299,792,458 metres per second. For honest mental arithmetic we round that to 300,000,000 metres per second and say so.
 
@@ -57,19 +74,30 @@ Worked examples, computed with the rounded speed:
 | 5 GHz | 300,000,000 ÷ 5,000,000,000 | 6 cm |
 | 6 GHz | 300,000,000 ÷ 6,000,000,000 | 5 cm |
 
-Read the pattern, because it never stops mattering: **higher frequency means shorter wavelength.** That one sentence explains antenna sizes, how signals pass through walls, and why different bands behave like different worlds.
+> [!IMPORTANT]
+> Read the pattern, because it never stops mattering: **higher frequency means shorter wavelength.** That one sentence explains antenna sizes, how signals pass through walls, and why different bands behave like different worlds.
 
-**Amplitude and power — how strong the wave is.** A taller pond ripple carries more energy than a small one. A radio wave's strength is called its **power**. Power decides how far a signal stays usable before it fades into background noise. Section 2 gives power its own careful treatment, because security work talks about it constantly.
+**Amplitude and power — how strong the wave is.** A taller pond ripple carries more energy than a small one. A radio wave's strength is called its **<mark>power</mark>**. Power decides how far a signal stays usable before it fades into background noise. Section 2 gives power its own careful treatment, because security work talks about it constantly.
 
 **Phase — where in its cycle the wave is.** Two waves of the same frequency can arrive lined up (their peaks together) or opposed (one's peak meeting the other's trough). Lined up, they add. Opposed, they cancel. You will not calculate phase in this chapter, but you need the idea for one later fact: reflections can make a signal strong in one spot and nearly absent a metre away, for no other reason than the copies arriving out of step.
 
+```mermaid
+flowchart LR
+    A["Transmitter: current wiggles in an antenna"]
+    B["Wave travels through the shared medium"]
+    C["Walls, distance, and noise take their share"]
+    D["Receiver antenna: the wave wiggles a current"]
+    E["Demodulation recovers the bits"]
+    A --> B --> C --> D --> E
+```
+
 ### 1.3 The spectrum: a neighbourhood, not a void
 
-All radio waves, of every frequency, form one continuous range called the **electromagnetic spectrum**. Visible light is a tiny slice of it, far above Wi-Fi. Radio is the low-frequency end of the same spectrum.
+All radio waves, of every frequency, form one continuous range called the **<mark>electromagnetic spectrum</mark>**. Visible light is a tiny slice of it, far above Wi-Fi. Radio is the low-frequency end of the same spectrum.
 
 Governments divide the radio part into named slices and license who may transmit where, and how loudly. That is not bureaucracy for its own sake. Two transmitters on the same frequency in the same place are two people shouting the same sentence at once: nobody is understood.
 
-Some slices are set aside as **ISM bands** — Industrial, Scientific, and Medical bands — where unlicensed, low-power devices may operate if they follow the rules for that band. Almost every device in this branch lives in an ISM band:
+Some slices are set aside as **<mark>ISM bands</mark>** — Industrial, Scientific, and Medical bands — where unlicensed, low-power devices may operate if they follow the rules for that band. Almost every device in this branch lives in an ISM band:
 
 - The 2.4 GHz ISM band runs from 2.400 to 2.4835 GHz. Wi-Fi, Bluetooth, Zigbee, and microwave ovens share it. Yes, the oven. It heats food with radio energy near the same frequencies your laptop uses, which is why a leaky oven can disturb a Wi-Fi call.
 - Sub-GHz ISM and short-range bands, such as the 868 MHz region in Europe and the 915 MHz region in North America, host meters, alarms, and sensors.
@@ -84,10 +112,12 @@ Wireless security is built on that sentence.
 ---
 
 ## 2. Power, distance, and why walls are opinions
+> **The big idea:** There is no wall at the edge of a network — a signal keeps getting weaker until noise wins.
+
 
 ### 2.1 Power is counted in a strange but useful unit
 
-Radio engineers measure power in **dBm**: decibels relative to one milliwatt. Decibels are a comparing scale, not a counting scale. You do not need the formula. You need the landmarks, and they are exact:
+Radio engineers measure power in **<mark>dBm</mark>**: decibels relative to one milliwatt. Decibels are a comparing scale, not a counting scale. You do not need the formula. You need the landmarks, and they are exact:
 
 | Power | In plain units | Everyday meaning |
 |-------|----------------|------------------|
@@ -108,7 +138,7 @@ In open space, a wave spreads like the surface of an expanding balloon. The same
 - Double the distance, and (in free space) the received power falls to about one quarter.
 - There is no wall at the edge of a network. A signal does not stop at your property line. It just keeps getting weaker until noise wins.
 
-**Noise** is the background hiss every receiver hears: heat in its own electronics, distant transmitters, electrical machinery, the universe itself. A signal is usable only while it stands clearly above that floor. Engineers call the gap the **signal-to-noise ratio**. When the gap closes, first the speed drops, then the connection drops. Nothing dramatic happens at a fixed range, which is why "how far does this network reach?" never has one honest number for an answer.
+**<mark>Noise</mark>** is the background hiss every receiver hears: heat in its own electronics, distant transmitters, electrical machinery, the universe itself. A signal is usable only while it stands clearly above that floor. Engineers call the gap the **<mark>signal-to-noise ratio</mark>**. When the gap closes, first the speed drops, then the connection drops. Nothing dramatic happens at a fixed range, which is why "how far does this network reach?" never has one honest number for an answer.
 
 ### 2.3 Materials vote on every wave
 
@@ -128,7 +158,8 @@ Two rules hide inside that table.
 
 First, **shorter wavelengths generally penetrate ordinary building materials worse** than longer ones. That is why 2.4 GHz Wi-Fi (12.5 cm waves) usually reaches further through a house than 5 GHz (6 cm), and why sub-GHz sensors (35 cm and longer waves) can be heard across a farm. Honest limit: this is a tendency, not a law — openings, angles, and materials can reverse any single comparison. A wave slips through a gap comparable to its size, so a doorway is a highway to every band here, and a metal door frame can shadow all of them.
 
-Second, blocked waves often **reflect** instead. Indoors, your receiver hears not one wave but many copies arriving by different paths, at slightly different times and phases. This is called **multipath**. Multipath is why moving a laptop ten centimetres can rescue a dying connection: you moved out of a cancellation spot.
+> [!TIP]
+> Second, blocked waves often **reflect** instead. Indoors, your receiver hears not one wave but many copies arriving by different paths, at slightly different times and phases. This is called **multipath**. Multipath is why moving a laptop ten centimetres can rescue a dying connection: you moved out of a cancellation spot.
 
 ### 2.4 The security meaning of all this physics
 
@@ -143,7 +174,14 @@ That neutrality is the subject of Section 5. First, we need to put information o
 
 ---
 
+```diff
+- A network stops at the edge of the property
++ A signal keeps spreading and weakening until noise wins — the perimeter is wherever it stays decodable
+```
+
 ## 3. Antennas: how electricity becomes a wave
+> **The big idea:** An antenna trades current for waves at sizes physics sets, and gain shapes power rather than creating it.
+
 
 ### 3.1 What an antenna actually does
 
@@ -162,7 +200,7 @@ This is why a phone can hide its Wi-Fi antennas but a farm sensor wears a visibl
 
 ### 3.2 Gain: shaping, not creating
 
-Antenna descriptions often boast **gain**, measured in dBi. Gain does **not** mean the antenna creates power. It means the antenna concentrates the same power in some directions at the cost of others — like cupping your hands around your mouth, or swapping a bare light bulb for a torch. The bulb and the torch may use the same energy; the torch throws a smaller, brighter beam.
+Antenna descriptions often boast **<mark>gain</mark>**, measured in dBi. Gain does **not** mean the antenna creates power. It means the antenna concentrates the same power in some directions at the cost of others — like cupping your hands around your mouth, or swapping a bare light bulb for a torch. The bulb and the torch may use the same energy; the torch throws a smaller, brighter beam.
 
 ```diff
 - Gain means the antenna creates power
@@ -181,10 +219,12 @@ Modern Wi-Fi often uses several antennas at once, a technique called **MIMO** �
 ---
 
 ## 4. Putting information on a wave: modulation
+> **The big idea:** Modulation writes information onto a wave by varying agreed patterns — trading speed against robustness, moment by moment.
+
 
 ### 4.1 A plain wave says nothing
 
-A pure, unchanging wave carries no message, the way a held musical note carries no words. To send information, the transmitter must *change* the wave in agreed patterns. Changing a wave to carry information is **modulation**. Recovering the information at the far end is **demodulation**.
+A pure, unchanging wave carries no message, the way a held musical note carries no words. To send information, the transmitter must *change* the wave in agreed patterns. Changing a wave to carry information is **<mark>modulation</mark>**. Recovering the information at the far end is **demodulation**.
 
 Think of three things you could vary about a note:
 
@@ -196,7 +236,7 @@ Real systems combine these ideas in richer alphabets. The core idea never change
 
 ### 4.2 Symbols, rates, and the speed-versus-robustness trade
 
-Each distinct pattern a sender can make is a **symbol**. If a system has only two symbols, each symbol carries one bit. With more symbols, each carries more bits — but the symbols sit closer together in pattern-space, so noise has an easier job confusing one for another.
+Each distinct pattern a sender can make is a **<mark>symbol</mark>**. If a system has only two symbols, each symbol carries one bit. With more symbols, each carries more bits — but the symbols sit closer together in pattern-space, so noise has an easier job confusing one for another.
 
 That trade governs all wireless life:
 
@@ -212,6 +252,8 @@ A real transmission is not raw symbols end to end. Frames — the addressed, che
 ---
 
 ## 5. Why wireless security is a different discipline
+> **The big idea:** On the air, your network has already come to the attacker: the medium is the room, and listening leaves no trace.
+
 
 ### 5.1 The wired picture you already know
 
@@ -240,17 +282,20 @@ Because anyone in range is on the doorstep, wireless security leans on different
 3. **Management chatter is attack surface.** The frames that organise the network were, for most of Wi-Fi's history, sent unprotected. Forging them was therefore free, and many classic wireless attacks are exactly that forgery.
 4. **Inventory is a security control.** You cannot protect radios you do not know exist. Hence an entire skill devoted to reconnaissance: mapping the airspace before judging it.
 
-None of this makes wireless hopeless. It makes it *honest*: every control must work in front of an audience that hears everything and can speak in anyone's name until proven otherwise.
+> [!IMPORTANT]
+> None of this makes wireless hopeless. It makes it *honest*: every control must work in front of an audience that hears everything and can speak in anyone's name until proven otherwise.
 
 ---
 
 ## 6. Channels and bands: organising the air
+> **The big idea:** Channels turn a continuous spectrum into numbered parking spaces — and one radio can sit in exactly one space at a time.
+
 
 ### 6.1 What a channel is
 
-A transmitter does not use one exact frequency. Its signal spreads over a small range of frequencies around a centre, the way a singer's note has body, not just a pitch point. That range is the signal's **bandwidth** — its width, measured in hertz like frequency itself.
+A transmitter does not use one exact frequency. Its signal spreads over a small range of frequencies around a centre, the way a singer's note has body, not just a pitch point. That range is the signal's **<mark>bandwidth</mark>** — its width, measured in hertz like frequency itself.
 
-A **channel** is a named, agreed centre frequency (plus an agreed width) inside a band. Channels turn a continuous spectrum into numbered parking spaces that devices can agree on: "tune to channel 6" is an instruction both ends can follow exactly.
+A **<mark>channel</mark>** is a named, agreed centre frequency (plus an agreed width) inside a band. Channels turn a continuous spectrum into numbered parking spaces that devices can agree on: "tune to <kbd>channel 6</kbd>" is an instruction both ends can follow exactly.
 
 ### 6.2 The 2.4 GHz band, honestly crowded
 
@@ -258,7 +303,8 @@ In the 2.4 GHz band, Wi-Fi channels are numbered 1 to 11 in FCC (United States) 
 
 That is why the skills repeat one plan like a proverb: **in the FCC plan, only channels 1, 6, and 11 do not overlap each other at 20 MHz width.** Every other combination shares spectrum and therefore shares airtime and interference. Interference, in plain words, is other energy in your channel making your symbols harder to read — a neighbour's Wi-Fi, a Bluetooth hop, a leaky oven.
 
-Wider channels exist here (40 MHz), but in a band this narrow they swallow two of the three clean spaces at once, which is why careful designs usually stay at 20 MHz in 2.4 GHz.
+> [!TIP]
+> Wider channels exist here (40 MHz), but in a band this narrow they swallow two of the three clean spaces at once, which is why careful designs usually stay at 20 MHz in 2.4 GHz.
 
 ### 6.3 The 5 GHz band: more room, more rules
 
@@ -310,6 +356,8 @@ A single ordinary radio can be tuned to exactly one channel, at one width, at an
 ---
 
 ## 7. How Wi-Fi devices meet: the association conversation
+> **The big idea:** Wi-Fi's security is decided in the open, in the beacons, probes, association, and four-way handshake, before any data frame is protected.
+
 
 This section walks the conversation the security skills assume you can already picture. Names first, in plain words:
 
@@ -321,12 +369,18 @@ This section walks the conversation the security skills assume you can already p
 
 ```mermaid
 flowchart LR
-    A["7.1 · Beacons"] --> B["7.2 · Probes"] --> C["7.3 · Open System authentication"] --> D["7.3 · Association"] --> E["7.4 · The four-way handshake"]
+    A["7.1 · Beacons: the AP introduces itself"]
+    B["7.2 · Probes: clients call out"]
+    C["7.3 · Open System authentication"]
+    D["7.3 · Association: the client attaches"]
+    E["7.4 · The four-way handshake"]
+    F["Encrypted data frames"]
+    A --> B --> C --> D --> E --> F
 ```
 
 ### 7.1 Beacons: the network introduces itself, forever
 
-Roughly ten times a second (every 102.4 ms by default), each AP radio broadcasts a **beacon**: a management frame saying, in effect, "I exist, my name is this, on this channel, and here is what I can do and what I demand."
+Roughly ten times a second (every 102.4 ms by default), each AP radio broadcasts a **<mark>beacon</mark>**: a management frame saying, in effect, "I exist, my name is this, on this channel, and here is what I can do and what I demand."
 
 The beacon carries capability and security claims in structured fields called information elements. The security heart of it is the **RSN element**, which lists the encryption and authentication methods the network offers. The overview skill's rule deserves its emphasis: **the RSN element in a real beacon is the truth; the label on the box is marketing.** A beacon is also, historically and by design, sent in cleartext and unauthenticated: anyone can read the offer, and anyone can copy it. Remember both halves of that sentence in Section 7.5.
 
@@ -364,7 +418,7 @@ The WPA2-Personal version works like this, in concept, with names kept only wher
 - **Message 3:** the AP, having verified the MIC, sends its own proof and delivers the group key used for broadcast traffic, encrypted under the new session key.
 - **Message 4:** the client confirms. Both sides now encrypt data frames with fresh, per-session keys, and the opening conversation ends.
 
-That traffic travels in frames called **EAPOL** frames — the carrier for this key conversation over the air.
+That traffic travels in frames called **<mark>EAPOL</mark>** frames — the carrier for this key conversation over the air.
 
 > [!IMPORTANT]
 > Now the security consequence, stated as plainly as the overview skill states it: **messages 1 and 2 alone can be enough for a listener to test passphrase guesses offline, at home, forever.** Each guess can be stretched, turned into a candidate key, and checked against the captured MIC. Nothing at the AP rate-limits a guess made in private. So on a WPA2-Personal network, the passphrase is not one control among many — after a capture, it is effectively the whole control, and its strength is the finding.
@@ -405,20 +459,27 @@ Everything on the air is one of three types. Reconnaissance lives mostly in the 
 ---
 
 ## 8. Adapters, monitor mode, and what a capture really is
+> **The big idea:** A capture is evidence with conditions attached: one radio, one channel, one width, one spot, one dwell.
+
 
 ### 8.1 An adapter has modes, and the mode is the job
 
 The radio in a laptop can work in different **modes**:
 
 - **Managed mode** is normal life. The adapter joins one network, on one channel, and the hardware quietly throws away almost everything else it hears: other networks, other clients, management frames, damaged frames. The operating system receives tidy Ethernet-style frames, as if Wi-Fi were a cable.
-- **Monitor mode** is the assessor's mode. The adapter joins nothing and transmits nothing by itself. It sits on one channel and hands *everything it can decode* up to the host, in Wi-Fi's own native frame format, management and control frames included.
+- **<mark>Monitor mode</mark>** is the assessor's mode. The adapter joins nothing and transmits nothing by itself. It sits on one channel and hands *everything it can decode* up to the host, in Wi-Fi's own native frame format, management and control frames included.
 - **AP mode** makes the adapter act as an access point. It matters for lab work, not for listening.
 
 Monitor mode is often confused with the wired idea of promiscuous mode. They are cousins, not twins. A wired promiscuous capture sees every frame on its segment. A monitor-mode capture sees every frame **this radio, tuned to this channel, at this width, in this spot, above the noise, during this dwell** could decode. That mouthful is not pedantry. It is the difference between evidence and a guess, and the reconnaissance skill builds its whole method — dwell times, hop patterns, locked captures, repeat passes — on respecting it.
 
+```diff
+- Monitor mode hears everything on every channel
++ Monitor mode hears what one radio, on one channel, at one width, in one spot, could decode
+```
+
 ### 8.2 Radiotap: the capture's lab notebook
 
-A monitor-mode capture does not store bare frames. Each frame is preceded by a **radiotap header**: metadata the *driver* adds, which was never part of the over-the-air frame. It records things like:
+A monitor-mode capture does not store bare frames. Each frame is preceded by a **<mark>radiotap header</mark>**: metadata the *driver* adds, which was never part of the over-the-air frame. It records things like:
 
 | Radiotap field | What it tells the analyst |
 |----------------|---------------------------|
@@ -429,7 +490,8 @@ A monitor-mode capture does not store bare frames. Each frame is preceded by a *
 | Timestamp | The adapter's clock when the frame arrived |
 | Antenna index | Which antenna chain heard it |
 
-Two disciplines follow. First, stripping radiotap destroys channel and location evidence; the skills keep it, always. Second, a field the driver does not supply is *absent*, not zero. A capture with no signal values is a capture whose driver stayed silent about signal — a limitation to write in the method notes, not a gap to fill with invented numbers.
+> [!WARNING]
+> Two disciplines follow. First, stripping radiotap destroys channel and location evidence; the skills keep it, always. Second, a field the driver does not supply is *absent*, not zero. A capture with no signal values is a capture whose driver stayed silent about signal — a limitation to write in the method notes, not a gap to fill with invented numbers.
 
 ### 8.3 Why chipset and driver are destiny
 
@@ -448,6 +510,8 @@ With monitor mode and radiotap understood, a capture file stops being a black bo
 ---
 
 ## 9. The other wireless families: same physics, different bargains
+> **The big idea:** The other families are the same physics wearing different bargains — and the break is almost never in the wave.
+
 
 Everything so far generalises. Each family below is the same wave physics, the same modulation idea, the same shared-medium problem — tuned to a different bargain among range, speed, power, and cost. Read them as variations, not new subjects.
 
@@ -502,6 +566,8 @@ One physics, six bargains, one recurring moral: **the break is almost never in t
 ---
 
 ## 10. Where to go from here
+> **The big idea:** Reconnaissance first, the security map second, the specialists third — passive before active, evidence before claims.
+
 
 You now hold the picture every wireless skill assumes:
 
@@ -523,6 +589,8 @@ From this front door, the branch opens in order:
 Work them in that order, in a lab or on networks you own or are explicitly authorised to assess. Passive before active, evidence before claims, and the physics — as you can now see for yourself — underneath everything.
 
 ## Sources & further reading
+> **The big idea:** The 802.11 standard family and the WPA3 specification are the primary sources behind this chapter's picture.
+
 
 - IEEE 802.11 — the Wireless LAN standard family; the primary source for frames, channels, and PMF (802.11w).
 - Wi-Fi Alliance, *WPA3 Specification* — SAE, H2E, and the 6 GHz security rules stated in Section 6.4.

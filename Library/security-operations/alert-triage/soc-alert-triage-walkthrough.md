@@ -3,6 +3,17 @@
 *You are here: Library ▸ Security Operations ▸ Alert Triage — up to the [Alert Triage index](README.md) · [Security Operations branch](../README.md) · [Library front door](../../README.md)*
 **Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
+```mermaid
+flowchart LR
+    A["Library"]
+    B["Security Operations"]
+    C["Alert Triage"]
+    D["SOC alert triage walkthrough"]
+    A --> B
+    B --> C
+    C --> D
+```
+
 A security operations centre — a SOC, pronounced "sock" — is the team that watches an organisation's systems
 around the clock and answers one recurring question: something just triggered a warning, so what do we do
 about it? This chapter walks you through that work end to end, at thinking pace. You will learn what an alert
@@ -18,15 +29,22 @@ work is framed](../../03-foundations-how-security-work-is-framed.md), with [how 
 works](../../01-foundations-how-the-web-works.md) as background. Two foundation ideas carry this chapter:
 first, computers constantly record what they do in logs — plain records of events such as sign- ins, program
 launches, and network connections; second, security work runs on written authority, so an analyst, like a
-recon operator, works inside a mandate that says which queues they may work and which actions need someone
-else's approval. If logs and mandates feel unfamiliar, re-read the foundations before continuing.
+recon operator, works inside a <mark>mandate</mark> that says which queues they may work and which actions need someone
+else's approval. If logs and <mark>mandate</mark>s feel unfamiliar, re-read the foundations before continuing.
 
 **The full reference:** This chapter is the guided walk. The complete reference — every checklist, table, and
 self-check in full — is [the SOC alert triage skill](../../../Skills/security-operations/soc-alert-triage/SKILL.md).
+> [!NOTE]
+> **At a glance:** Triage is the first structured judgement on an alert, and an <mark>alert</mark> is a claim, not a verdict.
+> The analyst checks <mark>fidelity</mark>, assembles context, scores severity from factors, and tests the benign and malicious stories against all of the evidence.
+> The product is a <mark>disposition</mark>, a documented evidence trail, and one of three endings: a closure, a tuning action, or an escalation.
+
 ## First principles: telemetry, detection, alert
 
+> **The big idea:** An alert is a claim, not a verdict.
+
 Before triage makes sense, you need to see where an alert comes from. The chain has three links, and confusing
-them is the root of most beginner mistakes. **Telemetry** is the raw recording. Every server, laptop, sign-in
+them is the root of most beginner mistakes. **<mark>Telemetry</mark>** is the raw recording. Every server, laptop, sign-in
 system, firewall, and cloud service quietly writes down what happens to it: this account signed in, from this
 address, at this time; this program started, launched by that program; this host connected to that
 destination. Telemetry is not smart. It does not know good from bad. It is simply the organisation's memory of
@@ -43,7 +61,7 @@ is what happens when reality matches a detection. One notification lands in a qu
 fired, here are the events that matched, here are the user and host involved. That is all an alert is. It is
 not a verdict that an attack happened. It is not proof that the rule was even right. The source skill states
 the stance in one line worth memorising: the alert is a claim, not a verdict. The rule author, the vendor's
-severity label, and the alert's alarming title are inputs to check — not conclusions to confirm.
+<mark>severity</mark> label, and the alert's alarming title are inputs to check — not conclusions to confirm.
 
 **Triage** is the first structured judgement on that claim. The word comes from medicine, where it means
 sorting patients by urgency so the most serious cases get attention first. A SOC analyst doing triage answers,
@@ -54,24 +72,26 @@ doing authorised work. An alert can fail the very first — the rule matched the
 the other three never arise. Keeping the questions separate, and answering them in order, is the whole craft
 in miniature. What triage is not matters just as much. Triage is not a full investigation, not an eradication,
 and not a verdict on who attacked you. Triage scopes and routes. Its product is a <mark>disposition</mark> — a recorded
-verdict on the case — plus a severity judgement, a documented evidence trail, and then one of three endings: a
-closure, a tuning action, or a clean escalation to someone whose job the next stage is. The analyst's scarcest
+verdict on the case — plus a <mark>severity</mark> judgement, a documented evidence trail, and then one of three endings: a
+closure, a tuning action, or a clean <mark>escalation</mark> to someone whose job the next stage is. The analyst's scarcest
 resource is attention, and good triage protects it: every false lead worked at length is time taken from a
 real one. But the opposite failure costs more. The skill names the core tension plainly — the queue rewards
 fast closure, but a fast wrong closure of a true positive costs far more than a slow correct one.
 ## The words of the trade, defined once
 
+> **The big idea:** Learn the four dispositions as definitions, not vibes — the distinctions carry real consequences.
+
 The skill defines its terms once and uses them consistently, and this chapter does the same. An **alert** is
 the single notification. The events behind it are its evidence. A **case** is the tracked unit of work that
-holds the alert, its evidence, its timeline, and its disposition — think of it as the case file that
+holds the alert, its evidence, its timeline, and its <mark>disposition</mark> — think of it as the case file that
 everything about this alert must live inside. An **incident** is bigger: a confirmed event, or set of events,
 that crosses the organisation's threshold for formal incident handling — declared incidents, in the framing of
-NIST SP 800-61, the incident-handling guide the skill uses as its primary anchor. **Fidelity** is the signal
+NIST SP 800-61, the incident-handling guide the skill uses as its primary anchor. **<mark>Fidelity</mark>** is the signal
 quality of a detection in your environment: how reliably its alerts correspond to the behaviour it claims to
-detect. **Enrichment** is context added to an alert — who owns this host, how privileged is this account, has
-this been seen before — before or during triage. **Prevalence** is how often the same activity has been seen
-across the estate, and how it was judged before. **Escalation** is a documented transfer of a case to a higher
-tier or a specialist team, with context attached — not a shout across the room. And **dwell time** is the
+detect. **<mark>Enrichment</mark>** is context added to an alert — who owns this host, how privileged is this account, has
+this been seen before — before or during triage. **<mark>Prevalence</mark>** is how often the same activity has been seen
+across the estate, and how it was judged before. **<mark>Escalation</mark>** is a documented transfer of a case to a higher
+tier or a specialist team, with context attached — not a shout across the room. And **<mark>dwell time</mark>** is the
 interval between an adversary's first access and its detection; triage rarely knows it, but a good analyst
 asks about it, because an alert about activity that began months ago is a different emergency from one about
 activity that began minutes ago. Dispositions — the verdicts — come in exactly four kinds, and the
@@ -84,7 +104,7 @@ distinctions between them carry real consequences, so learn them as definitions,
 | False positive | No — the rule matched something outside its intent, or the data was wrong | No | The detection logic, parsing, or enrichment has a defect |
 | Undetermined | Cannot be established from the available evidence | Cannot be established | The evidence, access, or telemetry is insufficient |
 
-Why does benign true positive deserve its own bucket, instead of being lumped in with false positive? Because
+Why does <mark>benign true positive</mark> deserve its own bucket, instead of being lumped in with false positive? Because
 the two have different owners, different fixes, and different risks. A false positive goes to the detection
 engineer as a defect: the rule matched the wrong thing, and the fix is to correct logic or data. A benign true
 positive goes to a policy decision: the behaviour is real and authorised, so should it alert at all, and at
@@ -97,7 +117,7 @@ policy choice the organisation can revisit. Three classic coding errors follow f
 approved vulnerability scan that fires a rule correctly is a benign true positive, not a false positive; a
 rule that matched a harmless string inside an unrelated address is a false positive, not benign, because the
 target behaviour never happened; and a brute-force attack where every attempt failed is a true positive — a
-failed attack — because success is a severity factor, not the test of whether the behaviour occurred.
+failed attack — because success is a <mark>severity</mark> factor, not the test of whether the behaviour occurred.
 
 ```diff
 - an approved vulnerability scan that fires a rule correctly is a false positive
@@ -105,6 +125,8 @@ failed attack — because success is a severity factor, not the test of whether 
 ```
 
 ## Before the shift: the analyst's mandate
+
+> **The big idea:** Work outside the mandate is not initiative — it is unrecorded risk.
 
 Just as recon begins with a scope document, triage begins with a mandate: the written statement of which
 queues the analyst may work, which actions they may take alone, and which always need a named approver.
@@ -143,6 +165,8 @@ escalation route for that category. These are not edge-case decorations. They ar
 urgent work lawful.
 ## The workflow at a glance
 
+> **The big idea:** Eight phases — six run per alert, and two close the loop per case and per rule.
+
 The skill's workflow has eight phases. Phases one to six run per alert; phases seven and eight close the loop
 per case and per rule. Here is the map, before we walk it slowly:
 
@@ -159,43 +183,63 @@ Now the slow walk, phase by phase — and then two full alerts, worked end to en
 breathe.
 ```mermaid
 flowchart TD
-    A["1 · Intake and claim"] --> B["2 · Fidelity check"] --> C["3 · Context assembly"] --> D["4 · Severity judgement"] --> E["5 · Disposition"] --> F{"6 · Escalate or close"} --> G["7 · Documentation"] --> H["8 · Feedback into tuning"]
+    A["1 · Intake and claim"]
+    B["2 · Fidelity check"]
+    C["3 · Context assembly"]
+    D["4 · Severity judgement"]
+    E["5 · Disposition"]
+    F{"6 · Escalate or close"}
+    G["7 · Documentation"]
+    H["8 · Feedback into tuning"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
 ```
 
 ## Phase 1: intake and claim — look at the queue before the alert
 
-The first move surprises beginners: do not open an alert yet. Scan the whole queue first. Look for bursts —
-many alerts at once — for repeats of one rule, and for alerts sharing a user, a host, or a source address.
-Why? Because a single alert is a sentence, and the queue is the paragraph. Twelve alerts about one host are
-probably one event wearing twelve costumes, and the analyst who opens them one at a time will do the same work
-twelve times and understand it less each time. Bursts also change priorities: a rule suddenly firing hundreds
-of times usually means the rule, a data feed, or a deployment broke — a different problem from an attack, and
-one you want to spot before you have "triaged" forty identical cases. Then work the queue in the order local
-policy sets, normally by severity and age together — never by which alert looks easiest. Cherry-picking easy
-closures while hard cases age is a measurable failure pattern, not a personal style. Claim the alert you take
-in the case system, so ownership is visible; an unclaimed alert is an unworked alert, and a double-claimed
-alert gets contradictory work. Read the full alert payload: the rule's name and description, the triggering
-events, the entities involved, the timestamps, and any vendor severity or score. Note three times separately —
-when the event happened, when the alert fired, and the gap between them — because a stale alert changes what
-evidence may still exist: logs rotate, sessions expire, memories fade. Finally, check immediately whether the
-same entities already have an open case, and link rather than duplicate where they do. The phase's exit test
-is simple: the case is owned, the alert is fully read, and related open cases are linked.
+> **The big idea:** A single alert is a sentence, and the queue is the paragraph.
+
+> [!TIP]
+> The first move surprises beginners: do not open an alert yet. Scan the whole queue first. Look for bursts —
+> many alerts at once — for repeats of one rule, and for alerts sharing a user, a host, or a source address.
+> Why? Because a single alert is a sentence, and the queue is the paragraph. Twelve alerts about one host are
+> probably one event wearing twelve costumes, and the analyst who opens them one at a time will do the same work
+> twelve times and understand it less each time. Bursts also change priorities: a rule suddenly firing hundreds
+> of times usually means the rule, a data feed, or a deployment broke — a different problem from an attack, and
+> one you want to spot before you have "triaged" forty identical cases. Then work the queue in the order local
+> policy sets, normally by severity and age together — never by which alert looks easiest. Cherry-picking easy
+> closures while hard cases age is a measurable failure pattern, not a personal style. Claim the alert you take
+> in the case system, so ownership is visible; an unclaimed alert is an unworked alert, and a double-claimed
+> alert gets contradictory work. Read the full alert payload: the rule's name and description, the triggering
+> events, the entities involved, the timestamps, and any vendor severity or score. Note three times separately —
+> when the event happened, when the alert fired, and the gap between them — because a stale alert changes what
+> evidence may still exist: logs rotate, sessions expire, memories fade. Finally, check immediately whether the
+> same entities already have an open case, and link rather than duplicate where they do. The phase's exit test
+> is simple: the case is owned, the alert is fully read, and related open cases are linked.
 
 ## Phase 2: the fidelity check — did the rule see what it claims?
 
-Now state, in plain language, what behaviour the detection claims to have seen, taken from the rule's logic or
-the vendor's description — not from the alert's title. Then compare the triggering events against that claim,
-field by field: process, command line, account, destination, file, API call. Check the data itself while you
-are there: are fields parsed correctly, is the time zone right, is the asset mapped to the right host, is this
-a duplication or replay of old events? Then decide, provisionally, whether the rule fired on what it was
-designed to fire on. That provisional call chooses which checklist you run next. If the rule clearly fired on
-something outside its intent, record the false-positive mechanism now — write down exactly how the mismatch
-happened — and still complete a light context check before closing. Why not close immediately? Because a
-broken rule and a real attack can coincide, and the light check is cheap insurance against closing the one
-alert that mattered on the day the rule also happened to be sloppy. The exit test: you can say, in one
-sentence, what the rule saw and whether that matches its intent.
+> **The big idea:** State what the rule saw, in plain language, before judging the alert.
 
-Fidelity is worth one more paragraph, because it is a property of a detection in an environment, not of a
+> [!WARNING]
+> Now state, in plain language, what behaviour the detection claims to have seen, taken from the rule's logic or
+> the vendor's description — not from the alert's title. Then compare the triggering events against that claim,
+> field by field: process, command line, account, destination, file, API call. Check the data itself while you
+> are there: are fields parsed correctly, is the time zone right, is the asset mapped to the right host, is this
+> a duplication or replay of old events? Then decide, provisionally, whether the rule fired on what it was
+> designed to fire on. That provisional call chooses which checklist you run next. If the rule clearly fired on
+> something outside its intent, record the false-positive mechanism now — write down exactly how the mismatch
+> happened — and still complete a light context check before closing. Why not close immediately? Because a
+> broken rule and a real attack can coincide, and the light check is cheap insurance against closing the one
+> alert that mattered on the day the rule also happened to be sloppy. The exit test: you can say, in one
+> sentence, what the rule saw and whether that matches its intent.
+
+<mark>Fidelity</mark> is worth one more paragraph, because it is a property of a detection in an environment, not of a
 single alert. A high-fidelity detection's alerts usually mean what they claim, on assets where the claim
 matters; its fields parse correctly, its alerts arrive with user, asset, and process context attached, and a
 true alert points to a concrete next step. A low-fidelity detection fires often on activity outside its
@@ -208,6 +252,8 @@ coming from logic, from data, or from policy — three causes with three differe
 fixes?
 
 ## Phase 3: context assembly — the alert, surrounded by facts
+
+> **The big idea:** An alert in isolation is almost uninterpretable — context is what makes it decidable.
 
 An alert in isolation is almost uninterpretable. The same behaviour is an emergency on one host and a Tuesday
 on another. Context assembly gathers the surrounding facts in a fixed order — cheap, local facts first,
@@ -224,12 +270,12 @@ telemetry rather than impression? Beware short baselines: a process that runs mo
 against a two-week window, every month, forever.
 4. **Prevalence.** Is this the first occurrence in the estate, the first for this entity, or a routine
 repeat with prior dispositions? One host suggests targeting or a local cause; many hosts suggest a
-deployment, a campaign, or a broken rule. Prevalence lowers suspicion only when a benign mechanism is
+deployment, a campaign, or a broken rule. <mark>Prevalence</mark> lowers suspicion only when a benign mechanism is
 actually identified — estate-wide prevalence can also mean estate-wide compromise.
 5. **Corroboration.** Can you see the same activity in at least one independent telemetry source —
 endpoint records plus proxy records, an identity log plus a cloud audit trail? Two agreeing sources
 support a firmer disposition. But check independence honestly: two consoles fed by one underlying feed
-are the same data twice, not corroboration.
+are the same data twice, not <mark>corroboration</mark>.
 6. **Change context.** Open change records, maintenance windows, deployments, vulnerability scans, and
 penetration-test schedules covering these entities and this window. This is the commonest single source
 of benign explanations. Handle it with care in both directions: no change record does not prove malice,
@@ -241,12 +287,14 @@ be malicious.
 
 > [!TIP]
 > Record everything — including the lookups that returned nothing, the ones that timed out, and the automated
-> enrichment you spot-checked and found wrong. A gap recorded is evidence; a gap silently skipped becomes the
+> <mark>enrichment</mark> you spot-checked and found wrong. A gap recorded is evidence; a gap silently skipped becomes the
 > next analyst's false assumption. And time-box the work: set a local working limit per severity, and when the
-> box expires, decide on what exists or escalate as undetermined. A low-impact case closed late with perfect
+> box expires, decide on what exists or escalate as <mark>undetermined</mark>. A low-impact case closed late with perfect
 > context is worse than a prompt, adequately evidenced closure.
 
 ## The first-questions checklists: one per alert family
+
+> **The big idea:** Pull primary evidence first, and pivot on success and follow-on activity.
 
 Phase 3 tells you what context to gather. The skill's first-questions tables tell you, for each common alert
 family, which evidence to pull first and which questions pivot the case. They exist because improvised triage
@@ -320,6 +368,8 @@ it is time to meet severity first.
 
 ## Phase 4: severity judgement — impact, scored and written down
 
+> **The big idea:** Severity is scored from factors and written down — never copied from the vendor's label.
+
 Severity is a judgement about impact and urgency, made from factors, recorded with reasons, and revised as
 evidence arrives. It is not the vendor's label copied into the case, and it is not a measure of how
 interesting the alert looks. The skill scores eight factors:
@@ -349,35 +399,44 @@ record both. Re-judge whenever new evidence changes impact, scope, or confidence
 its reason; a severity set at intake and never revised is a known failure pattern. Where your judgement
 differs from the vendor's severity, the case note says why.
 
-The skill includes an example severity scheme — explicitly an example, a starting template to adopt or adapt
-locally, not a standard and not a promise about any real organisation's response times. In outline: the top
-level covers confirmed compromise of identity infrastructure, confirmed exfiltration of regulated data,
-destructive activity in progress, or a critical service down from a security cause, and it pages the incident
-lead immediately, opens a bridge, and engages counsel for notification assessment. The next level covers a
-confirmed, contained compromise of a server or privileged account, malware executed with persistence on an
-important asset, or a cloud change that materially weakened a control. Below that sit confirmed low-impact
-true positives needing same-shift work, and at the base, blocked attempts and low- confidence detections
-worked in queue order. What changes per level is operational and concrete: who gets paged, whether a bridge
-opens, how management is notified, whether counsel is engaged, the update cadence, and who holds closure
-authority. A scheme is a local agreement about paging, staffing, and authority — copying another
-organisation's numbers describes someone else's SOC. One legal shadow falls across severity work, and triage
-must surface it early. Several regimes start a breach-notification clock when the organisation becomes aware
-of a qualifying breach, not when the investigation finishes — which makes triage timestamps evidence with
-legal weight. Under the GDPR's Article 33, for example, a controller notifies the supervisory authority
-without undue delay and, where feasible, not later than 72 hours after becoming aware of a personal-data
-breach, unless the breach is unlikely to risk individuals' rights and freedoms. Whether a case qualifies, and
-when awareness began, are counsel's determinations — never the analyst's. The analyst's duty is narrower and
-vital: surface the possibility early, with facts — data classes, subjects, window, confirmation state. A late
-escalation that hides a possible clock is a serious triage failure.
+> [!IMPORTANT]
+> The skill includes an example severity scheme — explicitly an example, a starting template to adopt or adapt
+> locally, not a standard and not a promise about any real organisation's response times. In outline: the top
+> level covers confirmed compromise of identity infrastructure, confirmed exfiltration of regulated data,
+> destructive activity in progress, or a critical service down from a security cause, and it pages the incident
+> lead immediately, opens a bridge, and engages counsel for notification assessment. The next level covers a
+> confirmed, contained compromise of a server or privileged account, malware executed with persistence on an
+> important asset, or a cloud change that materially weakened a control. Below that sit confirmed low-impact
+> true positives needing same-shift work, and at the base, blocked attempts and low- confidence detections
+> worked in queue order. What changes per level is operational and concrete: who gets paged, whether a bridge
+> opens, how management is notified, whether counsel is engaged, the update cadence, and who holds closure
+> authority. A scheme is a local agreement about paging, staffing, and authority — copying another
+> organisation's numbers describes someone else's SOC. One legal shadow falls across severity work, and triage
+> must surface it early. Several regimes start a breach-notification clock when the organisation becomes aware
+> of a qualifying breach, not when the investigation finishes — which makes triage timestamps evidence with
+> legal weight. Under the GDPR's Article 33, for example, a controller notifies the supervisory authority
+> without undue delay and, where feasible, not later than 72 hours after becoming aware of a personal-data
+> breach, unless the breach is unlikely to risk individuals' rights and freedoms. Whether a case qualifies, and
+> when awareness began, are counsel's determinations — never the analyst's. The analyst's duty is narrower and
+> vital: surface the possibility early, with facts — data classes, subjects, window, confirmation state. A late
+> escalation that hides a possible clock is a serious triage failure.
+
+
+```diff
+- Severity is the vendor's label, copied into the case.
++ Severity is a judgement about impact and urgency, made from factors, recorded with reasons, and revised as evidence arrives.
+```
 
 ## Phase 5: disposition — test both stories, then commit
+
+> **The big idea:** Test both stories explicitly — if neither accounts for the evidence, the disposition is undetermined.
 
 > [!WARNING]
 > Now the verdict, chosen deliberately. Test the benign explanation explicitly: does an authorised, expected
 > explanation account for all of the evidence — every field, every timing, every follow-on action — or only the
 > convenient parts? Then test the malicious explanation explicitly: what would this activity give an adversary,
 > and is any part of it unexplained by the benign story? If neither story accounts for the evidence, the
-> disposition is undetermined. Do not average the two into a closure. Undetermined is not a failure state; it is
+> disposition is <mark>undetermined</mark>. Do not average the two into a closure. Undetermined is not a failure state; it is
 > the honest one, and it has defined exits — escalate, hold with a review time, or record a logging gap — which
 > the next phase covers. Record the disposition with the evidence references that support it, in the case,
 > before any closure or escalation action. The order matters: the verdict and its grounds go on record while
@@ -389,37 +448,70 @@ escalation that hides a possible clock is a serious triage failure.
 > before the headline severity anchors your judgement, because anchoring on the first story is the failure mode
 > this entire phase is built to resist.
 
+
+```diff
+- No malicious evidence was found, so the alert is benign.
++ Benign needs proof too — absence of evidence is not evidence of absence, and a case neither story explains is undetermined.
+```
+
 ## Phase 6: escalation or closure — a named owner, or a complete record
 
-The exits, by disposition. True positives at or above the local threshold escalate — using the escalation note
-structure below — within the response expectation for their severity. True positives below the threshold still
-go somewhere real: routed to the owning team as a tracked task — an account reset, a host rebuild, a mailbox
-review — never as a chat message that evaporates. Undetermined cases with high potential impact escalate for
-investigation with their open questions listed; undetermined with low impact are held, enriched further, or
-re-queued per local policy, always with a review time set. Benign true positives and false positives close
-only after documentation is complete, and a tuning ticket is filed wherever the pattern is repeatable. Where
-containment is needed, the request travels with the evidence and the specific action asked for — never assume
-the escalation alone implies it. Escalation itself is a transfer of ownership with evidence attached, made on
-criteria — not on anxiety, not on volume, and not because an analyst has been stuck a long time with nothing
-to show. The destinations, in brief: escalate to the second tier when the disposition stays undetermined after
-first- tier checks, when behaviour is confirmed but scope is unclear, or when the case needs log sources,
-access, or techniques outside the first-tier mandate. Escalate to specialists — third tier, digital forensics
-and incident response, threat intelligence, platform teams — when evidence suggests hands-on adversary
-activity, novel tooling, or estate-wide scope, or when a detection or logging defect blocks triage of a whole
-class. Escalate toward incident declaration when the evidence meets the organisation's declaration threshold:
-confirmed compromise, confirmed or credibly suspected data access or exfiltration, destructive activity, or
-loss of a critical service from a security cause. Suspicion without corroboration escalates for investigation
-first, labelled as undeclared — a precise and useful state that gets responders working without starting
-formal clocks prematurely. Management is engaged when a top- severity condition exists, when a decision is
-needed that the SOC cannot take, or when a notification clock may be running. Counsel receives facts and
-questions when a personal-data breach is confirmed or credibly suspected, when extortion or law-enforcement
-contact appears, or when disclosure duties may apply — counsel is never a substitute for technical
-investigation. And an asset owner is asked for actions — rebuild, patch, reset, business validation — never
-asked to decide whether activity was malicious. That judgement is the analyst's, and it is already recorded.
+> **The big idea:** Escalation is a transfer of ownership with evidence attached, made on criteria — not on anxiety.
+
+> [!TIP]
+> The exits, by disposition. True positives at or above the local threshold escalate — using the escalation note
+> structure below — within the response expectation for their severity. True positives below the threshold still
+> go somewhere real: routed to the owning team as a tracked task — an account reset, a host rebuild, a mailbox
+> review — never as a chat message that evaporates. Undetermined cases with high potential impact escalate for
+> investigation with their open questions listed; undetermined with low impact are held, enriched further, or
+> re-queued per local policy, always with a review time set. Benign true positives and false positives close
+> only after documentation is complete, and a tuning ticket is filed wherever the pattern is repeatable. Where
+> containment is needed, the request travels with the evidence and the specific action asked for — never assume
+> the escalation alone implies it. Escalation itself is a transfer of ownership with evidence attached, made on
+> criteria — not on anxiety, not on volume, and not because an analyst has been stuck a long time with nothing
+> to show. The destinations, in brief: escalate to the second tier when the disposition stays undetermined after
+> first- tier checks, when behaviour is confirmed but scope is unclear, or when the case needs log sources,
+> access, or techniques outside the first-tier mandate. Escalate to specialists — third tier, digital forensics
+> and incident response, threat intelligence, platform teams — when evidence suggests hands-on adversary
+> activity, novel tooling, or estate-wide scope, or when a detection or logging defect blocks triage of a whole
+> class. Escalate toward incident declaration when the evidence meets the organisation's declaration threshold:
+> confirmed compromise, confirmed or credibly suspected data access or exfiltration, destructive activity, or
+> loss of a critical service from a security cause. Suspicion without <mark>corroboration</mark> escalates for investigation
+> first, labelled as undeclared — a precise and useful state that gets responders working without starting
+> formal clocks prematurely. Management is engaged when a top- severity condition exists, when a decision is
+> needed that the SOC cannot take, or when a notification clock may be running. Counsel receives facts and
+> questions when a personal-data breach is confirmed or credibly suspected, when extortion or law-enforcement
+> contact appears, or when disclosure duties may apply — counsel is never a substitute for technical
+> investigation. And an asset owner is asked for actions — rebuild, patch, reset, business validation — never
+> asked to decide whether activity was malicious. That judgement is the analyst's, and it is already recorded.
 
 The practical test of readiness comes from the NIST framing: would a reasonable incident lead, reading only
 this case record, have enough to declare or to decline? If not, the escalation is not ready. Which brings us
 to the note itself.
+
+
+```mermaid
+flowchart TD
+    A["Disposition recorded with evidence"]
+    B{"Disposition"}
+    C["True positive at or above the threshold"]
+    D["Escalate with the eleven-element note"]
+    E["True positive below the threshold"]
+    F["Route to the owning team as a tracked task"]
+    G["Undetermined with high potential impact"]
+    H["Escalate for investigation with open questions"]
+    I["Benign true positive or false positive"]
+    J["Close with documentation complete and a tuning ticket where repeatable"]
+    A --> B
+    B --> C
+    C --> D
+    B --> E
+    E --> F
+    B --> G
+    G --> H
+    B --> I
+    I --> J
+```
 
 ### The escalation note: how a hand-off earns trust
 
@@ -450,6 +542,8 @@ acceptance; and anything agreed in chat or on a call written into the case befor
 case lives only in chat.
 
 ## Worked alert one: a true positive, walked to escalation
+
+> **The big idea:** The benign story must account for all of the load-bearing evidence, not the convenient parts.
 
 Now watch the whole machine run. This is a teaching narrative built from the alert types and evidence sources
 the source skill itself uses — an authentication anomaly, worked with the identity checklist. It is an
@@ -515,6 +609,8 @@ tier scoping of the forwarding window. The case does not close. It changes hands
 
 ## Worked alert two: a false positive, walked to a documented closure
 
+> **The big idea:** A good false-positive closure makes the detection itself better than it was yesterday.
+
 Contrast is the teacher, so take the opposite journey — an endpoint alert this time, worked with the EDR
 checklist, ending not in escalation but in a closure so well documented that it improves the detection itself.
 The queue scan shows a modest cluster: one rule, a handful of hosts, one morning. You claim one case and link
@@ -567,6 +663,8 @@ what a good false-positive closure is for.
 
 ## Phase 7: documentation — the case record is the incident record
 
+> **The big idea:** In triage, the record is a large part of the work.
+
 Both worked alerts now converge on the phase beginners most want to skip and professionals most rely on.
 Documentation is not the paperwork after the work. In triage, the record is a large part of the work, because
 the record is what every later reader — the next analyst, the incident lead, an auditor, counsel, a court —
@@ -613,6 +711,8 @@ stands still, and trust in the whole scheme collapses.
 
 ## Phase 8: feedback into tuning — every case teaches the system
 
+> **The big idea:** Every closure code either improves a detection or teaches the programme the wrong lesson.
+
 The last phase is where a SOC gets better instead of merely older. Disposition data is the tuning programme's
 primary input, and every closure code either improves a detection or — if coded carelessly — teaches the
 programme the wrong lesson. That is the deep reason the disposition definitions mattered so much earlier in
@@ -636,22 +736,25 @@ The fix types, compared:
 | Data fix | Repairs parsing, mapping, enrichment, or a broken log source | False positives whose mechanism is wrong data, not wrong logic | None to detection intent, but slow if misrouted to the detection team |
 | Retirement | Disables a rule with no remaining decision value | Rules that never produced a true positive, duplicates, superseded detections | A coverage gap nobody notices until an incident |
 
-Controls ride with the risks: narrowest possible scope, exact-match values only, a named owner, a mandatory
-expiry or review date, peer review and version control on logic changes, and an ATT&CK coverage note on any
-retirement — which technique loses coverage, and what replaces it. Analysts propose; owners dispose. The
-triaging analyst supplies evidence and a recommendation; the detection owner approves and ships. Nobody edits
-production rules from the queue. Just as important is when not to tune. Do not tune a source that is low-
-fidelity by design — some sources are hunting inputs, not queue alerts, and the fix is to re-route them to a
-hunting or risk-scoring queue, not to silence them. Do not tune around a broken sensor or log source; that is
-a platform defect, and tuning hides it while corrupting every other rule drinking from the same data — fix the
-data, and record the affected window as a visibility gap. Do not suppress a pattern that recently produced a
-true positive; add context or lower priority, and keep it visible. Do not tune when volume is high but
-dispositions are mostly true positive — that is not noise, that is workload from real activity, possibly an
-unaddressed root cause, and the pattern itself should be escalated as a problem. And never tune against a
-benign mechanism nobody has actually identified: investigate to a mechanism first, because tuning against an
-unexplained pattern can suppress the one alert that mattered.
+> [!WARNING]
+> Controls ride with the risks: narrowest possible scope, exact-match values only, a named owner, a mandatory
+> expiry or review date, peer review and version control on logic changes, and an ATT&CK coverage note on any
+> retirement — which technique loses coverage, and what replaces it. Analysts propose; owners dispose. The
+> triaging analyst supplies evidence and a recommendation; the detection owner approves and ships. Nobody edits
+> production rules from the queue. Just as important is when not to tune. Do not tune a source that is low-
+> fidelity by design — some sources are hunting inputs, not queue alerts, and the fix is to re-route them to a
+> hunting or risk-scoring queue, not to silence them. Do not tune around a broken sensor or log source; that is
+> a platform defect, and tuning hides it while corrupting every other rule drinking from the same data — fix the
+> data, and record the affected window as a visibility gap. Do not suppress a pattern that recently produced a
+> true positive; add context or lower priority, and keep it visible. Do not tune when volume is high but
+> dispositions are mostly true positive — that is not noise, that is workload from real activity, possibly an
+> unaddressed root cause, and the pattern itself should be escalated as a problem. And never tune against a
+> benign mechanism nobody has actually identified: investigate to a mechanism first, because tuning against an
+> unexplained pattern can suppress the one alert that mattered.
 
 ## Metrics, failure modes, and the analyst's own traps
+
+> **The big idea:** A metric without a definition is a number waiting to be gamed.
 
 A SOC that cannot measure itself cannot defend its judgements, so the skill defines its metrics precisely —
 each with stated start and end points, because the same acronym is measured differently in different SOCs, and
@@ -685,6 +788,8 @@ closure quality, not as effort — escalate overload as a fact with numbers atta
 a team, focused on system conditions rather than blame.
 
 ## Where triage hands off
+
+> **The big idea:** Triage does not declare — it makes the declarer's decision possible.
 
 Triage is a front door, and a front door's quality is measured by what happens on both sides of it. Three
 hand-offs matter most, and you have now seen each one's receiving shape. **To incident response**, triage
@@ -720,6 +825,8 @@ defence notes in the skill are not an appendix to triage. They are what triage i
 
 ## Common mistakes, as a final warning list
 
+> **The big idea:** Each mistake is a phase above, skipped.
+
 The skill closes with mistakes; read them as this walkthrough's negative image. Closing as benign because no
 malicious evidence was found — benign requires authorising evidence, or the disposition is undetermined.
 Recording benign true positives as false positives, which aims tuning at logic that is not broken. Escalating
@@ -732,6 +839,8 @@ a suspected insider directly. Assuming a closed peer case covers this alert. Ski
 end. Each one is a phase above, skipped — and now you know which phase to walk back to.
 
 ## Sources & further reading
+
+> **The big idea:** NIST anchors the handling, ATT&CK the behaviour, and Heuer the bias checks.
 
 - NIST SP 800-61 Rev. 2, *Computer Security Incident Handling Guide* (2012) — the classic incident-
 handling lifecycle; withdrawn 3 April 2025, still the clearest statement of the handling phases triage

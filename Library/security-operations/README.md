@@ -13,6 +13,19 @@
 > seen an alert queue, without surrendering anything a working
 > analyst needs.
 
+```mermaid
+graph TD
+    S["Security Operations - SOC"]
+    S --> A["● Alert Triage - grown"]
+    A --> W["● soc-alert-triage-walkthrough"]
+    S --> L["○ Logs and monitoring - planned"]
+    L --> L1["○ siem-and-log-analysis-explained"]
+    L --> L2["○ network-monitoring-explained"]
+    S --> P["○ Platforms and automation - planned"]
+    P --> P1["○ edr-xdr-explained"]
+    P --> P2["○ soar-explained"]
+```
+
 The full operator reference for this branch lives in
 [Skills/security-operations](../../Skills/security-operations).
 

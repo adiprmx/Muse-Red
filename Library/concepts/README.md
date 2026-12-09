@@ -11,6 +11,15 @@
 > language, at whatever depth the concept honestly needs. It has no
 > counterpart in `Skills/`; it exists because readers needed it.
 
+```mermaid
+flowchart TD
+    A["Concepts"] --> B["Glossary"]
+    A --> C["encryption-explained ○"]
+    A --> D["hashing-explained ○"]
+    A --> E["trust-and-identity ○"]
+    A --> F["the-language-of-risk ○"]
+```
+
 ## Grown leaves
 
 - **[Glossary](glossary.md)** — *Level: Start here.* 124 terms across
