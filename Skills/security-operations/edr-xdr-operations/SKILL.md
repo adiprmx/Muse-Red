@@ -347,7 +347,7 @@ Microsoft Defender for Endpoint and Microsoft Defender XDR. Defender for Endpoin
 
 ```kusto
 DeviceFileEvents
-| where SHA256 == "<sha256-from-investigation>"
+| where SHA256 == "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
 | project Timestamp, DeviceName, FileName, FolderPath, InitiatingProcessFileName
 | order by Timestamp asc
 ```
@@ -356,9 +356,9 @@ And for reviewing process activity on one device around an alert:
 
 ```kusto
 DeviceProcessEvents
-| where DeviceName == "<device-name>"
-| where Timestamp between (datetime(<start-utc>) .. datetime(<end-utc>))
-| project Timestamp, FileName, FolderPath, CommandLine, InitiatingProcessFileName, AccountName
+| where DeviceName == "WS-1042"
+| where Timestamp between (datetime(2026-03-14T08:00:00Z) .. datetime(2026-03-14T12:00:00Z))
+| project Timestamp, FileName, FolderPath, ProcessCommandLine, InitiatingProcessFileName, AccountName
 | order by Timestamp asc
 ```
 
@@ -713,8 +713,8 @@ Command-line analytics that pay rent as standing queries. Encoded and download-c
 DeviceProcessEvents
 | where Timestamp > ago(7d)
 | where FileName in~ ("powershell.exe", "pwsh.exe")
-| where CommandLine has_any ("-EncodedCommand", "-enc ", "FromBase64String", "DownloadString", "DownloadFile", "Invoke-Expression", "Net.WebClient")
-| project Timestamp, DeviceName, AccountName, CommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine
+| where ProcessCommandLine has_any ("-EncodedCommand", "-enc ", "FromBase64String", "DownloadString", "DownloadFile", "Invoke-Expression", "Net.WebClient")
+| project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine
 | order by Timestamp desc
 ```
 
@@ -725,7 +725,7 @@ DeviceProcessEvents
 | where Timestamp > ago(7d)
 | where InitiatingProcessFileName in~ ("winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "msaccess.exe", "visio.exe")
 | where FileName in~ ("cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "certutil.exe")
-| summarize Executions = count(), Devices = dcount(DeviceName), FirstSeen = min(Timestamp), LastSeen = max(Timestamp) by InitiatingProcessFileName, FileName, CommandLine
+| summarize Executions = count(), Devices = dcount(DeviceName), FirstSeen = min(Timestamp), LastSeen = max(Timestamp) by InitiatingProcessFileName, FileName, ProcessCommandLine
 | order by Devices asc, Executions desc
 ```
 
@@ -778,7 +778,7 @@ let WindowEnd = datetime(2026-03-14T12:00:00Z);
 union
     (DeviceProcessEvents
      | where DeviceName == TargetDevice and Timestamp between (WindowStart .. WindowEnd)
-     | project Timestamp, Source = "Process", Detail = strcat(FileName, "  ::  ", CommandLine), Actor = InitiatingProcessFileName),
+     | project Timestamp, Source = "Process", Detail = strcat(FileName, "  ::  ", ProcessCommandLine), Actor = InitiatingProcessFileName),
     (DeviceFileEvents
      | where DeviceName == TargetDevice and Timestamp between (WindowStart .. WindowEnd)
      | project Timestamp, Source = ActionType, Detail = strcat(FolderPath, FileName), Actor = InitiatingProcessFileName),
@@ -807,7 +807,7 @@ DeviceFileEvents
 
 CrowdStrike's Event Search uses Splunk-style SPL over named event classes; the durable skill is the field model. `event_simpleName` selects the event class (ProcessRollup2 for process execution, DnsRequest for DNS queries, NetworkConnectIP4 for IPv4 connections), and fields such as ComputerName, UserName, FileName, CommandLine, and SHA256HashData carry the record. The same encoded-PowerShell hunt as the KQL above, in SPL:
 
-```
+```spl
 event_simpleName=ProcessRollup2 FileName=powershell.exe (CommandLine="*EncodedCommand*" OR CommandLine="*DownloadString*" OR CommandLine="*FromBase64String*")
 | stats count AS executions, dc(aid) AS hosts, earliest(_time) AS first_seen, latest(_time) AS last_seen BY ComputerName, UserName, CommandLine
 | sort - executions
@@ -815,7 +815,7 @@ event_simpleName=ProcessRollup2 FileName=powershell.exe (CommandLine="*EncodedCo
 
 Rare-domain screen over DNS telemetry — domains resolved by very few hosts in the fleet:
 
-```
+```spl
 event_simpleName=DnsRequest
 | stats dc(aid) AS hosts, count AS queries BY DomainName
 | where hosts <= 3
@@ -824,7 +824,7 @@ event_simpleName=DnsRequest
 
 Hash prevalence — the first question for any artefact, in any console (again the EICAR test hash, for safe validation of the pattern):
 
-```
+```spl
 SHA256HashData=275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
 | stats dc(aid) AS hosts, count AS events, values(event_simpleName) AS event_types BY ComputerName
 ```
@@ -857,7 +857,7 @@ Order matters; performing these steps out of sequence leaves the intruder a work
 
 Defender Live Response. Sessions run basic commands and library scripts on the device; scripts and files must first be uploaded to the Live Response library, and whether unsigned scripts may run is a tenant setting. Core documented commands and their investigative use:
 
-```
+```text
 connections                                   :: list the device's active network connections
 persistence                                   :: enumerate common persistence locations
 drivers                                       :: list loaded drivers
@@ -865,13 +865,13 @@ findfile update.exe                           :: locate a file by name across th
 getfile C:\Users\jdoe\Downloads\update.exe    :: download a file for analysis; hash it on receipt and record the hash
 putfile Collect-Triage.ps1                    :: upload a library file to the device
 run Collect-Triage.ps1 -parameters "-HostName WS-1042"   :: run a library script with parameters
-remediate C:\Users\jdoe\Downloads\update.exe  :: remediate a file through the platform's remediation action
+remediate file C:\Users\jdoe\Downloads\update.exe  :: remediate a file through the platform's remediation action
 registry HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run   :: inspect a registry key's values
 ```
 
 CrowdStrike Real Time Response. The documented command set covers files, registry, processes, and network state within the operator's role permissions:
 
-```
+```text
 ps                                                        :: list running processes
 netstat                                                   :: active connections with owning processes
 reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"   :: read a Run key
