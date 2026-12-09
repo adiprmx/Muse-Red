@@ -1,9 +1,9 @@
 {
   "name": "Muse-Red",
-  "total_skills": 151,
+  "total_skills": 155,
   "categories": 36,
-  "written": 151,
-  "validated": 151,
+  "written": 155,
+  "validated": 155,
   "categories_detail": [
     {
       "category": "web",
@@ -162,6 +162,20 @@
           "focus": "Path-confusion deception, unkeyed-input poisoning, cache keys",
           "path": "Skills/web/offensive-cache-deception/SKILL.md",
           "status": "validated"
+        },
+        {
+          "slug": "offensive-http3-attacks",
+          "title": "HTTP/3 & QUIC Attacks",
+          "focus": "Version negotiation & downgrade, 0-RTT replay, connection migration, translation-gateway smuggling",
+          "path": "Skills/web/offensive-http3-attacks/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "offensive-websocket-security",
+          "title": "WebSocket Security",
+          "focus": "CSWSH, upgrade-handshake auth, per-message authorization, socket message injection",
+          "path": "Skills/web/offensive-websocket-security/SKILL.md",
+          "status": "validated"
         }
       ]
     },
@@ -304,6 +318,13 @@
           "title": "DNS Attacks: Zone Transfer & Subdomain Takeover",
           "focus": "AXFR, NSEC walking, dangling-record takeover",
           "path": "Skills/recon/offensive-dns-attacks/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "persona-development",
+          "title": "Persona Development",
+          "focus": "Resource-development personas: design, backstopping, account aging, OPSEC separation, burn criteria",
+          "path": "Skills/recon/persona-development/SKILL.md",
           "status": "validated"
         }
       ]
@@ -516,6 +537,13 @@
           "title": "Fault Injection & Side-Channel Attacks",
           "focus": "Voltage/EM glitching, power analysis, secure-boot bypass",
           "path": "Skills/iot/fault-injection-side-channels/SKILL.md",
+          "status": "validated"
+        },
+        {
+          "slug": "rtos-security",
+          "title": "RTOS Security",
+          "focus": "Task and privilege models, MPU isolation, bundled network stacks, IPC abuse, RTOS firmware analysis",
+          "path": "Skills/iot/rtos-security/SKILL.md",
           "status": "validated"
         }
       ]

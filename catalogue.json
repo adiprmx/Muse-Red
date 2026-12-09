@@ -134,6 +134,18 @@
         "title": "Web Cache Deception & Poisoning",
         "focus": "Path-confusion deception, unkeyed-input poisoning, cache keys",
         "status": "done"
+      },
+      {
+        "slug": "offensive-http3-attacks",
+        "title": "HTTP/3 & QUIC Attacks",
+        "focus": "Version negotiation & downgrade, 0-RTT replay, connection migration, translation-gateway smuggling",
+        "status": "done"
+      },
+      {
+        "slug": "offensive-websocket-security",
+        "title": "WebSocket Security",
+        "focus": "CSWSH, upgrade-handshake auth, per-message authorization, socket message injection",
+        "status": "done"
       }
     ]
   },
@@ -259,6 +271,12 @@
         "slug": "offensive-dns-attacks",
         "title": "DNS Attacks: Zone Transfer & Subdomain Takeover",
         "focus": "AXFR, NSEC walking, dangling-record takeover",
+        "status": "done"
+      },
+      {
+        "slug": "persona-development",
+        "title": "Persona Development",
+        "focus": "Resource-development personas: design, backstopping, account aging, OPSEC separation, burn criteria",
         "status": "done"
       }
     ]
@@ -445,6 +463,12 @@
         "slug": "fault-injection-side-channels",
         "title": "Fault Injection & Side-Channel Attacks",
         "focus": "Voltage/EM glitching, power analysis, secure-boot bypass",
+        "status": "done"
+      },
+      {
+        "slug": "rtos-security",
+        "title": "RTOS Security",
+        "focus": "Task and privilege models, MPU isolation, bundled network stacks, IPC abuse, RTOS firmware analysis",
         "status": "done"
       }
     ]
