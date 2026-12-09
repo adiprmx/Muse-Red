@@ -4,13 +4,14 @@
 
 *English: [README.md](README.md)*
 
-Ini adalah ruang depan cabang biru: pusat operasi keamanan,
-tempat telemetri menjadi alert, alert menjadi keputusan, dan
-keputusan menjadi catatan tertulis yang dipakai sebuah organisasi
-untuk membela dirinya. Ia adalah pendamping manusiawi bagi 5
-skill di bawah `Skills/security-operations/` — ditulis untuk
-pembaca yang belum pernah melihat antrean alert, tanpa
-mengorbankan apa pun yang dibutuhkan seorang analis yang bekerja.
+> [!NOTE]
+> Ini adalah ruang depan cabang biru: pusat operasi keamanan,
+> tempat telemetri menjadi alert, alert menjadi keputusan, dan
+> keputusan menjadi catatan tertulis yang dipakai sebuah organisasi
+> untuk membela dirinya. Ia adalah pendamping manusiawi bagi 5
+> skill di bawah `Skills/security-operations/` — ditulis untuk
+> pembaca yang belum pernah melihat antrean alert, tanpa
+> mengorbankan apa pun yang dibutuhkan seorang analis yang bekerja.
 
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/security-operations](../../Skills/security-operations).

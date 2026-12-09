@@ -4,11 +4,12 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-Every alert asks the same four questions in disguise: is it real,
-is it malicious, how far did it get, and what else did it touch?
-This twig teaches triage — the disciplined answering of those
-questions under time pressure, with notes good enough to stand
-behind later.
+> [!NOTE]
+> Every alert asks the same four questions in disguise: is it real,
+> is it malicious, how far did it get, and what else did it touch?
+> This twig teaches triage — the disciplined answering of those
+> questions under time pressure, with notes good enough to stand
+> behind later.
 
 ## Grown leaves
 

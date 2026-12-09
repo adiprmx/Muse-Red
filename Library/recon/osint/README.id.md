@@ -4,12 +4,13 @@
 
 *English: [README.md](README.md)*
 
-OSINT — open-source intelligence, intelijen sumber terbuka —
-adalah keahlian mempelajari hal-hal nyata dari materi yang
-diterbitkan, bocor ke pandangan publik, atau memang tidak pernah
-disembunyikan sama sekali. Ranting ini mengajarkan disiplin di
-balik perangkatnya: ajukan pertanyaan yang tepat, kumpulkan
-dengan asal-usul yang jelas, verifikasi sebelum percaya.
+> [!NOTE]
+> OSINT — open-source intelligence, intelijen sumber terbuka —
+> adalah keahlian mempelajari hal-hal nyata dari materi yang
+> diterbitkan, bocor ke pandangan publik, atau memang tidak pernah
+> disembunyikan sama sekali. Ranting ini mengajarkan disiplin di
+> balik perangkatnya: ajukan pertanyaan yang tepat, kumpulkan
+> dengan asal-usul yang jelas, verifikasi sebelum percaya.
 
 ## Daun yang sudah tumbuh
 

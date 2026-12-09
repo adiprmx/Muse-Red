@@ -4,11 +4,12 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-OSINT — open-source intelligence — is the craft of learning real
-things from material that was published, leaked into view, or never
-hidden at all. This twig teaches the discipline underneath the
-tooling: ask a precise question, gather with provenance, verify
-before you believe.
+> [!NOTE]
+> OSINT — open-source intelligence — is the craft of learning real
+> things from material that was published, leaked into view, or never
+> hidden at all. This twig teaches the discipline underneath the
+> tooling: ask a precise question, gather with provenance, verify
+> before you believe.
 
 ## Grown leaves
 

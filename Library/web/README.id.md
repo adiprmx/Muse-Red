@@ -4,11 +4,12 @@
 
 *English: [README.md](README.md)*
 
-Cabang web adalah pendamping manusiawi bagi rak terbesar di
-library skill: 24 skill di bawah `Skills/web/`. Ia mengajarkan
-materi yang sama sebagai pengajaran, bukan sebagai referensi
-operator — mulailah dari batang (bab fondasi 01–03 di akar
-Library), lalu panjatlah ke sini.
+> [!NOTE]
+> Cabang web adalah pendamping manusiawi bagi rak terbesar di
+> library skill: 24 skill di bawah `Skills/web/`. Ia mengajarkan
+> materi yang sama sebagai pengajaran, bukan sebagai referensi
+> operator — mulailah dari batang (bab fondasi 01–03 di akar
+> Library), lalu panjatlah ke sini.
 
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/web](../../Skills/web).

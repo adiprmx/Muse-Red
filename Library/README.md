@@ -4,14 +4,15 @@
 
 This folder is the **teacher and library for everyone**.
 
-The other half of this repository, `Skills/`, is a workbench: 155
-operator references written for AI agents and working professionals,
-each one dense, gated, and complete. This folder is the opposite
-posture toward the same knowledge. It assumes nothing. It starts
-where a layperson actually stands — *"I typed an address and a page
-appeared"* — and walks up, rung by rung, until the reader genuinely
-understands the same ground the professionals work on. Simple words,
-never simplified ideas: the depth is all here, reached gradually.
+> [!TIP]
+> The other half of this repository, `Skills/`, is a workbench: 155
+> operator references written for AI agents and working professionals,
+> each one dense, gated, and complete. This folder is the opposite
+> posture toward the same knowledge. It assumes nothing. It starts
+> where a layperson actually stands — *"I typed an address and a page
+> appeared"* — and walks up, rung by rung, until the reader genuinely
+> understands the same ground the professionals work on. Simple words,
+> never simplified ideas: the depth is all here, reached gradually.
 
 It serves two audiences at once, and the tree is how. The trunk and
 the lower rungs teach from zero. The deeper twigs and the furthest

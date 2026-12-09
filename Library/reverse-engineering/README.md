@@ -4,11 +4,12 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-Reverse engineering is reading what a program does when nobody
-will hand you the source code — the second-largest shelf in the
-skills library (15 skills under `Skills/reverse-engineering/`).
-This branch teaches the reading: slowly at the first-steps twig,
-at full professional depth at the furthest leaves.
+> [!NOTE]
+> Reverse engineering is reading what a program does when nobody
+> will hand you the source code — the second-largest shelf in the
+> skills library (15 skills under `Skills/reverse-engineering/`).
+> This branch teaches the reading: slowly at the first-steps twig,
+> at full professional depth at the furthest leaves.
 
 The full operator reference for this branch lives in
 [Skills/reverse-engineering](../../Skills/reverse-engineering).

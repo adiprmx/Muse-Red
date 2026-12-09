@@ -4,12 +4,13 @@
 
 *English: [README.md](README.md)*
 
-Hampir setiap sistem di dunia pada akhirnya mengajukan dua
-pertanyaan: siapa Anda, dan apa yang boleh Anda lakukan? Cabang
-ini mengajarkan bagaimana pertanyaan-pertanyaan itu diajukan —
-dan bagaimana pengajuannya bisa salah. Ia adalah pendamping
-manusiawi bagi 5 skill di bawah `Skills/auth/`; panjatlah batang
-terlebih dahulu (bab fondasi 02 membahas identitas dari nol).
+> [!NOTE]
+> Hampir setiap sistem di dunia pada akhirnya mengajukan dua
+> pertanyaan: siapa Anda, dan apa yang boleh Anda lakukan? Cabang
+> ini mengajarkan bagaimana pertanyaan-pertanyaan itu diajukan —
+> dan bagaimana pengajuannya bisa salah. Ia adalah pendamping
+> manusiawi bagi 5 skill di bawah `Skills/auth/`; panjatlah batang
+> terlebih dahulu (bab fondasi 02 membahas identitas dari nol).
 
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/auth](../../Skills/auth).

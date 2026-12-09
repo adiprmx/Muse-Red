@@ -4,12 +4,13 @@
 
 *English: [README.md](README.md)*
 
-Sebelum sesuatu diserang atau dibela, ia diamati terlebih dahulu.
-Cabang ini mengajarkan pengamatan itu: bagaimana jejak publik
-dipetakan, bagaimana setiap penemuan menajamkan pertanyaan
-berikutnya, dan di mana letak garis antara mengawasi dari jalan
-dan menyentuh gagang pintu. Ia adalah pendamping manusiawi bagi
-5 skill di bawah `Skills/recon/`.
+> [!NOTE]
+> Sebelum sesuatu diserang atau dibela, ia diamati terlebih dahulu.
+> Cabang ini mengajarkan pengamatan itu: bagaimana jejak publik
+> dipetakan, bagaimana setiap penemuan menajamkan pertanyaan
+> berikutnya, dan di mana letak garis antara mengawasi dari jalan
+> dan menyentuh gagang pintu. Ia adalah pendamping manusiawi bagi
+> 5 skill di bawah `Skills/recon/`.
 
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/recon](../../Skills/recon).

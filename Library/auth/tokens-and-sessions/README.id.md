@@ -4,11 +4,12 @@
 
 *English: [README.md](README.md)*
 
-Masuk satu kali lalu dikenali sesudahnya adalah sebuah trik:
-sistem memberi Anda sesuatu untuk ditunjukkan sebagai pengganti
-kata sandi Anda. Ranting ini menjelaskan benda-benda itu — token,
-pengidentifikasi sesi, cookie — bagaimana mereka dibangun, dan
-bagaimana setiap konstruksinya gagal.
+> [!NOTE]
+> Masuk satu kali lalu dikenali sesudahnya adalah sebuah trik:
+> sistem memberi Anda sesuatu untuk ditunjukkan sebagai pengganti
+> kata sandi Anda. Ranting ini menjelaskan benda-benda itu — token,
+> pengidentifikasi sesi, cookie — bagaimana mereka dibangun, dan
+> bagaimana setiap konstruksinya gagal.
 
 ## Daun yang sudah tumbuh
 

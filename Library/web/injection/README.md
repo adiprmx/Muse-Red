@@ -4,10 +4,11 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-Injection is the oldest family on the web branch: a system takes
-text a user typed and obeys part of it as an instruction. Every leaf
-on this twig is that one mistake wearing a different costume — a
-database query, a template, an LDAP filter, a JavaScript prototype.
+> [!NOTE]
+> Injection is the oldest family on the web branch: a system takes
+> text a user typed and obeys part of it as an instruction. Every leaf
+> on this twig is that one mistake wearing a different costume — a
+> database query, a template, an LDAP filter, a JavaScript prototype.
 
 ## Grown leaves
 

@@ -4,12 +4,13 @@
 
 *English: [README.md](README.md)*
 
-Setiap alert mengajukan empat pertanyaan yang sama dalam
-penyamaran: apakah ini nyata, apakah ini berbahaya, sejauh apa
-ia melangkah, dan apa lagi yang disentuhnya? Ranting ini
-mengajarkan triase — menjawab pertanyaan-pertanyaan itu secara
-disiplin di bawah tekanan waktu, dengan catatan yang cukup baik
-untuk dipertahankan belakangan.
+> [!NOTE]
+> Setiap alert mengajukan empat pertanyaan yang sama dalam
+> penyamaran: apakah ini nyata, apakah ini berbahaya, sejauh apa
+> ia melangkah, dan apa lagi yang disentuhnya? Ranting ini
+> mengajarkan triase — menjawab pertanyaan-pertanyaan itu secara
+> disiplin di bawah tekanan waktu, dengan catatan yang cukup baik
+> untuk dipertahankan belakangan.
 
 ## Daun yang sudah tumbuh
 

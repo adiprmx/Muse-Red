@@ -4,12 +4,13 @@
 
 *English: [README.md](README.md)*
 
-Sebagian rak di sebuah perpustakaan tidak membahas satu subjek —
-rak itu menyimpan buku-buku referensi yang menjadi tumpuan semua
-rak lain. Sayap ini adalah rak itu. Ia menjelaskan konsep dan kata
-yang dipakai seluruh pohon, dalam bahasa sederhana, sedalam apa
-pun konsep itu secara jujur membutuhkannya. Ia tidak punya padanan
-di `Skills/`; ia ada karena para pembaca membutuhkannya.
+> [!NOTE]
+> Sebagian rak di sebuah perpustakaan tidak membahas satu subjek —
+> rak itu menyimpan buku-buku referensi yang menjadi tumpuan semua
+> rak lain. Sayap ini adalah rak itu. Ia menjelaskan konsep dan kata
+> yang dipakai seluruh pohon, dalam bahasa sederhana, sedalam apa
+> pun konsep itu secara jujur membutuhkannya. Ia tidak punya padanan
+> di `Skills/`; ia ada karena para pembaca membutuhkannya.
 
 ## Daun yang sudah tumbuh
 

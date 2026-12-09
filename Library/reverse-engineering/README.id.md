@@ -4,12 +4,13 @@
 
 *English: [README.md](README.md)*
 
-Rekayasa balik adalah membaca apa yang dilakukan sebuah program
-ketika tidak ada yang mau menyerahkan kode sumbernya kepada Anda
-— rak terbesar kedua di library skill (15 skill di bawah
-`Skills/reverse-engineering/`). Cabang ini mengajarkan cara
-membaca itu: perlahan di ranting langkah pertama, pada kedalaman
-profesional penuh di daun-daun terjauh.
+> [!NOTE]
+> Rekayasa balik adalah membaca apa yang dilakukan sebuah program
+> ketika tidak ada yang mau menyerahkan kode sumbernya kepada Anda
+> — rak terbesar kedua di library skill (15 skill di bawah
+> `Skills/reverse-engineering/`). Cabang ini mengajarkan cara
+> membaca itu: perlahan di ranting langkah pertama, pada kedalaman
+> profesional penuh di daun-daun terjauh.
 
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/reverse-engineering](../../Skills/reverse-engineering).

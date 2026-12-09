@@ -4,13 +4,14 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-This is the blue branch's front room: the security operations
-centre, where telemetry becomes alerts, alerts become decisions,
-and decisions become the written record an organisation defends
-itself with. It is the human companion to the 5 skills under
-`Skills/security-operations/` — written for readers who have never
-seen an alert queue, without surrendering anything a working
-analyst needs.
+> [!NOTE]
+> This is the blue branch's front room: the security operations
+> centre, where telemetry becomes alerts, alerts become decisions,
+> and decisions become the written record an organisation defends
+> itself with. It is the human companion to the 5 skills under
+> `Skills/security-operations/` — written for readers who have never
+> seen an alert queue, without surrendering anything a working
+> analyst needs.
 
 The full operator reference for this branch lives in
 [Skills/security-operations](../../Skills/security-operations).

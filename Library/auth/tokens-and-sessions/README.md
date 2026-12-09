@@ -4,10 +4,11 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-Logging in once and being recognised afterwards is a trick: the
-system hands you something to present instead of your password.
-This twig explains those somethings — tokens, session identifiers,
-cookies — how they are built, and how each construction fails.
+> [!NOTE]
+> Logging in once and being recognised afterwards is a trick: the
+> system hands you something to present instead of your password.
+> This twig explains those somethings — tokens, session identifiers,
+> cookies — how they are built, and how each construction fails.
 
 ## Grown leaves
 

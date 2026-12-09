@@ -4,11 +4,12 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-Some shelves in a library are not about one subject — they hold the
-reference books every other shelf depends on. This wing is that shelf.
-It explains the concepts and words the whole tree uses, in plain
-language, at whatever depth the concept honestly needs. It has no
-counterpart in `Skills/`; it exists because readers needed it.
+> [!NOTE]
+> Some shelves in a library are not about one subject — they hold the
+> reference books every other shelf depends on. This wing is that shelf.
+> It explains the concepts and words the whole tree uses, in plain
+> language, at whatever depth the concept honestly needs. It has no
+> counterpart in `Skills/`; it exists because readers needed it.
 
 ## Grown leaves
 

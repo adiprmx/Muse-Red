@@ -4,17 +4,18 @@
 
 Folder ini adalah **guru dan perpustakaan untuk semua orang**.
 
-Separuh lain repositori ini, `Skills/`, adalah meja kerja: 155
-referensi operator yang ditulis untuk agen AI dan profesional yang
-bekerja, masing-masing padat, berpagar, dan lengkap. Folder ini
-adalah sikap yang berlawanan terhadap pengetahuan yang sama. Ia
-tidak mengasumsikan apa pun. Ia mulai dari tempat orang awam
-benar-benar berdiri — *"Saya mengetik sebuah alamat dan sebuah
-halaman muncul"* — lalu berjalan naik, anak tangga demi anak
-tangga, sampai pembaca benar-benar memahami materi yang sama yang
-dikerjakan para profesional. Kata-kata sederhana, ide yang tidak
-pernah disederhanakan: kedalamannya ada semua di sini, dicapai
-secara bertahap.
+> [!TIP]
+> Separuh lain repositori ini, `Skills/`, adalah meja kerja: 155
+> referensi operator yang ditulis untuk agen AI dan profesional yang
+> bekerja, masing-masing padat, berpagar, dan lengkap. Folder ini
+> adalah sikap yang berlawanan terhadap pengetahuan yang sama. Ia
+> tidak mengasumsikan apa pun. Ia mulai dari tempat orang awam
+> benar-benar berdiri — *"Saya mengetik sebuah alamat dan sebuah
+> halaman muncul"* — lalu berjalan naik, anak tangga demi anak
+> tangga, sampai pembaca benar-benar memahami materi yang sama yang
+> dikerjakan para profesional. Kata-kata sederhana, ide yang tidak
+> pernah disederhanakan: kedalamannya ada semua di sini, dicapai
+> secara bertahap.
 
 Ia melayani dua pembaca sekaligus, dan pohonlah caranya. Batang
 dan anak tangga terbawah mengajar dari nol. Ranting yang lebih

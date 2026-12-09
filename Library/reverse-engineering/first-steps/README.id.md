@@ -4,11 +4,12 @@
 
 *English: [README.md](README.md)*
 
-Setiap perekayasa balik memulai dengan cara yang sama: sebuah
-berkas, tanpa kode sumber, dan sebuah pertanyaan. Ranting ini
-mengajarkan jam pertama perjumpaan itu — berkas ini apa, apa yang
-diakuinya, dan bagaimana seorang analis membentuk hipotesis yang
-layak diuji.
+> [!NOTE]
+> Setiap perekayasa balik memulai dengan cara yang sama: sebuah
+> berkas, tanpa kode sumber, dan sebuah pertanyaan. Ranting ini
+> mengajarkan jam pertama perjumpaan itu — berkas ini apa, apa yang
+> diakuinya, dan bagaimana seorang analis membentuk hipotesis yang
+> layak diuji.
 
 ## Daun yang sudah tumbuh
 

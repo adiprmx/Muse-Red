@@ -4,11 +4,12 @@
 
 *English: [README.md](README.md)*
 
-Injeksi adalah keluarga tertua di cabang web: sebuah sistem
-mengambil teks yang diketik pengguna dan mematuhi sebagian teks
-itu sebagai instruksi. Setiap daun di ranting ini adalah satu
-kesalahan yang sama dengan kostum berbeda — kueri basis data,
-template, filter LDAP, prototipe JavaScript.
+> [!NOTE]
+> Injeksi adalah keluarga tertua di cabang web: sebuah sistem
+> mengambil teks yang diketik pengguna dan mematuhi sebagian teks
+> itu sebagai instruksi. Setiap daun di ranting ini adalah satu
+> kesalahan yang sama dengan kostum berbeda — kueri basis data,
+> template, filter LDAP, prototipe JavaScript.
 
 ## Daun yang sudah tumbuh
 

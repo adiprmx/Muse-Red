@@ -4,12 +4,13 @@
 
 *English: [README.md](README.md)*
 
-Jaringan berkabel punya dinding; jaringan nirkabel punya cuaca.
-Cabang ini mengajarkan keamanan untuk medium yang bisa didengar
-siapa pun yang berada dalam jangkauan — pendamping manusiawi bagi
-11 skill di bawah `Skills/wireless/`. Daun pertamanya berada di
-akar cabang karena ia adalah tanah tempat setiap ranting berdiri:
-fisikanya.
+> [!NOTE]
+> Jaringan berkabel punya dinding; jaringan nirkabel punya cuaca.
+> Cabang ini mengajarkan keamanan untuk medium yang bisa didengar
+> siapa pun yang berada dalam jangkauan — pendamping manusiawi bagi
+> 11 skill di bawah `Skills/wireless/`. Daun pertamanya berada di
+> akar cabang karena ia adalah tanah tempat setiap ranting berdiri:
+> fisikanya.
 
 Referensi operator lengkap untuk cabang ini berada di
 [Skills/wireless](../../Skills/wireless).

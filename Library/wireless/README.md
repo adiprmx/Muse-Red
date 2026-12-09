@@ -4,11 +4,12 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-Wired networks have walls; wireless networks have weather. This
-branch teaches security for a medium anyone in range can listen
-to — the human companion to the 11 skills under
-`Skills/wireless/`. Its first leaf sits at the branch root because
-it is the ground every twig stands on: the physics.
+> [!NOTE]
+> Wired networks have walls; wireless networks have weather. This
+> branch teaches security for a medium anyone in range can listen
+> to — the human companion to the 11 skills under
+> `Skills/wireless/`. Its first leaf sits at the branch root because
+> it is the ground every twig stands on: the physics.
 
 The full operator reference for this branch lives in
 [Skills/wireless](../../Skills/wireless).

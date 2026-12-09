@@ -4,10 +4,11 @@
 
 *Bahasa Indonesia: [README.id.md](README.id.md)*
 
-Every reverse engineer starts the same way: a file, no source, and
-a question. This twig teaches the first hour of that encounter —
-what the file is, what it admits to, and how an analyst forms a
-hypothesis worth testing.
+> [!NOTE]
+> Every reverse engineer starts the same way: a file, no source, and
+> a question. This twig teaches the first hour of that encounter —
+> what the file is, what it admits to, and how an analyst forms a
+> hypothesis worth testing.
 
 ## Grown leaves
 
