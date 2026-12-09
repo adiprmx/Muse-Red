@@ -288,7 +288,7 @@ Core filter shapes, all valid RFC 4515:
 (!(accountLocked=TRUE))                       NOT composition
 (uid>=1000)                                   greater-or-equal (ordering matching rule)
 (mail~=alice@example.com)                     approximate match (server-defined)
-(1.2.840.113556.1.4.803:=(2))                 extensible match, no attribute: bitwise rule OID
+(userAccountControl:1.2.840.113556.1.4.803:=2) extensible match on userAccountControl: bitwise rule OID
 (memberOf:1.2.840.113556.1.4.1941:=CN=Admins,DC=example,DC=com)
                                               extensible match on memberOf with a matching rule
 ```
@@ -394,7 +394,7 @@ Attack B — balanced OR composition through the username field. This is the can
 ```text
 USER = admin)(|(uid=*
 PASS = anything
-substituted:  (&(uid=admin)(|(uid=*)(userPassword=anything))
+substituted:  (&(uid=admin)(|(uid=*)(userPassword=anything)))
 parsed:       AND(
                 (uid=admin),
                 OR( (uid=*), (userPassword=anything) )
@@ -475,7 +475,7 @@ Where the attribute has an ordering matching rule — true for most string attri
 
 ```text
 (cn>=m)    true means the value sorts at or after "m"
-(cn<m)     expressible as (&(cn>=a)(!(cn>=m))) style compositions when the template allows
+(!(cn>=m))  there is no "<" item in RFC 4515; "sorts before m" is this negation of ">="
 ```
 
 Binary search over the sort order cuts the requests per character from alphabet-sized to roughly five or six for typical character sets. Two cautions:
