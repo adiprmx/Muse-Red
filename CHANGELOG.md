@@ -7,6 +7,38 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.10] — 2026-12-09
+
+### Changed — the RichMessage visual pass: no more walls of plain text
+
+Every content file in the repository now carries the same rendered-text
+visual system the README has had since release — coloured GitHub alert
+blocks, `<kbd>` chip lines, pull-quotes, slim Mermaid diagrams, `<mark>`
+highlights, and diff blocks — in moderation, one uniform system, no
+per-file decoration. No content changed: every visual wraps or
+re-formats text that was already there, and no fact, heading, table,
+code block, or link was touched.
+
+- **Every skill (155/155)** now opens with a chip line — level and
+  authorization rendered as `<kbd>` chips — and states its
+  authorization gate as a `[!CAUTION]` alert. 122 skills carry a
+  pull-quote of their own core principle; 127 carry a slim Mermaid
+  flowchart drawn from their own workflow phases; the load-bearing
+  warning and best-practice paragraphs that already existed became
+  61 `[!WARNING]` and 123 `[!TIP]` alerts.
+- **The Library (54 files)** gets the richer teacher's treatment: gate
+  alerts, big-idea pull-quotes, 22 Mermaid process diagrams, 22
+  misconception-vs-reality diff blocks, and 36 `<mark>` highlights on
+  the terms a reader must not miss — mirrored at the same points in
+  the Indonesian twins (27/27 pairs verified: identical alert,
+  diagram, and code-fence counts on both sides).
+- **Root docs, lightly:** the gate alerts in `SECURITY.md` and the
+  master router, route guidance as tips in both learning paths, and
+  one orientation note in every Library index file.
+- Census after the pass: **197,703 methodology lines** across the
+  skills (median 902, 61 files at 1,000+ lines) and **16,673 lines**
+  in the Library. Validator 155/155; the generated index is unchanged.
+
 ## [1.0.9] — 2026-12-09
 
 ### Added — the Library: a human wing, grown as a tree
