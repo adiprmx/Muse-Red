@@ -1,7 +1,7 @@
 # Dasar-Dasar Radio, Dijelaskan: Fisika di Balik Setiap Serangan Nirkabel
 
 *Anda di sini: Library ▸ Nirkabel & RF — naik ke [cabang Nirkabel](README.id.md) · [pintu depan Library](../README.id.md)*
-**Tingkat: Mendalami** — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
+**Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
 Anda sudah mengenal jaringan: kabel, switch, alamat, paket. Nirkabel tampak seperti cerita yang sama, hanya kabelnya dicabut. Padahal bukan. Di balik setiap percakapan Wi-Fi, Bluetooth, atau kunci pintar ada peristiwa fisik — gelombang yang bergerak menembus udara — dan gelombang itu tunduk pada fisika, bukan pada aturan perangkat lunak. Bab ini membangun gambaran fisik itu perlahan dan jujur, karena setiap skill keamanan nirkabel di library ini diam-diam mengasumsikan Anda sudah memilikinya. Di akhir bab, kata-kata seperti *kanal*, *pita*, *mode monitor*, dan *handshake* tidak lagi menjadi jargon yang harus dihafal. Semuanya akan menjadi hal yang bisa Anda bayangkan.
 
@@ -17,7 +17,7 @@ Anda sudah mengenal jaringan: kabel, switch, alamat, paket. Nirkabel tampak sepe
 
 Jatuhkan batu ke kolam. Riak menyebar keluar membentuk lingkaran. Riak itu membawa energi menjauhi titik jatuh, tetapi airnya sendiri sebagian besar tetap di tempatnya. Sinyal radio adalah peristiwa sejenis, hanya saja tidak ada benda materi yang bergelombang.
 
-Yang bergelombang adalah **medan elektromagnetik** — pengaruh listrik dan magnet yang berpasangan di ruang. Frasa itu abstrak, jadi peganglah gambaran kolamnya: sesuatu di pemancar mengganggu sekitarnya, gangguan itu merambat pergi dengan sendirinya, dan penerima yang jauh bisa merasakan gangguan itu tiba.
+Yang bergelombang adalah <mark>medan elektromagnetik</mark> — pengaruh listrik dan magnet yang berpasangan di ruang. Frasa itu abstrak, jadi peganglah gambaran kolamnya: sesuatu di pemancar mengganggu sekitarnya, gangguan itu merambat pergi dengan sendirinya, dan penerima yang jauh bisa merasakan gangguan itu tiba.
 
 Tiga penyederhanaan jujur, berlabel apa adanya:
 
@@ -29,7 +29,7 @@ Tiga penyederhanaan jujur, berlabel apa adanya:
 
 Setiap percakapan radio di library ini, cepat atau lambat, digambarkan oleh empat gagasan. Pelajari empat hal ini dan sisanya hanyalah kosakata.
 
-**Frekuensi — seberapa sering gelombang berulang.** Frekuensi menghitung berapa banyak siklus gelombang penuh yang melewati satu titik dalam satu detik. Satuannya adalah **hertz**, ditulis Hz. Satu hertz berarti satu siklus per detik. Sinyal Wi-Fi pada 2,4 GHz berulang sekitar 2.400.000.000 kali per detik. Huruf-huruf awalan ini adalah kata ukuran biasa:
+**Frekuensi — seberapa sering gelombang berulang.** Frekuensi menghitung berapa banyak siklus gelombang penuh yang melewati satu titik dalam satu detik. Satuannya adalah <mark>hertz</mark>, ditulis Hz. Satu hertz berarti satu siklus per detik. Sinyal Wi-Fi pada 2,4 GHz berulang sekitar 2.400.000.000 kali per detik. Huruf-huruf awalan ini adalah kata ukuran biasa:
 
 | Awalan | Arti | Contoh |
 |--------|------|--------|
@@ -75,7 +75,11 @@ Sebagian irisan disisihkan sebagai **pita ISM** — Industrial, Scientific, and 
 - Pita ISM dan jarak-pendek sub-GHz, seperti wilayah 868 MHz di Eropa dan wilayah 915 MHz di Amerika Utara, menampung meteran, alarm, dan sensor.
 - Rentang 5 GHz dan 6 GHz yang dipakai Wi-Fi diatur secara berbeda (keduanya adalah pita U-NII dalam aturan Amerika Serikat), tetapi gagasannya sama: irisan bernama, dengan aturan bernama.
 
-Simpan satu kalimat dari bagian ini: **frekuensi adalah alamat di ruang-waktu fisik — siapa pun yang memancar di sana, pada saat itu, terdengar oleh semua orang di dekatnya yang menala frekuensi itu.** Keamanan nirkabel dibangun di atas kalimat tersebut.
+Simpan satu kalimat dari bagian ini:
+
+> **frekuensi adalah alamat di ruang-waktu fisik — siapa pun yang memancar di sana, pada saat itu, terdengar oleh semua orang di dekatnya yang menala frekuensi itu.**
+
+Keamanan nirkabel dibangun di atas kalimat tersebut.
 
 ---
 
@@ -94,7 +98,8 @@ Insinyur radio mengukur daya dalam **dBm**: desibel relatif terhadap satu miliwa
 
 Polanya: setiap +10 dBm mengalikan daya dengan sepuluh. Setiap +3 dBm kira-kira menggandakannya. Itulah seluruh trik skala ini: ia mengubah perkalian besar menjadi penjumlahan kecil.
 
-Daya yang diterima biasanya berupa angka negatif, karena saat sinyal sampai kepada Anda, yang tersisa jauh di bawah satu miliwatt. Bacaan Wi-Fi yang sehat mungkin −50 dBm. Bacaan yang lemah dan nyaris tak terpakai mungkin −85 dBm. Semakin negatif berarti semakin lemah. Bacaan ini disebut **RSSI** — received signal strength indicator, indikator kekuatan sinyal yang diterima — dan skill reconnaissance memperingatkan, dengan benar, bahwa nilai RSSI hanya bisa dibandingkan di dalam adaptor dan antena yang sama. Perangkat keras berbeda melaporkan gelombang yang sama secara berbeda. RSSI adalah penggaris lokal, bukan penggaris universal.
+> [!NOTE]
+> Daya yang diterima biasanya berupa angka negatif, karena saat sinyal sampai kepada Anda, yang tersisa jauh di bawah satu miliwatt. Bacaan Wi-Fi yang sehat mungkin −50 dBm. Bacaan yang lemah dan nyaris tak terpakai mungkin −85 dBm. Semakin negatif berarti semakin lemah. Bacaan ini disebut **RSSI** — received signal strength indicator, indikator kekuatan sinyal yang diterima — dan skill reconnaissance memperingatkan, dengan benar, bahwa nilai RSSI hanya bisa dibandingkan di dalam adaptor dan antena yang sama. Perangkat keras berbeda melaporkan gelombang yang sama secara berbeda. RSSI adalah penggaris lokal, bukan penggaris universal.
 
 ### 2.2 Jarak memakan sinyal, secara teramalkan
 
@@ -158,6 +163,11 @@ Inilah mengapa ponsel bisa menyembunyikan antena Wi-Fi-nya tetapi sensor ladang 
 ### 3.2 Gain: membentuk, bukan menciptakan
 
 Deskripsi antena sering membanggakan **gain**, diukur dalam dBi. Gain **bukan** berarti antena menciptakan daya. Ia berarti antena memusatkan daya yang sama ke beberapa arah dengan mengorbankan arah lain — seperti menangkupkan tangan di sekitar mulut, atau menukar bola lampu telanjang dengan senter. Lampu dan senter mungkin memakai energi yang sama; senter melempar berkas yang lebih kecil dan lebih terang.
+
+```diff
+- Gain berarti antena menciptakan daya
++ Gain berarti antena memusatkan daya yang sama ke beberapa arah dengan mengorbankan arah lain
+```
 
 - Antena **omnidirectional** bergain rendah menyebar sinyal kira-kira merata ke segala arah horizontal, seperti lampu telanjang. Kebanyakan access point rumahan memakai jenis ini.
 - Antena **directional** bergain tinggi memusatkan berkas, seperti senter. Ia mendengar sinyal jauh di dalam berkasnya jauh lebih baik — dan nyaris tuli di belakang dirinya.
@@ -294,7 +304,8 @@ Satu radio biasa bisa ditala ke tepat satu kanal, pada satu lebar, pada suatu sa
 - Untuk menangkap satu percakapan secara utuh, radio harus **mengunci** (lock) ke kanal itu dan tinggal. Selama terkunci, setiap kanal lain menjadi gelap baginya.
 - Dua pekerjaan sekaligus berarti dua radio. Peralatan survei yang serius memang membawa beberapa radio.
 
-Access point memancarkan beacon kira-kira setiap 102,4 milidetik secara bawaan (intervalnya 100 unit waktu, dan satu unit waktu adalah 1024 mikrodetik). Jadi diam 250–400 ms per kanal seharusnya menangkap dua atau tiga beacon dari access point normal, sedangkan diam mendekati 100 ms adalah perjudian. Angka-angka itu — dari skill reconnaissance — hanyalah aritmetika beacon dari paragraf ini.
+> [!TIP]
+> Access point memancarkan beacon kira-kira setiap 102,4 milidetik secara bawaan (intervalnya 100 unit waktu, dan satu unit waktu adalah 1024 mikrodetik). Jadi diam 250–400 ms per kanal seharusnya menangkap dua atau tiga beacon dari access point normal, sedangkan diam mendekati 100 ms adalah perjudian. Angka-angka itu — dari skill reconnaissance — hanyalah aritmetika beacon dari paragraf ini.
 
 ---
 
@@ -307,6 +318,11 @@ Bagian ini menyusuri percakapan yang diasumsikan skill keamanan sudah bisa Anda 
 - Nama manusiawi jaringan adalah **SSID**-nya.
 - Satu radio pada AP punya alamat perangkat kerasnya sendiri, **BSSID** — dalam praktiknya, alamat MAC radio itu. Satu kotak bisa menampung beberapa BSSID.
 - Himpunan AP yang berbagi satu SSID sebagai satu penempatan adalah **ESS**, extended service set. Berjalan di antara AP-AP-nya dimaksudkan terasa mulus.
+
+```mermaid
+flowchart LR
+    A["7.1 · Beacon"] --> B["7.2 · Probe"] --> C["7.3 · Autentikasi"] --> D["7.3 · Asosiasi"] --> E["7.4 · Handshake empat arah"]
+```
 
 ### 7.1 Beacon: jaringan memperkenalkan diri, selamanya
 
@@ -350,7 +366,8 @@ Versi WPA2-Personal bekerja seperti ini, secara konsep, dengan nama hanya dipert
 
 Lalu lintas itu berjalan dalam frame bernama **EAPOL** — pembawa percakapan kunci ini di udara.
 
-Sekarang konsekuensi keamanannya, dinyatakan seterang yang dinyatakan skill overview: **pesan 1 dan 2 saja bisa cukup bagi pendengar untuk menguji tebakan frasa sandi secara offline, di rumah, selamanya.** Setiap tebakan bisa diregangkan, diubah menjadi kunci kandidat, dan diperiksa terhadap MIC yang ditangkap. Tidak ada apa pun di AP yang membatasi laju tebakan yang dibuat secara privat. Jadi pada jaringan WPA2-Personal, frasa sandi bukanlah satu kontrol di antara banyak kontrol — setelah penangkapan, ia secara efektif adalah keseluruhan kontrol, dan kekuatannya adalah temuannya.
+> [!IMPORTANT]
+> Sekarang konsekuensi keamanannya, dinyatakan seterang yang dinyatakan skill overview: **pesan 1 dan 2 saja bisa cukup bagi pendengar untuk menguji tebakan frasa sandi secara offline, di rumah, selamanya.** Setiap tebakan bisa diregangkan, diubah menjadi kunci kandidat, dan diperiksa terhadap MIC yang ditangkap. Tidak ada apa pun di AP yang membatasi laju tebakan yang dibuat secara privat. Jadi pada jaringan WPA2-Personal, frasa sandi bukanlah satu kontrol di antara banyak kontrol — setelah penangkapan, ia secara efektif adalah keseluruhan kontrol, dan kekuatannya adalah temuannya.
 
 Jalan pintas terkait ada pada sebagian AP: **PMKID**, pengenal yang diturunkan dari PMK, yang diserahkan sebagian AP selama pertukaran pertama untuk alasan roaming. Di tempat ia ada, pendengar bahkan mungkin tidak memerlukan klien untuk menangkap material yang bisa ditebak — percobaan asosiasi penilai sendiri bisa memancingnya keluar. Di tempat ia tidak ada, itu adalah hasil negatif yang dicatat, bukan kegagalan metode. Kedua separuhnya ada di skill; kedua separuhnya termasuk dalam laporan yang jujur.
 
@@ -416,7 +433,8 @@ Dua disiplin mengikuti. Pertama, mencabut radiotap menghancurkan bukti kanal dan
 
 ### 8.3 Mengapa chipset dan driver adalah takdir
 
-Tidak setiap adaptor bisa mode monitor, dan klaim pemasaran bukan bukti. Yang menentukannya adalah revisi chipset yang persis dan drivernya: sebagian kombinasi berkelas acuan (skill reconnaissance menamai contoh lama dalam keluarga Atheros dan MediaTek), sebagian hanya bekerja lewat driver out-of-tree yang bisa dirusak pembaruan kernel, dan sebagian kartu bawaan terbatas atau menolak mentah-mentah. Aturan skill, dalam kata guru: **buktikan adaptor persis Anda, di mesin persis Anda, di rumah, sebelum mempercayai satu frame pun darinya di lokasi.** Adaptor yang diam-diam membuang frame tidak menghasilkan bukti kosong. Ia menghasilkan bukti yang percaya diri dan salah — jenis yang terburuk.
+> [!WARNING]
+> Tidak setiap adaptor bisa mode monitor, dan klaim pemasaran bukan bukti. Yang menentukannya adalah revisi chipset yang persis dan drivernya: sebagian kombinasi berkelas acuan (skill reconnaissance menamai contoh lama dalam keluarga Atheros dan MediaTek), sebagian hanya bekerja lewat driver out-of-tree yang bisa dirusak pembaruan kernel, dan sebagian kartu bawaan terbatas atau menolak mentah-mentah. Aturan skill, dalam kata guru: **buktikan adaptor persis Anda, di mesin persis Anda, di rumah, sebelum mempercayai satu frame pun darinya di lokasi.** Adaptor yang diam-diam membuang frame tidak menghasilkan bukti kosong. Ia menghasilkan bukti yang percaya diri dan salah — jenis yang terburuk.
 
 ### 8.4 Membaca tangkapan, pada tingkat yang diasumsikan skill
 
@@ -455,7 +473,10 @@ LoRaWAN, lapisan jaringan di atasnya, punya kriptografi asli (AES-128, kunci per
 
 **Software-defined radio (SDR)** menggeser batasnya: alih-alih perangkat keras tetap yang mendemodulasi satu keluarga, ujung depan radio umum mengambil sampel irisan spektrum dan perangkat lunak yang melakukan demodulasi. Satu perangkat karena itu bisa *mendengarkan* hampir apa pun — sensor cuaca, pengirim tekanan ban, pager, LoRa, hal-hal yang belum bernama — lewat satu alur: survei spektrum, kenali sinyal, demodulasi, uraikan, pahami.
 
-Keluwesan itu adalah alasan SDR menjadi instrumen pendengar universal cabang ini, dan alasan skill mengelilinginya dengan tata krama terketat cabang ini. Mendengar itu mudah dan biasanya tidak berbahaya bagi udara. Memancar diatur di mana-mana, berbahaya pada frekuensi terproteksi, dan tidak pernah menjadi langkah berikutnya yang kasual.
+Keluwesan itu adalah alasan SDR menjadi instrumen pendengar universal cabang ini, dan alasan skill mengelilinginya dengan tata krama terketat cabang ini.
+
+> [!CAUTION]
+> **Gerbangnya:** Mendengar itu mudah dan biasanya tidak berbahaya bagi udara. Memancar diatur di mana-mana, berbahaya pada frekuensi terproteksi, dan tidak pernah menjadi langkah berikutnya yang kasual.
 
 ### 9.5 GNSS: sinyal yang tiba lebih lemah daripada derau
 

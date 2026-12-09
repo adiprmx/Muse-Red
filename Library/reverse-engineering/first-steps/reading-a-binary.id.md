@@ -2,7 +2,7 @@
 
 *Anda di sini: Library ▸ Rekayasa Balik ▸ Langkah Pertama — naik ke [indeks Langkah Pertama](README.id.md) · [cabang Rekayasa Balik](../README.id.md) · [pintu depan Library](../../README.id.md)*
 
-**Tingkat: Mendalami** — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
+**Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
 Seseorang menyerahkan sebuah berkas kepada Anda. Ia adalah program — sebanyak itu Anda tahu — tetapi tidak ada kode sumber, tidak ada manual, dan tidak ada yang bisa ditanya. Apa yang dilakukannya? Bab ini mengajarkan cara perekayasa balik memikirkan pertanyaan itu: bukan sekantong trik alat, melainkan disiplin mengajukan pertanyaan hati-hati dalam urutan hati-hati, di mana setiap jawaban adalah bukti dan setiap kesimpulan dapat diperiksa. Di akhir, Anda akan tahu apa sebenarnya biner itu, bagaimana strukturnya sendiri menceritakan apa yang ingin dilakukannya, dan bagaimana menjalankan putaran — hipotesis, bukti, hipotesis yang direvisi — yang mengubah berkas buram menjadi berkas yang dipahami.
 
@@ -22,7 +22,8 @@ Kedua, **bekerja dari yang murah dan aman menuju yang mahal dan invasif.** Melih
 
 Ketiga, **tulis semuanya selagi berjalan.** Wawasan yang tidak Anda catat adalah wawasan yang akan Anda turunkan ulang minggu depan, atau lebih buruk, salah ingat sebagai fakta. Analis profesional menyimpan folder kasus: berkas asli tak tersentuh, hash-nya tercatat, catatan yang memisahkan apa yang *diamati* dari apa yang *disimpulkan*. Ini bukan birokrasi. Inilah yang membuat kesimpulan Anda dapat diperiksa — oleh kolega, oleh peninjau, oleh Anda sendiri dalam tiga bulan.
 
-Satu aturan berdiri di atas kebiasaan-kebiasaan itu: **periksa hanya apa yang Anda berhak periksa.** Program Anda sendiri, program yang Anda ditugaskan untuk menilai, dan tantangan yang dibangun untuk tujuan itu (komunitas menyebut target latihan kecil *crackme*) adalah sasaran yang sah. Sistem, akun, atau data orang lain adalah pertanyaan izin yang baru, setiap kali. Gerbang otorisasi skill ada karena teknik-teknik dalam bab ini kuat tepat di tempat mereka sah.
+> [!CAUTION]
+> **Gerbangnya:** Satu aturan berdiri di atas kebiasaan-kebiasaan itu: **periksa hanya apa yang Anda berhak periksa.** Program Anda sendiri, program yang Anda ditugaskan untuk menilai, dan tantangan yang dibangun untuk tujuan itu (komunitas menyebut target latihan kecil *crackme*) adalah sasaran yang sah. Sistem, akun, atau data orang lain adalah pertanyaan izin yang baru, setiap kali. Gerbang otorisasi skill ada karena teknik-teknik dalam bab ini kuat tepat di tempat mereka sah.
 
 ## 2. Apa sebenarnya biner itu
 
@@ -36,7 +37,9 @@ Anda dapat melihat ini sendiri. Pada berkas latihan Anda sendiri:
 xxd sample | head -n 20
 ```
 
-`xxd` mencetak setiap byte sebagai dua digit heksadesimal, dengan byte yang sama ditampilkan sebagai karakter di sebelah kanan di mana mereka kebetulan dapat dicetak. Byte pertama berkas program tidak akan tampak seperti teks, dan itu memang diharapkan — mereka adalah header, yang segera kita bahas. Pegang gambaran ini selama seluruh bab: **biner adalah angka yang sangat panjang dengan sebuah struktur**, dan setiap alat yang akan Anda temui adalah cara melihat struktur itu pada tingkat yang dapat dipikirkan manusia.
+`xxd` mencetak setiap byte sebagai dua digit heksadesimal, dengan byte yang sama ditampilkan sebagai karakter di sebelah kanan di mana mereka kebetulan dapat dicetak. Byte pertama berkas program tidak akan tampak seperti teks, dan itu memang diharapkan — mereka adalah header, yang segera kita bahas.
+
+> Pegang gambaran ini selama seluruh bab: **biner adalah angka yang sangat panjang dengan sebuah struktur**, dan setiap alat yang akan Anda temui adalah cara melihat struktur itu pada tingkat yang dapat dipikirkan manusia.
 
 ### 2.2 Program bukanlah seluruh berkas
 
@@ -46,7 +49,7 @@ Ini kabar yang sangat baik. Struktur wadah terstandardisasi, terdokumentasi, dan
 
 ### 2.3 Format: tiga wadah besar, dan yang ganjil-ganjil
 
-Tata letak wadah adalah *format berkas*-nya. Format diumumkan oleh byte pertama berkas, yang disebut *magic*-nya: tanda tangan yang ditetapkan spesifikasi format, yang mengidentifikasi format terlepas dari nama berkas. Percayai magic, tidak pernah ekstensi — mengganti nama berkas tidak mengubah apa pun tentang apa isinya.
+Tata letak wadah adalah *format berkas*-nya. Format diumumkan oleh byte pertama berkas, yang disebut <mark>magic</mark>-nya: tanda tangan yang ditetapkan spesifikasi format, yang mengidentifikasi format terlepas dari nama berkas. Percayai magic, tidak pernah ekstensi — mengganti nama berkas tidak mengubah apa pun tentang apa isinya.
 
 Tiga format yang mencakup sebagian besar yang akan ditemui pemula:
 
@@ -100,6 +103,11 @@ Dua fakta header layak mendapat peringatannya sendiri, karena setiap pengukuran 
 Kedua fakta dinyatakan dalam header, dan kebiasaan profesional adalah *memverifikasinya* terhadap sesuatu yang diketahui alih-alih sekadar memercayai pernyataan: temukan string yang alamatnya dirujuk kode, atau konstanta yang nilainya dapat Anda prediksi, dan periksa bahwa byte-nya sepakat dengan klaim header. Satu konstanta terverifikasi sejak awal bernilai satu hari men-debug model yang dibangun di atas penggaris yang salah. Disiplin triase skill — konfirmasi dari bukti header, verifikasi terhadap nilai yang diketahui — ada karena sejumlah mengejutkan target "sulit" ternyata hanyalah target biasa yang dibaca dengan salah satu dari dua fakta ini keliru.
 
 Fakta ketiga bergabung dengan mereka pada sebagian arsitektur: *varian ABI* yang tepat — kesepakatan presisi tentang cara fungsi menyerahkan argumen (the *calling convention*; lihat Glosarium). Keluarga prosesor yang sama dapat membawa lebih dari satu kesepakatan semacam itu, terutama dalam pekerjaan tertanam. Ketika panggilan fungsi program tampak tidak masuk akal, konvensinya — bukan kodenya — adalah tersangka pertama.
+
+```mermaid
+flowchart TD
+    A["3 · Kontak pertama: simpan, lalu lihat"] --> B["5-7 · String, import, simbol"] --> C["8 · Disassembly dan dekompilasi: dua kejujuran"] --> D["9 · Putaran analis"] --> E["10 · Konfirmasi pada program yang tidak diubah"] --> F["14 · Model perilaku, dituliskan"]
+```
 
 ## 3. Kontak pertama: simpan, lalu lihat
 
@@ -193,7 +201,7 @@ Keluaran mentah adalah tumpukan jerami. Langkah analis adalah *mengelompokkan*: 
 - **Alamat, nama host, dan fragmen protokol** memetakan maksud jaringannya — sebagai permukaan untuk dicatat, bukan sebagai tempat untuk dikunjungi; menghubunginya adalah keputusan lingkup, bukan langkah analisis.
 - **Sisa versi dan pembangunan** — banner compiler, string versi library, kadang path mesin pembangunan dalam informasi debug — menanggali dan menyidikjari pembangunan program.
 
-Lalu disiplinnya: **string adalah klaim, bukan kesimpulan.** Program memuat string yang tidak pernah mereka pakai, string yang ditanam sebagai umpan, dan string milik kode library pinjaman yang tidak ada hubungannya dengan tujuan program itu sendiri. Jembatan dari string ke pengetahuan adalah *cross-reference* (rujukan silang, xref): daftar tempat dalam kode yang merujuk string itu. Disassembler membangun indeks ini untuk Anda. Pesan sukses dan gagal sebuah program, diikuti ke satu fungsi yang merujuk keduanya, telah menemukan lebih banyak validator daripada teknik tunggal lain mana pun dalam bab ini. Sebaliknya, string tanpa rujukan silang adalah rumor; catat dan lanjutkan.
+Lalu disiplinnya: **string adalah klaim, bukan kesimpulan.** Program memuat string yang tidak pernah mereka pakai, string yang ditanam sebagai umpan, dan string milik kode library pinjaman yang tidak ada hubungannya dengan tujuan program itu sendiri. Jembatan dari string ke pengetahuan adalah <mark>cross-reference</mark> (rujukan silang, xref): daftar tempat dalam kode yang merujuk string itu. Disassembler membangun indeks ini untuk Anda. Pesan sukses dan gagal sebuah program, diikuti ke satu fungsi yang merujuk keduanya, telah menemukan lebih banyak validator daripada teknik tunggal lain mana pun dalam bab ini. Sebaliknya, string tanpa rujukan silang adalah rumor; catat dan lanjutkan.
 
 Dan ketika hampir tidak ada string sama sekali? Itu juga temuan. Program substansial dengan segelintir string terbaca sedang menyembunyikan teksnya — packed, atau mendekode string-nya saat runtime dari gumpalan terenkode. Catatan Anda harus menyatakan demikian, karena ia mengarahkan ulang seluruh sesi menuju rencana dinamis bongkar-dan-amati.
 
@@ -226,7 +234,8 @@ readelf --dyn-syms sample
 objdump -T sample
 ```
 
-Keduanya mencetak simbol dinamis — nama yang diimpor program (ditandai sebagai tidak terdefinisi, `UND`, karena kodenya tinggal di tempat lain) dan yang diekspornya untuk orang lain. Perintah terkait, `ldd sample`, bertanya kepada loader sistem library mana yang akan dimuat — berguna, tetapi catat dengan jujur bahwa `ldd` bekerja dengan melibatkan loader, jadi pada berkas yang tidak Anda percayai, lebih baik pemeriksa hanya-baca di atas; mereka tidak pernah mengeksekusi apa pun.
+> [!NOTE]
+> Keduanya mencetak simbol dinamis — nama yang diimpor program (ditandai sebagai tidak terdefinisi, `UND`, karena kodenya tinggal di tempat lain) dan yang diekspornya untuk orang lain. Perintah terkait, `ldd sample`, bertanya kepada loader sistem library mana yang akan dimuat — berguna, tetapi catat dengan jujur bahwa `ldd` bekerja dengan melibatkan loader, jadi pada berkas yang tidak Anda percayai, lebih baik pemeriksa hanya-baca di atas; mereka tidak pernah mengeksekusi apa pun.
 
 Dua peringatan menjaga analisis import tetap jujur. Pertama, **import menunjukkan kemampuan, bukan perilaku**: fungsi pinjaman mungkin dipanggil sekali, pada jalur yang tidak pernah Anda picu, atau menjadi bagian library yang ditautkan program karena kebiasaan. Daftar tamu menyatakan siapa yang diundang, bukan siapa yang berdansa. Kedua, **daftar dapat ditipiskan dengan sengaja**: program mungkin mengimpor hampir tidak ada dan menyelesaikan sisanya saat runtime, menurut nama atau bahkan menurut hash nama, tepat agar bagian triase Anda ini kembali kosong. Sedikit import ditambah entropi tinggi ditambah sedikit string adalah siluet packing lagi — tiga sinyal lemah yang, ketika sepakat, menjadi keputusan pengarahan yang kuat.
 
@@ -245,7 +254,8 @@ nm -D sample
 
 `nm` mencantumkan tabel simbol — nama beserta alamat dan jenisnya. `nm -D` mencantumkan hanya simbol dinamis (batas import/export), yang bertahan dari stripping karena loader membutuhkannya. Pada berkas stripped, `nm` biasa menjawab dengan "no symbols", dan jawaban itu sendiri adalah triase: jangkar Anda haruslah string, import, konstanta, dan rujukan silang, dan sesinya akan lebih lambat. Anggarkan untuk itu alih-alih membencinya.
 
-Simbol layak mendapat satu peringatan yang jarang didengar pemula: **nama adalah klaim oleh pembangun, dan pembangun dapat ceroboh atau tidak jujur.** Simbol dapat basi (sisa dari desain lebih awal), menyesatkan (fungsi yang dinamai ulang dengan tergesa), atau, dalam perangkat lunak adversarial, ditanam untuk mengirim Anda dengan percaya diri ke arah yang salah. Pakai nama sebagai jangkar dan hipotesis. Verifikasi yang penting terhadap kode yang dilabelinya. Simbol yang berkata `check_password` di atas fungsi yang tidak pernah membandingkan apa pun telah memberi tahu Anda sesuatu — tentang simbolnya, bukan fungsinya.
+> [!WARNING]
+> Simbol layak mendapat satu peringatan yang jarang didengar pemula: **nama adalah klaim oleh pembangun, dan pembangun dapat ceroboh atau tidak jujur.** Simbol dapat basi (sisa dari desain lebih awal), menyesatkan (fungsi yang dinamai ulang dengan tergesa), atau, dalam perangkat lunak adversarial, ditanam untuk mengirim Anda dengan percaya diri ke arah yang salah. Pakai nama sebagai jangkar dan hipotesis. Verifikasi yang penting terhadap kode yang dilabelinya. Simbol yang berkata `check_password` di atas fungsi yang tidak pernah membandingkan apa pun telah memberi tahu Anda sesuatu — tentang simbolnya, bukan fungsinya.
 
 Konsekuensi praktis dari semua ini: program yang tidak stripped adalah peta dengan nama jalan; yang stripped adalah kota yang sama dengan rambu dibuang. Kotanya tidak berubah. Metode navigasi Anda yang harus berubah.
 
@@ -278,6 +288,11 @@ Masalah sulit disassembler sendiri layak diketahui: byte dalam berkas tidak berl
 
 Biayanya adalah bahwa **dekompilasi adalah tafsiran, dan tafsiran dapat salah.** Nama asli hilang, jadi decompiler menciptakan nama netral. Tipe disimpulkan, dan simpulan yang salah di awal dapat mewarnai semua yang sesudahnya. Operasi disusun ulang, digabung, atau — kasus yang berbahaya — disajikan dengan bersih dan percaya diri dalam bentuk yang tidak pernah dilakukan prosesor. Skill menyatakan aturan tetapnya tanpa melunakkan: *perlakukan keluaran decompiler sebagai hipotesis, bukan sebagai kebenaran dasar.* Baca ia lebih dulu, demi kecepatan dan bentuk. Verifikasi apa pun yang memikul beban — perbandingan yang menjadi tumpuan kesimpulan Anda, transformasi yang bermaksud Anda balik — dalam disassembly, atau terhadap jalannya program secara langsung. Kisah yang dikerjakan dalam §10 bergantung tepat pada hal ini: decompiler menyusun ulang dua operasi, disassembly berkata sebaliknya, dan analis yang memeriksa kedua pandangan menangkapnya di atas kertas alih-alih sesudah berjam-jam pemecahan yang gagal.
 
+```diff
+- Keluaran decompiler sebagai kebenaran dasar
++ Keluaran decompiler sebagai hipotesis, bukan sebagai kebenaran dasar
+```
+
 ### 8.1 Lintasan terpandu atas satu fungsi
 
 Kejujuran abstrak tentang dua pandangan tidak cukup; inilah seperti apa pembacaan pertama satu fungsi sebenarnya, dalam urutan gerak mata analis berpengalaman.
@@ -292,7 +307,8 @@ Kejujuran abstrak tentang dua pandangan tidak cukup; inilah seperti apa pembacaa
 
 **Baru kemudian baca secara linear**, blok demi blok, menamai hal-hal selagi berjalan: variabel ini adalah penghitung loop (ia bertambah, ia dibandingkan terhadap panjang), buffer ini mengakumulasi sesuatu, konstanta ini adalah batas. Menamai ulang dalam basis data analisis selagi pemahaman tumbuh bukanlah kosmetik — ia adalah cara bacaan jam berikutnya menjadi lebih cepat daripada jam ini. Simpan log penamaan dengan bukti untuk setiap penamaan ulang yang signifikan, karena tebakan awal yang percaya diri ("ini pasti kuncinya") diam-diam menjadi fakta palsu bagi setiap pembaca berikutnya, termasuk Anda.
 
-**Berhenti sesuai jadwal.** Ketika kotak waktu berakhir, tulis tiga baris: apa yang tampaknya dilakukan fungsi, bukti apa yang menopangnya, dan uji termurah yang akan mengonfirmasi atau menyangkalnya. Lalu berpindah. Fungsi yang setengah terbaca dengan catatan jujur adalah aset; fungsi yang setengah terbaca dengan label percaya diri yang salah adalah perangkap yang Anda bangun untuk diri sendiri.
+> [!TIP]
+> **Berhenti sesuai jadwal.** Ketika kotak waktu berakhir, tulis tiga baris: apa yang tampaknya dilakukan fungsi, bukti apa yang menopangnya, dan uji termurah yang akan mengonfirmasi atau menyangkalnya. Lalu berpindah. Fungsi yang setengah terbaca dengan catatan jujur adalah aset; fungsi yang setengah terbaca dengan label percaya diri yang salah adalah perangkap yang Anda bangun untuk diri sendiri.
 
 ### 8.2 Konstanta dan tabel: sidik jari program
 
@@ -344,7 +360,8 @@ Contoh yang dikerjakan skill adalah program latihan kecil jenis klasik: ia memin
 
 **Laporkan.** Temuan ditulis sebagai Bukti → Temuan → Jalan: alamat dan trace perbandingan (bukti), aturan serial (temuan), langkah-langkah di atas (jalan), dengan hal tak diketahui dinyatakan — fungsi program lainnya berada di luar lingkup dan dinamai sebagai belum diperiksa.
 
-Dua pelajaran adalah alasan contoh ini diajarkan. Pertama, **jawaban datang dari membalik transformasi, bukan dari menambal perbandingan.** Mengubah program agar mencetak "sukses" untuk masukan apa pun akan memakan semenit dan menghasilkan jalannya program yang lulus dan nol pemahaman — dan laporannya akan menjadi fiksi. Penambalan punya kegunaan eksperimental yang sah, pada salinan, didokumentasikan byte demi byte; sebagai pengganti model ia adalah penipuan terhadap diri Anda di masa depan. Kedua, **setiap verifikasi berjalan terhadap program yang tidak diubah.** Hasil yang hanya bekerja pada salinan Anda yang diubah membuktikan sesuatu tentang salinan Anda. Target adalah yang asli; yang asli adalah satu-satunya hakim yang vonisnya berarti.
+> [!IMPORTANT]
+> Dua pelajaran adalah alasan contoh ini diajarkan. Pertama, **jawaban datang dari membalik transformasi, bukan dari menambal perbandingan.** Mengubah program agar mencetak "sukses" untuk masukan apa pun akan memakan semenit dan menghasilkan jalannya program yang lulus dan nol pemahaman — dan laporannya akan menjadi fiksi. Penambalan punya kegunaan eksperimental yang sah, pada salinan, didokumentasikan byte demi byte; sebagai pengganti model ia adalah penipuan terhadap diri Anda di masa depan. Kedua, **setiap verifikasi berjalan terhadap program yang tidak diubah.** Hasil yang hanya bekerja pada salinan Anda yang diubah membuktikan sesuatu tentang salinan Anda. Target adalah yang asli; yang asli adalah satu-satunya hakim yang vonisnya berarti.
 
 Bandingkan, secara singkat, sepupu packed kisah ini, yang juga disusuri skill: triase mengembalikan wilayah yang dapat dieksekusi yang kecil, satu section dengan entropi nyaris maksimal, tiga import, dan hampir tanpa string. Hipotesis pertama putaran berbeda — *program asli ada di dalam, dan ia akan membuka dirinya* — jadi rencananya berubah: jalankan ia dalam sandbox, break pada momen stub pembongkar selesai dan kendali beralih ke kode yang baru ditulis, dump program dari memori pada momen itu, dan mulai ulang triase biasa pada dump. Putaran yang sama, disiplin yang sama, langkah pertama berbeda — dipilih oleh bukti, bukan oleh kebiasaan.
 

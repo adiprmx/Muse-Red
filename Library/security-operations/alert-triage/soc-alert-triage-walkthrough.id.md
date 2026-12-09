@@ -1,7 +1,7 @@
 # Menelusuri Triase Alert SOC: Dari Antrean Bising Menjadi Keputusan yang Bisa Dipertahankan
 
 *Anda di sini: Library ▸ Operasi Keamanan ▸ Triase Alert — naik ke [indeks Triase Alert](README.id.md) · [cabang Operasi Keamanan](../README.id.md) · [pintu depan Library](../../README.id.md)*
-**Tingkat: Mendalami** — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
+**Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
 Pusat operasi keamanan — SOC, security operations centre — adalah tim yang mengawasi sistem sebuah organisasi
 sepanjang waktu dan menjawab satu pertanyaan yang terus berulang: sesuatu baru saja memicu peringatan, jadi apa
@@ -9,7 +9,11 @@ yang kita lakukan terhadapnya? Bab ini menuntun Anda menelusuri pekerjaan itu da
 berpikir. Anda akan belajar apa sebenarnya sebuah alert itu, urutan pertanyaan yang diajukan analis yang baik
 terhadapnya, dan bagaimana dua alert yang sangat berbeda — satu serangan nyata, satu alarm palsu yang tidak
 berbahaya — masing-masing mencapai akhir yang jujur dan terdokumentasi. Perkakasnya kurang penting daripada yang
-mungkin Anda kira. Urutan penalarannya itulah pekerjaannya. **Sebelum mulai:** Baca dulu fondasi batangnya —
+mungkin Anda kira.
+
+> Urutan penalarannya itulah pekerjaannya.
+
+**Sebelum mulai:** Baca dulu fondasi batangnya —
 [jaringan, sistem, dan identitas](../../02-foundations-networks-systems-and-identity.id.md) dan [cara kerja
 keamanan dibingkai](../../03-foundations-how-security-work-is-framed.id.md), dengan [cara kerja
 web](../../01-foundations-how-the-web-works.id.md) sebagai latar. Dua gagasan fondasi menopang bab ini: pertama,
@@ -33,7 +37,7 @@ kamu melihat perilaku ini, ia layak mendapat perhatian manusia." Sebuah deteksi 
 masuk log yang diikuti keberhasilan, atau program yang berperilaku seperti perkakas pencuri kredensial, atau
 administrator awan yang membuat kunci akses baru pada jam yang tidak biasa. Deteksi ditulis dengan harapan bahwa
 perilaku yang digambarkannya langka, penting, dan biasanya jahat. Harapan adalah kata yang tepat — deteksi adalah
-klaim tentang dunia, ditulis di muka, oleh seseorang yang tidak bisa melihat lingkungan Anda persisnya. **Alert**
+klaim tentang dunia, ditulis di muka, oleh seseorang yang tidak bisa melihat lingkungan Anda persisnya. <mark>Alert</mark>
 adalah apa yang terjadi bila kenyataan cocok dengan sebuah deteksi. Satu pemberitahuan mendarat di antrean,
 berkata: polanya menyala, inilah peristiwa yang cocok, inilah pengguna dan host yang terlibat. Hanya itulah alert.
 Ia bukan vonis bahwa serangan terjadi. Ia bahkan bukan bukti bahwa aturannya benar. Skill sumber menyatakan
@@ -49,7 +53,7 @@ gagal pada yang pertama sekali — aturannya cocok dengan hal yang salah sama se
 pernah muncul. Menjaga pertanyaan-pertanyaan itu terpisah, dan menjawabnya berurutan, adalah keseluruhan keahlian
 ini dalam bentuk mini. Apa yang bukan triase sama pentingnya. Triase bukan investigasi penuh, bukan pemberantasan,
 dan bukan vonis tentang siapa yang menyerang Anda. Triase menentukan lingkup dan mengarahkan. Produknya adalah
-**disposisi** — vonis tercatat atas sebuah kasus — beserta penilaian keparahan, jejak bukti yang terdokumentasi,
+<mark>disposisi</mark> — vonis tercatat atas sebuah kasus — beserta penilaian keparahan, jejak bukti yang terdokumentasi,
 dan lalu satu dari tiga akhir: penutupan, tindakan penalaan (tuning), atau eskalasi bersih kepada seseorang yang
 tahap berikutnya adalah pekerjaannya. Sumber daya analis yang paling langka adalah perhatian, dan triase yang baik
 melindunginya: setiap petunjuk palsu yang dikerjakan panjang lebar adalah waktu yang diambil dari yang nyata.
@@ -97,12 +101,22 @@ adalah positif sejati jinak, bukan positif palsu; aturan yang cocok dengan rangk
 yang tidak berhubungan adalah positif palsu, bukan jinak, karena perilaku targetnya tidak pernah terjadi; dan
 serangan brute-force di mana setiap percobaan gagal adalah positif sejati — serangan yang gagal — karena
 keberhasilan adalah faktor keparahan, bukan ujian apakah perilaku itu terjadi.
+
+```diff
+- pindaian kerentanan yang disetujui yang menyalakan aturan dengan benar adalah positif palsu
++ pindaian kerentanan yang disetujui yang menyalakan aturan dengan benar adalah positif sejati jinak, bukan positif palsu
+```
+
 ## Sebelum sif: mandat analis
 
 Sama seperti recon dimulai dengan dokumen lingkup, triase dimulai dengan mandat: pernyataan tertulis tentang antrean
 mana yang boleh dikerjakan analis, tindakan mana yang boleh mereka ambil sendiri, dan mana yang selalu butuh
-pemberi persetujuan bernama. Pekerjaan di luar mandat bukanlah inisiatif; skill itu menyebutnya risiko yang tidak
-tercatat. Sebelum sif, analis harus tahu: antrean, penyewa (tenant), dan keparahan mana yang menjadi milik mereka;
+pemberi persetujuan bernama.
+
+> [!CAUTION]
+> **Gerbangnya:** Pekerjaan di luar mandat bukanlah inisiatif; skill itu menyebutnya risiko yang tidak tercatat.
+
+Sebelum sif, analis harus tahu: antrean, penyewa (tenant), dan keparahan mana yang menjadi milik mereka;
 bagaimana alert diklaim, karena mengklaim menjadikan Anda pemiliknya sampai serah terima; disposisi dan keparahan
 mana yang boleh mereka tutup tanpa tinjauan — analis tingkat pertama yang menutup positif sejati berkeparahan
 tinggi sendirian adalah kegagalan pengendalian; tingkat, tim, dan jalur siaga mana yang boleh mereka eskalasikan
@@ -146,6 +160,11 @@ petanya, sebelum kita menelusurinya perlahan:
 
 Kini penelusuran lambatnya, fase demi fase — lalu dua alert utuh, dikerjakan dari ujung ke ujung, agar Anda bisa
 menyaksikan fase-fase itu bernapas.
+```mermaid
+flowchart TD
+    A["1 · Penerimaan dan klaim"] --> B["2 · Pemeriksaan fidelitas"] --> C["3 · Perakitan konteks"] --> D["4 · Penilaian keparahan"] --> E["5 · Disposisi"] --> F{"6 · Eskalasi atau penutupan"} --> G["7 · Dokumentasi"] --> H["8 · Umpan balik ke penalaan"]
+```
+
 ## Fase 1: penerimaan dan klaim — lihat antreannya sebelum alertnya
 
 Langkah pertama mengejutkan pemula: jangan buka alert dulu. Pindai seluruh antrean lebih dulu. Cari ledakan — banyak alert
@@ -222,11 +241,12 @@ pertama dan terakhir terlihat. Intelijen menggambarkan indikatornya, bukan kasus
 infrastruktur bersama mencemarinya, dan reputasi bersih tidak pernah membersihkan perilaku yang Anda amati
 langsung sebagai jahat.
 
-Catat segalanya — termasuk pencarian yang tidak mengembalikan apa pun, yang kehabisan waktu, dan pengayaan otomatis
-yang Anda periksa dan temukan salah. Celah yang tercatat adalah bukti; celah yang dilewati diam-diam menjadi asumsi
-palsu analis berikutnya. Dan batasi waktu pekerjaannya: tetapkan batas kerja setempat per keparahan, dan bila kotak
-itu berakhir, putuskan berdasarkan apa yang ada atau eskalasikan sebagai tidak ditentukan. Kasus berdampak rendah
-yang ditutup terlambat dengan konteks sempurna lebih buruk daripada penutupan yang segera dan terbukti memadai. ##
+> [!TIP]
+> Catat segalanya — termasuk pencarian yang tidak mengembalikan apa pun, yang kehabisan waktu, dan pengayaan otomatis
+> yang Anda periksa dan temukan salah. Celah yang tercatat adalah bukti; celah yang dilewati diam-diam menjadi asumsi
+> palsu analis berikutnya. Dan batasi waktu pekerjaannya: tetapkan batas kerja setempat per keparahan, dan bila kotak
+> itu berakhir, putuskan berdasarkan apa yang ada atau eskalasikan sebagai tidak ditentukan. Kasus berdampak rendah
+> yang ditutup terlambat dengan konteks sempurna lebih buruk daripada penutupan yang segera dan terbukti memadai. ##
 ## Daftar periksa pertanyaan pertama: satu untuk setiap keluarga alert
 
 Fase 3 memberi tahu konteks apa yang dihimpun.
@@ -353,21 +373,22 @@ keadaan konfirmasi. Eskalasi terlambat yang menyembunyikan jam yang mungkin berj
 serius.
 ## Fase 5: disposisi — uji kedua cerita, lalu berkomitmenlah
 
-Kini vonisnya, dipilih dengan sengaja. Uji
-penjelasan jinak secara eksplisit: apakah penjelasan berizin dan diharapkan menjelaskan semua bukti — setiap
-bidang, setiap waktu, setiap tindakan lanjutan — atau hanya bagian yang nyaman? Lalu uji penjelasan jahat secara
-eksplisit: apa yang akan diberikan aktivitas ini kepada penyerang, dan apakah ada bagiannya yang tidak dijelaskan
-cerita jinak? Jika tidak satu pun cerita menjelaskan buktinya, disposisinya tidak ditentukan. Jangan merata-ratakan
-keduanya menjadi penutupan. Tidak ditentukan bukanlah keadaan gagal; ia adalah yang jujur, dan ia punya jalan
-keluar yang terdefinisi — eskalasikan, tahan dengan waktu tinjau, atau catat celah pencatatan — yang dibahas fase
-berikutnya. Catat disposisi beserta rujukan bukti yang menopangnya, di dalam kasus, sebelum tindakan penutupan atau
-eskalasi apa pun. Urutannya penting: vonis dan dasarnya tercatat selagi mereka masih menjadi alasan atas apa yang
-terjadi berikutnya, bukan direkonstruksi sesudahnya untuk membenarkannya. Dua aturan sikap melindungi fase ini.
-Jinak juga butuh bukti: menutup sebagai jinak mensyaratkan bukti yang membuatnya jinak — catatan perubahan, jadwal
-pindaian, konfirmasi pemilik — bukan sekadar ketiadaan bukti bahwa ia jahat. Ketiadaan bukti bukanlah bukti
-ketiadaan, dan antrean yang melupakan ini pada akhirnya akan menutup insiden nyata dengan senyap. Dan bacalah bukti
-sebelum label bila perkakas memungkinkan: lihat bidang mentah sebelum keparahan utama menjangkar penilaian Anda,
-karena menjangkar pada cerita pertama adalah moda kegagalan yang dibangun untuk dilawan oleh seluruh fase ini. ##
+> [!WARNING]
+> Kini vonisnya, dipilih dengan sengaja. Uji
+> penjelasan jinak secara eksplisit: apakah penjelasan berizin dan diharapkan menjelaskan semua bukti — setiap
+> bidang, setiap waktu, setiap tindakan lanjutan — atau hanya bagian yang nyaman? Lalu uji penjelasan jahat secara
+> eksplisit: apa yang akan diberikan aktivitas ini kepada penyerang, dan apakah ada bagiannya yang tidak dijelaskan
+> cerita jinak? Jika tidak satu pun cerita menjelaskan buktinya, disposisinya tidak ditentukan. Jangan merata-ratakan
+> keduanya menjadi penutupan. Tidak ditentukan bukanlah keadaan gagal; ia adalah yang jujur, dan ia punya jalan
+> keluar yang terdefinisi — eskalasikan, tahan dengan waktu tinjau, atau catat celah pencatatan — yang dibahas fase
+> berikutnya. Catat disposisi beserta rujukan bukti yang menopangnya, di dalam kasus, sebelum tindakan penutupan atau
+> eskalasi apa pun. Urutannya penting: vonis dan dasarnya tercatat selagi mereka masih menjadi alasan atas apa yang
+> terjadi berikutnya, bukan direkonstruksi sesudahnya untuk membenarkannya. Dua aturan sikap melindungi fase ini.
+> Jinak juga butuh bukti: menutup sebagai jinak mensyaratkan bukti yang membuatnya jinak — catatan perubahan, jadwal
+> pindaian, konfirmasi pemilik — bukan sekadar ketiadaan bukti bahwa ia jahat. Ketiadaan bukti bukanlah bukti
+> ketiadaan, dan antrean yang melupakan ini pada akhirnya akan menutup insiden nyata dengan senyap. Dan bacalah bukti
+> sebelum label bila perkakas memungkinkan: lihat bidang mentah sebelum keparahan utama menjangkar penilaian Anda,
+> karena menjangkar pada cerita pertama adalah moda kegagalan yang dibangun untuk dilawan oleh seluruh fase ini. ##
 ## Fase 6: eskalasi atau penutupan — pemilik bernama, atau catatan lengkap
 
 Jalan keluarnya, menurut disposisi. Positif sejati pada atau di atas ambang setempat dieskalasikan — menggunakan

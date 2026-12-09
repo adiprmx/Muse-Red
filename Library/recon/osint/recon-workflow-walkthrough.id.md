@@ -1,7 +1,7 @@
 # Menelusuri Alur Kerja Rekonaisans: Dari Satu Pertanyaan Menjadi Bukti
 
 *Anda di sini: Library ▸ Rekonaisans ▸ OSINT — naik ke [indeks OSINT](README.id.md) · [cabang Recon](../README.id.md) · [pintu depan Library](../../README.id.md)*
-**Tingkat: Mendalami** — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
+**Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
 Rekonaisans — disingkat recon — adalah pekerjaan cermat mempelajari apa yang ditunjukkan sebuah organisasi
 kepada dunia luar, sebelum siapa pun mencoba menguji, membela, atau mengubah apa pun. Bab ini menuntun Anda
@@ -27,8 +27,12 @@ perkakas pendampingnya untuk empat perkakas yang disebut di bawah.
 ## Di mana posisi Anda saat recon dimulai
 
 Bayangkan awal sebuah penugasan yang berizin. Seorang klien — katakanlah orang yang bertanggung jawab atas
-keamanan sebuah organisasi — telah menandatangani perjanjian untuk sebuah asesmen keamanan. Perjanjian itu
-bukan hiasan. Itulah alasan Anda boleh melihat-lihat sama sekali. Sebelum perkakas apa pun berjalan, sebelum
+keamanan sebuah organisasi — telah menandatangani perjanjian untuk sebuah asesmen keamanan.
+
+> [!CAUTION]
+> **Gerbangnya:** Perjanjian itu bukan hiasan. Itulah alasan Anda boleh melihat-lihat sama sekali.
+
+Sebelum perkakas apa pun berjalan, sebelum
 pencarian apa pun diketik, ada selembar dokumen, atau padanan digitalnya, yang menjawab segelintir pertanyaan
 sederhana:
 
@@ -99,8 +103,10 @@ terhitung baik. Maka Fase 0 metodologi melakukan pekerjaan yang tidak glamor tet
 5. Tuliskan otorisasi dan lingkupnya secara lengkap.
 6. Tetapkan titik tinjau dan kondisi berhenti.
 
-Barulah perencanaan dimulai. Jika Anda mengingat satu kalimat dari bab ini, jadikanlah kalimat ini: mulailah
-dari keputusan yang harus ditopang oleh pengumpulan, bukan dari perkakas yang kebetulan terpasang.
+Barulah perencanaan dimulai. Jika Anda mengingat satu kalimat dari bab ini, jadikanlah kalimat ini:
+
+> mulailah
+> dari keputusan yang harus ditopang oleh pengumpulan, bukan dari perkakas yang kebetulan terpasang.
 
 ## Merencanakan pengumpulan sebelum mengumpulkan apa pun
 
@@ -169,7 +175,7 @@ lingkup dengan asumsi.
 
 ## Benih: himpunan awal kecil yang terverifikasi
 
-Setiap pengumpulan berawal dari benih. Benih adalah entitas awal yang Anda yakini: domain akar, nama resmi
+Setiap pengumpulan berawal dari benih. <mark>Benih</mark> adalah entitas awal yang Anda yakini: domain akar, nama resmi
 perusahaan, nama merek, domain email yang dikenal. Fase 0 alur kerja perkakas melakukan tiga hal terhadap
 benih, berurutan: mendaftarnya; menandai masing-masing sebagai di dalam lingkup, di luar lingkup, atau tidak
 diketahui; dan menolak menanyakan benih yang tidak diketahui. Mengapa menolak? Bukankah satu pencarian cepat
@@ -183,6 +189,11 @@ penting. Bekerja kebutuhan demi kebutuhan membuat setiap catatan terikat pada pe
 pengumpulannya. Bekerja sumber demi sumber — jalankan perkakas ini atas segalanya, lalu perkakas itu atas
 segalanya — menghasilkan tumpukan yang terorganisasi menurut perkakas, dan tak seorang pun bisa kemudian
 mengatakan tumpukan mana menjawab apa.
+
+```mermaid
+flowchart TD
+    A["Fase 0 · Kebutuhan dan otorisasi"] --> B["Rencanakan pengumpulan"] --> C["Verifikasi benih"] --> D["Lintasan pertama · theHarvester dan SpiderFoot, pasif saja"] --> E["Gabung, deduplikasi, beri tag"] --> F["Lintasan kedua · pengayaan recon-ng"] --> G["Lintasan ketiga · hubungan Maltego"] --> H["Verifikasi, analisis, laporan"]
+```
 
 ## Lintasan pertama: perluasan benih pasif dengan dua perkakas
 
@@ -224,9 +235,10 @@ domainnya masih butuh konfirmasi dari sumber lain.
 - Perlakukan nama karyawan yang kembali sebagai petunjuk untuk analisis berbasis peran — memahami bentuk
 organisasi — bukan lisensi untuk memprofilkan orang-orang itu melampaui keperluan penugasan.
 
-Satu peringatan lagi yang ditekankan skill itu: sumber mesin pencari berubah tanpa pemberitahuan. Sumber yang
-bulan lalu mengembalikan hasil kaya bisa jadi hari ini tidak mengembalikan apa pun. Ketiadaan itu tidak
-membuktikan apa pun. Tuliskan ia sebagai hasil kosong, bukan sebagai kesimpulan.
+> [!WARNING]
+> Satu peringatan lagi yang ditekankan skill itu: sumber mesin pencari berubah tanpa pemberitahuan. Sumber yang
+> bulan lalu mengembalikan hasil kaya bisa jadi hari ini tidak mengembalikan apa pun. Ketiadaan itu tidak
+> membuktikan apa pun. Tuliskan ia sebagai hasil kosong, bukan sebagai kesimpulan.
 
 ### Langkah 2: jalankan SpiderFoot dalam mode pasif pada benih yang sama
 
@@ -276,7 +288,7 @@ memilih pemenang.
 5. **Karantina.** Sisihkan catatan apa pun yang gagal pemeriksaan asal-usul atau legalitas, agar ia tidak
 bocor ke dalam analisis selagi statusnya belum selesai.
 
-Dan melalui semua itu, asal-usul — provenance. Asal-usul berarti catatan tentang dari mana sebuah butir
+Dan melalui semua itu, asal-usul — provenance. <mark>Asal-usul</mark> berarti catatan tentang dari mana sebuah butir
 berasal: sumber, kueri, cap waktu, pengumpul, dan peringkat untuk sumbernya. Lampirkan pada saat penangkapan,
 pada momennya, untuk setiap butir. Mengapa begitu ngotot? Karena asal-usul yang dilampirkan belakangan, dari
 ingatan, tidak bisa diandalkan — skill metodologi mengatakannya hampir dengan kata-kata itu. Seminggu dari
@@ -436,12 +448,13 @@ kontradiksinya dicatat. Metodologi menilai keyakinan dengan kata-kata:
 | Rendah | Sumber tunggal atau simpulan tidak langsung | "Keyakinan rendah; perlakukan sebagai petunjuk…" |
 | Tidak diketahui | Tidak bisa dinilai secara jujur | "Kami tidak bisa menilai…" |
 
-Jangan pernah menaikkan keyakinan agar laporan terdengar lebih kuat. Kalimat itu ada di skill metodologi, dan
-ia adalah pusat etis seluruh alur kerja. Pernyataan berkeyakinan rendah yang jujur lebih berharga daripada
-klaim tegas yang runtuh pada pertanyaan pertama klien. **Turunkan atau buang apa yang tidak bisa diverifikasi
-— dan catat penurunannya.** Petunjuk yang dibuang masuk ke keterbatasan laporan, beserta pencarian yang
-dijalankan. Klaim ketiadaan harus menyebut pencariannya: "tidak ditemukan" menyatakan sumber mana yang
-diperiksa, dan kapan.
+> [!IMPORTANT]
+> Jangan pernah menaikkan keyakinan agar laporan terdengar lebih kuat. Kalimat itu ada di skill metodologi, dan
+> ia adalah pusat etis seluruh alur kerja. Pernyataan berkeyakinan rendah yang jujur lebih berharga daripada
+> klaim tegas yang runtuh pada pertanyaan pertama klien. **Turunkan atau buang apa yang tidak bisa diverifikasi
+> — dan catat penurunannya.** Petunjuk yang dibuang masuk ke keterbatasan laporan, beserta pencarian yang
+> dijalankan. Klaim ketiadaan harus menyebut pencariannya: "tidak ditemukan" menyatakan sumber mana yang
+> diperiksa, dan kapan.
 
 ### Latihan berpikir singkat: saksikan sebuah pertanyaan berevolusi
 
@@ -496,6 +509,11 @@ Bacalah kekeliruan volume dua kali. "SpiderFoot menemukan 400 peristiwa" bukanla
 terkini mengekspos halaman login lama, diperkuat oleh dua sumber" adalah temuan. Kalimat pertama melaporkan
 bahwa sebuah perkakas berjalan. Kalimat kedua menjawab sebuah pertanyaan, pada keyakinan yang dinilai, dalam
 bentuk yang bisa disandari sebuah keputusan.
+
+```diff
+- "SpiderFoot menemukan 400 peristiwa" bukanlah temuan.
++ "Dua belas subdomain terkini mengekspos halaman login lama, diperkuat oleh dua sumber" adalah temuan.
+```
 
 ## Mencatat temuan: Bukti → Temuan → Jalur
 

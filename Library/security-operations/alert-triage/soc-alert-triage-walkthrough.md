@@ -1,14 +1,18 @@
 # Walking Through SOC Alert Triage: From a Noisy Queue to a Defensible Decision
 
 *You are here: Library ▸ Security Operations ▸ Alert Triage — up to the [Alert Triage index](README.md) · [Security Operations branch](../README.md) · [Library front door](../../README.md)*
-**Level: Going deeper** — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
+**Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
 A security operations centre — a SOC, pronounced "sock" — is the team that watches an organisation's systems
 around the clock and answers one recurring question: something just triggered a warning, so what do we do
 about it? This chapter walks you through that work end to end, at thinking pace. You will learn what an alert
 actually is, the order in which a good analyst asks questions about it, and how two very different alerts —
 one real attack, one innocent false alarm — each reach an honest, documented ending. The tools matter less
-than you might expect. The reasoning order is the job. **Before you start:** Read the trunk foundations first
+than you might expect.
+
+> The reasoning order is the job.
+
+**Before you start:** Read the trunk foundations first
 — [networks, systems and identity](../../02-foundations-networks-systems-and-identity.md) and [how security
 work is framed](../../03-foundations-how-security-work-is-framed.md), with [how the web
 works](../../01-foundations-how-the-web-works.md) as background. Two foundation ideas carry this chapter:
@@ -34,7 +38,7 @@ you see this behaviour, it deserves a human's attention." A detection might watc
 followed by a success, or for a program behaving the way credential-stealing tools behave, or for a cloud
 administrator creating a new access key at an unusual hour. Detections are written in the hope that the
 behaviour they describe is rare, important, and usually malicious. Hope is the right word — a detection is a
-claim about the world, written in advance, by someone who could not see your exact environment. **An alert**
+claim about the world, written in advance, by someone who could not see your exact environment. An <mark>alert</mark>
 is what happens when reality matches a detection. One notification lands in a queue, saying: the pattern
 fired, here are the events that matched, here are the user and host involved. That is all an alert is. It is
 not a verdict that an attack happened. It is not proof that the rule was even right. The source skill states
@@ -49,7 +53,7 @@ two and fail the third — the activity happened exactly as described, but it wa
 doing authorised work. An alert can fail the very first — the rule matched the wrong thing entirely — and then
 the other three never arise. Keeping the questions separate, and answering them in order, is the whole craft
 in miniature. What triage is not matters just as much. Triage is not a full investigation, not an eradication,
-and not a verdict on who attacked you. Triage scopes and routes. Its product is a **disposition** — a recorded
+and not a verdict on who attacked you. Triage scopes and routes. Its product is a <mark>disposition</mark> — a recorded
 verdict on the case — plus a severity judgement, a documented evidence trail, and then one of three endings: a
 closure, a tuning action, or a clean escalation to someone whose job the next stage is. The analyst's scarcest
 resource is attention, and good triage protects it: every false lead worked at length is time taken from a
@@ -94,11 +98,21 @@ approved vulnerability scan that fires a rule correctly is a benign true positiv
 rule that matched a harmless string inside an unrelated address is a false positive, not benign, because the
 target behaviour never happened; and a brute-force attack where every attempt failed is a true positive — a
 failed attack — because success is a severity factor, not the test of whether the behaviour occurred.
+
+```diff
+- an approved vulnerability scan that fires a rule correctly is a false positive
++ an approved vulnerability scan that fires a rule correctly is a benign true positive, not a false positive
+```
+
 ## Before the shift: the analyst's mandate
 
 Just as recon begins with a scope document, triage begins with a mandate: the written statement of which
-queues the analyst may work, which actions they may take alone, and which always need a named approver. Work
-outside the mandate is not initiative; the skill calls it unrecorded risk. Before a shift, an analyst should
+queues the analyst may work, which actions they may take alone, and which always need a named approver.
+
+> [!CAUTION]
+> **The gate:** Work outside the mandate is not initiative; the skill calls it unrecorded risk.
+
+Before a shift, an analyst should
 know: which queues, tenants, and severities are theirs; how an alert is claimed, since claiming makes you its
 owner until handover; which dispositions and severities they may close without review — a first-tier analyst
 closing a high-severity true positive alone is a control failure; which tiers, teams, and on-call paths they
@@ -143,6 +157,11 @@ per case and per rule. Here is the map, before we walk it slowly:
 
 Now the slow walk, phase by phase — and then two full alerts, worked end to end, so you can watch the phases
 breathe.
+```mermaid
+flowchart TD
+    A["1 · Intake and claim"] --> B["2 · Fidelity check"] --> C["3 · Context assembly"] --> D["4 · Severity judgement"] --> E["5 · Disposition"] --> F{"6 · Escalate or close"} --> G["7 · Documentation"] --> H["8 · Feedback into tuning"]
+```
+
 ## Phase 1: intake and claim — look at the queue before the alert
 
 The first move surprises beginners: do not open an alert yet. Scan the whole queue first. Look for bursts —
@@ -220,11 +239,12 @@ and last-seen dates. Intelligence describes the indicator, not your case. Reputa
 infrastructure pollutes it, and a clean reputation never clears behaviour you have directly observed to
 be malicious.
 
-Record everything — including the lookups that returned nothing, the ones that timed out, and the automated
-enrichment you spot-checked and found wrong. A gap recorded is evidence; a gap silently skipped becomes the
-next analyst's false assumption. And time-box the work: set a local working limit per severity, and when the
-box expires, decide on what exists or escalate as undetermined. A low-impact case closed late with perfect
-context is worse than a prompt, adequately evidenced closure.
+> [!TIP]
+> Record everything — including the lookups that returned nothing, the ones that timed out, and the automated
+> enrichment you spot-checked and found wrong. A gap recorded is evidence; a gap silently skipped becomes the
+> next analyst's false assumption. And time-box the work: set a local working limit per severity, and when the
+> box expires, decide on what exists or escalate as undetermined. A low-impact case closed late with perfect
+> context is worse than a prompt, adequately evidenced closure.
 
 ## The first-questions checklists: one per alert family
 
@@ -352,21 +372,22 @@ escalation that hides a possible clock is a serious triage failure.
 
 ## Phase 5: disposition — test both stories, then commit
 
-Now the verdict, chosen deliberately. Test the benign explanation explicitly: does an authorised, expected
-explanation account for all of the evidence — every field, every timing, every follow-on action — or only the
-convenient parts? Then test the malicious explanation explicitly: what would this activity give an adversary,
-and is any part of it unexplained by the benign story? If neither story accounts for the evidence, the
-disposition is undetermined. Do not average the two into a closure. Undetermined is not a failure state; it is
-the honest one, and it has defined exits — escalate, hold with a review time, or record a logging gap — which
-the next phase covers. Record the disposition with the evidence references that support it, in the case,
-before any closure or escalation action. The order matters: the verdict and its grounds go on record while
-they are still the reason for what happens next, not reconstructed afterwards to justify it. Two stance rules
-protect this phase. Benign needs proof too: closing as benign requires the evidence that makes it benign — the
-change record, the scan schedule, the owner confirmation — not merely the absence of evidence that it is
-malicious. Absence of evidence is not evidence of absence, and a queue that forgets this will eventually close
-a real incident quietly. And read evidence before labels wherever the tooling allows: look at the raw fields
-before the headline severity anchors your judgement, because anchoring on the first story is the failure mode
-this entire phase is built to resist.
+> [!WARNING]
+> Now the verdict, chosen deliberately. Test the benign explanation explicitly: does an authorised, expected
+> explanation account for all of the evidence — every field, every timing, every follow-on action — or only the
+> convenient parts? Then test the malicious explanation explicitly: what would this activity give an adversary,
+> and is any part of it unexplained by the benign story? If neither story accounts for the evidence, the
+> disposition is undetermined. Do not average the two into a closure. Undetermined is not a failure state; it is
+> the honest one, and it has defined exits — escalate, hold with a review time, or record a logging gap — which
+> the next phase covers. Record the disposition with the evidence references that support it, in the case,
+> before any closure or escalation action. The order matters: the verdict and its grounds go on record while
+> they are still the reason for what happens next, not reconstructed afterwards to justify it. Two stance rules
+> protect this phase. Benign needs proof too: closing as benign requires the evidence that makes it benign — the
+> change record, the scan schedule, the owner confirmation — not merely the absence of evidence that it is
+> malicious. Absence of evidence is not evidence of absence, and a queue that forgets this will eventually close
+> a real incident quietly. And read evidence before labels wherever the tooling allows: look at the raw fields
+> before the headline severity anchors your judgement, because anchoring on the first story is the failure mode
+> this entire phase is built to resist.
 
 ## Phase 6: escalation or closure — a named owner, or a complete record
 

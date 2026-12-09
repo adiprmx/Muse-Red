@@ -1,11 +1,14 @@
 # JWT, Langkah demi Langkah: Memahami dan Menguji JSON Web Token
 
 *Anda di sini: Library ▸ Autentikasi & Identitas ▸ Token & Sesi — naik ke [indeks Token & Sesi](README.id.md) · [cabang Auth](../README.id.md) · [pintu depan Library](../../README.id.md)*
-**Tingkat: Mendalami** — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
+**Tingkat:** <kbd>Mendalami</kbd> — mengasumsikan fondasi batang (bab Library 01–03); setiap istilah baru tetap dijelaskan saat pertama kali dipakai.
 
-Dari fondasi Anda mengetahui bentuk dasar web modern: peramban atau aplikasi mengirim permintaan, dan server menjawabnya. Satu ide dari batang membawa seluruh bab ini: HTTP, protokol yang dilalui permintaan-permintaan itu, tidak memiliki ingatan. Setiap permintaan tiba sendirian, dan server, dengan sendirinya, tidak tahu bahwa permintaan ini berasal dari orang yang sama yang masuk satu menit lalu. Jadi aplikasi memberikan kepada pengunjung sebuah *token* — sepotong kecil teks yang dihadirkan aplikasi pengunjung bersama setiap permintaan, seperti Anda menunjukkan gelang setiap kali masuk kembali ke sebuah tempat alih-alih membeli tiket lagi. Format token yang paling umum di web modern adalah JSON Web Token, JWT. Bab ini membongkar satu token asli, perlahan dan dengan tangan, hingga Anda dapat melihat persis apa yang diklaimnya dan apa yang membuktikan klaim-klaim itu; lalu ia berjalan, kisah demi kisah, melalui cara-cara klasik sistem nyata gagal memeriksa bukti itu — dan berakhir di sisi pembela, menunjukkan bagaimana setiap kegagalan dicegah dan dideteksi.
+Dari fondasi Anda mengetahui bentuk dasar web modern: peramban atau aplikasi mengirim permintaan, dan server menjawabnya. Satu ide dari batang membawa seluruh bab ini: HTTP, protokol yang dilalui permintaan-permintaan itu, tidak memiliki ingatan. Setiap permintaan tiba sendirian, dan server, dengan sendirinya, tidak tahu bahwa permintaan ini berasal dari orang yang sama yang masuk satu menit lalu. Jadi aplikasi memberikan kepada pengunjung sebuah <mark>token</mark> — sepotong kecil teks yang dihadirkan aplikasi pengunjung bersama setiap permintaan, seperti Anda menunjukkan gelang setiap kali masuk kembali ke sebuah tempat alih-alih membeli tiket lagi. Format token yang paling umum di web modern adalah JSON Web Token, JWT. Bab ini membongkar satu token asli, perlahan dan dengan tangan, hingga Anda dapat melihat persis apa yang diklaimnya dan apa yang membuktikan klaim-klaim itu; lalu ia berjalan, kisah demi kisah, melalui cara-cara klasik sistem nyata gagal memeriksa bukti itu — dan berakhir di sisi pembela, menunjukkan bagaimana setiap kegagalan dicegah dan dideteksi.
 
-**Sebelum mulai:** Anda perlu fondasi batang terlebih dahulu — [01 · Cara kerja web](../../01-foundations-how-the-web-works.id.md) serta bab 02 dan 03 di folder akar Library yang sama, yang membahas bagaimana permintaan mencapai server, apa itu header, dan bagaimana respons kembali. Semua yang lebih baru dari itu — tanda tangan, kunci, pengodean — dijelaskan dengan kata-kata biasa saat pertama kali dipakai dalam bab ini. Anda juga memerlukan izin: semua isi di sini ditulis untuk sistem yang Anda miliki sendiri atau yang secara eksplisit Anda diizinkan untuk mengujinya, dengan akun uji yang dibuat untuk pekerjaan ini. Mendekode token yang diberikan kepada Anda adalah satu hal; memalsukannya adalah hal lain, dan hanya ruang lingkup tertulis yang membuat yang kedua menjadi pengujian alih-alih pelanggaran.
+**Sebelum mulai:** Anda perlu fondasi batang terlebih dahulu — [01 · Cara kerja web](../../01-foundations-how-the-web-works.id.md) serta bab 02 dan 03 di folder akar Library yang sama, yang membahas bagaimana permintaan mencapai server, apa itu header, dan bagaimana respons kembali. Semua yang lebih baru dari itu — tanda tangan, kunci, pengodean — dijelaskan dengan kata-kata biasa saat pertama kali dipakai dalam bab ini. Anda juga memerlukan izin: semua isi di sini ditulis untuk sistem yang Anda miliki sendiri atau yang secara eksplisit Anda diizinkan untuk mengujinya, dengan akun uji yang dibuat untuk pekerjaan ini.
+
+> [!CAUTION]
+> **Gerbangnya:** Mendekode token yang diberikan kepada Anda adalah satu hal; memalsukannya adalah hal lain, dan hanya ruang lingkup tertulis yang membuat yang kedua menjadi pengujian alih-alih pelanggaran.
 
 **Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — setiap keluarga serangan secara mendalam, skrip lab, penilaian manajemen kunci lengkap — adalah berkas skill: [Skills/auth/offensive-jwt/SKILL.md](../../../Skills/auth/offensive-jwt/SKILL.md). Ketika bab ini berjalan di satu jalur, skill itulah tempat seluruh petanya berada.
 
@@ -37,6 +40,11 @@ Aturan yang mengikuti catatan itu, dalam bahasa sehari-hari:
 - Simpan *catatan mutasi* (mutation log): setiap varian token yang Anda kirim, endpoint tujuannya, dan responsnya. Temuan JWT hanya dapat dipercaya bila dapat direproduksi, dan catatan itulah yang membuatnya demikian.
 
 Satu pembedaan yang perlu ditanamkan dalam pikiran sebelum kita mulai, karena mengaburkannya menghasilkan laporan yang buruk. Tiga hasil berbeda sering dicampuradukkan: token bisa *didekode* (itu memang rancangannya, dan bukan temuan), token bisa *mengandung data sensitif* (itu temuan paparan), dan token yang dimodifikasi atau dipalsukan bisa *diterima* (itu adalah pembobolan autentikasi). Hanya yang ketiga yang membuktikan kegagalan verifikasi. Bab ini kebanyakan tentang yang ketiga — dan tentang memahami yang pertama dengan cukup baik untuk mencobanya secara jujur.
+
+```diff
+- Token bisa didekode — itu memang rancangannya, dan bukan temuan
++ Token yang dimodifikasi atau dipalsukan bisa diterima — itu adalah pembobolan autentikasi
+```
 
 ## Apa sebenarnya JWT itu
 
@@ -98,6 +106,11 @@ Kolom header punya kosakata kecilnya sendiri. `alg` sudah Anda kenal. `typ` adal
 
 Fase kerja pertama sang operator mencerminkan apa yang baru saja Anda lakukan, pada skala sedikit lebih besar: buat akun uji pada setiap tingkat hak istimewa yang tersedia, tangkap token asli untuk setiap akun dan setiap tipe token, dekode header dan payload secara lokal, dan catat algoritma, ID kunci, tipe, dan setiap klaim — ditambah masa berlaku, penerbit, dan audiens. Lalu petakan endpoint mana menerima tipe token mana. Belum ada serangan. Anda tidak bisa mengenali penerimaan yang abnormal hingga Anda tahu, dengan tepat, seperti apa keadaan normal.
 
+```mermaid
+flowchart TD
+    A["Mendekode token asli dengan tangan"] --> B["Langkah 1 · Petakan cara server memverifikasi"] --> C["Kisah 1-3 · none, kebingungan, rahasia lemah"] --> D["Kisah 4-6 · kid, kunci bawaan token, tanda tangan tak diperiksa"] --> E["Peta yang lebih luas: layanan, struktur, siklus hidup"] --> F["Sisi pembela"] --> G["Pelaporan dan uji ulang"]
+```
+
 ## Langkah 1 — Petakan cara server memverifikasi, dengan mengubah satu hal dalam satu waktu
 
 Menguji keamanan JWT bersifat metodis alih-alih eksotis, dan fase ini adalah metodenya dalam bentuk paling murni. Sang operator mengirim serangkaian token ke endpoint terlindungi — endpoint yang menolak permintaan tanpa token sah — dan mencatat persis apa yang dilakukan server terhadap masing-masing:
@@ -108,7 +121,8 @@ Menguji keamanan JWT bersifat metodis alih-alih eksotis, dan fase ini adalah met
 4. Kirim token dengan segmen tanda tangan dibuang seluruhnya. Server yang sehat menolaknya, karena tidak ada yang bisa diverifikasi.
 5. Catat kesalahan, kode status, dan waktu yang persis untuk setiap penolakan.
 
-Mengapa mencatat kesalahan dengan begitu cermat? Karena perbedaan kesalahan mengungkapkan seberapa banyak jalur verifikasi yang berjalan. Penolakan yang mengatakan "algoritma tidak diizinkan" memberi tahu Anda bahwa server memeriksa algoritma dan berhenti lebih awal. Penolakan yang mengatakan "verifikasi tanda tangan gagal" pada token yang tanda tangannya *tidak ada* memberi tahu Anda sesuatu yang lebih aneh — bahwa verifikator berjalan jauh ke pemeriksaan tanda tangan tanpa kunci sama sekali — dan ia sering mengidentifikasi pustaka perangkat lunak beserta keluarga versinya. Perilaku terima/tolak server adalah peta logika verifikasinya, dan setiap mutasi dalam fase ini adalah pin penanda seorang juru ukur.
+> [!TIP]
+> Mengapa mencatat kesalahan dengan begitu cermat? Karena perbedaan kesalahan mengungkapkan seberapa banyak jalur verifikasi yang berjalan. Penolakan yang mengatakan "algoritma tidak diizinkan" memberi tahu Anda bahwa server memeriksa algoritma dan berhenti lebih awal. Penolakan yang mengatakan "verifikasi tanda tangan gagal" pada token yang tanda tangannya *tidak ada* memberi tahu Anda sesuatu yang lebih aneh — bahwa verifikator berjalan jauh ke pemeriksaan tanda tangan tanpa kunci sama sekali — dan ia sering mengidentifikasi pustaka perangkat lunak beserta keluarga versinya. Perilaku terima/tolak server adalah peta logika verifikasinya, dan setiap mutasi dalam fase ini adalah pin penanda seorang juru ukur.
 
 Arah kerja untuk semua yang mengikuti adalah dari yang paling tidak invasif ke yang paling invasif: edit klaim dengan tanda tangan tidak sah terlebih dahulu, lalu token tanpa tanda tangan, lalu token yang ditandatangani ulang, lalu token berkunci penyerang. Setiap mutasi yang diterima mempersempit pemalsuan yang akan bekerja. Dan standar pembuktiannya tidak pernah berubah: dampak dibuktikan hanya dengan akun uji milik Anda, dan satu permintaan palsu yang diterima adalah pembuktian lengkap. Anda berhenti di sana.
 
@@ -144,7 +158,8 @@ python3 jwt_tool.py "$TOKEN" -X a
 python3 jwt_tool.py "$TOKEN" -X n
 ```
 
-Disiplin mode, dalam istilah skill sendiri: `-X a` dan `-X n` mengeluarkan token *kandidat* — mereka tidak mengirimnya. Setiap varian yang dikeluarkan tetap melewati catatan mutasi Anda dan pengiriman satu per satu, karena jwt_tool mengeluarkan beberapa pengodean dan hanya respons per varian yang memberi tahu Anda lapisan pengurai mana yang bereaksi.
+> [!NOTE]
+> Disiplin mode, dalam istilah skill sendiri: `-X a` dan `-X n` mengeluarkan token *kandidat* — mereka tidak mengirimnya. Setiap varian yang dikeluarkan tetap melewati catatan mutasi Anda dan pengiriman satu per satu, karena jwt_tool mengeluarkan beberapa pengodean dan hanya respons per varian yang memberi tahu Anda lapisan pengurai mana yang bereaksi.
 
 ## Kisah dua — kunci publik yang menjadi rahasia: kebingungan RS256 ke HS256
 
@@ -192,7 +207,8 @@ Kembali ke token yang kita dekode. Ia adalah HS256: satu rahasia bersama menanda
 
 Jika rahasianya adalah nilai panjang yang dihasilkan secara acak, jawabannya adalah "cukup kuat sehingga menebak tidak ada harapan." Jika rahasianya adalah kata yang dipilih manusia — nama produk, nilai contoh dari tutorial, kata `secret` itu sendiri — maka siapa pun yang memegang satu token asli dapat memainkan permainan menebak luring, dan permainan itu berat sebelah menguntungkan penebak. Inilah sebabnya. Tanda tangan adalah sidik jari dari `header.payload` di bawah rahasia itu. Diberi token asli, penebak dapat mengambil rahasia kandidat, menghitung ulang sidik jari di mesin mereka sendiri, dan membandingkan. Cocok: rahasia ditemukan, dan ia kini dapat menandatangani *apa pun*. Tidak cocok: tebak lagi. Server tidak pernah terlibat, jadi tidak ada yang tercatat, tidak ada yang dibatasi lajunya, dan jutaan kandidat dapat dicoba. Itulah yang dibeli penyerang dengan kata "luring", dan itulah sebabnya pertahanannya adalah entropi — keacakan yang sesungguhnya — alih-alih kewaspadaan.
 
-Metode sang operator, berurutan. Pertama, daftar pendek rahasia bawaan dan yang terdokumentasi vendor — sedikit dan murah untuk diuji. Lalu rahasia yang diturunkan dari target: nama produk, nama perusahaan, hostname, nilai yang terlihat di konfigurasi publik atau pesan kesalahan. Lalu serangan kamus sungguhan, dibatasi waktu, dengan daftar kata sandi standar. Dan sepanjang itu, satu kebiasaan verifikasi: sebelum mempercayai penyiapannya, pastikan ia memulihkan rahasia yang Anda kendalikan, pada token yang Anda buat sendiri. Berkas masukan yang salah kode gagal diam-diam sebagai "tidak ada hasil", dan kegagalan diam tampak persis seperti rahasia yang kuat.
+> [!WARNING]
+> Metode sang operator, berurutan. Pertama, daftar pendek rahasia bawaan dan yang terdokumentasi vendor — sedikit dan murah untuk diuji. Lalu rahasia yang diturunkan dari target: nama produk, nama perusahaan, hostname, nilai yang terlihat di konfigurasi publik atau pesan kesalahan. Lalu serangan kamus sungguhan, dibatasi waktu, dengan daftar kata sandi standar. Dan sepanjang itu, satu kebiasaan verifikasi: sebelum mempercayai penyiapannya, pastikan ia memulihkan rahasia yang Anda kendalikan, pada token yang Anda buat sendiri. Berkas masukan yang salah kode gagal diam-diam sebagai "tidak ada hasil", dan kegagalan diam tampak persis seperti rahasia yang kuat.
 
 Dari mana rahasia lemah sebenarnya berasal — tabel asal-usul yang menjadi dasar skill menyusun daftar kandidat:
 
@@ -344,7 +360,8 @@ Sebagian verifikator gagal tanpa tipu daya header sama sekali: kode verifikasiny
 | Verification skipped on error | Token with an unknown `kid` or malformed header field that makes key lookup throw | Exception handler returns "valid" or the middleware falls through to the handler on any exception (fail-open) |
 | Decode-vs-verify API misuse | Any forged token at all | Application calls the library's *decode* function (which does not verify) and treats the returned claims as authenticated — the single most common real-world JWT bug |
 
-Baris terakhir itu layak ditekankan, karena ia adalah kegagalan dunia nyata yang paling umum dari semuanya: kebanyakan pustaka JWT menawarkan dua fungsi, satu yang hanya mendekode dan satu yang mendekode *dan memverifikasi*. Kode aplikasi yang memanggil yang pertama dan memperlakukan klaim yang dikembalikan sebagai terautentikasi tidak punya verifikasi untuk diserang — tidak ada yang perlu dibingungkan, dipecahkan, atau diinjeksikan. Token palsu mana pun berhasil. Ketika setiap pengujian eksotis terasa tidak perlu karena pemalsuan naif pertama berhasil, inilah biasanya alasannya.
+> [!IMPORTANT]
+> Baris terakhir itu layak ditekankan, karena ia adalah kegagalan dunia nyata yang paling umum dari semuanya: kebanyakan pustaka JWT menawarkan dua fungsi, satu yang hanya mendekode dan satu yang mendekode *dan memverifikasi*. Kode aplikasi yang memanggil yang pertama dan memperlakukan klaim yang dikembalikan sebagai terautentikasi tidak punya verifikasi untuk diserang — tidak ada yang perlu dibingungkan, dipecahkan, atau diinjeksikan. Token palsu mana pun berhasil. Ketika setiap pengujian eksotis terasa tidak perlu karena pemalsuan naif pertama berhasil, inilah biasanya alasannya.
 
 Dua catatan pola pustaka dari skill, dijelaskan berdasarkan mekanisme alih-alih panji versi. Di ekosistem Node, pola kegagalan yang bertahan lama adalah aplikasi memanggil fungsi verifikasi tanpa opsi yang mengunci algoritma yang diizinkan, membiarkan header token mengendalikan verifikasi — memungkinkan baik `none` (pada versi sangat lama) maupun kebingungan RS→HS. Dan untuk token kurva eliptik (`ES256`), selalu uji tanda tangan serba nol — pengodean base64url dari 64 byte nol — karena kelas cacat yang dipopulerkan CVE-2022-21449, masalah "Psychic Signatures" pada verifikasi ECDSA Java, di mana tanda tangan yang kedua komponennya nol terverifikasi sebagai sah untuk kunci mana pun karena implementasi gagal memeriksa rentangnya. Verifikator ECDSA mana pun yang melewatkan pemeriksaan rentang jatuh pada tanda tangan yang bisa Anda susun tanpa kunci sama sekali.
 
@@ -483,7 +500,9 @@ Dan kesalahan umum — masing-masing adalah cara nyata pekerjaan ini berjalan ke
 
 ## Kisah ini, diceritakan ulang dalam satu napas
 
-Token adalah tiga potong teks: klaim yang bisa dibaca siapa pun, dan tanda tangan yang seharusnya membuktikan klaim-klaim itu diterbitkan oleh pihak tepercaya dan tidak pernah dimodifikasi. Setiap kegagalan di bab ini adalah cara server menerima token yang tanda tangannya tidak benar-benar membuktikan hal itu — karena token memilih algoritmanya sendiri, atau memilih "none"; karena kunci publik yang diterbitkan diperlakukan sebagai rahasia; karena rahasianya adalah kata yang bisa ditebak dan satu token asli cukup untuk menebaknya secara luring; karena label kunci dibiarkan memprogram pencarian kunci, atau token begitu saja membawa kuncinya sendiri dan dipercaya; atau karena tidak ada yang memeriksa tanda tangan sama sekali, dan klaim-klaim — peran, subjek, kedaluwarsa, audiens — dipercaya sebagai hiasan. Pertahanannya adalah cerminannya: server, bukan token, yang memutuskan bagaimana token dinilai; kunci bertipe, dikunci, kuat, dan dirotasi; setiap klaim divalidasi pada setiap permintaan; dan seluruh verifikator diuji ulang dengan token palsu pada setiap rilis. Belajarlah membaca token sebagaimana Anda lakukan di awal bab ini — header, klaim, tanda tangan, dan pertanyaan "apa yang sebenarnya membuktikan ini?" — dan Anda memegang seluruh subjek dalam satu kebiasaan berpikir.
+> Token adalah tiga potong teks: klaim yang bisa dibaca siapa pun, dan tanda tangan yang seharusnya membuktikan klaim-klaim itu diterbitkan oleh pihak tepercaya dan tidak pernah dimodifikasi.
+
+Setiap kegagalan di bab ini adalah cara server menerima token yang tanda tangannya tidak benar-benar membuktikan hal itu — karena token memilih algoritmanya sendiri, atau memilih "none"; karena kunci publik yang diterbitkan diperlakukan sebagai rahasia; karena rahasianya adalah kata yang bisa ditebak dan satu token asli cukup untuk menebaknya secara luring; karena label kunci dibiarkan memprogram pencarian kunci, atau token begitu saja membawa kuncinya sendiri dan dipercaya; atau karena tidak ada yang memeriksa tanda tangan sama sekali, dan klaim-klaim — peran, subjek, kedaluwarsa, audiens — dipercaya sebagai hiasan. Pertahanannya adalah cerminannya: server, bukan token, yang memutuskan bagaimana token dinilai; kunci bertipe, dikunci, kuat, dan dirotasi; setiap klaim divalidasi pada setiap permintaan; dan seluruh verifikator diuji ulang dengan token palsu pada setiap rilis. Belajarlah membaca token sebagaimana Anda lakukan di awal bab ini — header, klaim, tanda tangan, dan pertanyaan "apa yang sebenarnya membuktikan ini?" — dan Anda memegang seluruh subjek dalam satu kebiasaan berpikir.
 
 ## Sumber & bacaan lanjutan
 

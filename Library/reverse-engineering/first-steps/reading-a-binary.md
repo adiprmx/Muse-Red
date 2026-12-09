@@ -2,7 +2,7 @@
 
 *You are here: Library ▸ Reverse Engineering ▸ First Steps — up to the [First Steps index](README.md) · [Reverse Engineering branch](../README.md) · [Library front door](../../README.md)*
 
-**Level: Going deeper** — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
+**Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
 Someone hands you a file. It is a program — that much you know — but there is no source code, no manual, and no one to ask. What does it do? This chapter teaches the way a reverse engineer thinks about that question: not a bag of tool tricks, but a discipline of asking careful questions in a careful order, where every answer is evidence and every conclusion can be checked. By the end you will know what a binary actually is, how its own structure narrates what it wants to do, and how to run the loop — hypothesis, evidence, revised hypothesis — that turns an opaque file into an understood one.
 
@@ -22,7 +22,8 @@ Second, **work from cheap and safe toward expensive and invasive.** Looking at a
 
 Third, **write everything down as you go.** An insight you did not record is an insight you will re-derive next week, or worse, misremember as fact. Professional analysts keep a case folder: the original file untouched, its hash recorded, notes that separate what was *observed* from what was *inferred*. This is not bureaucracy. It is what makes your conclusions checkable — by a colleague, by a reviewer, by yourself in three months.
 
-One rule stands above the habits: **only examine what you have the right to examine.** Your own programs, programs you have been engaged to assess, and challenges built for the purpose (the community calls small practice targets *crackmes*) are fair game. Someone else's system, account, or data is a new question of permission, every time. The skill's authorisation gate exists because the techniques in this chapter are powerful precisely where they are legitimate.
+> [!CAUTION]
+> **The gate:** One rule stands above the habits: **only examine what you have the right to examine.** Your own programs, programs you have been engaged to assess, and challenges built for the purpose (the community calls small practice targets *crackmes*) are fair game. Someone else's system, account, or data is a new question of permission, every time. The skill's authorisation gate exists because the techniques in this chapter are powerful precisely where they are legitimate.
 
 ## 2. What a binary actually is
 
@@ -36,7 +37,9 @@ You can see this yourself. On your own practice file:
 xxd sample | head -n 20
 ```
 
-`xxd` prints each byte as two hexadecimal digits, with the same bytes shown as characters on the right where they happen to be printable. The first bytes of a program file will not look like text, and that is expected — they are a header, which we come to shortly. Keep this picture in mind for the whole chapter: **a binary is a very long number with a structure**, and every tool you will meet is a way of viewing that structure at a level humans can think about.
+`xxd` prints each byte as two hexadecimal digits, with the same bytes shown as characters on the right where they happen to be printable. The first bytes of a program file will not look like text, and that is expected — they are a header, which we come to shortly.
+
+> Keep this picture in mind for the whole chapter: **a binary is a very long number with a structure**, and every tool you will meet is a way of viewing that structure at a level humans can think about.
 
 ### 2.2 The program is not the whole file
 
@@ -46,7 +49,7 @@ This is excellent news. The container's structure is standardised, documented, a
 
 ### 2.3 Formats: the three big containers, and the odd ones
 
-The container's layout is its *file format*. The format is announced by the file's first bytes, called its *magic*: a signature the format's specification fixes, which identifies the format regardless of what the file is named. Trust the magic, never the extension — renaming a file changes nothing about what it is.
+The container's layout is its *file format*. The format is announced by the file's first bytes, called its <mark>magic</mark>: a signature the format's specification fixes, which identifies the format regardless of what the file is named. Trust the magic, never the extension — renaming a file changes nothing about what it is.
 
 The three formats that cover most of what a beginner will meet:
 
@@ -100,6 +103,11 @@ Two header facts deserve their own warning, because every later measurement inhe
 Both facts are declared in the header, and the professional habit is to *verify* them against something known rather than merely trusting the declaration: find a string whose address the code references, or a constant whose value you can predict, and check that the bytes agree with the header's claim. One verified constant early is worth a day of debugging a model built on a wrong ruler. The skill's triage discipline — confirm from header evidence, verify against a known value — exists because a surprising number of "difficult" targets were simply ordinary targets read with one of these two facts wrong.
 
 A third fact joins them on some architectures: the exact *ABI variant* — the precise agreement about how functions pass arguments (the *calling convention*; see the Glossary). The same processor family can carry more than one such agreement, especially in embedded work. When a program's function calls seem to make no sense, the convention — not the code — is the first suspect.
+
+```mermaid
+flowchart TD
+    A["3 · First contact: preserve, then look"] --> B["5-7 · Strings, imports, symbols"] --> C["8 · Disassembly and decompilation: two views"] --> D["9 · The analyst's loop"] --> E["10 · Confirm on the unmodified program"] --> F["14 · The behaviour model, written down"]
+```
 
 ## 3. First contact: preserve, then look
 
@@ -193,7 +201,7 @@ Raw output is a haystack. The analyst's move is to *cluster*: group what you fin
 - **Addresses, hostnames, and protocol fragments** map its network intentions — as surfaces to note, not as places to visit; contacting them is a scope decision, not an analysis step.
 - **Version and build leftovers** — compiler banners, library version strings, sometimes a build-machine path in debug information — date and fingerprint the program's construction.
 
-Then the discipline: **a string is a claim, not a conclusion.** Programs contain strings they never use, strings planted as decoys, and strings belonging to borrowed library code that has nothing to do with the program's own purpose. The bridge from a string to knowledge is the *cross-reference* (xref): the list of places in the code that refer to that string. A disassembler builds this index for you. The success and failure messages of a program, followed to the one function that references both, have located more validators than any other single technique in this chapter. Conversely, a string with no cross-references is a rumour; note it and move on.
+Then the discipline: **a string is a claim, not a conclusion.** Programs contain strings they never use, strings planted as decoys, and strings belonging to borrowed library code that has nothing to do with the program's own purpose. The bridge from a string to knowledge is the <mark>cross-reference</mark> (xref): the list of places in the code that refer to that string. A disassembler builds this index for you. The success and failure messages of a program, followed to the one function that references both, have located more validators than any other single technique in this chapter. Conversely, a string with no cross-references is a rumour; note it and move on.
 
 And when there are almost no strings at all? That is a finding too. A substantial program with a handful of readable strings is hiding its text — packed, or decoding its strings at runtime from encoded blobs. Your notes should say so, because it reroutes the whole session toward the dynamic unpack-and-observe plan.
 
@@ -226,7 +234,8 @@ readelf --dyn-syms sample
 objdump -T sample
 ```
 
-Both print the dynamic symbols — the names the program imports (marked as undefined, `UND`, because their code lives elsewhere) and the ones it exports for others. A related command, `ldd sample`, asks the system's loader which libraries would be loaded — useful, but note honestly that `ldd` works by involving the loader, so on a file you do not trust, prefer the read-only inspectors above; they never execute anything.
+> [!NOTE]
+> Both print the dynamic symbols — the names the program imports (marked as undefined, `UND`, because their code lives elsewhere) and the ones it exports for others. A related command, `ldd sample`, asks the system's loader which libraries would be loaded — useful, but note honestly that `ldd` works by involving the loader, so on a file you do not trust, prefer the read-only inspectors above; they never execute anything.
 
 Two cautions keep import analysis honest. First, **imports show capability, not behaviour**: a borrowed function may be called once, on a path you never trigger, or be part of a library the program links out of habit. The guest list says who was invited, not who danced. Second, **the list can be thinned deliberately**: a program may import almost nothing and resolve the rest at runtime, by name or even by a hash of the name, precisely so that this section of your triage comes back blank. Few imports plus high entropy plus few strings is the packing silhouette again — three weak signals that, agreeing, become a strong routing decision.
 
@@ -245,7 +254,8 @@ nm -D sample
 
 `nm` lists the symbol table — names with their addresses and kinds. `nm -D` lists only the dynamic symbols (the import/export boundary), which survive stripping because the loader needs them. On a stripped file, plain `nm` answers with "no symbols", and that answer is itself triage: your anchors will have to be strings, imports, constants, and cross-references, and the session will be slower. Budget for it rather than resenting it.
 
-Symbols deserve one warning that beginners rarely hear: **names are claims by the builder, and builders can be careless or dishonest.** Symbols can be stale (left over from an earlier design), misleading (a function renamed in haste), or, in adversarial software, planted to send you confidently in a wrong direction. Use names as anchors and hypotheses. Verify the important ones against the code they label. A symbol that says `check_password` over a function that never compares anything has told you something — about the symbol, not the function.
+> [!WARNING]
+> Symbols deserve one warning that beginners rarely hear: **names are claims by the builder, and builders can be careless or dishonest.** Symbols can be stale (left over from an earlier design), misleading (a function renamed in haste), or, in adversarial software, planted to send you confidently in a wrong direction. Use names as anchors and hypotheses. Verify the important ones against the code they label. A symbol that says `check_password` over a function that never compares anything has told you something — about the symbol, not the function.
 
 The practical consequence of all this: an unstripped program is a map with street names; a stripped one is the same city with the signs removed. The city did not change. Your navigation method must.
 
@@ -278,6 +288,11 @@ The disassembler's own hard problem is worth knowing: bytes in a file are not la
 
 The cost is that **decompilation is an interpretation, and interpretations can be wrong.** The original names are gone, so the decompiler invents neutral ones. Types are inferred, and a wrong inference early can colour everything downstream. Operations get reordered, merged, or — the dangerous case — presented cleanly and confidently in a form the processor never performs. The skill states the standing rule without softening it: *treat decompiler output as a hypothesis, not as ground truth.* Read it first, for speed and shape. Verify anything load-bearing — a comparison your conclusion depends on, a transform you intend to invert — in the disassembly, or against a live run. The worked story in §10 turns on exactly this: a decompiler reordered two operations, the disassembly said otherwise, and the analyst who checked both views caught it on paper instead of after hours of failed solving.
 
+```diff
+- Decompiler output as ground truth
++ Decompiler output as a hypothesis, not as ground truth
+```
+
 ### 8.1 A guided pass over one function
 
 Abstract honesty about the two views is not enough; here is what a first reading of a single function actually looks like, in the order an experienced analyst's eyes move.
@@ -292,7 +307,8 @@ Abstract honesty about the two views is not enough; here is what a first reading
 
 **Only then read linearly**, block by block, naming things as you go: this variable is the loop counter (it increments, it is compared against a length), this buffer accumulates something, this constant is a bound. Renaming in the analysis database as understanding grows is not cosmetics — it is how the next hour's reading becomes faster than this hour's. Keep a naming log with the evidence for each significant rename, because a confident early guess ("this must be the key") silently becomes a false fact for every later reader, including you.
 
-**Stop on schedule.** When the time-box expires, write three lines: what the function appears to do, what evidence that rests on, and the cheapest test that would confirm or refute it. Then move. A function half-read with an honest note is an asset; a function half-read with a confident wrong label is a trap you built for yourself.
+> [!TIP]
+> **Stop on schedule.** When the time-box expires, write three lines: what the function appears to do, what evidence that rests on, and the cheapest test that would confirm or refute it. Then move. A function half-read with an honest note is an asset; a function half-read with a confident wrong label is a trap you built for yourself.
 
 ### 8.2 Constants and tables: the program's fingerprints
 
@@ -344,7 +360,8 @@ The skill's worked example is a small training program of the classic kind: it a
 
 **Report.** The findings are written as Evidence → Finding → Path: the addresses and the comparison trace (evidence), the serial rule (finding), the steps above (path), with the unknowns stated — the program's other functions were out of scope and are named as unchecked.
 
-Two lessons are the reason this example is taught. First, **the answer came from reversing a transform, not from patching the comparison.** Changing the program so it prints "success" for any input would have taken a minute and produced a passing run and zero understanding — and the report would have been fiction. Patching has legitimate experimental uses, on copies, documented byte by byte; as a substitute for a model it is fraud against your own future self. Second, **every verification ran against the unmodified program.** A result that only works on your altered copy proves something about your copy. The target is the original; the original is the only judge whose verdict counts.
+> [!IMPORTANT]
+> Two lessons are the reason this example is taught. First, **the answer came from reversing a transform, not from patching the comparison.** Changing the program so it prints "success" for any input would have taken a minute and produced a passing run and zero understanding — and the report would have been fiction. Patching has legitimate experimental uses, on copies, documented byte by byte; as a substitute for a model it is fraud against your own future self. Second, **every verification ran against the unmodified program.** A result that only works on your altered copy proves something about your copy. The target is the original; the original is the only judge whose verdict counts.
 
 Contrast, briefly, the story's packed cousin, which the skill also walks: triage returns a tiny executable region, one section of near-maximal entropy, three imports, and almost no strings. The loop's first hypothesis is different — *the real program is inside, and it will unpack itself* — so the plan changes: run it in the sandbox, break at the moment the unpacking stub finishes and control passes into the newly written code, dump the program from memory at that moment, and restart ordinary triage on the dump. Same loop, same discipline, different first move — chosen by evidence, not by habit.
 

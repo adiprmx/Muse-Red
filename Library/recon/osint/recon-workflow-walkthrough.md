@@ -1,7 +1,7 @@
 # Walking Through a Reconnaissance Workflow: From a Question to Evidence
 
 *You are here: Library ▸ Reconnaissance ▸ OSINT — up to the [OSINT index](README.md) · [Recon branch](../README.md) · [Library front door](../../README.md)*
-**Level: Going deeper** — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
+**Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
 Reconnaissance — recon for short — is the careful work of learning what an organisation shows to the outside
 world before anyone tries to test, defend, or change anything. This chapter walks you through one complete,
@@ -27,7 +27,8 @@ below.
 Picture the start of an authorised engagement. A client — say, the person responsible for an organisation's
 security — has signed an agreement for a security assessment.
 
-That agreement is not decoration. It is the reason you are allowed to look at all.
+> [!CAUTION]
+> **The gate:** That agreement is not decoration. It is the reason you are allowed to look at all.
 
 Before any tool runs, before any search is typed, there is a piece of paper, or its digital equivalent, that
 answers a handful of plain questions:
@@ -108,8 +109,10 @@ So Phase 0 of the methodology does unglamorous, decisive work:
 5. Write down the authorisation and scope in full.
 6. Set review points and stop conditions.
 
-Only then does planning begin. If you remember one sentence from this chapter, make it this one: start from a
-decision the collection must support, not from a tool that happens to be installed.
+Only then does planning begin. If you remember one sentence from this chapter, make it this one:
+
+> start from a
+> decision the collection must support, not from a tool that happens to be installed.
 
 ## Planning the collection before collecting anything
 
@@ -198,7 +201,7 @@ question by assumption.
 
 ## Seeds: the small, verified starting set
 
-Every collection starts from seeds. A seed is a starting entity you are sure about: a root domain, a legal
+Every collection starts from seeds. A <mark>seed</mark> is a starting entity you are sure about: a root domain, a legal
 company name, a brand name, a known email domain.
 
 Phase 0 of the tooling workflow does three things with seeds, in order:
@@ -221,6 +224,11 @@ gathered to answer.
 
 Working source by source — run this tool on everything, then that tool on everything — produces piles
 organised by tool, and nobody can later say which pile answers what.
+
+```mermaid
+flowchart TD
+    A["Phase 0 · Requirement and authorisation"] --> B["Plan the collection"] --> C["Verify the seeds"] --> D["First pass · theHarvester and SpiderFoot, passive only"] --> E["Merge, deduplicate, tag"] --> F["Second pass · recon-ng enrichment"] --> G["Third pass · Maltego relationships"] --> H["Verification, analysis, report"]
+```
 
 ## First pass: passive seed expansion with two tools
 
@@ -255,8 +263,9 @@ explicit approval, however the menu labels it. A few working habits from the ski
 - Treat returned employee names as leads for role-based analysis — understanding the organisation's shape — not as a licence to profile
   those people beyond the engagement's purpose.
 
-One more caution the skill insists on: search-engine sources change without notice. A source that returned
-rich results last month may return nothing today. That absence proves nothing.
+> [!WARNING]
+> One more caution the skill insists on: search-engine sources change without notice. A source that returned
+> rich results last month may return nothing today. That absence proves nothing.
 
 Write it down as an empty result, not as a conclusion.
 
@@ -302,7 +311,7 @@ today. Processing, in plain steps:
 4. **Flag contradictions.** Where sources disagree, mark the disagreement. Never silently pick a winner.
 5. **Quarantine.** Set aside any record that fails a provenance or legality check, so it cannot leak into analysis while its status is unresolved.
 
-And through all of it, provenance. Provenance means the record of where an item came from: source, query,
+And through all of it, provenance. <mark>Provenance</mark> means the record of where an item came from: source, query,
 timestamp, collector, and a grade for the source.
 
 Attach it at capture time, in the moment, for every item. Why so insistent? Because provenance attached later,
@@ -482,9 +491,10 @@ The methodology grades confidence in words:
 | Low | Single source or indirect inference | "Low confidence; treat as a lead…" |
 | Unknown | Cannot be graded honestly | "We cannot assess…" |
 
-Never upgrade confidence to make a report sound stronger. That sentence is in the methodology skill, and it is
-the ethical centre of the whole workflow. A low- confidence statement that is honest is worth more than a firm
-claim that collapses under the client's first question.
+> [!IMPORTANT]
+> Never upgrade confidence to make a report sound stronger. That sentence is in the methodology skill, and it is
+> the ethical centre of the whole workflow. A low- confidence statement that is honest is worth more than a firm
+> claim that collapses under the client's first question.
 
 **Downgrade or discard what cannot be verified — and record the downgrade.** The discarded leads go in the
 report's limitations, with the searches that were run. Absence claims must name the search: "not found" states
@@ -545,6 +555,11 @@ Read the volume fallacy twice. "SpiderFoot found 400 events" is not a finding.
 "Twelve current subdomains expose a legacy login page, corroborated by two sources" is a finding. The first
 sentence reports that a tool ran. The second answers a question, at a graded confidence, in a form a decision
 can rest on.
+
+```diff
+- "SpiderFoot found 400 events" is not a finding.
++ "Twelve current subdomains expose a legacy login page, corroborated by two sources" is a finding.
+```
 
 ## Recording findings: Evidence → Finding → Path
 

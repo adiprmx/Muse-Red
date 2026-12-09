@@ -1,7 +1,7 @@
 # Radio Basics, Explained: The Physics Under Every Wireless Attack
 
 *You are here: Library ▸ Wireless & RF — up to the [Wireless branch](README.md) · [Library front door](../README.md)*
-**Level: Going deeper** — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
+**Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
 You already know networks: cables, switches, addresses, packets. Wireless looks like the same story with the cables removed. It is not. Underneath every Wi-Fi, Bluetooth, or smart-lock conversation there is a physical event — a wave moving through air — and that wave obeys physics, not software rules. This chapter builds that physical picture slowly and honestly, because every wireless security skill in this library quietly assumes you have it. By the end, words like *channel*, *band*, *monitor mode*, and *handshake* will not be jargon to memorise. They will be things you can picture.
 
@@ -17,7 +17,7 @@ You already know networks: cables, switches, addresses, packets. Wireless looks 
 
 Drop a stone in a pond. Ripples spread outward in circles. The ripples carry energy away from the splash, but the water itself mostly stays where it was. A radio signal is the same kind of event, except nothing material is waving.
 
-What waves is an **electromagnetic field** — a paired electric and magnetic influence in space. That phrase is abstract, so hold the pond picture: something at the transmitter disturbs its surroundings, the disturbance travels outward on its own, and a receiver far away can feel the disturbance arrive.
+What waves is an <mark>electromagnetic field</mark> — a paired electric and magnetic influence in space. That phrase is abstract, so hold the pond picture: something at the transmitter disturbs its surroundings, the disturbance travels outward on its own, and a receiver far away can feel the disturbance arrive.
 
 Three honest simplifications, labelled as such:
 
@@ -29,7 +29,7 @@ Three honest simplifications, labelled as such:
 
 Every radio conversation in this library is described, sooner or later, by four ideas. Learn these four and the rest is vocabulary.
 
-**Frequency — how often the wave repeats.** Frequency counts how many full wave cycles pass a point in one second. The unit is the **hertz**, written Hz. One hertz means one cycle per second. A Wi-Fi signal at 2.4 GHz repeats about 2,400,000,000 times per second. The prefix letters are ordinary size words:
+**Frequency — how often the wave repeats.** Frequency counts how many full wave cycles pass a point in one second. The unit is the <mark>hertz</mark>, written Hz. One hertz means one cycle per second. A Wi-Fi signal at 2.4 GHz repeats about 2,400,000,000 times per second. The prefix letters are ordinary size words:
 
 | Prefix | Meaning | Example |
 |--------|---------|---------|
@@ -75,7 +75,11 @@ Some slices are set aside as **ISM bands** — Industrial, Scientific, and Medic
 - Sub-GHz ISM and short-range bands, such as the 868 MHz region in Europe and the 915 MHz region in North America, host meters, alarms, and sensors.
 - The 5 GHz and 6 GHz ranges used by Wi-Fi are regulated differently (they are U-NII bands in United States rules), but the idea is the same: a named slice, with named rules.
 
-Keep one sentence from this section: **a frequency is an address in physical space-time — whoever transmits there, at that moment, is heard by everyone tuned to it nearby.** Wireless security is built on that sentence.
+Keep one sentence from this section:
+
+> **a frequency is an address in physical space-time — whoever transmits there, at that moment, is heard by everyone tuned to it nearby.**
+
+Wireless security is built on that sentence.
 
 ---
 
@@ -94,7 +98,8 @@ Radio engineers measure power in **dBm**: decibels relative to one milliwatt. De
 
 The pattern: every +10 dBm multiplies power by ten. Every +3 dBm roughly doubles it. That is the whole trick of the scale: it turns huge multiplications into small additions.
 
-Received power is usually a negative number, because by the time a signal reaches you, far less than a milliwatt remains. A healthy Wi-Fi reading might be −50 dBm. A weak, barely usable one might be −85 dBm. More negative means weaker. This reading is called **RSSI** — received signal strength indicator — and the reconnaissance skill warns, correctly, that RSSI values are only comparable within the same adapter and antenna. Different hardware reports the same wave differently. RSSI is a local ruler, not a universal one.
+> [!NOTE]
+> Received power is usually a negative number, because by the time a signal reaches you, far less than a milliwatt remains. A healthy Wi-Fi reading might be −50 dBm. A weak, barely usable one might be −85 dBm. More negative means weaker. This reading is called **RSSI** — received signal strength indicator — and the reconnaissance skill warns, correctly, that RSSI values are only comparable within the same adapter and antenna. Different hardware reports the same wave differently. RSSI is a local ruler, not a universal one.
 
 ### 2.2 Distance eats signal, predictably
 
@@ -158,6 +163,11 @@ This is why a phone can hide its Wi-Fi antennas but a farm sensor wears a visibl
 ### 3.2 Gain: shaping, not creating
 
 Antenna descriptions often boast **gain**, measured in dBi. Gain does **not** mean the antenna creates power. It means the antenna concentrates the same power in some directions at the cost of others — like cupping your hands around your mouth, or swapping a bare light bulb for a torch. The bulb and the torch may use the same energy; the torch throws a smaller, brighter beam.
+
+```diff
+- Gain means the antenna creates power
++ Gain means the antenna concentrates the same power in some directions at the cost of others
+```
 
 - A low-gain **omnidirectional** antenna spreads signal roughly equally in all horizontal directions, like the bare bulb. Most home access points use these.
 - A high-gain **directional** antenna focuses a beam, like the torch. It hears distant signals in its beam far better — and is nearly deaf behind itself.
@@ -294,7 +304,8 @@ A single ordinary radio can be tuned to exactly one channel, at one width, at an
 - To capture one conversation completely, the radio must **lock** onto that channel and stay. While locked, every other channel goes dark to it.
 - Two jobs at once means two radios. Serious survey rigs really do carry several.
 
-Access points beacon about every 102.4 milliseconds by default (the interval is 100 time units, and one time unit is 1024 microseconds). So a dwell of 250–400 ms per channel should catch two or three beacons from a normal access point, while a dwell near 100 ms is a gamble. Those numbers — from the reconnaissance skill — are just the beacon arithmetic of this paragraph.
+> [!TIP]
+> Access points beacon about every 102.4 milliseconds by default (the interval is 100 time units, and one time unit is 1024 microseconds). So a dwell of 250–400 ms per channel should catch two or three beacons from a normal access point, while a dwell near 100 ms is a gamble. Those numbers — from the reconnaissance skill — are just the beacon arithmetic of this paragraph.
 
 ---
 
@@ -307,6 +318,11 @@ This section walks the conversation the security skills assume you can already p
 - The network's human name is its **SSID**.
 - One radio on an AP has its own hardware address, the **BSSID** — in practice, that radio's MAC address. One box may host several BSSIDs.
 - A set of APs sharing one SSID as one deployment is an **ESS**, an extended service set. Walking between its APs is meant to feel seamless.
+
+```mermaid
+flowchart LR
+    A["7.1 · Beacons"] --> B["7.2 · Probes"] --> C["7.3 · Open System authentication"] --> D["7.3 · Association"] --> E["7.4 · The four-way handshake"]
+```
 
 ### 7.1 Beacons: the network introduces itself, forever
 
@@ -350,7 +366,8 @@ The WPA2-Personal version works like this, in concept, with names kept only wher
 
 That traffic travels in frames called **EAPOL** frames — the carrier for this key conversation over the air.
 
-Now the security consequence, stated as plainly as the overview skill states it: **messages 1 and 2 alone can be enough for a listener to test passphrase guesses offline, at home, forever.** Each guess can be stretched, turned into a candidate key, and checked against the captured MIC. Nothing at the AP rate-limits a guess made in private. So on a WPA2-Personal network, the passphrase is not one control among many — after a capture, it is effectively the whole control, and its strength is the finding.
+> [!IMPORTANT]
+> Now the security consequence, stated as plainly as the overview skill states it: **messages 1 and 2 alone can be enough for a listener to test passphrase guesses offline, at home, forever.** Each guess can be stretched, turned into a candidate key, and checked against the captured MIC. Nothing at the AP rate-limits a guess made in private. So on a WPA2-Personal network, the passphrase is not one control among many — after a capture, it is effectively the whole control, and its strength is the finding.
 
 A related shortcut exists on some APs: the **PMKID**, an identifier derived from the PMK, which some APs hand over during the first exchange for roaming reasons. Where present, a listener may not even need a client to capture guessable material — the assessor's own association attempt can elicit it. Where absent, that is a negative result to record, not a failure of method. Both halves are in the skill; both halves belong in an honest report.
 
@@ -416,7 +433,8 @@ Two disciplines follow. First, stripping radiotap destroys channel and location 
 
 ### 8.3 Why chipset and driver are destiny
 
-Not every adapter can do monitor mode, and marketing claims are not evidence. What decides it is the exact chipset revision and its driver: some combinations are reference-grade (the reconnaissance skill names long-standing examples in the Atheros and MediaTek families), some work only through out-of-tree drivers that kernel updates can break, and some built-in cards are constrained or refuse outright. The skill's rule, in teacher's words: **prove your exact adapter, in your exact machine, at home, before you trust a single frame from it on site.** An adapter that silently drops frames does not produce empty evidence. It produces confident, wrong evidence — the worst kind there is.
+> [!WARNING]
+> Not every adapter can do monitor mode, and marketing claims are not evidence. What decides it is the exact chipset revision and its driver: some combinations are reference-grade (the reconnaissance skill names long-standing examples in the Atheros and MediaTek families), some work only through out-of-tree drivers that kernel updates can break, and some built-in cards are constrained or refuse outright. The skill's rule, in teacher's words: **prove your exact adapter, in your exact machine, at home, before you trust a single frame from it on site.** An adapter that silently drops frames does not produce empty evidence. It produces confident, wrong evidence — the worst kind there is.
 
 ### 8.4 Reading a capture, at the level the skills assume
 
@@ -455,7 +473,10 @@ LoRaWAN, the network layer above it, has real cryptography (AES-128, per-session
 
 A **software-defined radio (SDR)** moves the boundary: instead of fixed hardware that demodulates one family, a general radio front-end samples a slice of spectrum and software does the demodulating. One device can therefore *listen* to almost anything — weather sensors, tyre-pressure senders, pagers, LoRa, things with no name yet — through one pipeline: survey the spectrum, identify the signal, demodulate it, decode it, understand it.
 
-That generality is why SDR is this branch's universal listening instrument, and why the skills surround it with the branch's strictest manners. Hearing is easy and usually harmless to the air. Transmitting is regulated everywhere, dangerous on protected frequencies, and never a casual next step.
+That generality is why SDR is this branch's universal listening instrument, and why the skills surround it with the branch's strictest manners.
+
+> [!CAUTION]
+> **The gate:** Hearing is easy and usually harmless to the air. Transmitting is regulated everywhere, dangerous on protected frequencies, and never a casual next step.
 
 ### 9.5 GNSS: the signal that arrives weaker than noise
 

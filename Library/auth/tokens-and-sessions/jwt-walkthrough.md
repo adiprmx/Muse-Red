@@ -1,11 +1,14 @@
 # JWTs, Step by Step: Understanding and Testing JSON Web Tokens
 
 *You are here: Library ▸ Auth & Identity ▸ Tokens & Sessions — up to the [Tokens & Sessions index](README.md) · [Auth branch](../README.md) · [Library front door](../../README.md)*
-**Level: Going deeper** — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
+**Level:** <kbd>Going deeper</kbd> — assumes the trunk foundations (Library chapters 01–03); every new term is still explained at first use.
 
-From the foundations you know the basic shape of the modern web: a browser or an app sends requests, and a server answers them. One idea from the trunk carries this whole chapter: HTTP, the protocol those requests travel in, has no memory. Each request arrives alone, and the server, on its own, does not know that this request came from the same person who logged in a minute ago. So applications hand the visitor a *token* — a small piece of text the visitor's app presents with every request, the way you show a wristband every time you re-enter a venue instead of buying a ticket again. The most common token format on the modern web is the JSON Web Token, the JWT. This chapter takes one genuine token apart, slowly and by hand, until you can see exactly what it claims and what proves those claims; then it walks, story by story, through the classic ways real systems have failed to check that proof — and finishes on the defender's side, showing how each failure is prevented and detected.
+From the foundations you know the basic shape of the modern web: a browser or an app sends requests, and a server answers them. One idea from the trunk carries this whole chapter: HTTP, the protocol those requests travel in, has no memory. Each request arrives alone, and the server, on its own, does not know that this request came from the same person who logged in a minute ago. So applications hand the visitor a <mark>token</mark> — a small piece of text the visitor's app presents with every request, the way you show a wristband every time you re-enter a venue instead of buying a ticket again. The most common token format on the modern web is the JSON Web Token, the JWT. This chapter takes one genuine token apart, slowly and by hand, until you can see exactly what it claims and what proves those claims; then it walks, story by story, through the classic ways real systems have failed to check that proof — and finishes on the defender's side, showing how each failure is prevented and detected.
 
-**Before you start:** you need the trunk foundations first — [01 · How the web works](../../01-foundations-how-the-web-works.md) and chapters 02 and 03 in the same Library root folder, which cover how a request reaches a server, what headers are, and how responses come back. Everything newer than that — signatures, keys, encoding — is explained in ordinary words at first use in this chapter. You also need permission: everything here is written for systems you own or are explicitly authorized to test, with test accounts created for the work. Decoding a token you were given is one thing; forging one is another, and only the written scope makes the second one testing instead of trespassing.
+**Before you start:** you need the trunk foundations first — [01 · How the web works](../../01-foundations-how-the-web-works.md) and chapters 02 and 03 in the same Library root folder, which cover how a request reaches a server, what headers are, and how responses come back. Everything newer than that — signatures, keys, encoding — is explained in ordinary words at first use in this chapter. You also need permission: everything here is written for systems you own or are explicitly authorized to test, with test accounts created for the work.
+
+> [!CAUTION]
+> **The gate:** Decoding a token you were given is one thing; forging one is another, and only the written scope makes the second one testing instead of trespassing.
 
 **The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — every attack family in depth, the lab scripts, the full key-management assessment — is the skill file: [Skills/auth/offensive-jwt/SKILL.md](../../../Skills/auth/offensive-jwt/SKILL.md). When this chapter walks one path, the skill is where the whole map lives.
 
@@ -37,6 +40,11 @@ The rules that follow from that record, in everyday language:
 - Keep a *mutation log*: every token variant you send, the endpoint you sent it to, and the response. JWT findings are only credible when they are reproducible, and the log is what makes them so.
 
 One distinction to fix in your mind before we begin, because blurring it produces bad reports. Three different results are often confused: a token can be *decoded* (that is by design, and is not a finding), a token can *contain sensitive data* (that is an exposure finding), and a modified or forged token can be *accepted* (that is an authentication bypass). Only the third proves a verification failure. This chapter is mostly about the third — and about understanding the first well enough to attempt it honestly.
+
+```diff
+- A token can be decoded — that is by design, and is not a finding
++ A modified or forged token can be accepted — that is an authentication bypass
+```
 
 ## What a JWT actually is
 
@@ -98,6 +106,11 @@ Header fields have their own small vocabulary. `alg` you know. `typ` is the toke
 
 The operator's first working phase mirrors what you just did, at slightly larger scale: create test accounts at each privilege level available, capture genuine tokens for each account and each token type, decode header and payload locally, and record the algorithm, key ID, type, and every claim — plus lifetimes, issuers, and audiences. Then map which endpoints accept which token types. No attacks yet. You cannot recognize an abnormal acceptance until you know, precisely, what normal looks like.
 
+```mermaid
+flowchart TD
+    A["Decode a real token by hand"] --> B["Step 1 · Map how the server verifies"] --> C["Stories 1-3 · none, confusion, weak secret"] --> D["Stories 4-6 · kid, own key, unchecked signature"] --> E["The wider map: services, structure, lifecycle"] --> F["The defender's half"] --> G["Reporting and retest"]
+```
+
 ## Step 1 — Map how the server verifies, by changing one thing at a time
 
 Testing JWT security is methodical rather than exotic, and this phase is the method in its purest form. The operator sends a series of tokens to a protected endpoint — an endpoint that refuses requests without a valid token — and records exactly what the server does with each:
@@ -108,7 +121,8 @@ Testing JWT security is methodical rather than exotic, and this phase is the met
 4. Send the token with the signature segment removed entirely. A healthy server rejects it, because there is nothing to verify.
 5. Record the exact error, status code, and timing for each rejection.
 
-Why record errors so carefully? Because error differences reveal how much of the verification pipeline ran. A rejection that says "algorithm not allowed" tells you the server inspected the algorithm and stopped early. A rejection that says "signature verification failed" on a token whose signature was *absent* tells you something stranger — that the verifier wandered deep into signature checking with no key at all — and it often identifies the software library and its version family. The server's accept/reject behaviour is a map of its verification logic, and each mutation in this phase is a surveyor's pin.
+> [!TIP]
+> Why record errors so carefully? Because error differences reveal how much of the verification pipeline ran. A rejection that says "algorithm not allowed" tells you the server inspected the algorithm and stopped early. A rejection that says "signature verification failed" on a token whose signature was *absent* tells you something stranger — that the verifier wandered deep into signature checking with no key at all — and it often identifies the software library and its version family. The server's accept/reject behaviour is a map of its verification logic, and each mutation in this phase is a surveyor's pin.
 
 The working direction for everything that follows is from least invasive to most: claim edits with an invalid signature first, then unsigned tokens, then re-signed tokens, then attacker-keyed tokens. Each accepted mutation narrows the forgery that will work. And the proof standard never changes: impact is proven only with test accounts you own, and one accepted forged request is a complete proof. You stop there.
 
@@ -144,7 +158,8 @@ python3 jwt_tool.py "$TOKEN" -X a
 python3 jwt_tool.py "$TOKEN" -X n
 ```
 
-Mode discipline, in the skill's own terms: `-X a` and `-X n` output *candidate* tokens — they do not send them. Each emitted variant still goes through your mutation log and one-at-a-time submission, because jwt_tool emits several encodings and only the per-variant responses tell you which parser layer reacted.
+> [!NOTE]
+> Mode discipline, in the skill's own terms: `-X a` and `-X n` output *candidate* tokens — they do not send them. Each emitted variant still goes through your mutation log and one-at-a-time submission, because jwt_tool emits several encodings and only the per-variant responses tell you which parser layer reacted.
 
 ## Story two — the public key that became a secret: RS256 to HS256 confusion
 
@@ -192,7 +207,8 @@ Return to our decoded token. It is HS256: one shared secret signs and verifies. 
 
 If the secret is a long, randomly generated value, the answer is "strong enough that guessing is hopeless." If the secret is a word a human picked — a product name, a tutorial's example value, the word `secret` itself — then anyone holding one genuine token can play an offline guessing game, and the game is rigged in the guesser's favour. Here is why. The signature is a fingerprint of `header.payload` under the secret. Given a genuine token, a guesser can take a candidate secret, recompute the fingerprint on their own machine, and compare. Match: the secret is found, and it can now sign *anything*. No match: guess again. The server is never involved, so nothing is logged, nothing is rate-limited, and millions of candidates can be tried. That is what "offline" buys the attacker, and it is why the defence is entropy — genuine randomness — rather than vigilance.
 
-The operator's method, in order. First, a short list of default and vendor-documented secrets — few and cheap to test. Then secrets derived from the target: product name, company name, hostnames, values seen in public configuration or error messages. Then a real dictionary attack, time-boxed, with a standard password wordlist. And throughout, one verification habit: before trusting the setup, confirm it recovers a secret you control, on a token you made yourself. A mis-encoded input file fails silently as "no hits," and a silent failure looks exactly like a strong secret.
+> [!WARNING]
+> The operator's method, in order. First, a short list of default and vendor-documented secrets — few and cheap to test. Then secrets derived from the target: product name, company name, hostnames, values seen in public configuration or error messages. Then a real dictionary attack, time-boxed, with a standard password wordlist. And throughout, one verification habit: before trusting the setup, confirm it recovers a secret you control, on a token you made yourself. A mis-encoded input file fails silently as "no hits," and a silent failure looks exactly like a strong secret.
 
 Where weak secrets actually come from — the provenance table the skill builds the candidate list from:
 
@@ -344,7 +360,8 @@ Some verifiers fail without any header trickery at all: the verification code it
 | Verification skipped on error | Token with an unknown `kid` or malformed header field that makes key lookup throw | Exception handler returns "valid" or the middleware falls through to the handler on any exception (fail-open) |
 | Decode-vs-verify API misuse | Any forged token at all | Application calls the library's *decode* function (which does not verify) and treats the returned claims as authenticated — the single most common real-world JWT bug |
 
-That last row deserves emphasis, because it is the most common real-world failure of all: most JWT libraries offer two functions, one that merely decodes and one that decodes *and verifies*. Application code that calls the first and treats the returned claims as authenticated has no verification to attack — there is nothing to confuse, crack, or inject. Any forged token at all succeeds. When every exotic test feels unnecessary because the first naive forgery worked, this is usually why.
+> [!IMPORTANT]
+> That last row deserves emphasis, because it is the most common real-world failure of all: most JWT libraries offer two functions, one that merely decodes and one that decodes *and verifies*. Application code that calls the first and treats the returned claims as authenticated has no verification to attack — there is nothing to confuse, crack, or inject. Any forged token at all succeeds. When every exotic test feels unnecessary because the first naive forgery worked, this is usually why.
 
 Two library-pattern notes from the skill, described by mechanism rather than by version banner. In the Node ecosystem, the long-standing failure pattern was applications calling the verify function without the option that pins the allowed algorithms, letting the token's header drive verification — enabling both `none` (in very old versions) and RS→HS confusion. And for elliptic-curve tokens (`ES256`), always test the all-zero signature — the base64url encoding of 64 zero bytes — because of the flaw class made famous by CVE-2022-21449, the "Psychic Signatures" issue in Java's ECDSA verification, where a signature whose two components are both zero verified as valid for any key because the implementation failed to check their range. Any ECDSA verifier that skips range checks falls to a signature you can construct with no key at all.
 
@@ -483,7 +500,9 @@ And the common mistakes — each one a real way this work goes wrong — are wor
 
 ## The story, retold in one breath
 
-A token is three pieces of text: claims anyone can read, and a signature that is supposed to prove those claims were issued by a trusted party and never modified. Every failure in this chapter is a way a server accepted a token whose signature did not actually prove that — because the token chose its own algorithm, or chose "none"; because a published public key was treated as a secret; because the secret was a guessable word and one genuine token was enough to guess it offline; because a key label was allowed to program the key lookup, or the token simply brought its own key and was believed; or because nobody checked the signature at all, and the claims — role, subject, expiry, audience — were trusted as decoration. The defence is the mirror image: the server, not the token, decides how tokens are judged; keys are typed, pinned, strong, and rotated; every claim is validated on every request; and the whole verifier is retested with forged tokens on every release. Learn to read a token the way you did at the start of this chapter — header, claims, signature, and the question "what actually proves this?" — and you hold the entire subject in one habit of mind.
+> A token is three pieces of text: claims anyone can read, and a signature that is supposed to prove those claims were issued by a trusted party and never modified.
+
+Every failure in this chapter is a way a server accepted a token whose signature did not actually prove that — because the token chose its own algorithm, or chose "none"; because a published public key was treated as a secret; because the secret was a guessable word and one genuine token was enough to guess it offline; because a key label was allowed to program the key lookup, or the token simply brought its own key and was believed; or because nobody checked the signature at all, and the claims — role, subject, expiry, audience — were trusted as decoration. The defence is the mirror image: the server, not the token, decides how tokens are judged; keys are typed, pinned, strong, and rotated; every claim is validated on every request; and the whole verifier is retested with forged tokens on every release. Learn to read a token the way you did at the start of this chapter — header, claims, signature, and the question "what actually proves this?" — and you hold the entire subject in one habit of mind.
 
 ## Sources & further reading
 
