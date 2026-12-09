@@ -20,7 +20,7 @@ Key concepts the tester must hold throughout:
 - Execution proof: an observable, unique, and reproducible effect caused by the payload and by nothing else, ideally confirmed with a negative control.
 A reflected error message, an echoed payload in page source, or a scanner alert is a lead, not a finding. The finding exists only when execution in context is demonstrated or when a parser breakout is shown so concretely that execution follows from it without further assumptions.
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts for human learners:
 - Prerequisite: working HTML parsing knowledge — how the tokenizer treats tags, attributes, raw-text elements (title, textarea, script, style), foreign content (SVG, MathML), and comments. Without this, context determination in Phase 3 is guesswork.
@@ -50,7 +50,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not store or deliver a single test payload until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not store or deliver a single test payload until this record exists.
 
 | Field | What to record |
 |---|---|
@@ -74,6 +75,11 @@ Authorization rules:
 - Clean up: keep a register of every stored payload, its location, and its removal status. An engagement is not finished while live test payloads remain.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map inputs, storage, and rendering views"] --> B["2 · Locate reflection and rendering points"] --> C["3 · Determine context precisely"] --> D["4 · Confirm execution at proof level"] --> E["5 · Characterize impact honestly"] --> F["6 · Explore variants and siblings"] --> G["7 · Clean up, document, and retest"]
+```
 
 ### Phase 1 - Map inputs, storage, and rendering views
 
@@ -1080,7 +1086,8 @@ Retest statement:
 
 ## Tooling
 
-Use tooling to find reflections and to control the browser precisely; execution claims must be observed in a real browser, not inferred from tool output.
+> [!TIP]
+> Use tooling to find reflections and to control the browser precisely; execution claims must be observed in a real browser, not inferred from tool output.
 
 | Tool | Use in this skill | Discipline |
 |---|---|---|

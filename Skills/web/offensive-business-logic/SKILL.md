@@ -8,7 +8,7 @@ Find flaws in what an application is supposed to allow, by testing whether its o
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites: ability to walk a target flow end to end as a normal
 user in every available role, read and replay HTTP requests with a
@@ -100,11 +100,7 @@ Core principles:
   becomes material when chained with another (refund to
   original payment method, account resale, quota reset).
 
-All work in this skill is proof-of-concept level for
-authorized assessments: demonstrate the rule violation
-with test accounts and minimal amounts, then stop. Do not
-complete real purchases for value, drain inventory, move
-real money, or affect other users' orders or balances.
+> **The principle:** All work in this skill is proof-of-concept level for authorized assessments: demonstrate the rule violation with test accounts and minimal amounts, then stop. Do not complete real purchases for value, drain inventory, move real money, or affect other users' orders or balances.
 
 ## When to use
 
@@ -140,8 +136,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following in
-the working notes. No record means no active testing.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following in the working notes. No record means no active testing.
 
 | Item | What to record |
 |---|---|
@@ -170,6 +166,11 @@ Additional gate rules:
 - Record cleanup as part of the test, not as an afterthought.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Learn the intended business"] --> B["2 · Model the state machine and trust boundaries"] --> C["3 · Test single-rule violations"] --> D["4 · Test workflow bypass and sequencing"] --> E["5 · Test pricing and value manipulation"] --> F["6 · Chain, confirm, and hand over"]
+```
 
 ### Phase 1 - Learn the intended business
 
@@ -637,8 +638,8 @@ adversary is:
 
 ## Tooling
 
-Business logic testing is mostly manual. Tools record,
-replay, and compare; they do not invent abuse cases.
+> [!TIP]
+> Business logic testing is mostly manual. Tools record, replay, and compare; they do not invent abuse cases.
 
 | Tool / surface | Use in this skill | Notes |
 |---|---|---|

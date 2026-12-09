@@ -9,7 +9,7 @@ description: WebSocket security testing for authorized assessments: audit the up
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -31,7 +31,7 @@ Three structural facts drive the whole attack surface, and the tester should be 
 
 The testing stance of this skill follows from those facts. Map every socket endpoint and what it carries. Characterise the handshake precisely: what credential it accepts, what `Origin` policy it enforces, what happens when each element is removed, altered, or replayed. Then work the message layer as an injection and authorization surface in its own right, with two differently-privileged accounts wherever the application allows it, and only then — with explicit written approval — touch the availability classes, which are the easiest to over-claim and the most disruptive to run.
 
-A finding is complete only when it is demonstrated, not inferred. "No `Origin` header check was observed" is a lead; a cross-origin page, served from a genuinely different origin in a real browser, opening a socket on a test account and reading back that account's data is a finding. "The socket accepts large messages" is a lead; a measured, approved, rate-limited test showing the connection or service degrading at a stated message size is a finding. The sections below are organised to move the tester from lead to proof without skipping the step where the claim becomes evidence.
+> **The principle:** A finding is complete only when it is demonstrated, not inferred. "No `Origin` header check was observed" is a lead; a cross-origin page, served from a genuinely different origin in a real browser, opening a socket on a test account and reading back that account's data is a finding. "The socket accepts large messages" is a lead; a measured, approved, rate-limited test showing the connection or service degrading at a stated message size is a finding. The sections below are organised to move the tester from lead to proof without skipping the step where the claim becomes evidence.
 
 ## When to use
 
@@ -58,7 +58,8 @@ When NOT to use / what to use instead:
 
 ## Authorization & scope
 
-WebSocket testing is intrusive in ways that are easy to underestimate, because a single connection is cheap to open and the traffic is nearly invisible to standard HTTP logging. The following rules bind every technique in this skill:
+> [!CAUTION]
+> **Authorization gate.** WebSocket testing is intrusive in ways that are easy to underestimate, because a single connection is cheap to open and the traffic is nearly invisible to standard HTTP logging. The following rules bind every technique in this skill:
 
 - **Written authorization first.** The engagement scope must name the target application and, ideally, the socket endpoints or the features that use them. A scope that covers "the web application" reasonably includes its sockets on the same host; a scope limited to specific HTTP paths does not automatically include hammering a real-time backend on a different host or port discovered during testing. Confirm before crossing that line.
 - **Test accounts only.** CSWSH proofs, authorization tests, and injection tests run against accounts the tester controls — ideally two accounts of different privilege levels created for the engagement. Never hijack, read, or write through a real user's live connection, and never deliver a CSWSH proof-of-concept page to a real user. The victim side of every CSWSH demonstration is the tester, in a second browser profile, logged in as a test account.
@@ -69,6 +70,11 @@ WebSocket testing is intrusive in ways that are easy to underestimate, because a
 - **Stop conditions.** Stop and contact the client if a test begins degrading the service for others, if a payload propagates further than intended (for example into email digests or mobile push notifications), or if evidence suggests the tester has reached an internal system outside the agreed scope.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Discover and map the socket surface"] --> B["2 · Handshake security"] --> C["3 · Session and authorization over the socket lifetime"] --> D["4 · Message-layer attacks"] --> E["5 · Transport parity (GraphQL over WebSocket, Socket.IO and similar)"] --> F["6 · Availability and resource limits (approval-gated)"] --> G["7 · Evidence, retest, and reporting"]
+```
 
 The assessment runs in seven phases. Phases 1–4 are the core of every engagement and are safe to run wherever socket testing is authorized. Phase 5 depends on the application having a GraphQL subscription surface. Phase 6 requires the separate availability approval described above. Phase 7 turns observations into findings.
 
@@ -531,7 +537,8 @@ The walkthrough's lesson is the ordering: the classiest vulnerability (CSWSH) wa
 
 ## Tooling
 
-Tooling claims in this section are limited to tools and options verified against their documentation. Where an option differs between versions, the version note says so.
+> [!TIP]
+> Tooling claims in this section are limited to tools and options verified against their documentation. Where an option differs between versions, the version note says so.
 
 ### Burp Suite (Proxy, Repeater)
 

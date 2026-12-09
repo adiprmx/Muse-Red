@@ -8,7 +8,7 @@ description: Test web applications for race conditions and TOCTOU flaws: map che
 Find and prove timing flaws in web applications - where concurrent requests slip through check-then-act logic, defeat limits, and corrupt state - at proof-of-concept level, under explicit authorization.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A race condition exists when a system's behavior depends on the timing of
 events it does not fully control, and two operations that were designed to
@@ -47,12 +47,7 @@ jitter to almost nothing. Windows that were practically unreachable in 2010
 are routinely exploitable now. When you test, assume the window is reachable
 until measurement says otherwise.
 
-The flip side: races are noisy to test and easy to misread. Concurrent load
-produces flaky behavior even in correct applications. This skill therefore
-emphasizes baselines, repetition, and state verification after the burst -
-the proof is never "one weird response", it is a durable, impossible state
-in the system afterwards: two redemptions of one coupon, a balance that went
-negative, eleven items where the limit was ten.
+> **The principle:** The flip side: races are noisy to test and easy to misread. Concurrent load produces flaky behavior even in correct applications. This skill therefore emphasizes baselines, repetition, and state verification after the burst - the proof is never "one weird response", it is a durable, impossible state in the system afterwards: two redemptions of one coupon, a balance that went negative, eleven items where the limit was ten.
 
 ## When to use
 
@@ -72,14 +67,13 @@ Use this skill when any of the following is true:
   serve, extract-then-validate, symlink-sensitive paths.
 - A previous test showed inconsistent results under light parallel load.
 
-Do not use this skill against features with no check-then-act shape and no
-shared mutable state; there is nothing to race.
+> [!WARNING]
+> Do not use this skill against features with no check-then-act shape and no shared mutable state; there is nothing to race.
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope and the
-permission. No exceptions, and for this class especially, record the load
-limits - race testing is load testing's aggressive cousin.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope and the permission. No exceptions, and for this class especially, record the load limits - race testing is load testing's aggressive cousin.
 
 Record, in writing, in the engagement notes:
 
@@ -112,6 +106,11 @@ Rules that follow from the gate:
   reporting over further exploitation.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map candidate operations"] --> B["2 · Establish the sequential baseline"] --> C["3 · Probe the window with low parallelism"] --> D["4 · Apply synchronization techniques"] --> E["5 · Verify impact and bound it"] --> F["6 · Document and clean up"]
+```
 
 ### Phase 1 - Map candidate operations
 
@@ -401,7 +400,8 @@ Severity guidance:
 
 ## Defence notes
 
-Recommend fixes that close the window, not fixes that narrow it.
+> [!TIP]
+> Recommend fixes that close the window, not fixes that narrow it.
 
 - Make check-and-act atomic: perform the condition and the write in one
   database statement or transaction (for example, an UPDATE with the

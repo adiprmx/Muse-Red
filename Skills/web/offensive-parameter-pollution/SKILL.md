@@ -9,7 +9,7 @@ Duplicate, split, or re-encode the same parameter so that different layers of a 
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts: the tester should already be able to read raw HTTP, use an intercepting proxy and `curl`, and explain how a query string, an `application/x-www-form-urlencoded` body, a JSON body, and a `Cookie` header are each parsed. Core concepts used throughout: (1) a parser differential — two components deriving different values from the same bytes; (2) precedence — first-wins, last-wins, concatenation, or list construction for a repeated name; (3) canonicalisation — decoding and normalising exactly once before validation; (4) the merged parameter map — the framework-level view that combines query, body, and cookies with its own precedence. No finding in this skill requires a payload beyond a duplicated, split, or re-encoded parameter on an owned test account. The anchor references are OWASP WSTG-INPV-04 (Testing for HTTP Parameter Pollution) and CWE-235 (Improper Handling of Extra Parameters), with CWE-436 (Interpretation Conflict) for the wider parser-differential family.
 
@@ -18,7 +18,7 @@ HTTP Parameter Pollution (HPP) is not a single bug. It is a class of parser-diff
 
 The technique matters because modern stacks are layered by default. A request typically passes through a CDN, a WAF, a reverse proxy, a framework router, application middleware, and a backend service, and each layer may parse query strings, form bodies, JSON, multipart data, cookies, and headers with different rules. Standards leave several behaviours implementation-defined: which occurrence of a repeated parameter wins, whether semicolons separate parameters, how array syntax is interpreted, whether parameter names are case-sensitive, and how malformed encodings are repaired. Every undefined behaviour is a potential differential.
 
-HPP testing is therefore a measurement discipline first and an exploitation discipline second. The tester first fingerprints how each visible layer parses duplicates, delimiters, and encodings, then maps those parsing rules against security-sensitive parameters: identifiers, roles, prices, redirect targets, file paths, cache keys, and filter values. A finding exists only when a differential changes a security outcome, not merely when a duplicate parameter is accepted.
+> **The principle:** HPP testing is therefore a measurement discipline first and an exploitation discipline second. The tester first fingerprints how each visible layer parses duplicates, delimiters, and encodings, then maps those parsing rules against security-sensitive parameters: identifiers, roles, prices, redirect targets, file paths, cache keys, and filter values. A finding exists only when a differential changes a security outcome, not merely when a duplicate parameter is accepted.
 
 This skill covers query-string pollution, form and JSON body pollution, header and cookie duplication, delimiter and encoding tricks, array and object injection through parameter syntax, server-side request forgery (SSRF) helper pollution, cache-key pollution, and second-order pollution where a stored value is re-parsed later. All work stays at proof-of-concept level: demonstrate the differential and its security effect with the smallest request that proves it, and stop there.
 
@@ -37,11 +37,13 @@ Use this skill when any of the following is true during an authorized assessment
 - A signature, token, or integrity check covers some parameters but the full parameter set is unclear.
 - You need to distinguish a true WAF block from an application-level rejection before escalating a bypass attempt.
 
-Do not use this skill as a substitute for direct injection testing. If a parameter is already exploitable without pollution, report that finding on its own merits and use pollution only to extend or explain it.
+> [!WARNING]
+> Do not use this skill as a substitute for direct injection testing. If a parameter is already exploitable without pollution, report that finding on its own merits and use pollution only to extend or explain it.
 
 ## Authorization & scope
 
-Before any active step in this skill, record the following in your engagement notes and confirm each item:
+> [!CAUTION]
+> **Authorization gate.** Before any active step in this skill, record the following in your engagement notes and confirm each item:
 
 | Gate item | What to record | Confirmed |
 |---|---|---|
@@ -64,6 +66,11 @@ Rules that apply for the whole engagement:
 - If a differential unexpectedly exposes real user data, stop, capture the minimum evidence needed to show the class of exposure, and escalate through the engagement's reporting channel.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Inventory parameters and layers"] --> B["2 · Fingerprint duplicate handling per location"] --> C["3 · Fingerprint delimiters and separators"] --> D["4 · Fingerprint encoding and normalisation"] --> E["5 · Target security decisions"] --> F["6 · Test WAF and filter differentials specifically"] --> G["7 · Test cache and forwarding differentials"] --> H["8 · Validate, minimise, and hand off"]
+```
 
 ### Phase 1 - Inventory parameters and layers
 
@@ -559,7 +566,8 @@ What adversaries demonstrably do, without embellishment: scanner and proxy tooli
 
 ## Tooling
 
-Use ordinary, verifiable tooling. No specialised local setup is assumed.
+> [!TIP]
+> Use ordinary, verifiable tooling. No specialised local setup is assumed.
 
 | Task | Tool | How it is used here |
 |---|---|---|

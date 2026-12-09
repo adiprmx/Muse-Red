@@ -12,7 +12,7 @@ SQL injection gets the attention because SQL is everywhere. LDAP and XPath injec
 This skill is the dedicated methodology for both. It teaches the LDAP search filter exactly as RFC 4515 defines it, the XPath expression exactly as the W3C specifications define it, and then shows how injection follows from those grammars: wildcard presence tests, filter balancing, boolean-blind inference one character at a time, node-set manipulation, and blind navigation of an XML tree. Everything here is proof-of-concept testing for authorized assessments. The goal is to prove that input can alter query logic and to characterize impact with the minimum data exposure that makes the proof undeniable: one test account logged in without its password, one character of a test record inferred twice by two methods, one node counted. Nothing in this skill requires bulk directory dumps, real credential extraction, or modification of directory or XML data.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -35,7 +35,7 @@ Key concepts the tester must hold throughout:
 - Channel: whether results come back in-band, whether parser errors are visible, or whether only a boolean difference (results versus no results, login success versus failure) is observable.
 - Server dialect: OpenLDAP, Active Directory, ApacheDS, and other directory servers share RFC 4515 grammar but differ in matching rules, limits, and leniency. XPath 1.0 and 2.0 engines differ in available functions and in what an injected expression can reach. Directories also hold sensitive identity data — names, mail addresses, group memberships, account state — so proof depth stays at test records and single characters of test-owned values.
 
-A finding is complete only when the template, the injected input, the resulting effective filter or expression, and the differential are all recorded. A directory error message alone is a lead, not a finding.
+> **The principle:** A finding is complete only when the template, the injected input, the resulting effective filter or expression, and the differential are all recorded. A directory error message alone is a lead, not a finding.
 
 ## When to use
 
@@ -58,7 +58,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single injection probe until this record exists. Login endpoints are the most sensitive surface in this skill: careless probing can lock real accounts, and directory queries can return identity data at scale.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single injection probe until this record exists. Login endpoints are the most sensitive surface in this skill: careless probing can lock real accounts, and directory queries can return identity data at scale.
 
 Record, at minimum:
 
@@ -87,6 +88,11 @@ Authorization rules:
 - If a probe returns data far beyond the intended scope (a presence filter that dumps a subtree), stop, preserve one redacted sample as evidence, and notify the authorizer before continuing.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the directory and XML surface"] --> B["2 · Reconstruct the template"] --> C["3 · Detect candidate injection points"] --> D["4 · Confirm and classify the channel"] --> E["5 · Characterize impact at proof depth"] --> F["6 · Validate defences and variants"] --> G["7 · Document, report, and retest"]
+```
 
 ### Phase 1 - Map the directory and XML surface
 
@@ -407,7 +413,8 @@ Derive every variant the same way and discard what does not parse: a payload cop
 
 ### Shape 3 — filter termination myths, stated accurately
 
-Folklore imported from SQL claims LDAP payloads "terminate the filter" or "comment out the rest". Both claims are false for LDAP, and reports must not repeat them:
+> [!WARNING]
+> Folklore imported from SQL claims LDAP payloads "terminate the filter" or "comment out the rest". Both claims are false for LDAP, and reports must not repeat them:
 
 - There is no comment character in RFC 4515. Sequences such as `#`, `--`, or `/*` inside an assertion value are ordinary value bytes with no grammatical effect.
 - There is no terminator. A filter is a single balanced expression; the directory server parses the whole string the application sends.
@@ -771,7 +778,8 @@ XPath contexts:
 
 ## Tooling
 
-Capability first: this work needs exact request replay, a way to hold every part of a request constant except one field, a local directory and XML document you fully control for method verification, and a log disciplined enough to replay a blind inference. Tools serve those needs; none of them replaces deriving a payload against a written template.
+> [!TIP]
+> Capability first: this work needs exact request replay, a way to hold every part of a request constant except one field, a local directory and XML document you fully control for method verification, and a log disciplined enough to replay a blind inference. Tools serve those needs; none of them replaces deriving a payload against a written template.
 
 | Tool | Use in this skill | Discipline |
 |---|---|---|

@@ -8,7 +8,7 @@ description: Web cache deception and web cache poisoning testing for authorized 
 > Two ways a shared cache betrays the application behind it: deception tricks the cache into storing a private response as if it were public, and poisoning tricks it into storing an attacker-shaped response as if it were the real one. Both live in the gap between what the origin thinks it served and what the cache thinks it stored.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Almost every production web application sits behind at least one cache, and usually several: the visitor's browser cache, a shared forward or reverse proxy, a CDN edge network, and sometimes an origin shield tier between the edge and the application. Each layer decides, independently, two things: whether a response may be stored, and under what key it will be retrieved later. The application developer rarely controls all of those decisions, and the layers rarely agree with each other in every detail. Web cache attacks are what happens inside that disagreement.
 
@@ -17,7 +17,7 @@ This skill treats the two classic cache attack classes as standalone methodologi
 - **Web cache deception** is a *path interpretation* flaw. The attacker lures an authenticated victim to a URL that the origin resolves to a private page (an account page, a settings page, a profile export) but that the cache classifies as a static asset — because the URL ends in `.css`, `.js`, `.png`, or another cacheable-looking suffix. The cache stores the victim's private response under that URL. The attacker then requests the same URL and reads the victim's data out of the shared cache. No input is poisoned; the victim's own genuine response is the payload.
 - **Web cache poisoning** is a *cache key* flaw. The attacker sends a request containing an input the origin uses when building its response but the cache does not include in the cache key — an unkeyed header, an unkeyed query parameter, an unkeyed cookie. The response, now containing attacker-influenced content, is stored under a key that ordinary victim requests also match. Every subsequent visitor to that URL receives the poisoned response until the entry expires or is purged.
 
-The two classes share infrastructure and testing discipline — cache busters, harmless markers, victim simulation — but they must not be conflated in a report. Deception exposes *one victim's* data per stored entry and requires social delivery of a link. Poisoning affects *every visitor* to the poisoned URL and requires no victim interaction beyond browsing. Their severity models, their remediation, and their authorization implications are different, and this skill keeps them separate throughout.
+> **The principle:** The two classes share infrastructure and testing discipline — cache busters, harmless markers, victim simulation — but they must not be conflated in a report. Deception exposes *one victim's* data per stored entry and requires social delivery of a link. Poisoning affects *every visitor* to the poisoned URL and requires no victim interaction beyond browsing. Their severity models, their remediation, and their authorization implications are different, and this skill keeps them separate throughout.
 
 Historically, poisoning was often taught as a side-effect of request smuggling: desync the front-end and back-end, and a poisoned response lands in the cache. That route exists and is covered by the request smuggling skill in this library. But the larger and more reliable poisoning surface is the one James Kettle documented in "Practical Web Cache Poisoning" (2018): perfectly well-formed requests, no framing ambiguity at all, where the flaw is purely that the cache key and the origin's response generation disagree about which inputs matter. That is the poisoning methodology taught here. Where a finding genuinely depends on two parsers disagreeing about request boundaries, it is a smuggling finding and is routed there — see "When to use".
 
@@ -71,7 +71,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single deception or poisoning probe until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single deception or poisoning probe until this record exists.
 
 Cache work needs a stricter gate than most web testing because the blast radius is different in kind, not just degree. A normal injection probe affects the tester's own session. A successful poisoning probe writes attacker-influenced content into infrastructure that serves *other people*. A successful deception probe stores *another person's private data* in a retrievable location. Both facts must be explicit in the authorization record and in the rules the tester works under.
 
@@ -103,6 +104,11 @@ Authorization rules:
 - Respect the cache's real users: schedule confirmation tests in lower-traffic windows where the client asks for it, keep volumes minimal, and never run CPDoS techniques beyond the survey-level error-caching checks described in this skill, and only where explicitly authorized.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the caching architecture"] --> B["2 · Establish cache-key behaviour"] --> C["3 · Deception testing (path confusion)"] --> D["4 · Poisoning surface discovery (unkeyed inputs)"] --> E["5 · Poisoning confirmation (victim simulation)"] --> F["6 · Variants, exhaustion checks, and edge cases"] --> G["7 · Document, purge, report, retest"]
+```
 
 ### Phase 1 - Map the caching architecture
 
@@ -173,7 +179,8 @@ Before any attack technique, the tester needs reliable answers to three question
 - **Timing**: a HIT from a nearby edge is usually markedly faster than an origin fetch. Timing corroborates headers; it never proves caching alone.
 - **Content stability**: dynamic origin content that normally changes per request (timestamps, request IDs, rotating banners) freezing across repeats indicates a stored copy. Conversely, a per-request nonce changing on every response indicates no shared caching of that response — or a key that includes something per-request.
 
-Two traps: some CDNs strip or rewrite cache headers at the edge, so absence of headers is not absence of caching — fall back on `Age`-equivalents, timing, and content stability. And some configurations cache only at an origin-shield tier, so the edge reports a MISS while the shield serves a stored response; the origin still sees one request shape, which is enough for several poisoning variants. Record which layer each observation belongs to.
+> [!WARNING]
+> Two traps: some CDNs strip or rewrite cache headers at the edge, so absence of headers is not absence of caching — fall back on `Age`-equivalents, timing, and content stability. And some configurations cache only at an origin-shield tier, so the edge reports a MISS while the shield serves a stored response; the origin still sees one request shape, which is enough for several poisoning variants. Record which layer each observation belongs to.
 
 ### Cache buster discipline
 
@@ -617,7 +624,8 @@ Rows like these, per URL class, are the engagement's real working asset: they te
 
 ## Tooling
 
-Capability first: cache work needs (1) precise control over raw request shape — headers, bodies on GET, unusual delimiters, no silent normalization; (2) reliable cache-status observation across repeats; (3) large-scale candidate-input sweeping with reflection detection; (4) clean, session-free retrieval for victim simulation. Any toolset that provides those four is sufficient; the named tools below are the ones this skill's commands assume.
+> [!TIP]
+> Capability first: cache work needs (1) precise control over raw request shape — headers, bodies on GET, unusual delimiters, no silent normalization; (2) reliable cache-status observation across repeats; (3) large-scale candidate-input sweeping with reflection detection; (4) clean, session-free retrieval for victim simulation. Any toolset that provides those four is sufficient; the named tools below are the ones this skill's commands assume.
 
 ### curl — the baseline instrument
 

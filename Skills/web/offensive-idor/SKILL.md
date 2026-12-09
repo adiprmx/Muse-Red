@@ -7,7 +7,7 @@ description: Test object-level authorization for IDOR flaws by enumerating refer
 Find object references the server trusts, then prove - with two controlled identities - whether authorization is actually checked per object.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Insecure Direct Object References (IDOR), also grouped under Broken
 Object Level Authorization (BOLA), occur when an application uses a
@@ -31,10 +31,7 @@ Identifiers appear in many forms:
 - Filenames, document keys, tenant slugs, and composite keys.
 - Indirect references in exports, signed URLs, and API tokens.
 
-Unguessability is not authorization. A UUID that appears in a shared
-link, a search result, a log, an email, or another user's view is a
-known identifier, and a server that relies on its secrecy alone has
-no access control on that object.
+> **The principle:** Unguessability is not authorization. A UUID that appears in a shared link, a search result, a log, an email, or another user's view is a known identifier, and a server that relies on its secrecy alone has no access control on that object.
 
 Impact depends on the object and the operation:
 
@@ -81,7 +78,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following:
 
 - Target: hosts, API base paths, applications, and features in scope.
 - Scope: which object types, operations (read, create, update,
@@ -114,6 +112,11 @@ Rules that apply throughout:
   clearly labelled; a swapped-cookie accident invalidates evidence.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Map object references"] --> B["2 · Create controlled test objects"] --> C["3 · Establish baselines"] --> D["4 · Cross-account read test"] --> E["5 · Cross-account write test (test objects only)"] --> F["6 · Enumeration characterization"] --> G["7 · Variant and bypass testing"] --> H["8 · Characterize impact and stop"] --> I["9 · Report and retest"]
+```
 
 1. Phase 1 - Map object references.
    - Browse the application as Account A and record every request
@@ -363,7 +366,8 @@ no object content was obtained.
 
 ## Tooling
 
-Use ordinary, realistic tooling; no specialized local setup is assumed.
+> [!TIP]
+> Use ordinary, realistic tooling; no specialized local setup is assumed.
 
 - Browser: two separate browser profiles or containers, one per test
   account, so sessions never mix; developer tools for request capture.
@@ -430,9 +434,8 @@ Severity guidance:
 - Unguessable identifiers with no disclosure path and no other flaw
   are informational, with the disclosure hunt documented.
 
-Never claim bulk exposure you did not demonstrate, and never include
-a real user's data in a report; if real data was unavoidably seen,
-describe its type and stop there.
+> [!WARNING]
+> Never claim bulk exposure you did not demonstrate, and never include a real user's data in a report; if real data was unavoidably seen, describe its type and stop there.
 
 ## Defence notes
 

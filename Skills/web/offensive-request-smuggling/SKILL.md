@@ -7,7 +7,7 @@ description: Detect and confirm HTTP request smuggling and desync flaws includin
 Systematic, authorized methodology for finding, confirming, and reporting HTTP request smuggling and front-end / back-end desynchronization flaws at proof-of-concept level.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 HTTP request smuggling exists when two HTTP-aware components in a request chain disagree about where one request ends and the next begins. The front-end (CDN, reverse proxy, load balancer, WAF, or cache) forwards a byte stream to a back-end server. If both sides parse message framing differently, an attacker-controlled prefix can be left in the back-end socket buffer and interpreted as the start of the next victim's request.
 
@@ -33,7 +33,7 @@ Impact, when confirmed, can include:
 - Credential or header capture when a victim request is appended to an attacker-controlled endpoint.
 - Session hijacking and account-level actions in severe cases.
 
-This skill stays at proof-of-concept level. Confirmation uses timing, differential responses, and self-directed follow-up requests on connections the tester controls. It does not require poisoning real users, storing malicious cache entries for victims, or performing destructive actions.
+> **The principle:** This skill stays at proof-of-concept level. Confirmation uses timing, differential responses, and self-directed follow-up requests on connections the tester controls. It does not require poisoning real users, storing malicious cache entries for victims, or performing destructive actions.
 
 Key terms used throughout:
 
@@ -72,7 +72,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single crafted framing probe until this gate is complete.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single crafted framing probe until this gate is complete.
 
 Record, in the engagement notes, at minimum:
 
@@ -100,6 +101,11 @@ Authorization rules for this technique class:
 - Respect scope boundaries between hostnames. Permission for one subdomain does not imply permission for the CDN configuration shared with another subdomain.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the request chain"] --> B["2 · Establish a clean baseline"] --> C["3 · Detect disagreement safely"] --> D["4 · Confirm with differential responses"] --> E["5 · Classify the variant"] --> F["6 · Assess impact at proof-of-concept level"] --> G["7 · Report and hand over for remediation"]
+```
 
 ### Phase 1 - Map the request chain
 
@@ -308,7 +314,8 @@ If desync shifts responses as well as requests, a user can receive the response 
 | Intermittent mismatched lengths | Partial or unstable desync |
 | Queue recovers after connection reset | Pool-level, not app-level, fault |
 
-Never attempt to capture a real user's response. If your own sequence shows an offset, that alone is sufficient evidence.
+> [!WARNING]
+> Never attempt to capture a real user's response. If your own sequence shows an offset, that alone is sufficient evidence.
 
 ### Cache poisoning via desync
 
@@ -336,7 +343,8 @@ Demonstrate bypasses only against your own test resources and only where the sco
 
 ## Tooling
 
-Use tooling appropriate to raw framing control. Normal browsers and high-level HTTP clients normalise headers and bodies, which destroys the exact byte layouts this class depends on.
+> [!TIP]
+> Use tooling appropriate to raw framing control. Normal browsers and high-level HTTP clients normalise headers and bodies, which destroys the exact byte layouts this class depends on.
 
 | Tool | Use in this skill |
 |---|---|

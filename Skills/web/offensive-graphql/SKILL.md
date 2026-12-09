@@ -9,7 +9,7 @@ Map a GraphQL schema, then test whether authorization, cost controls, and field-
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites: fluent HTTP (methods, content types, cookies vs. bearer tokens), JSON fluency, ability to read a GraphQL schema in SDL and to write queries, mutations, fragments, and subscriptions by hand, and two test accounts at different privilege levels. Familiarity with the target's server implementation family (Apollo, Yoga/Envelop, graphql-ruby, graphql-java, Hasura, Strawberry, gqlgen, HotChocolate) is a strong advantage because defaults for introspection, batching, suggestions, and CSRF protection differ by implementation and version — fingerprint before assuming.
 
@@ -22,7 +22,7 @@ Core concepts that everything else in this skill depends on:
 - Cost must be decided before execution: depth limits, amount/pagination limits, and static cost analysis all operate on the parsed document before resolvers run. A control that measures cost after execution is an accounting log, not a defence (OWASP ASVS 4.3.1 requires at least one of allowlist, depth limit, amount limit, or cost analysis for GraphQL services).
 - Identifiers are capabilities until checked: global IDs, Relay `node(id:)` fields, and `_entities` representations all fetch objects by key. Every such path needs the same ownership check as the primary query field (OWASP API1:2023, Broken Object Level Authorization).
 
-GraphQL changes the attack surface of an API rather than simply adding to it. A REST API exposes many endpoints, each with its own authorization checks. A GraphQL API usually exposes one endpoint and a large schema, and authorization must be enforced per type, per field, and per object inside resolvers. Any check that is applied at the operation level but not at the resolver level, or on one field of a type but not on an equivalent field of another type, is a gap an attacker can reach with a single well-shaped query.
+> **The principle:** GraphQL changes the attack surface of an API rather than simply adding to it. A REST API exposes many endpoints, each with its own authorization checks. A GraphQL API usually exposes one endpoint and a large schema, and authorization must be enforced per type, per field, and per object inside resolvers. Any check that is applied at the operation level but not at the resolver level, or on one field of a type but not on an equivalent field of another type, is a gap an attacker can reach with a single well-shaped query.
 
 Three properties of the protocol drive most findings. First, introspection lets a client ask the schema to describe itself, which can hand a tester the full map of types, fields, arguments, and deprecated paths that developers assumed were hidden. Second, a single request can carry many operations worth of work: batched operations, aliases that repeat the same field under different names, fragments that multiply selections, and deeply nested selections that fan out into expensive resolver trees. Rate limits and cost controls written for one-operation-per-request thinking fail silently against these shapes. Third, GraphQL encourages clients to supply identifiers as arguments everywhere, and every argument is an object reference that needs an ownership check. Aliases make that worse: the same field can be invoked dozens of times in one request with different identifier arguments, turning a single-object authorization test into an efficient enumeration primitive when checks are missing.
 
@@ -43,11 +43,13 @@ Use this skill when any of the following is true during an authorized assessment
 - Subscriptions or real-time features are offered and their authorization model is unclear.
 - A bug bounty programme or rules of engagement explicitly lists a GraphQL API in scope.
 
-Do not use this skill against an endpoint that has not been confirmed in scope merely because it shares a domain with an in-scope web application. Confirm the endpoint itself is covered by the authorization.
+> [!WARNING]
+> Do not use this skill against an endpoint that has not been confirmed in scope merely because it shares a domain with an in-scope web application. Confirm the endpoint itself is covered by the authorization.
 
 ## Authorization & scope
 
-Before any active step in this skill, record the following in your engagement notes and confirm each item:
+> [!CAUTION]
+> **Authorization gate.** Before any active step in this skill, record the following in your engagement notes and confirm each item:
 
 | Gate item | What to record | Confirmed |
 |---|---|---|
@@ -70,6 +72,11 @@ Rules that apply for the whole engagement:
 - If a query unexpectedly returns real user data, stop, retain only the minimum redacted evidence of the exposure class, and escalate through the engagement's reporting channel.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Discover and fingerprint the endpoint"] --> B["2 · Establish authentication context"] --> C["3 · Recover the schema"] --> D["4 · Test field and type authorization"] --> E["5 · Test alias-based IDOR and enumeration resistance"] --> F["6 · Test batching and operation handling"] --> G["7 · Test query cost: depth, breadth, and complexity"] --> H["8 · Test mutations, subscriptions, and secondary surfaces"] --> I["9 · Validate, minimise, and hand off"]
+```
 
 ### Phase 1 - Discover and fingerprint the endpoint
 
@@ -597,7 +604,8 @@ Use this table at retest to distinguish a real control from a claimed one.
 
 ## Tooling
 
-Use ordinary, verifiable tooling. No specialised local setup is assumed.
+> [!TIP]
+> Use ordinary, verifiable tooling. No specialised local setup is assumed.
 
 | Task | Tool | How it is used here |
 |---|---|---|

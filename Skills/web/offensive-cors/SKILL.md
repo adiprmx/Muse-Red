@@ -15,7 +15,7 @@ This skill teaches the tester to work the way the protocol actually works. It st
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -35,7 +35,7 @@ Three facts from the protocol decide almost every real-world case, and the teste
 - The `Origin` header is attacker-controlled input. Any logic that copies it, pattern-matches it, or looks it up carelessly is input-handling logic, and it fails in input-handling ways: reflection, substring matches, unescaped dots, scheme confusion, and special values such as `null`.
 - CORS governs reading, not sending. A misconfigured or absent CORS policy does not stop cross-origin requests from being sent — simple requests in particular always reach the server — which is exactly where CORS ends and CSRF begins, and why the two disciplines must not be conflated.
 
-A finding under this skill is complete only when the tester can state: the endpoint, the request's credential mode, the exact `Origin` value sent, the exact CORS response headers returned, the allowlist behaviour inferred from the probe matrix, and the browser-observed result — data read, or data blocked and why. Anything less is a lead.
+> **The principle:** A finding under this skill is complete only when the tester can state: the endpoint, the request's credential mode, the exact `Origin` value sent, the exact CORS response headers returned, the allowlist behaviour inferred from the probe matrix, and the browser-observed result — data read, or data blocked and why. Anything less is a lead.
 
 ## When to use
 
@@ -60,7 +60,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single cross-origin probe until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single cross-origin probe until this record exists.
 
 | Field | What to record |
 |---|---|
@@ -86,6 +87,11 @@ Authorization rules:
 - Preserve the exact probe matrix: origin value sent, full response headers, and browser result. CORS findings are disputed more often than most; the matrix is the finding's foundation.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the CORS surface"] --> B["2 · Probe the origin decision"] --> C["3 · Test the preflight path"] --> D["4 · Prove or refute the browser read"] --> E["5 · Extend to caching, internal services, and siblings"] --> F["6 · Characterize impact at proof depth"] --> G["7 · Document, report, and retest"]
+```
 
 ### Phase 1 - Map the CORS surface
 
@@ -636,7 +642,8 @@ Reading proof results honestly:
 
 ## Tooling
 
-Capability first: CORS testing needs exactly three capabilities — sending requests with arbitrary `Origin` values and reading raw response headers, intercepting and repeating browser requests, and executing JavaScript from a controlled origin inside a browser that holds a real session. Every tool below serves one of those capabilities; no scanner substitutes for the browser proof.
+> [!TIP]
+> Capability first: CORS testing needs exactly three capabilities — sending requests with arbitrary `Origin` values and reading raw response headers, intercepting and repeating browser requests, and executing JavaScript from a controlled origin inside a browser that holds a real session. Every tool below serves one of those capabilities; no scanner substitutes for the browser proof.
 
 | Tool | Use in this skill | Discipline |
 |---|---|---|

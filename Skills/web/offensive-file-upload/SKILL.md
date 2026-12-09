@@ -7,7 +7,7 @@ description: Tests file upload features for extension bypass, polyglot and conte
 Systematic, authorized testing of file upload features for validation bypass, unsafe storage, and code-execution risk.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 File upload is one of the highest-impact web features to test because it
 sits at the boundary between untrusted input and server-side storage,
@@ -27,11 +27,7 @@ This skill covers the full upload attack surface in a disciplined order:
 - Who can reach the stored file afterwards, and under what content
   type and content disposition the server returns it.
 
-The goal is proof at the smallest safe scale. A harmless marker file
-that executes a benign identifier, a polyglot that renders differently
-in two parsers, or a stored file served with the wrong content type is
-enough to establish a finding. Destructive payloads, persistence, and
-data access beyond the agreed proof are out of scope for this skill.
+> **The principle:** The goal is proof at the smallest safe scale. A harmless marker file that executes a benign identifier, a polyglot that renders differently in two parsers, or a stored file served with the wrong content type is enough to establish a finding. Destructive payloads, persistence, and data access beyond the agreed proof are out of scope for this skill.
 
 Key concepts to hold throughout:
 
@@ -73,8 +69,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record the following in the working notes.
-No record means no upload, no bypass attempt, and no retrieval test.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the following in the working notes. No record means no upload, no bypass attempt, and no retrieval test.
 
 | Item | What to record |
 |---|---|
@@ -107,6 +103,11 @@ Authorization rules for this skill:
   host, bucket, tenant, or internal service than the one recorded.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the upload surface"] --> B["2 · Characterize validation"] --> C["3 · Extension and naming tests"] --> D["4 · Content and polyglot tests"] --> E["5 · Storage and retrieval tests"] --> F["6 · Processing pipeline tests"] --> G["7 · Webshell risk proof (methodology level)"] --> H["8 · Cleanup and verification"]
+```
 
 ### Phase 1 - Map the upload surface
 
@@ -437,7 +438,8 @@ Reporting rules:
 
 ## Defence notes
 
-Effective defences combine several layers; no single check suffices.
+> [!TIP]
+> Effective defences combine several layers; no single check suffices.
 
 | Layer | Defensive practice |
 |---|---|
@@ -666,10 +668,8 @@ the condition holds on the target, not to assert that it must.
 | Regex location precedence | A broad regex location for one interpreter matches paths the operator intended for static serving | Upload directory falls under the interpreter location despite a separate static location existing |
 | `try_files` and fallback routing | Fallback routes unknown paths to the application front controller | Requests for stored files reach application code with the filename as a parameter, changing access-control assumptions |
 
-Safe testing note: for interpreter-interpretation issues, the proof
-is a benign marker file executed via the crafted request path, once.
-Do not generalise a positive result to other hosts; the behaviour is
-a product of that exact configuration.
+> [!WARNING]
+> Safe testing note: for interpreter-interpretation issues, the proof is a benign marker file executed via the crafted request path, once. Do not generalise a positive result to other hosts; the behaviour is a product of that exact configuration.
 
 ### Microsoft IIS
 

@@ -9,7 +9,7 @@ description: Offensive HTTP/3 and QUIC assessment for authorized engagements: ve
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 HTTP/3 (RFC 9114) runs over QUIC (RFC 9000), a transport protocol that replaces the TCP + TLS stack with a single UDP-based protocol: encryption is mandatory and integrated (RFC 9001 carries the TLS 1.3 handshake inside QUIC packets), loss recovery and congestion control are specified in RFC 9002, streams are multiplexed without cross-stream head-of-line blocking, connections are identified by connection IDs rather than the address 4-tuple, and a resumed connection can carry application data in its very first flight (0-RTT). Header compression uses QPACK (RFC 9204), a redesign of HPACK that tolerates out-of-order delivery by allowing header blocks to *block* waiting for dynamic-table state.
 
@@ -82,7 +82,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single crafted QUIC packet until this gate is complete.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single crafted QUIC packet until this gate is complete.
 
 Record, in the engagement notes, at minimum:
 
@@ -187,7 +188,12 @@ QPACK (RFC 9204) differs from HPACK in exactly the way that creates its attack s
 
 ## Workflow
 
-The phases are ordered so that cheap, passive, and read-only work comes first and every later phase consumes facts recorded earlier. Do not skip Phase 1: half the findings in this area are visible in a handshake transcript and a settings frame, with no crafted traffic at all.
+```mermaid
+flowchart TD
+    A["0 · Authorization gate"] --> B["1 · Discovery and fingerprinting (passive and read-only)"] --> C["2 · Negotiation and downgrade testing"] --> D["3 · Session and 0-RTT testing"] --> E["4 · Migration and connection-ID testing"] --> F["5 · Translation-seam testing (gateway smuggling)"] --> G["6 · QPACK testing"] --> H["7 · Amplification and state-exhaustion proofs (low volume only)"] --> I["8 · Alt-Svc testing"] --> J["9 · Evidence, retest, and reporting"]
+```
+
+> **The principle:** The phases are ordered so that cheap, passive, and read-only work comes first and every later phase consumes facts recorded earlier. Do not skip Phase 1: half the findings in this area are visible in a handshake transcript and a settings frame, with no crafted traffic at all.
 
 ### Phase 0 — Authorization gate
 
@@ -326,7 +332,8 @@ No single signal identifies a QUIC stack. Server header fields are voluntary and
 - Version Negotiation contents: which versions are offered, in which order, and whether GREASE versions appear.
 - Retry behaviour: whether unvalidated addresses receive a Retry, and the token length and format.
 
-Report the fingerprint as "consistent with X, version range Y, based on signals A and B" — never as certainty from one banner. Version matters because most findings in this area are version-ranged CVEs.
+> [!WARNING]
+> Report the fingerprint as "consistent with X, version range Y, based on signals A and B" — never as certainty from one banner. Version matters because most findings in this area are version-ranged CVEs.
 
 ## Deep dive: version negotiation and downgrade
 
@@ -793,7 +800,8 @@ For the NGINX and LSQUIC lines above, exposure validation is a version-and-confi
 
 ## Tooling
 
-Every tool and flag below is documented by its project. If a flag does not exist in your build, your build differs — check before concluding anything about a target.
+> [!TIP]
+> Every tool and flag below is documented by its project. If a flag does not exist in your build, your build differs — check before concluding anything about a target.
 
 | Tool | What it is | Use in this skill |
 |---|---|---|

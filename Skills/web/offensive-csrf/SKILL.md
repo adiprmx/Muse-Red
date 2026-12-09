@@ -12,7 +12,7 @@ The vulnerability is not that the attacker can read anything. In classic CSRF th
 Modern browsers and frameworks have narrowed the classic attack considerably — SameSite cookies by default, framework-issued anti-CSRF tokens, and Fetch Metadata policies each close part of the surface — but none of them closes it completely, and each fails in specific, testable ways. Tokens are deployed but not validated, or validated but not bound to the session. SameSite is set to Lax and the state change is reachable by GET, or reachable by POST inside the Lax-Allow-Unsafe window, or reachable from a sibling subdomain that is cross-origin but same-site. This skill is the dedicated methodology for finding those gaps: mapping every state-changing request, characterising the defence actually deployed on each one, and proving the forgery with a minimal, self-contained proof of concept hosted on a different origin.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -32,7 +32,7 @@ Three conditions must all hold for a classic CSRF attack to work, and the testin
 
 Every defence is an attempt to break one of these three conditions, and every bypass in this skill is a case where the attempted break does not hold: the token exists but is not validated (condition 3 restored for the attacker), the token is validated but its value is obtainable or plantable (condition 3 restored), SameSite is present but the action is a top-level GET navigation (condition 2 survives), or the application accepts a simpler content type than the defence assumed (condition 3 never actually held for that content type).
 
-A finding is complete only when the tester can name the forged action, the credential the browser attached, the defence that was present or absent, the precise reason the defence did not stop the forgery, and a reproduced state change on a tester-controlled account observed from the server side. "No CSRF token was present in the form" is a lead. "A page served from a different registrable domain changed the test account's email address, verified by logging in with the new address" is a finding.
+> **The principle:** A finding is complete only when the tester can name the forged action, the credential the browser attached, the defence that was present or absent, the precise reason the defence did not stop the forgery, and a reproduced state change on a tester-controlled account observed from the server side. "No CSRF token was present in the form" is a lead. "A page served from a different registrable domain changed the test account's email address, verified by logging in with the new address" is a finding.
 
 Key distinctions the tester must hold throughout:
 
@@ -65,7 +65,8 @@ When NOT to use / what to use instead:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not host or trigger a single forgery proof until this record exists. CSRF proofs are unusual in one respect: the proof *is* a real state change performed through a real browser session, so the account discipline below is not bureaucracy — it is what separates a test from an incident.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not host or trigger a single forgery proof until this record exists. CSRF proofs are unusual in one respect: the proof *is* a real state change performed through a real browser session, so the account discipline below is not bureaucracy — it is what separates a test from an incident.
 
 Record, at minimum:
 
@@ -93,6 +94,11 @@ Authorization rules:
 - If a proof affects any account, tenant, or system outside the test population, stop, preserve evidence, and notify the authorizer before any further step.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the state-changing surface"] --> B["2 · Characterise the defence on each endpoint"] --> C["3 · Establish what a cross-site page can actually send"] --> D["4 · Build and run the proof of concept"] --> E["5 · Probe the bypass classes systematically"] --> F["6 · Chain, rate, and report"]
+```
 
 ### Phase 1 — Map the state-changing surface
 
@@ -195,7 +201,8 @@ Consequences the tester must internalise:
 
 ### State-changing GET
 
-The HTTP specification is unambiguous: GET is a safe method and must not change state. Applications violate this constantly, and every violation is a CSRF primitive that `SameSite=Lax` does not stop, because Lax deliberately sends cookies on top-level cross-site GET navigations.
+> [!WARNING]
+> The HTTP specification is unambiguous: GET is a safe method and must not change state. Applications violate this constantly, and every violation is a CSRF primitive that `SameSite=Lax` does not stop, because Lax deliberately sends cookies on top-level cross-site GET navigations.
 
 Hunt for:
 
@@ -706,7 +713,8 @@ Notes: a successful open plus victim data in `onmessage`, from a page on a diffe
 
 ## Tooling
 
-Capability first, tools second. The capabilities this methodology needs are: capturing and replaying legitimate requests with one property changed at a time; observing exactly what a browser sends and which cookies it attaches in each delivery context; generating form-based proof pages from captured requests; and inspecting cookie attributes, request initiators, and redirect chains. Any toolset that provides those honestly is sufficient.
+> [!TIP]
+> Capability first, tools second. The capabilities this methodology needs are: capturing and replaying legitimate requests with one property changed at a time; observing exactly what a browser sends and which cookies it attaches in each delivery context; generating form-based proof pages from captured requests; and inspecting cookie attributes, request initiators, and redirect chains. Any toolset that provides those honestly is sufficient.
 
 | Capability | Tool | How it is used in this skill |
 |---|---|---|

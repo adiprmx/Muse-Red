@@ -7,7 +7,7 @@ description: Tests web applications for remote code execution through command in
 Authorized methodology for finding, proving, and reporting remote code execution via command injection and deserialization chains.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Remote code execution (RCE) is the condition where an attacker can
 make a target system run code or commands of the attacker's choosing.
@@ -84,8 +84,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record the gate below before sending any injection attempt. RCE
-testing without a recorded gate is out of bounds for this skill.
+> [!CAUTION]
+> **Authorization gate.** Record the gate below before sending any injection attempt. RCE testing without a recorded gate is out of bounds for this skill.
 
 | Item | What to record |
 |---|---|
@@ -118,6 +118,11 @@ Authorization rules specific to RCE:
   and notify through the agreed contact before any further step.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Reconnaissance for execution sinks"] --> B["2 · Baseline behaviour"] --> C["3 · Command injection probing"] --> D["4 · Filter and context analysis"] --> E["5 · Deserialization probing"] --> F["6 · Confirmation and impact bounding"] --> G["7 · Cleanup and handover"]
+```
 
 ### Phase 1 - Reconnaissance for execution sinks
 

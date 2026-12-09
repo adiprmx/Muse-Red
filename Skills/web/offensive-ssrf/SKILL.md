@@ -20,9 +20,9 @@ SSRF matters because of where the server sits:
 
 Impact ranges from internal port scanning and service fingerprinting, through reading cloud metadata and temporary credentials, to full cloud account compromise when a metadata credential can be harvested and used. Even "blind" SSRF, where no response body returns, can drive state-changing requests against internal services that trust the server's source address.
 
-This skill covers discovery of SSRF-prone parameters, confirmation with out-of-band callbacks, mapping reachable internal surface, cloud metadata pivots across the major providers, and the filter-bypass families used when a target has partial defences. All work stays at proof-of-concept level: demonstrate reachability and read the minimum data needed to prove impact, then stop and report.
+> **The principle:** This skill covers discovery of SSRF-prone parameters, confirmation with out-of-band callbacks, mapping reachable internal surface, cloud metadata pivots across the major providers, and the filter-bypass families used when a target has partial defences. All work stays at proof-of-concept level: demonstrate reachability and read the minimum data needed to prove impact, then stop and report.
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts for human learners:
 - Prerequisite: HTTP fluency — methods, redirects and their status-code semantics (301/302/303 change method behaviour; 307/308 preserve it), headers, and content types, because fetcher behaviour on redirects is a primary bypass surface.
@@ -47,11 +47,13 @@ Use this skill when:
 - A target claims an SSRF fix (allowlist, blocklist, DNS check) and you are hired to validate that the fix holds.
 - Error messages, timing differences, or response-size differences hint that the server fetches attacker-influenced addresses even though no content is returned.
 
-Do not use this skill for unauthenticated internet-wide scanning, for testing systems outside the written scope, or for extracting real production secrets beyond the minimum proof described in the authorization section.
+> [!WARNING]
+> Do not use this skill for unauthenticated internet-wide scanning, for testing systems outside the written scope, or for extracting real production secrets beyond the minimum proof described in the authorization section.
 
 ## Authorization & scope
 
-Before any active step, record the following in your engagement notes. No probe leaves your machine until this gate is complete.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the following in your engagement notes. No probe leaves your machine until this gate is complete.
 
 | Field | What to record |
 |---|---|
@@ -73,6 +75,11 @@ Rules that apply throughout:
 - Treat any third-party system your callback or redirect chain touches as out of scope by default.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Inventory candidate inputs"] --> B["2 · Confirm server-side fetching"] --> C["3 · Classify the response channel"] --> D["4 · Map reachable internal surface"] --> E["5 · Cloud metadata pivot"] --> F["6 · Test the defences"] --> G["7 · Demonstrate impact at proof-of-concept level"] --> H["8 · Report and retest"]
+```
 
 ### Phase 1 — Inventory candidate inputs
 

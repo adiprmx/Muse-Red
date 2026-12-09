@@ -7,7 +7,7 @@ description: Find, validate, and report open redirect vulnerabilities and their 
 Methodical, authorized methodology for discovering, validating, and reporting open redirect flaws, from a simple reflected redirect parameter to chained abuse in OAuth flows, phishing, and server-side pivots.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 An open redirect exists when an application redirects a user to a URL supplied, in whole or in part, by the user, without adequately validating that the destination belongs to a trusted set. The victim sees a link on a domain they trust, clicks it, and lands somewhere the attacker chose.
 
@@ -29,7 +29,7 @@ The vulnerability is a validation failure, and validation fails in predictable p
 
 This skill covers client-side and server-side redirects, meta refresh and JavaScript-driven navigation where the destination is user-controlled, and redirect handling inside OAuth, OIDC, SAML-adjacent, password reset, login return, logout, payment return, and deep-link flows.
 
-All testing is at proof-of-concept level: demonstrate control of the destination using a tester-controlled, harmless landing page or a benign well-known external site. Do not build live phishing pages, do not harvest credentials or tokens from real users, and do not pivot into internal systems beyond the agreed scope.
+> **The principle:** All testing is at proof-of-concept level: demonstrate control of the destination using a tester-controlled, harmless landing page or a benign well-known external site. Do not build live phishing pages, do not harvest credentials or tokens from real users, and do not pivot into internal systems beyond the agreed scope.
 
 Key terms used throughout:
 
@@ -66,7 +66,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single crafted redirect probe until this gate is complete.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single crafted redirect probe until this gate is complete.
 
 Record, in the engagement notes, at minimum:
 
@@ -95,6 +96,11 @@ Authorization rules for this technique class:
 - Respect third-party boundaries: an IdP, payment provider, or shortener being reachable from the flow does not put that third party itself in scope.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Inventory redirect surface"] --> B["2 · Establish validation baselines"] --> C["3 · Test destination control"] --> D["4 · Test allowlist bypasses"] --> E["5 · Assess OAuth and SSO impact"] --> F["6 · Assess phishing and SSRF relevance"] --> G["7 · Report and hand over for remediation"]
+```
 
 ### Phase 1 - Inventory redirect surface
 

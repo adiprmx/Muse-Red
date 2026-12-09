@@ -19,7 +19,7 @@ This skill is for authorized assessments only, at proof level. Polluting a share
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -36,7 +36,7 @@ Level: Advanced
 | Detection core | Canary property injection plus observation of that property where it should not exist |
 | Closest neighbours | HTTP parameter pollution (different class — duplicate parameter handling), generic JavaScript analysis (different skill — reverse engineering), insecure deserialization (different mechanism — type reconstruction) |
 
-Prototype pollution needs three ingredients, and a finding is not complete until all three are named. Remove any one of them and there is no vulnerability, however suspicious the code looks.
+> **The principle:** Prototype pollution needs three ingredients, and a finding is not complete until all three are named. Remove any one of them and there is no vulnerability, however suspicious the code looks.
 
 First, a **source**: a path by which attacker-controlled keys survive into an object as structure, not just as string values. A JSON body parsed by `JSON.parse` preserves `__proto__` as an own key in the resulting object. A query string such as `?a[__proto__][x]=1` parsed by a bracket-notation parser such as `qs` builds a nested object whose path contains `__proto__` as a segment. Form data, multipart field names, and framework-specific body parsers can all produce the same shape. A source that flattens keys to strings, or a parser configured to reject prototype keys, breaks the chain at step one.
 
@@ -75,7 +75,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single pollution payload until this record exists. Server-side pollution is not a passive probe: a successful payload modifies shared runtime state, so the gate is stricter here than for read-only classes.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single pollution payload until this record exists. Server-side pollution is not a passive probe: a successful payload modifies shared runtime state, so the gate is stricter here than for read-only classes.
 
 Record, at minimum:
 
@@ -104,6 +105,11 @@ Authorization rules:
 - If pollution is confirmed on an out-of-scope property or instance, stop, preserve the evidence, clean up if possible, and notify the authorizer before any follow-up.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the JavaScript surface"] --> B["2 · Prove the write with a canary (client-side)"] --> C["3 · Prove the write with a canary (server-side)"] --> D["4 · Characterise the sink and the parser"] --> E["5 · Hunt the gadget"] --> F["6 · Validate defences and variants"] --> G["7 · Document, report, clean up, and retest"]
+```
 
 ### Phase 1 — Map the JavaScript surface
 
@@ -655,11 +661,8 @@ Honest conditions for the RCE claim — all must hold:
 - That spawn call leaves the relevant option unset, so the polluted default is inherited.
 - The polluted value actually reaches the spawn (some wrappers rebuild options objects and drop inherited properties).
 
-At assessment depth, prove this in a lab replica or with a
-benign child command agreed in scope (for example, a command
-whose only effect is a callback or a marker file in a test area).
-Never jump from "pollution confirmed" to "RCE" in a report
-without the spawn gadget demonstrated or clearly labelled as inferred.
+> [!WARNING]
+> At assessment depth, prove this in a lab replica or with a benign child command agreed in scope (for example, a command whose only effect is a callback or a marker file in a test area). Never jump from "pollution confirmed" to "RCE" in a report without the spawn gadget demonstrated or clearly labelled as inferred.
 
 A local illustration of why inherited options matter — this file
 only demonstrates option inheritance in your own process and
@@ -824,8 +827,8 @@ console.log("after cleanup:", {}.demoCanary === undefined); // true
 
 ## Tooling
 
-Capability first: the tools below serve the workflow phases.
-No scanner replaces the canary-plus-gadget proof.
+> [!TIP]
+> Capability first: the tools below serve the workflow phases. No scanner replaces the canary-plus-gadget proof.
 
 | Capability | Tool or method | Discipline |
 |---|---|---|

@@ -8,7 +8,7 @@ description: Test web applications for insecure deserialization across Java, PHP
 Find, fingerprint and prove unsafe deserialization of attacker-controlled data in Java, PHP and .NET applications, at proof-of-concept level, under explicit authorization.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Deserialization is the process of turning a byte stream back into live objects.
 Serialization formats are not passive data formats: many of them carry type
@@ -41,9 +41,7 @@ cookies, remember-me tokens, hidden fields, API payloads, message queues,
 cache entries, RPC frameworks, view-state blobs, tokens whose signature is
 checked after parsing, and inter-service traffic assumed to be internal.
 
-A key mindset: the serialized blob is an API. Map it, mutate it, and observe
-what the server does with each change. Stack traces, timing differences and
-error messages are your primary recon signals before any chain is attempted.
+> **The principle:** A key mindset: the serialized blob is an API. Map it, mutate it, and observe what the server does with each change. Stack traces, timing differences and error messages are your primary recon signals before any chain is attempted.
 
 ## When to use
 
@@ -63,14 +61,13 @@ Use this skill when any of the following is true:
 - A previous finding (XXE, SSRF, file upload, cache poisoning) may feed data
   into a deserializer downstream.
 
-Do not use this skill as the first move on an application with no serialized
-surface; run general web recon first and come back when a blob, a sink or a
-stack trace points here.
+> [!WARNING]
+> Do not use this skill as the first move on an application with no serialized surface; run general web recon first and come back when a blob, a sink or a stack trace points here.
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope and the permission.
-No exceptions, no "just one probe first".
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope and the permission. No exceptions, no "just one probe first".
 
 Record, in writing, in the engagement notes:
 
@@ -101,6 +98,11 @@ Rules that follow from the gate:
   prioritize reporting it over exploiting it further.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Inventory the serialized surface"] --> B["2 · Fingerprint the format"] --> C["3 · Identify the sink and trust boundary"] --> D["4 · Prove reachability with benign probes"] --> E["5 · Controlled impact demonstration (only if scope allows)"] --> F["6 · Validate, document, hand over"]
+```
 
 ### Phase 1 - Inventory the serialized surface
 
@@ -381,8 +383,8 @@ reported at analysis level only, never unleashed outside agreed load rules.
 
 ## Tooling
 
-Use ordinary tooling well; this class rewards careful observation over exotic
-tooling.
+> [!TIP]
+> Use ordinary tooling well; this class rewards careful observation over exotic tooling.
 
 | Tool | Use in this skill |
 |---|---|

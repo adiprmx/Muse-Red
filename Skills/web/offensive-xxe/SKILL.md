@@ -7,7 +7,7 @@ description: Test XML parsers for external entity injection, blind and out-of-ba
 Probe XML, SOAP, SVG, and document-upload parsers for XXE, then prove impact safely with in-band, error-based, and out-of-band techniques.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 XML External Entity (XXE) injection occurs when an application parses
 XML input with a parser that resolves external entities defined in a
@@ -48,9 +48,7 @@ Three response patterns shape every XXE engagement:
 | Stored / second-order | Later, in another view or export | Entity resolves when a second feature parses it |
 | Blind | No direct output | Error messages or out-of-band interaction |
 
-Treat blind as the default assumption. Most real parsers do not echo
-the parsed document back, so a test plan that only checks reflection
-will miss most vulnerable instances.
+> **The principle:** Treat blind as the default assumption. Most real parsers do not echo the parsed document back, so a test plan that only checks reflection will miss most vulnerable instances.
 
 ## When to use
 
@@ -82,7 +80,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following:
 
 - Target: hostnames, endpoints, upload features, and parser locations
   in scope, named individually.
@@ -112,6 +111,11 @@ Rules that apply throughout:
   repeat it, preserve the evidence securely, and report immediately.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Inventory XML surfaces"] --> B["2 · Establish a benign baseline"] --> C["3 · Test DTD acceptance"] --> D["4 · Test external entity resolution (in-band)"] --> E["5 · Test local file access (scoped proof only)"] --> F["6 · Test blind channels"] --> G["7 · Test parser-adjacent surfaces"] --> H["8 · Characterize impact and stop"] --> I["9 · Report and retest"]
+```
 
 1. Phase 1 - Inventory XML surfaces.
    - List every endpoint, upload, import, webhook, and federation flow
@@ -378,7 +382,8 @@ can exhaust parser memory and CPU. This skill does not use them.
 
 ## Tooling
 
-Use ordinary, realistic tooling; no specialized local setup is assumed.
+> [!TIP]
+> Use ordinary, realistic tooling; no specialized local setup is assumed.
 
 - Terminal: `curl` for hand-built XML requests with explicit content
   types, headers, and raw bodies; a text editor for payload files.
@@ -449,8 +454,8 @@ Severity guidance:
 - DTD acceptance with no external resolution is informational to low,
   reported as hardening debt.
 
-Never inflate: a callback hit proves a request was made; it does not
-by itself prove file content was readable unless content arrived.
+> [!WARNING]
+> Never inflate: a callback hit proves a request was made; it does not by itself prove file content was readable unless content arrived.
 
 ## Defence notes
 

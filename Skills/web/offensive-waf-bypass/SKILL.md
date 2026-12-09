@@ -7,7 +7,7 @@ description: Test web application firewalls with encoding, chunked transfer, and
 Systematically test whether a web application firewall actually blocks exploitation, or only blocks the most obvious spelling of an attack.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A web application firewall (WAF) sits between the client and the
 application and inspects requests for patterns associated with
@@ -26,14 +26,7 @@ comes from a parsing difference: the WAF and the backend
 disagree about encoding, normalisation, transfer framing,
 case handling, whitespace, comments, or content-type semantics.
 
-This skill covers proof-of-concept level bypass methodology
-for authorized assessments only. The goal is to demonstrate
-reachability with a benign marker, a time delay, an error, or
-a controlled callback - never to cause damage, exfiltrate real
-user data at scale, or degrade the target. A single confirmed
-bypass of one representative payload per vulnerability class
-is usually enough evidence; exhaustive evasion is not needed
-once the parsing gap is proven.
+> **The principle:** This skill covers proof-of-concept level bypass methodology for authorized assessments only. The goal is to demonstrate reachability with a benign marker, a time delay, an error, or a controlled callback - never to cause damage, exfiltrate real user data at scale, or degrade the target. A single confirmed bypass of one representative payload per vulnerability class is usually enough evidence; exhaustive evasion is not needed once the parsing gap is proven.
 
 Three ideas organise all of the work:
 
@@ -83,8 +76,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following in
-the working notes. No record means no active testing.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following in the working notes. No record means no active testing.
 
 | Item | What to record |
 |---|---|
@@ -114,6 +107,11 @@ Additional gate rules:
   engagement escalation path.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Fingerprint the stack and the WAF"] --> B["2 · Establish the blocked baseline"] --> C["3 · Map normalisation behaviour"] --> D["4 · Apply transforms in a controlled ladder"] --> E["5 · Test framing and transfer variants"] --> F["6 · Confirm, minimise, and hand over"]
+```
 
 ### Phase 1 - Fingerprint the stack and the WAF
 
@@ -339,8 +337,8 @@ far more syntactic noise than signature writers expect.
 
 ## Tooling
 
-Use ordinary, well-understood tooling. The value is in
-the comparison discipline, not in exotic automation.
+> [!TIP]
+> Use ordinary, well-understood tooling. The value is in the comparison discipline, not in exotic automation.
 
 | Tool / surface | Use in this skill | Notes |
 |---|---|---|
@@ -967,9 +965,8 @@ segments after decoding.
 | C | Double slash + encoded dot-segment combination that the edge collapses differently from the origin | Passes | Benign marker file (tester's own file placed for the test, outside the download root) is returned | Normalisation-order gap proven with a harmless target file |
 | Retest | Same variant after the client aligns edge normalisation with the origin | Blocked | Not reached | Fix verified; close with the pair recorded |
 
-Lesson: only a tester-planted marker file is an ethical
-proof target for traversal. Never prove traversal by
-reading real system files or other users' data.
+> [!WARNING]
+> Lesson: only a tester-planted marker file is an ethical proof target for traversal. Never prove traversal by reading real system files or other users' data.
 
 ### Recording template for a bypass search
 

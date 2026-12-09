@@ -16,7 +16,7 @@ This skill is the dedicated methodology for that class. It treats MongoDB as the
 The working standard throughout is proof depth, not exploitation depth. Prove that an operator you supplied changed the query's logic, prove an authentication decision flipped for a test account, extract a handful of characters of a test record's field through a blind oracle to prove the channel — then stop, record, and report. The finding is the broken trust boundary between client data and query structure. Everything beyond the minimum stable proof is risk without evidentiary value.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -46,7 +46,7 @@ Key concepts the tester must hold throughout:
 - **Casting layer:** any code between the request and the driver that coerces values to declared types. In Mongoose stacks this layer decides whether an operator object survives to reach MongoDB at all.
 - **Privilege context:** the database user the application connects as. It bounds what a confirmed injection can reach, especially for aggregation stages that read other collections or write output.
 
-A finding is complete only when the injection position, the operator or stage that was controlled, the oracle, and a reproducible pair of control requests are all recorded. A scanner alert or a single anomalous 500 is a lead, not a finding.
+> **The principle:** A finding is complete only when the injection position, the operator or stage that was controlled, the oracle, and a reproducible pair of control requests are all recorded. A scanner alert or a single anomalous 500 is a lead, not a finding.
 
 ## When to use
 
@@ -71,7 +71,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Gate: before any active step, record the target, the scope, and the permission. Do not send a single operator probe until this record exists.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission. Do not send a single operator probe until this record exists.
 
 Record, at minimum:
 
@@ -99,6 +100,11 @@ Authorization rules:
 - If an injection reaches a collection or system outside scope — for example an aggregation `$lookup` into an unrelated service's collection — stop at the proof that the join is possible, preserve the evidence, and notify the authorizer before any follow-up.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Map the query surface"] --> B["2 · Probe input-shape handling"] --> C["3 · Prove operator control"] --> D["4 · Classify the channel and the impact shape"] --> E["5 · Characterize at proof depth"] --> F["6 · Validate defences and variants"] --> G["7 · Document, report, and retest"]
+```
 
 ### Phase 1 - Map the query surface
 
@@ -574,7 +580,8 @@ What the manual and current documentation establish, and what a report may state
 - Server-side JavaScript execution can be disabled at the server with the `--noscripting` option (and the corresponding configuration setting), which disables `$where`, `mapReduce`, and the deprecated `group` command together.
 - Because the risk is well understood, many hardened deployments and some framework defaults avoid `$where` entirely. Its absence in a target is normal; its presence with client input inside it is the finding.
 
-Testing discipline for `$where` positions: prove evaluation with a true expression and a false expression against a test record (`"1==1"`-style constant expressions first, then a field comparison on the test record). Do not attempt to reach shell, filesystem, or database-command capability from `$where`; the documented context does not provide it, and claims otherwise need extraordinary evidence.
+> [!WARNING]
+> Testing discipline for `$where` positions: prove evaluation with a true expression and a false expression against a test record (`"1==1"`-style constant expressions first, then a field comparison on the test record). Do not attempt to reach shell, filesystem, or database-command capability from `$where`; the documented context does not provide it, and claims otherwise need extraordinary evidence.
 
 ### mapReduce and the deprecated server-side surface
 
@@ -670,7 +677,8 @@ What transfers from this skill is only the discipline: prove control with inert 
 
 ## Tooling
 
-Capability first: this work needs exact request replay with full control over body shape and content type, response comparison that survives volatile fields, a way to iterate one variable at a time, and — for blind work — a scripted loop with logging and rate discipline. Tools serve those capabilities; no tool substitutes for the manual control pair that proves operator control.
+> [!TIP]
+> Capability first: this work needs exact request replay with full control over body shape and content type, response comparison that survives volatile fields, a way to iterate one variable at a time, and — for blind work — a scripted loop with logging and rate discipline. Tools serve those capabilities; no tool substitutes for the manual control pair that proves operator control.
 
 | Tool | Use in this skill | Discipline |
 |---|---|---|

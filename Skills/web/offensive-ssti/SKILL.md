@@ -9,7 +9,7 @@ Find where user input is compiled as a template instead of treated as data, fing
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites: working HTTP request/response fluency (raw requests, encoding, cookies), basic reading ability in at least one host language among Python, PHP, Java, Ruby, and JavaScript, and a local lab where candidate engines can be installed and probed offline. No prior RCE experience is assumed, but the tester must be able to read an engine's own documentation and error output literally.
 
@@ -30,7 +30,7 @@ Template languages are far more powerful than they look. Most provide expression
 
 SSTI hides in places that do not look like "templates" at all: email and notification bodies the user can edit, PDF and report generators, CMS page builders, invoice and label formats, error pages that reflect input, name fields rendered into greetings, and any feature offering "personalisation" with placeholder syntax. The engine is frequently invisible from the outside, which is why this skill treats fingerprinting as a first-class phase: the correct payload for Jinja2 is inert text in Twig, and blind guessing wastes the engagement and pollutes logs.
 
-All exploitation in this skill stops at proof-of-concept: evaluate an arithmetic marker, read a harmless identifier (an environment name, a version string, a non-sensitive config key), or run a benign command such as `id` or `whoami` where the scope permits. No destructive payloads, no persistence, no data extraction beyond the agreed proof.
+> **The principle:** All exploitation in this skill stops at proof-of-concept: evaluate an arithmetic marker, read a harmless identifier (an environment name, a version string, a non-sensitive config key), or run a benign command such as `id` or `whoami` where the scope permits. No destructive payloads, no persistence, no data extraction beyond the agreed proof.
 
 ## When to use
 
@@ -46,11 +46,13 @@ Use this skill when:
 - A page is served as `.shtml` / `.stm`, or otherwise passes through a web-server include processor (Apache `mod_include`, nginx `ngx_http_ssi_module`, legacy IIS SSI), and user input can land in the parsed page — SSI directive injection is covered by this skill (see the SSI deep dive below).
 - Responses pass through a caching surrogate or CDN that may process Edge Side Includes (Akamai, Varnish, Fastly, Squid), and user input is reflected or stored into those responses without `<` / `>` being escaped — ESI tag injection is covered by this skill (see the ESI deep dive below).
 
-Do not use this skill to test template features on systems outside the written scope, or to run payloads that modify data, spawn shells, or persist access. Proof means proof; the chain stops at demonstration.
+> [!WARNING]
+> Do not use this skill to test template features on systems outside the written scope, or to run payloads that modify data, spawn shells, or persist access. Proof means proof; the chain stops at demonstration.
 
 ## Authorization & scope
 
-Complete this gate and record it before sending the first probe. Template probes are active tests and belong in engagement notes like any other.
+> [!CAUTION]
+> **Authorization gate.** Complete this gate and record it before sending the first probe. Template probes are active tests and belong in engagement notes like any other.
 
 | Field | What to record |
 |---|---|
@@ -73,6 +75,11 @@ Rules that apply throughout:
 - One variable at a time during fingerprinting: ambiguous results usually mean two things changed at once.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Find candidate injection points"] --> B["2 · Detect injection with polyglot and arithmetic probes"] --> C["3 · Provoke and read errors"] --> D["4 · Fingerprint the engine"] --> E["5 · Explore the object graph safely"] --> F["6 · Build the proof-of-concept chain"] --> G["7 · Confirm, bound, and document"] --> H["8 · Retest after remediation"]
+```
 
 ### Phase 1 — Find candidate injection points
 
