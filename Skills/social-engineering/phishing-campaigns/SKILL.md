@@ -378,6 +378,866 @@ Debrief design (shown immediately after any landing interaction):
 | Support | Gives a contact for questions or distress |
 | Data note | States that no typed secret was stored or used |
 
+## Deep dive: Browser-in-the-browser (BitB) phishing
+
+Browser-in-the-browser (BitB) is a credential-phishing technique
+in which the "browser window" the victim interacts with is not a
+window at all: it is HTML, CSS, and JavaScript rendered inside the
+attacker's page, drawn to imitate a real browser popup complete
+with its own title bar, window controls, padlock icon, and an
+address bar showing the legitimate service's URL. The technique
+was disclosed and named by the penetration tester and security
+researcher who publishes as mr.d0x, in a write-up and template
+release in March 2022 aimed at the popup single sign-on (SSO)
+flows used by "Sign in with Google", "Sign in with Microsoft",
+and similar buttons. Honest attribution matters here: mr.d0x
+himself noted the underlying trick was not wholly new, and
+Zscaler had already documented an in-the-wild variant in
+February 2020, where fake gaming sites used a drawn-on browser
+frame to steal Steam credentials. What the 2022 disclosure
+changed was availability: polished, ready-made templates turned
+an occasional trick into a reusable kit component.
+
+This section exists for two authorized purposes only: emulating
+the technique inside a scoped simulation programme, and teaching
+the detection habits that defeat it. It follows the same rules
+as the rest of this skill. A BitB page used in a simulation is a
+simulated credential page: it records the submission event and
+discards anything typed, exactly like every other landing page
+in this skill, and it is shown only to the named population.
+
+Why the technique exists: the SSO popup problem
+
+Modern SSO deliberately trains users to accept a small,
+separate-looking authentication window. The relying site never
+sees the password; the identity provider's window appears, the
+user authenticates there, and the window closes. Years of this
+design have built a strong, mostly correct user habit: "the
+little popup with the provider's address is the safe place to
+type my password." BitB attacks the habit, not the protocol.
+Nothing about OAuth or the provider is broken. The attacker
+simply draws a picture of the safe place inside an unsafe page,
+and the habit does the rest.
+
+Anatomy of the fake window:
+
+| Component | How it is faked | What the victim believes |
+|---|---|---|
+| Title bar | A styled div with the service name and favicon | This is a separate application window |
+| Window controls | Drawn minimize, maximize, and close glyphs; the close glyph usually just hides the element | The window behaves like an OS window |
+| Padlock icon | An inline image or SVG in the fake address bar | The connection is genuine and encrypted to the shown domain |
+| Address bar | A non-editable text element showing the real provider's URL, correctly spelled | The URL has been inspected and is legitimate |
+| Page content | An iframe or inline markup hosting the cloned sign-in form | The provider's real page is loaded |
+| Drag behaviour | JavaScript drag handlers on the fake title bar | The window can be moved, like a real one |
+| Focus and stacking | CSS z-index and shadow inside the parent page | The window sits "above" the page, like a real popup |
+
+The popup-window construction, in its two common forms:
+
+| Form | Construction | Fidelity notes |
+|---|---|---|
+| Pure in-page replica | No real popup is opened. Clicking "Sign in with ..." reveals the fake window element inside the lure page | This is the original mr.d0x form. Simplest to build, and the form used by the published templates |
+| Real popup, fake interior | A script calls window.open with minimal browser chrome to spawn a genuine but bare popup, and the popup's document itself contains a second, drawn-on window frame with the trusted URL | The outer window is real, which survives some casual checks; the chrome the victim actually reads is still drawn inside it. The real popup's own address (the attacker's domain) is suppressed or visually de-emphasized by the inner replica |
+
+Per-OS templates: the published mr.d0x templates covered Google
+Chrome on Windows and on macOS, each in light-mode and dark-mode
+variants, because the chrome being imitated differs by platform:
+
+| Platform variant | Details that must match |
+|---|---|
+| Windows Chrome | Square window controls at top right (minimize, maximize, close), Windows-style title bar and address bar metrics |
+| macOS Chrome | Round red, yellow, and green "traffic light" controls at top left, macOS title bar spacing and typography |
+| Light mode | Pale title and address bars, dark text |
+| Dark mode | Near-black title bar, dark grey address bar, light text; must match the victim's actual browser theme or the mismatch itself becomes a cue |
+
+Template mechanics worth knowing for detection work: the
+original templates are parameterized with placeholder values for
+the window title, the displayed domain name, the displayed URL
+path, and the phishing link loaded into the content iframe.
+Swapping four values re-skins the same frame for a different
+provider, which is why the same visual frame recurs across
+unrelated campaigns in incident reporting.
+
+A complete, working minimal replica
+
+The page below is a genuinely functional BitB replica of the
+kind used in awareness demonstrations: a lure page, a "Sign in"
+button, and a draggable fake Chrome window on Windows styling
+whose form discards everything typed and immediately shows the
+simulation debrief, per this skill's landing-page rules. It is
+one self-contained HTML file with no external dependencies. In a
+real campaign it would be skinned to the approved template and
+hosted on programme infrastructure; it is reproduced here so
+operators and trainers can see exactly what the technique is
+made of — and so trainees can practise the detection tests
+further down against a window that really is fake.
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared document - sign in required</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f4f4f4;
+         margin: 0; padding: 40px; }
+  .card { background: #fff; max-width: 520px; margin: 0 auto;
+          padding: 32px; border-radius: 8px;
+          box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  .sso { display: block; width: 100%; padding: 10px;
+         font-size: 15px; cursor: pointer; background: #fff;
+         border: 1px solid #dadce0; border-radius: 4px; }
+  /* --- Fake Chrome window (Windows, light mode) --- */
+  #bitb { display: none; position: absolute; top: 90px;
+          left: 50%; margin-left: -210px; width: 420px;
+          background: #fff; border: 1px solid #9e9e9e;
+          border-radius: 8px 8px 0 0;
+          box-shadow: 0 8px 32px rgba(0,0,0,.45);
+          user-select: none; }
+  #bitb-title { display: flex; align-items: center;
+          background: #dee1e6; height: 40px; padding: 0 8px;
+          border-radius: 8px 8px 0 0; cursor: move;
+          font-size: 13px; color: #202124; }
+  #bitb-title img { width: 16px; height: 16px; margin-right: 8px; }
+  #bitb-title .spacer { flex: 1; }
+  .ctl { width: 44px; text-align: center; font-size: 14px;
+         cursor: pointer; }
+  .ctl:hover { background: #c6c9cd; }
+  .ctl.close:hover { background: #e81123; color: #fff; }
+  #bitb-urlbar { display: flex; align-items: center; gap: 8px;
+          background: #f1f3f4; margin: 8px; padding: 7px 12px;
+          border-radius: 16px; font-size: 13px; color: #202124; }
+  #bitb-urlbar svg { flex: none; }
+  #bitb-body { padding: 28px 36px 36px; user-select: text; }
+  #bitb-body h1 { font-size: 22px; font-weight: 400;
+          margin: 0 0 6px; }
+  #bitb-body p { color: #5f6368; font-size: 14px; margin: 0 0 18px; }
+  #bitb-body input { width: 100%; box-sizing: border-box;
+          padding: 12px; margin-bottom: 14px; font-size: 15px;
+          border: 1px solid #dadce0; border-radius: 4px; }
+  #bitb-body button { background: #1a73e8; color: #fff;
+          border: 0; padding: 10px 24px; font-size: 14px;
+          border-radius: 4px; cursor: pointer; float: right; }
+  #debrief { display: none; background: #fef7e0;
+          border: 1px solid #f9ab00; border-radius: 4px;
+          padding: 14px; font-size: 14px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Quarterly planning document</h1>
+  <p>Someone in your organization shared this document with you.
+     Sign in to view it.</p>
+  <button class="sso" id="open-bitb">Sign in with Contoso ID</button>
+  <div id="debrief"></div>
+</div>
+
+<div id="bitb" role="dialog" aria-label="Sign in">
+  <div id="bitb-title">
+    <img alt="" src="https://www.google.com/favicon.ico">
+    <span>Sign in - accounts.example-idp.test</span>
+    <span class="spacer"></span>
+    <span class="ctl" id="ctl-min">&#8211;</span>
+    <span class="ctl" id="ctl-max">&#9634;</span>
+    <span class="ctl close" id="ctl-close">&#10005;</span>
+  </div>
+  <div id="bitb-urlbar">
+    <svg width="12" height="12" viewBox="0 0 24 24">
+      <path fill="#5f6368" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3z"/>
+    </svg>
+    <span>accounts.example-idp.test/signin</span>
+  </div>
+  <div id="bitb-body">
+    <h1>Sign in</h1>
+    <p>to continue to the shared document</p>
+    <form id="bitb-form" autocomplete="off">
+      <input type="email" id="f-user" placeholder="Email"
+             autocomplete="off">
+      <input type="password" id="f-pass" placeholder="Password"
+             autocomplete="off">
+      <button type="submit">Next</button>
+    </form>
+  </div>
+</div>
+
+<script>
+  var win = document.getElementById('bitb');
+  document.getElementById('open-bitb').addEventListener(
+    'click', function () { win.style.display = 'block'; });
+
+  function hideWin() { win.style.display = 'none'; }
+  document.getElementById('ctl-close')
+    .addEventListener('click', hideWin);
+  document.getElementById('ctl-min')
+    .addEventListener('click', hideWin);
+
+  /* Dragging is confined to the parent page: this is the
+     property the viewport-edge detection test exploits. */
+  var drag = null;
+  document.getElementById('bitb-title').addEventListener(
+    'mousedown', function (e) {
+      drag = { x: e.clientX - win.offsetLeft,
+               y: e.clientY - win.offsetTop };
+    });
+  document.addEventListener('mousemove', function (e) {
+    if (!drag) { return; }
+    win.style.left = (e.clientX - drag.x) + 'px';
+    win.style.top = (e.clientY - drag.y) + 'px';
+    win.style.marginLeft = '0';
+  });
+  document.addEventListener('mouseup', function () {
+    drag = null;
+  });
+
+  /* Simulation rule: record the event, discard the secret. */
+  document.getElementById('bitb-form').addEventListener(
+    'submit', function (e) {
+      e.preventDefault();
+      document.getElementById('f-user').value = '';
+      document.getElementById('f-pass').value = '';
+      hideWin();
+      var d = document.getElementById('debrief');
+      d.style.display = 'block';
+      d.textContent = 'This was an authorized phishing ' +
+        'simulation. The sign-in window was drawn inside this ' +
+        'page, not opened by your browser, and nothing you ' +
+        'typed was stored or sent. Try the drag test: a real ' +
+        'window can be dragged partly off the screen; this ' +
+        'one could not leave the page.';
+    });
+</script>
+</body>
+</html>
+```
+
+Reading the replica honestly shows both the strength and the
+ceiling of the technique. The frame is convincing at a glance
+because every element a user has been taught to check — padlock,
+domain spelling, provider branding — is present and correct.
+But every one of those elements is a picture. None of them is
+issued by the browser, and none of them can behave like the real
+thing once the user interacts with the window itself rather
+than with the form inside it. That asymmetry is the whole basis
+of BitB detection, covered below.
+
+Mobile variants, assessed honestly
+
+The published templates and most documented campaigns are
+desktop techniques, and the mobile picture is weaker for the
+attacker; a training programme should say so rather than
+presenting BitB as equally strong everywhere.
+
+| Mobile reality | Consequence for BitB |
+|---|---|
+| Mobile browsers have no popup window chrome of the desktop kind; sign-in flows open as full-screen tabs or in-app web views | There is no familiar "little window" frame to imitate, so the core deception has less to attach to |
+| The mobile address bar is minimal and often collapses on scroll | A drawn address bar is less scrutinized — but also less expected, so a full fake window frame can look out of place |
+| In-app browsers (inside social or mail apps) hide even more chrome | Attackers more often skip the window frame entirely and rely on a pixel-perfect full-page clone, which is ordinary phishing, not BitB proper |
+| Screen size constrains the trick | A fake window smaller than the screen, surrounded by visible lure page, exposes the layering that desktop BitB works to hide |
+
+The defensible summary: BitB is primarily a desktop SSO threat.
+On mobile, the same campaigns usually degrade into conventional
+full-page clones inside in-app browsers, and the detection
+advice shifts back to the standard cues — the actual URL the
+mail app or browser reports, and whether a password manager
+offers to fill. Training that claims a mature mobile BitB wave
+would be overstating the published record.
+
+Combining BitB with adversary-in-the-middle capture
+
+BitB supplies the frame; AiTM supplies the machinery behind it.
+The two were combined almost immediately: within days of the
+March 2022 disclosure, Evilginx's creator publicly demonstrated
+the BitB templates working with the Evilginx reverse-proxy
+framework, and phishing-kit reporting since has treated the
+combination as a standard option. In a combined attack, the
+content area of the fake window loads the AiTM-proxied genuine
+sign-in flow instead of a static clone, so the victim completes
+a real authentication — password and interactive MFA included —
+while the proxy harvests the resulting session cookies, exactly
+as described in the Adversary-in-the-middle section of this
+skill.
+
+What the combination changes, and what it does not:
+
+| Aspect | Effect of adding BitB to AiTM |
+|---|---|
+| URL inspection | Neutralized as a user defence: the only URL the user can read is the drawn one, and it is correct |
+| MFA relay | Unchanged; the AiTM layer still relays challenges in real time |
+| Session capture | Unchanged; cookies are still harvested at the proxy |
+| FIDO2 / passkey resistance | Unchanged and decisive: the ceremony still runs on the attacker's real origin, so a passkey for the genuine service is not offered and cannot produce an assertion the genuine service accepts. The drawn window cannot alter the origin the authenticator sees |
+| Password-manager signal | Strengthened for the defence: the manager evaluates the real origin (the attacker's domain), not the drawn one, so it will not offer the genuine service's saved credential — a visible anomaly for users trained to expect autofill |
+
+Simulation boundary, restated for this combination: a programme
+may demonstrate the frame and the proxy mechanics against a test
+tenant with test accounts it owns, and may send BitB-styled
+lures that land on discard-only mock pages. It must never point
+a BitB frame at a live proxy of a production identity provider
+or relay a real person's authentication, whatever the template
+makes technically easy.
+
+Why BitB defeats URL inspection habits
+
+Standard user training teaches a small set of checks: read the
+domain in the address bar, look for the padlock, hover a link to
+preview its destination. BitB was designed against exactly that
+curriculum:
+
+- The address bar the user reads is drawn by the attacker, so
+  reading it carefully rewards the victim with a correct,
+  legitimate domain. Diligence produces false assurance.
+- The padlock is a graphic. It certifies nothing, but it sits in
+  the exact position where a real padlock would, and it is
+  present — which is all the habit actually checks.
+- The hover check is subverted at the lure layer: mr.d0x's
+  write-up describes anchors whose href points at the genuine
+  site (so the hover preview and status bar show the real
+  destination) while an onclick handler cancels navigation and
+  opens the fake window instead. The preview is truthful about
+  the href and useless about the behaviour.
+- The popup context suppresses suspicion. Users have been taught
+  that SSO opens a separate window, so the appearance of a
+  window-like object confirms the expected story instead of
+  raising a question.
+
+The training conclusion is not "stop checking URLs" — the real
+address bar of the real browser remains authoritative, and the
+parent page's true origin is visible there throughout a
+pure in-page BitB attack. The conclusion is that checks must
+target properties the attacker cannot draw, which is the
+detection side below.
+
+Detection: tests that separate a drawn window from a real one
+
+Each test below exploits the fact that the fake window is
+content inside a web page. In training, demonstrate them live
+against the replica above; a test a person has performed once
+is remembered far better than a slide describing it.
+
+| Test | Real window behaviour | Fake (BitB) behaviour |
+|---|---|---|
+| Drag the window by its title bar so part of it crosses the edge of the screen or the parent browser window | A real popup moves freely and can sit partly off-screen or over other applications | The fake window is clipped at the parent page's viewport edge; it cannot leave the page that drew it. This is the single most reliable test and the one to teach first |
+| Resize the window from its edges or corners | A real popup resizes, and its content reflows to the new size | The fake usually has no working resize handles; dragging an edge does nothing, or a scripted resize behaves unlike the OS |
+| Minimize, maximize, or restore using the window controls | The OS window state actually changes | The drawn buttons are decorative or scripted approximations; "minimize" typically just hides the element, and nothing appears on the taskbar |
+| Switch applications or windows (Alt-Tab, taskbar, macOS window list, Exposé) | The real popup is listed as its own window and can be raised independently | No separate window exists to switch to; only the parent browser window is listed |
+| Click the parent page, then look for the popup | A real popup stays visible as a separate window above or behind other windows | The fake is a layer of the parent page; it cannot exist behind another application or persist independently of its tab |
+| Try to select, edit, or right-click the address bar text, or open the padlock's certificate viewer | A real address bar is interactive and the padlock opens genuine certificate details for the real connection | The drawn URL is inert text or an image; there is no certificate viewer, because there is no separate connection |
+| Let a password manager decide | The manager reads the real origin and offers the credential saved for the genuine service when the origin matches | The manager sees the attacker's domain as the page origin and does not offer the genuine service's credential. Absence of expected autofill on a "familiar" sign-in is a strong warning sign |
+| Check keyboard focus and shortcuts | A real popup takes OS-level focus; browser shortcuts act on that window | Focus stays inside the parent page; the parent tab's shortcuts, tab list, and history govern everything the fake window does |
+
+Two cautions keep this table honest. First, the hybrid
+construction (a real popup whose interior carries a drawn frame)
+passes the window-existence tests for its outer window; the
+interior tests — inert address bar, no certificate viewer,
+password-manager behaviour, and the real popup's own visible
+origin — are the ones that still apply. Second, a sufficiently
+elaborate fake can imitate any single behaviour on the list;
+the defence is that imitating all of them at once, correctly,
+under interaction, is far harder than drawing a static frame,
+and each additional test the user habitually runs multiplies
+the attacker's work.
+
+Defensive guidance
+
+For user training:
+
+- Teach the drag test by name and have every trainee perform it
+  once, on a demonstration page, during the training itself.
+- Teach "the popup is a picture until proven otherwise": a
+  sign-in window that cannot leave the browser window it
+  appeared in is not a window.
+- Make the password manager a detection instrument, not just a
+  convenience: "if your manager stays silent on a sign-in page
+  it normally fills, stop." Passkeys strengthen the same point,
+  because a passkey prompt that never appears on a drawn window
+  is the origin binding working as designed.
+- Keep teaching the real address bar: in the common in-page
+  form, the parent page's genuine origin is visible in the
+  browser's own chrome the whole time, one glance above the
+  fake.
+
+For control owners:
+
+- Prefer phishing-resistant authentication (FIDO2 security keys
+  and passkeys) for the SSO flows BitB imitates; origin binding
+  defeats the frame and the proxy behind it at once, as covered
+  in the AiTM resistance table in this skill.
+- Where password sign-in remains, a password manager deployed
+  and trained as above converts autofill silence into a
+  detection signal at population scale.
+- Gateway and browser controls still matter upstream: the lure
+  page hosting the frame is an ordinary malicious page for
+  detection purposes, and known template artefacts (the
+  published placeholder structure and frame markup) have been
+  used as detection content in vendor tooling.
+- In simulation reporting, score BitB templates as their own
+  class variant: record the submission-event rate separately
+  from plain clone pages, and record whether any reporter named
+  the window behaviour — not the URL — as their cue. That
+  distinction is the training outcome this technique exists to
+  produce.
+
+Timeline and field observations:
+
+| When | What happened | Why it matters to a simulation programme |
+|---|---|---|
+| February 2020 | Zscaler documents an in-the-wild BitB-style attack: fake gaming sites draw a browser frame to steal Steam credentials | The trick predates its name; "new technique" framing in training should be avoided |
+| March 2022 | mr.d0x publishes the Browser-in-the-Browser write-up and releases Chrome templates for Windows and macOS, in light and dark variants, as a public repository | The technique becomes a commodity; any programme not training against it is behind the public state of the art |
+| March 2022 | Within days, the Evilginx framework's creator publicly demonstrates the templates combined with Evilginx AiTM proxying | The frame-plus-proxy combination is established immediately, not as a later refinement |
+| 2023 | Cofense's Phishing Defense Center reports real campaigns delivering BitB through malicious HTML attachments aimed at SSO sign-ins, built on the published template structure | BitB moves from red-team repertoire into observed criminal delivery, including delivery as an attachment rather than only as a hosted page |
+
+BitB among its neighbouring techniques:
+
+| Technique | What is faked | What the victim's browser actually connects to | Strongest single user-side signal |
+|---|---|---|---|
+| Plain clone page | The sign-in page only, in a normal tab | The attacker's domain, shown in the real address bar | The real address bar shows the wrong domain |
+| BitB | The page and the browser window around it, inside a tab | The attacker's domain; the trusted URL exists only as drawn text | The "window" cannot be dragged out of the page; the password manager stays silent |
+| AiTM without BitB | Nothing visual; the genuine pages are proxied | The attacker's proxy domain, shown in the real address bar | The real address bar shows a lookalike or unfamiliar domain |
+| BitB over AiTM | The window, with genuine proxied pages inside it | The attacker's proxy; no user-visible URL is genuine | Window behaviour and password-manager silence; passkeys refuse outright |
+| OAuth consent phishing | Nothing; the real provider's consent screen is used | The genuine provider domain throughout | The consent screen itself: an unfamiliar app requesting broad scopes |
+
+Running BitB in a simulation wave:
+
+- Classify the template as credential harvest with the BitB
+  variant recorded explicitly, per the taxonomy rules in this
+  skill, so its results are never merged with plain clone
+  results.
+- Match the template variant to the population's real
+  environment: operating system, browser, and light or dark
+  mode, as far as the programme's device knowledge honestly
+  allows. A Windows-framed window sent to a Mac population
+  measures eyesight for the wrong frame, not BitB detection.
+- Keep the landing behaviour identical to every other simulated
+  credential page: submission event recorded, secret discarded,
+  immediate debrief. The debrief for a BitB template must name
+  the drag test and the password-manager signal specifically,
+  because those are the behaviours the exercise exists to
+  build.
+- Score three outcomes separately: submission events (the frame
+  fully worked), abandonment at the fake window (something felt
+  wrong; follow-up training should ask what), and reports that
+  cite window behaviour rather than the URL (the trained
+  detection, achieved).
+- Expect, and state in the report, that BitB templates will
+  usually out-perform plain clones against the same population.
+  That gap is the finding: it quantifies how much of the
+  organization's current defence was resting on URL inspection,
+  a control this technique is purpose-built to retire.
+
+What BitB is not: misconceptions worth correcting in training
+
+| Misconception | The accurate statement |
+|---|---|
+| "BitB is a browser vulnerability" | It is not. No browser bug or CVE is involved; the technique uses ordinary HTML, CSS, and JavaScript exactly as the web platform intends. That is why there is no patch coming and why detection is behavioural |
+| "A patched, up-to-date browser prevents it" | Browser version is irrelevant to the in-page form. Updates matter for real vulnerabilities; BitB is a drawing, and drawings render on every version |
+| "The padlock means the page was checked" | The padlock in a BitB window is an image placed by the page author. The genuine padlock — the one in the real browser chrome, which opens a real certificate viewer — is the only one that means anything |
+| "BitB only imitates Google sign-in" | The original write-up used SSO popups as the demonstration because that is where popup trust lives, but the frame can carry any sign-in, consent, payment, or document-viewer story that fits in a window |
+| "If I never click 'Sign in with' buttons I am immune" | The fake window can also be triggered on page load or by any button the lure page offers. The habit that protects is testing the window, not avoiding one brand of button |
+| "Mobile users face the same risk" | As assessed above, the documented technique is desktop-shaped. Mobile risk from the same campaigns is real but takes the older form of full-page clones, and should be taught as such |
+
+Detection engineering notes, for teams hunting BitB pages:
+
+- The published templates have recognizable structure: a window
+  container, a title bar, a URL bar element, and a content
+  iframe, parameterized by placeholder values. Pages derived
+  from them — including criminal copies — tend to preserve that
+  skeleton even when the skin changes, which makes structural
+  page analysis a viable gateway and secure-web-gateway signal.
+- A sign-in form for a major identity provider served from an
+  unrelated domain, framed inside a second page, is itself an
+  anomaly worth a verdict: legitimate SSO popups are top-level
+  documents on the provider's own origin, never iframed content
+  on a stranger's page. (Providers also commonly send framing
+  protections on their real sign-in pages, which is one reason
+  BitB content is a clone or a proxy rather than the genuine
+  page framed directly.)
+- Screenshots and DOM snapshots captured by detonation systems
+  can be scored for drawn browser chrome: a page whose pixels
+  contain a second address bar is a high-precision indicator,
+  because almost no legitimate page draws one.
+- None of these signals replaces the user-side tests. They
+  exist to catch the page before delivery; the drag test and
+  the password-manager signal exist for the pages that get
+  through, and a mature programme measures both layers.
+
+BitB template checklist, before any wave uses one:
+
+- [ ] Template variant matches the population's operating
+      system, browser, and colour mode, or the mismatch is
+      recorded as a deliberate design decision.
+- [ ] Fake window tested by hand: drag clipping at the viewport
+      edge, decorative window controls, and inert address bar
+      all behave as the debrief will describe.
+- [ ] Landing behaviour verified end to end: submission event
+      recorded, typed values discarded, nothing stored in app,
+      proxy, analytics, or error logs.
+- [ ] Password-manager behaviour observed in testing, so the
+      debrief's claim about autofill silence is true for the
+      population's actual manager.
+- [ ] Debrief names the drag test and the manager signal, and
+      links the same training and reporting routes as every
+      other template in the campaign.
+- [ ] Results will be reported as their own variant, never
+      merged into plain clone-page rates.
+
+## Deep dive: Business email compromise as an operation
+
+The lure taxonomy earlier in this skill gives business email
+compromise (BEC) a single row — "executive request" — because as
+a lure it is a short, plain message. That row understates the
+threat almost to the point of distortion. In real intrusions BEC
+is not a message type; it is an operation that can run for
+weeks, built on reconnaissance, mailbox access, and an intimate
+knowledge of how a specific organization actually moves money.
+The FBI's Internet Crime Complaint Center (IC3) recorded 21,442
+BEC complaints with roughly $2.77 billion in reported losses in
+its 2024 annual report, and a September 2024 FBI public service
+announcement put total exposed BEC losses at about $55.5
+billion across 305,033 incidents from October 2013 to December
+2023 — figures that make BEC one of the costliest crime types
+the Bureau tracks, ahead of ransomware in reported losses.
+
+This library covers BEC from the defender's side in its
+email-security material: authentication, mailbox auditing, and
+incident response. This section is the complementary offensive
+side — how the operation is structured, so that authorized
+emulation teams can model it faithfully and defenders can see
+the whole shape of what they are detecting. The emulation rules
+are strict and stated in full below: sponsor approval at
+finance-executive level, agreed markers on every artefact, and
+no real payment movement, ever.
+
+The BEC classes
+
+| Class | Who is impersonated or compromised | The ask | Typical target of the ask |
+|---|---|---|---|
+| CEO / executive fraud | A senior executive, usually the CEO or CFO, by spoof, lookalike, or their real account | An urgent, often confidential payment or purchase | A finance staff member able to initiate payments |
+| Vendor email compromise (VEC) | A real supplier's mailbox or identity, often genuinely compromised on the supplier's side | Changed bank details, or payment of a genuine-looking invoice to a new account | The customer's accounts-payable team |
+| Payroll diversion | An employee (to HR or payroll) or HR itself | Change the bank account on file for salary payment | Payroll processor or HR administrator |
+| Real-estate / wire fraud | A title company, escrow agent, attorney, or agent in a live property transaction | Wiring instructions for closing funds sent to an attacker account | The buyer, at the moment of completion |
+| Attorney impersonation | A law firm or external counsel | A confidential payment connected to a supposed acquisition, settlement, or dispute | Finance or executive staff primed to expect secrecy |
+
+Classes share one skeleton: a trusted identity, a plausible
+financial process, and a reason the normal verification path
+should be skipped. They differ in whose trust is borrowed and
+which process is bent, and an emulation or a detection programme
+that treats them as one scenario will measure none of them
+well. Note also what is absent: BEC messages typically carry no
+malicious attachment and no credential link. The message is the
+payload, which is why content-based mail controls contribute so
+little against the class and process controls contribute so
+much.
+
+The two delivery modes
+
+Every BEC operation runs in one of two modes, and the mode
+determines almost everything about detection.
+
+| Property | Mode 1: impersonation-led | Mode 2: compromise-led |
+|---|---|---|
+| Sender | Lookalike (cousin) domain, spoofed address, or a free-mail account wearing an executive's display name | The real account of an executive, employee, or vendor, taken over by the attacker |
+| SPF / DKIM / DMARC | Passes for the lookalike domain (the attacker controls it); direct spoofing fails where the real domain's policy is enforced | Passes completely and legitimately; the mail genuinely originates from the real account and infrastructure |
+| Thread context | Starts a new thread; context is fabricated from OSINT | Replies inside live, genuine threads — real invoices, real amounts, real participants |
+| Reconnaissance depth | Public sources only | The mailbox itself: months of payment history, approval habits, and tone |
+| Primary defences | Lookalike-domain detection, external banners, display-name checks, payment-process verification | Account protection (phishing-resistant MFA), mailbox-rule auditing, sign-in anomaly detection, payment-process verification |
+| Emulation difficulty | Straightforward within this skill's normal rules | High: requires test accounts and tabletop methods; never performed against real mailboxes (see scoping below) |
+
+Mode 1 is the form most simulations exercise, and the form the
+taxonomy's "executive request" row describes. Mode 2 is the
+form behind the largest reported losses, and it deserves a full
+methodological account.
+
+The compromise-led variant, step by step
+
+| Step | What the operator does | What defenders can see |
+|---|---|---|
+| 1. Initial access | Takes over a mailbox by credential phishing, an AiTM session capture (see the AiTM section of this skill), password spraying, or token theft | Risky sign-in, impossible travel, new MFA method, or AiTM signals at the identity provider |
+| 2. Quiet dwell | Reads mail without sending anything; learns payment cycles, approvers, vendors, invoice formats, and who is travelling or on leave | Often almost nothing; this is why post-compromise hunting cannot rely on sent-mail review |
+| 3. Persistence and concealment | Creates inbox rules that auto-forward interesting mail (invoices, payment keywords) to an external address or an obscure folder, and rules that delete or mark-as-read the victim's replies and warnings | New inbox-rule creation events in mailbox audit logs — one of the highest-value BEC telemetry sources that exists |
+| 4. Optional consent persistence | Registers or consents a malicious OAuth application for mail access, so access survives a password reset | New enterprise-application consent grants, especially broad mail scopes granted by a single user |
+| 5. Thread selection | Finds a live payment conversation: an invoice in flight, a bank-detail change already being discussed, a closing in progress | Nothing new in the mailbox; the thread itself is genuine |
+| 6. Insertion | Replies inside the thread from the real account, at the moment the payment is due, changing one thing: the destination account, the amount's timing, or the instruction's urgency | A bank-detail change request inside an otherwise normal thread; anomaly only visible against process, not content |
+| 7. Internal sending | Where the compromised account sits inside the target organization, sends laterally — the "executive" writing to finance is now internal mail, past every external-mail control | Internal message with an external-style ask; external-sender banners never fire because the mail is not external |
+| 8. Concealment after the ask | Rules delete the victim's confirmation replies and any "did you send this?" follow-ups, buying hours or days before discovery | Rule telemetry again, plus gaps in expected thread replies noticed by the humans involved |
+
+Two properties of this variant explain its loss record. First,
+thread hijacking inherits trust wholesale: the recipient is not
+evaluating a strange message but continuing a conversation they
+are already in, with the correct invoice, the correct amount,
+and the correct counterparties — the only false element is a
+bank account number, which no human verifies by inspection.
+Second, every technical authentication signal is green, as the
+Email authentication interplay section of this skill states for
+compromised accounts: the failure, when there is one, is in
+account protection and payment process, not in mail transport.
+
+Reconnaissance for BEC
+
+Real BEC pretexts are built, not improvised. The reconnaissance
+an operator (or an emulation designer modelling one) draws on:
+
+| Source | What it yields for the operation |
+|---|---|
+| Professional-network profiles and company pages | Org charts: who leads finance, who reports to whom, executive names, photos, and current roles |
+| Job postings | The finance stack in use (ERP and payment platforms), team size, vacancies that signal a new joiner who does not yet know the verification habits |
+| Press releases, filings, and news | Acquisitions, expansions, and leadership changes — the events that make a "confidential transaction" pretext plausible |
+| Vendor and partner pages | Named supplier relationships ("our partners include..."), case studies, and testimonial quotes that identify real payment counterparties |
+| Public procurement and invoice traces | Payment terms, purchase-order formats, and in some sectors genuinely public invoice or contract documents |
+| Out-of-office replies and mail behaviour | Travel windows (the executive who "cannot be called"), delegates, and response-time habits |
+| Social media | Conference attendance, holidays, and time-zone cues that time the ask to when verification is hardest |
+
+In the compromise-led mode this OSINT is a supplement; the
+mailbox itself is the primary source, and it answers the
+questions OSINT can only guess at: the exact day invoices are
+paid, the exact person who approves above a threshold, and the
+exact wording the real executive uses when asking for something
+urgent.
+
+Timing and pretext construction
+
+BEC timing is a control-defeat measure, chosen so that the
+organization's verification capacity is at its lowest:
+
+- Payment-cycle timing: the ask lands on the day the real
+  payment run happens, so complying feels like routine rather
+  than exception.
+- Calendar pressure: month-end, quarter-end, and year-end
+  closes, when finance teams are busiest and most accustomed to
+  exceptional instructions.
+- Absence windows: the impersonated executive is travelling, in
+  meetings, or on leave — reachable "only by email", which
+  converts the obvious verification step (call them) into an
+  apparent impossibility.
+- Late-week, late-day sending: a Friday-afternoon instruction
+  compresses the time available for a second pair of eyes
+  before the banking cut-off.
+- Event pretexts: a live acquisition, audit, or legal matter
+  supplies the secrecy the operation needs; "confidential, do
+  not discuss with the team" is simultaneously the reason for
+  the payment and the reason nobody checks it.
+
+The pretext itself is assembled from three levers, and an
+emulation report should name which levers a scenario used:
+authority (the ask comes from someone the recipient cannot
+comfortably refuse), urgency (a deadline that punishes delay),
+and secrecy (a reason the normal channel must not be used). A
+message using all three is the hard case; a message using only
+authority is the everyday case, and most real losses involve
+remarkably plain text — often under five sentences, with no
+branding, no attachment, and no link.
+
+The money-movement endgame, at reporting level
+
+An emulation report needs to describe where money goes in a
+real case at the level of typology, not tradecraft. The
+patterns below are named as they appear in FBI and banking-
+sector reporting; the operational detail of running them is
+deliberately out of scope for this skill.
+
+| Typology | Description at reporting level |
+|---|---|
+| Money mules, witting and unwitting | Individuals who receive and forward funds through personal accounts; unwitting mules are commonly recruited through work-from-home, reshipping, or romance pretexts and may believe the activity is a job |
+| Shell and front company accounts | Business accounts opened in the names of companies with no real trading activity, used to receive corporate-scale transfers that would look wrong in a personal account |
+| Rapid onward movement | Funds are transferred onward quickly, often the same day and often across borders, specifically to defeat recall; speed, not sophistication, is the defining feature |
+| Conversion out of the banking system | At the end of the chain, funds are converted into other value forms; reports name the conversion, and this skill does not describe the method |
+
+The defensive consequence of the typology is time. Recall works
+through the banking system's fraud processes — the FBI's
+Recovery Asset Team and its Financial Fraud Kill Chain exist
+precisely to freeze funds at the receiving institution — and it
+succeeds when the fraud is reported within hours, not days.
+That is why the mailbox-rule concealment step matters so much
+to the attacker: every day of delayed discovery is worth more
+than any single deception in the message itself. Detection and
+reporting speed, not message inspection, is where BEC losses
+are actually decided.
+
+Scoping and running an authorized BEC emulation safely
+
+BEC emulation touches the organization's real money processes,
+so its scoping is stricter than a standard campaign's. All of
+this skill's normal rules apply — named population, banned
+themes, no-blame reporting — plus the following:
+
+| Requirement | What it means in practice |
+|---|---|
+| Finance-level sponsor | The sponsor is, or formally includes, the CFO, financial controller, or their delegate — not security alone. The people whose processes are being tested own the test |
+| No real payment movement | No emulation artefact may cause, request against a real payment system, or be capable of causing an actual transfer. Asks are written to be stopped by process or by the agreed marker, never by luck |
+| Agreed markers | Every emulation message and document carries a marker agreed in advance with the sponsor and the receiving finance contact: a marker reference in the payment narrative, a test-only beneficiary account controlled by the programme, or an agreed phrase. If a message could be acted on without the marker being seen, the design is wrong |
+| Test accounts only | Any "changed bank details" point at accounts the programme controls. Real vendor or employee account details are never used, altered, or requested |
+| No real thread hijacking | Compromise-led scenarios are run as tabletops or inside a test tenant with test mailboxes and synthetic threads. Real live payment threads are never entered, replied to, or imitated at message level |
+| Pre-agreed stop and disclosure | Finance staff who "catch" the emulation get the same immediate, kind debrief as any landing page; anyone who begins processing an emulation payment is stopped by the marker and debriefed the same day |
+| Bank and processor notification | Where the emulation touches real payment workflows even in simulation, the organization's banking contact is informed in advance, per the sponsor's judgement recorded in the scope record |
+| Payroll scenarios | Payroll-diversion emulations are coordinated with HR and payroll in advance and target the process (does the verifier call back?) — never an actual payroll record, which is never changed |
+
+What a safe emulation can legitimately measure:
+
+- Whether a bank-detail change triggers the documented
+  out-of-band verification (a call to a previously known number,
+  not a number supplied in the asking message).
+- Whether dual authorization holds when the requester is, or
+  appears to be, senior to both authorizers.
+- Time from receipt of a suspicious payment instruction to
+  escalation, and whether the escalation path is known to the
+  people who need it.
+- For compromise-led tabletops: whether mailbox-rule and
+  consent-grant alerts exist, are routed to someone, and are
+  actioned within a stated time.
+- Whether the secrecy lever works: does "confidential, do not
+  check" actually suppress verification in this organization's
+  culture? That is a process finding of the first importance,
+  and it can only be surfaced by emulation or tabletop, never
+  by a policy review.
+
+Detection notes: what defenders will see
+
+Operators running BEC emulations — and executives reading their
+reports — should know which parts of the operation are visible
+to a competent defence, because an emulation that nobody could
+have detected proves nothing about the real control set.
+
+| Signal | Where it is observed | BEC phase it exposes |
+|---|---|---|
+| New inbox rule creation, especially rules that forward externally, delete, or mark-as-read on payment keywords | Mailbox audit logs (for example, New-InboxRule events in Microsoft 365 auditing) | Persistence and concealment; often the earliest reliable compromise-led indicator |
+| New OAuth consent grants, particularly mail-read or mail-send scopes granted to unverified applications | Identity provider and enterprise-application audit logs | Consent-based persistence that survives password resets |
+| Impossible or improbable travel, unfamiliar ASN or device at sign-in | Identity provider sign-in logs and risk detection | Initial access and ongoing mailbox use |
+| Sign-in followed by rule creation or consent within a short window | Correlated IdP and mailbox telemetry | The compromise-led setup sequence, steps 1-4 above |
+| First-time payment beneficiary or changed bank details on an existing vendor | Finance system and banking controls, not the mailbox | The endgame, at the last point where process can still stop it |
+| Executive-impersonation patterns in external mail (lookalike domain, display-name match, first-time sender to finance) | Gateway impersonation and brand-protection features | Mode 1 delivery |
+| Reports from finance staff of "odd" instructions | The human reporting path | Every phase; a finance team that reports fast is the control the whole operation is designed to avoid |
+
+The honest summary for the report: against Mode 1, detection is
+a layered contest the defence can genuinely win — lookalike
+detection, banners, and above all a callback-verification habit
+that no message content can defeat. Against Mode 2, message-
+level detection is nearly irrelevant, and the contest moves to
+identity telemetry, mailbox auditing, and the payment process
+itself. An emulation programme that reports a single "BEC click
+rate" has measured neither. Report per mode, per class, and per
+control — the same discipline the per-class metrics section of
+this skill requires for every other lure family.
+
+Process controls that decide real cases
+
+Because BEC's payload is an instruction rather than a file or a
+link, the controls that stop real cases live in the payment
+process. An emulation report should assess each of these by
+name, because together they — not the gateway — are the actual
+BEC control set:
+
+| Control | What it requires | Which BEC lever it defeats |
+|---|---|---|
+| Out-of-band callback verification | Any new beneficiary or changed bank detail is verified by calling a number already on record for the vendor or executive — never a number supplied in the requesting message | Thread hijacking and impersonation alike; the attacker controls the thread, not the phone book |
+| Dual authorization with genuine independence | Two authorizers, and a culture in which the second can refuse the first's instruction — including when the apparent requester outranks both | Authority |
+| Cooling-off period for bank-detail changes | A change of destination account takes effect only after a fixed delay, with notification to the vendor through the old contact channel | Urgency; the delay re-opens the discovery window the mailbox rules were built to close |
+| Vendor master-file discipline | Bank details live in one controlled register; changes require documented evidence and a second person's entry, and email alone can never amend the register | Vendor email compromise, the highest-volume class |
+| Payment-run exception reporting | Payments outside the normal run, above a threshold, or to accounts less than a set age are listed and reviewed before release | Calendar and payment-cycle timing |
+| Executive-request rule | A standing, published rule that executives never request payments by email alone, so any such request is anomalous by policy rather than by judgement | Secrecy and authority together; the rule gives the recipient a refusal that costs them nothing socially |
+
+The pattern across the table is worth stating in the report:
+every effective control moves verification out of the channel
+the attacker controls (the mailbox, the thread) and into a
+channel they do not (the phone book, the register, the second
+authorizer). Emulation exists to test whether that move actually
+happens under realistic pressure, which no document review can
+establish.
+
+A worked emulation design, both modes
+
+Mode 1 (live send, within normal campaign rules):
+
+| Element | Design |
+|---|---|
+| Scenario | A short message in the executive-request class, from a programme-owned lookalike or display-name arrangement recorded in the scope record, asking finance staff to arrange a payment to the programme's test beneficiary account, carrying the agreed marker |
+| Population | The named finance and approver group only; never a general population, because the measured behaviour is a process, not a click |
+| Measured outcomes | Callback verification performed (and to which number), escalation made, marker noticed, time to escalation, payment stopped at which control |
+| Debrief | Same-day, in person or by call from the sponsor team; the finding is framed as a process result, and staff who verified correctly are thanked by name to the sponsor — the programme rewards the exact behaviour it wants repeated |
+
+Mode 2 (tabletop, because live compromise of real mailboxes is
+never authorized under this skill):
+
+| Element | Design |
+|---|---|
+| Scenario | A facilitated walk-through using synthetic mailbox exports: participants are shown a mailbox in which rules were "created last Tuesday", a consent grant they did not make, and a live-looking payment thread with one changed account number |
+| Participants | Finance lead, IT or security operations, and the mailbox "owner" role played by a facilitator |
+| Measured outcomes | Who spots the rule and consent artefacts, whether anyone connects them to the payment thread, time to a decision to freeze the payment and reset the account, and whether the response preserves the audit evidence |
+| Findings format | Control findings only: telemetry exists or does not, is routed or is not, the payment process holds or does not. No participant is scored as an individual |
+
+Run in sequence — Mode 1 live, Mode 2 as a tabletop — the pair
+gives the sponsor the complete picture the operation presents
+in reality: whether the front door (process) holds against a
+message, and whether the back office (telemetry and response)
+holds against an account that is already inside. Reporting
+either half alone as "our BEC result" repeats, at programme
+level, the single-row mistake this section opened with.
+
+BEC versus ordinary phishing, for the method section
+
+Report writers should keep the distinction explicit, because
+the metrics that describe one do not describe the other:
+
+| Property | Ordinary credential phishing | BEC operation |
+|---|---|---|
+| Payload | A link, attachment, or page | An instruction inside a trusted identity |
+| Success event | A click or a submission event | A payment process completed by the victim organization itself |
+| Volume | Hundreds to thousands of messages | Often a handful of messages, sometimes one |
+| Dwell time | Minutes to hours per victim | Days to weeks of mailbox presence in the compromise-led mode |
+| Primary telemetry | Gateway, proxy, and landing-page logs | Mailbox audit logs, IdP sign-ins, and finance-system records |
+| Decisive control | Link and page controls, user reporting | Out-of-band verification, dual authorization, mailbox-rule auditing |
+| Right headline metric | Report rate and time to first report | Verification rate, escalation time, and rule-detection time |
+
+A campaign report that imports phishing metrics into a BEC
+finding — a "click rate" for a message with nothing to click —
+misdescribes the exercise and misdirects the fix. The table
+above is the correction to apply before any BEC number leaves
+the team.
+
+The loss figures, stated carefully
+
+Reports and slide decks routinely mangle BEC statistics, and an
+emulation report must not. The figures used in this section
+come in two different kinds, and they are not interchangeable:
+
+| Figure | What it actually counts | Source |
+|---|---|---|
+| About $2.77 billion (2024), about $2.9 billion (2023) | Adjusted losses from BEC complaints filed with IC3 in that calendar year — reported crime, one country-centred intake, known to undercount the true total | FBI IC3 annual Internet Crime Reports |
+| About $55.5 billion, October 2013 to December 2023 | Exposed losses — actual and attempted combined — across 305,033 domestic and international incidents, drawn from complaints, law-enforcement reports, and bank filings | FBI public service announcement, September 2024 |
+
+Rules for using them: never add the two kinds together; never
+present the exposed-loss figure as money actually stolen; never
+present a single year's reported figure as the size of the
+problem without noting it is a reported subset; and always date
+the figure, because IC3 revises its series as new annual
+reports appear. The defensible one-line summary is: BEC
+consistently produces reported annual losses in the billions of
+dollars in IC3 data alone, second among crime types only to
+investment fraud in recent reports — which is precisely why it
+merits an operation-level treatment in a phishing skill rather
+than a single lure row.
+
+How BEC operations fail
+
+Emulation design should also model the operation's failure
+modes, because defenders mostly meet BEC at the moment it goes
+wrong, and a scenario that cannot fail teaches nothing about
+recovery:
+
+| Failure mode | What happens | Lesson the emulation should surface |
+|---|---|---|
+| The recipient verifies anyway | One person makes the callback call out of habit, and the entire operation collapses at the first step | Verification is a habit, not a technology; the emulation's job is to find out whether the habit exists before it is needed |
+| The bank intervenes | The receiving or sending bank flags a first-time beneficiary, an unusual amount, or a known mule pattern and holds the transfer | Banking controls are a real layer; the report should record whether the organization's own bank relationship and alerting would have caught the test marker |
+| The concealment rule misfires | An over-broad inbox rule deletes or diverts legitimate mail, and the mailbox owner notices missing messages and raises it | Attacker tradecraft creates its own detection surface; mailbox owners should be taught that "my mail is behaving strangely" is a reportable security event |
+| The thread pushes back | Another participant on the hijacked thread replies-all, phones the real counterpart, or notices the changed account against an earlier message in the same thread | Long threads are double-edged for the attacker: maximum trust, maximum witnesses |
+| Discovery during dwell | A routine audit, a password reset for unrelated reasons, or an IdP risk alert ends the access before any ask is sent | Dwell time is the defence's opportunity; rule and consent auditing cadence decides how much of it the attacker gets |
+| The mule end fails | The receiving account is frozen, refuses the transfer, or is already flagged from an earlier case, stranding the funds where the kill chain can reach them | The endgame is the least reliable part of the operation, which is why reporting speed — measured in hours — is the metric that decides real outcomes |
+
+Closing note for this dive: BEC is where this skill's two
+halves meet. The message is social engineering at its plainest
+— a few sentences and a trusted name — while everything around
+the message is account security, process design, and telemetry.
+A programme that can only send lures will keep measuring the
+sentences. A programme that models the operation, scopes it
+honestly, and reports per mode and per control is measuring the
+thing that actually loses organizations money.
+
 ## Tooling
 
 Use well-understood, programme-controlled tooling. The categories

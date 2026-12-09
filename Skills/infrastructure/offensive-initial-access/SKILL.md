@@ -1098,6 +1098,579 @@ password controls.
 | Federation misconfiguration | Over-broad trust or claim mapping | Config review with IdP owner; test assertion with test account |
 | Unrestricted app registration | Any user can register apps and consent | Consent test above |
 
+## Device-code phishing — defence and detection deep dive
+
+The token-theft table above lists device-code phishing as a single
+row. It deserves a full section, because it is the identity attack
+that most often surprises defenders: nothing is forged, nothing is
+proxied, and no password is ever captured. This section is written
+from the defender's chair. It explains the flow at the level a
+detection engineer or identity administrator needs in order to
+recognise it in logs, hunt for it, block it in policy, and scope an
+incident correctly when it succeeds. It is deliberately not an
+operator guide: there are no execution steps, no tooling, and no
+lure material here, because none of that is what the defence side
+needs.
+
+The documented real-world reference point is Microsoft's February
+2025 reporting on Storm-2372, a cluster Microsoft assessed with
+moderate confidence as aligned with Russian interests, active
+against government, NGO, IT, defence, telecommunications, health,
+higher-education, and energy targets since August 2024. Microsoft
+later (update of 31 July 2026) assessed Storm-2372 as an initial
+access operations sub-cluster of Midnight Blizzard. The technique
+was not exotic or zero-day; it was a standards-based OAuth flow
+used exactly as specified, against people rather than software.
+
+### The device authorization grant, explained for defenders
+
+The device authorization grant is defined by RFC 8628, "OAuth 2.0
+Device Authorization Grant". Microsoft's identity platform
+implements it as the device code flow. Its legitimate purpose is
+narrow and real: some devices cannot host a browser sign-in or
+cannot accept typed credentials — smart TVs, IoT devices,
+printers, Teams room and phone devices, and some command-line
+tools. For those devices, authentication is split across two
+devices: the constrained device asks for access, and the user
+approves that request from a second device that has a browser and
+a keyboard.
+
+The moving parts, as Microsoft documents them:
+
+| Part | What it is | Who holds it |
+|---|---|---|
+| `device_code` | A long string that identifies the pending authorization session between the client and the authorization server | The requesting client only; never shown to the user |
+| `user_code` | A short string the user types to link their approval to the pending request | Shown to the user; entered by the user |
+| `verification_uri` | The genuine IdP page where the user enters the code — for Microsoft Entra ID, `microsoft.com/devicelogin` | Visited by the user in their own browser |
+| `expires_in` | Lifetime of the `device_code` and `user_code`; Microsoft documents that the user has 15 minutes to sign in from the moment the request is sent | Enforced by the IdP |
+| `interval` | The number of seconds the client waits between polling requests | Followed by the requesting client |
+| Token polling | The client repeatedly asks the token endpoint whether the user has approved yet, presenting the `device_code`; until approval it receives an authorization-pending response, and after approval it receives the tokens | The requesting client |
+
+Read that table as a defender and the abuse property is visible
+without any attack detail: the flow decouples the party that
+requests the tokens from the party that authenticates. Nothing in
+the protocol binds the authentication to the requesting device,
+because binding them is impossible — the entire point of the flow
+is that the two are different devices. So if the party requesting
+the code is not the owner of a television but an attacker, and the
+person approving it has been persuaded that the code is theirs to
+enter, the protocol completes exactly as designed and the tokens
+are delivered to the requester.
+
+Three consequences follow, and each one defeats a control that
+defenders commonly assume will fire:
+
+1. Credential capture never happens. The approving user signs in
+   on the genuine IdP page, under the genuine domain, with a valid
+   TLS certificate. There is no lookalike page to detect, no URL
+   to blocklist, and no credential-harvesting infrastructure to
+   take down. URL inspection, safe-link rewriting, and browser
+   isolation have nothing malicious to observe.
+2. MFA is satisfied legitimately. Whatever the tenant requires —
+   push approval, one-time code, or a phishing-resistant method —
+   the real user completes it, on the real page, during the real
+   sign-in. The resulting sign-in record shows a successful MFA
+   because a successful MFA genuinely occurred. Policies and
+   detections keyed on "MFA was not performed" or "MFA was
+   bypassed" do not fire, because neither statement is true.
+3. The password never leaves the IdP, so password-side controls
+   are irrelevant to the outcome. Password strength, banned-
+   password lists, smart lockout, and credential-leak detection
+   all protect a secret the attacker never asked for. The
+   attacker did not want the password; they wanted the tokens,
+   and the flow hands the tokens to whoever holds the
+   `device_code` when approval lands.
+
+The one property defenders can still use is time and provenance.
+The code is short-lived (15 minutes in Microsoft's
+implementation), so the approval must happen while the requester
+is actively polling — this is a live, interactive event in the
+sign-in logs, not a dormant artefact. And the sign-in is recorded
+against the client application that requested the code, which is
+very often a Microsoft first-party client the user has never
+knowingly used. Both properties become detection material below.
+
+### What the resulting tokens mean for an incident
+
+When the user approves, the polling client receives the standard
+token set for the scopes it requested: an access token, and —
+where offline access applies — a refresh token. Understanding
+what each token is worth decides how big the incident is.
+
+Documented lifetimes (Microsoft's configurable-token-lifetimes
+documentation; refresh and session token lifetimes have not been
+configurable through token lifetime policies since 30 January
+2021, so these defaults are what tenants actually run):
+
+| Token | Documented default | Incident meaning |
+|---|---|---|
+| Access token | A random value between 60 and 90 minutes (75 minutes on average); CAE-capable clients in CAE-aware sessions may receive long-lived tokens of up to 28 hours | Short-lived on its own, but already-issued access tokens are not revoked by session revocation — they remain valid until expiry except where Continuous Access Evaluation applies (below) |
+| Refresh token | Maximum inactive time of 90 days; refresh tokens for single-page applications are limited to 24 hours | The durable prize. Each use silently exchanges it for a fresh access token (and typically a rotated refresh token), with no user interaction and no new MFA |
+| Primary Refresh Token (PRT) | Issued when a device is registered or joined to the tenant and a user signs in on it | The escalation target: a PRT on an attacker-controlled registered device turns one phish into device-backed, persistent access |
+
+Two behaviours widen the blast radius beyond the single app named
+in the original request, and both are documented in published
+research that responders should know by name:
+
+- Family of Client IDs (FOCI). Secureworks Counter Threat Unit
+  research ("Family Matters", ICEIS 2022, with a public research
+  repository) documented an undocumented-at-the-time behaviour in
+  Microsoft's implementation: refresh tokens issued to certain
+  Microsoft first-party clients are Family Refresh Tokens,
+  redeemable for access tokens in the name of other first-party
+  clients in the same family. Secureworks studied roughly 600
+  first-party clients and identified 16 that supported family
+  refresh tokens. The defensive consequence is concrete: a token
+  obtained through a device-code approval against one first-party
+  client may be exchangeable across the family — mail, files,
+  chat, and management APIs — even though the user only ever saw
+  one approval, for one app. Scoping an incident to "the app in
+  the sign-in log" understates it.
+- Device registration as persistence. Microsoft's Storm-2372
+  update of 14 February 2025 records the actor shifting to the
+  client ID of the Microsoft Authentication Broker in the device
+  code flow. Per Microsoft's reporting, that refresh token could
+  be exchanged for a token for the Device Registration Service,
+  used to register an actor-controlled device in the victim's
+  tenant, and — with the same refresh token and the new device
+  identity — to obtain a Primary Refresh Token. A registered
+  device also changes how later sign-ins look: they can present
+  as coming from a tenant-registered device rather than from
+  anonymous infrastructure. Any device-code investigation that
+  does not check for device registrations in the following hours
+  is incomplete.
+
+The revocation consequence ties these together. Revoking one
+application's sessions does not retire a family refresh token,
+and it does not unregister a device. Correct scoping is at the
+user level (all refresh tokens for the user), plus the device
+level (any device registered during the window), plus the
+consent level (any grants made during the window). The playbook
+below sequences exactly that.
+
+### Detection engineering
+
+Device-code phishing is unusually detectable for a phishing
+technique, because the flow cannot hide what it is: the sign-in
+log records the authentication protocol, and in most tenants
+legitimate device-code use is rare, clustered, and attributable
+to known devices and accounts. Detection fails in practice for a
+mundane reason — nobody queries for the protocol value — not
+because the telemetry is missing.
+
+#### Sign-in log fields that identify the grant
+
+In the Microsoft Entra sign-in logs, the field that identifies
+this flow is the authentication protocol. In the admin center the
+sign-in log filter is labelled "Authentication protocol", and the
+device-code value is shown as "Device code". In the Log Analytics
+and Microsoft Sentinel `SigninLogs` table the same data is the
+`AuthenticationProtocol` column, and the device-code value is
+`deviceCode`. Token redemptions that follow the interactive grant
+land predominantly in the non-interactive sign-in logs
+(`AADNonInteractiveUserSignInLogs` in Log Analytics), so a hunt
+that only reads `SigninLogs` sees the approval and misses the
+access that follows.
+
+Fields worth projecting on every device-code hunt:
+
+| Field (`SigninLogs` column) | Why it matters |
+|---|---|
+| `AuthenticationProtocol` | The discriminator: `deviceCode` selects this flow and only this flow |
+| `ResultType` | `0` is success; failed or interrupted attempts still matter for spotting targeting |
+| `UserPrincipalName` | The approving user — the victim account, not the requester |
+| `AppDisplayName` / `AppId` | The client that requested the code; first-party clients the user does not normally use are a strong signal |
+| `IPAddress` / `AutonomousSystemNumber` | The network the sign-in is attributed to; datacenter and proxy ASNs are inconsistent with a user approving from their usual network |
+| `LocationDetails` | Geography of the sign-in, for comparison against the user's baseline |
+| `DeviceDetail` | Device attributes recorded for the sign-in; a device-code approval frequently carries thin or unfamiliar device data compared with the user's managed device |
+| `UserAgent` | Client software string; scripted or unusual agents stand out against the tenant's normal browser and app mix |
+| `SessionId` / `CorrelationId` | The pivots: follow the session into non-interactive logs, audit logs, and any device registration that shares the window |
+| `AuthenticationRequirement` | Confirms MFA was genuinely satisfied — expected in this attack, and its presence must not be treated as exculpatory |
+| `ConditionalAccessStatus` | Shows whether policies applied, were not applied, or failed — the starting point for the policy-gap finding |
+
+#### Hunting queries
+
+The queries below are written against the documented Log
+Analytics schema for `SigninLogs`, `AADNonInteractiveUserSignInLogs`,
+`AuditLogs`, and `OfficeActivity`. Adapt windows and baselines to
+the tenant; the structure is the detection.
+
+Baseline first — inventory all device-code use before writing a
+single alert, because the exceptions you find here are the same
+ones the prevention policy will need:
+
+```kusto
+// Inventory: every application using device code flow, 30 days
+SigninLogs
+| where TimeGenerated > ago(30d)
+| where AuthenticationProtocol == "deviceCode"
+| summarize SignIns = count(),
+            Users = dcount(UserPrincipalName),
+            FirstSeen = min(TimeGenerated),
+            LastSeen = max(TimeGenerated)
+    by AppDisplayName, AppId
+| order by SignIns desc
+```
+
+The core hunt — successful device-code sign-ins by users with no
+device-code history in the baseline window:
+
+```kusto
+// Device code sign-ins from users with no recent device code history
+let KnownDeviceCodeUsers = SigninLogs
+    | where TimeGenerated between (ago(90d) .. ago(14d))
+    | where AuthenticationProtocol == "deviceCode"
+    | where ResultType == 0
+    | distinct UserPrincipalName;
+SigninLogs
+| where TimeGenerated > ago(14d)
+| where AuthenticationProtocol == "deviceCode"
+| where ResultType == 0
+| where UserPrincipalName !in (KnownDeviceCodeUsers)
+| extend Country = tostring(LocationDetails.countryOrRegion),
+         City = tostring(LocationDetails.city),
+         DeviceOS = tostring(DeviceDetail.operatingSystem)
+| project TimeGenerated, UserPrincipalName, AppDisplayName,
+          IPAddress, AutonomousSystemNumber, Country, City,
+          DeviceOS, UserAgent, SessionId, CorrelationId
+| order by TimeGenerated desc
+```
+
+The follow-through hunt — the grant is only the beginning; the
+value to the attacker is token use afterwards, often from a
+different network than the one recorded at approval time. This
+joins the interactive grant to later non-interactive token use
+from a different IP address:
+
+```kusto
+// Token use from a different IP after a device code grant
+let DeviceCodeGrants = SigninLogs
+    | where TimeGenerated > ago(7d)
+    | where AuthenticationProtocol == "deviceCode"
+    | where ResultType == 0
+    | project GrantTime = TimeGenerated, UserPrincipalName,
+              GrantIP = IPAddress;
+AADNonInteractiveUserSignInLogs
+| where TimeGenerated > ago(7d)
+| where ResultType == 0
+| join kind=inner DeviceCodeGrants on UserPrincipalName
+| where TimeGenerated > GrantTime
+| where IPAddress != GrantIP
+| project TimeGenerated, UserPrincipalName, AppDisplayName,
+          IPAddress, GrantIP, GrantTime
+| order by TimeGenerated desc
+```
+
+The post-compromise hunt — mailbox rules are the classic first
+persistence and concealment step after a mail-capable token is
+obtained. This correlates rule creation in the Microsoft 365
+audit data (`OfficeActivity`) against recent device-code grants:
+
+```kusto
+// Inbox rule created within 24 hours of a device code grant
+let DeviceCodeGrants = SigninLogs
+    | where TimeGenerated > ago(7d)
+    | where AuthenticationProtocol == "deviceCode"
+    | where ResultType == 0
+    | project GrantTime = TimeGenerated, UserPrincipalName;
+OfficeActivity
+| where TimeGenerated > ago(7d)
+| where Operation == "New-InboxRule"
+| join kind=inner DeviceCodeGrants
+    on $left.UserId == $right.UserPrincipalName
+| where TimeGenerated between (GrantTime .. (GrantTime + 24h))
+| project TimeGenerated, UserId, Operation, ClientIP, GrantTime
+| order by TimeGenerated desc
+```
+
+Hunting patterns that generalise beyond these four queries:
+
+- Grant followed by anomalous network. A successful `deviceCode`
+  sign-in whose IP address or ASN is a datacenter, VPN exit, or
+  anonymising proxy — or whose geography differs from the user's
+  established pattern — should be treated as hostile until the
+  user confirms they approved a device. Legitimate approvals come
+  from the user's own network, on their own second device.
+- One approval, many resources. Non-interactive sign-ins for the
+  same user fanning out across several first-party applications
+  in the hours after a single device-code grant is the FOCI
+  behaviour described above, observed from the log side.
+- Device registration in the window. Audit-log device
+  registration events ("Register device" / "Add device"
+  operations in the Entra audit log) for the user within hours of
+  a device-code grant reproduce the Storm-2372 persistence step;
+  Huntress's December 2026 reporting on a later campaign built
+  its detection on exactly this correlation, including devices
+  registered with no hardware identifiers.
+- Consent and rule changes in the window. "Consent to
+  application" audit events and inbox-rule creation shortly after
+  the grant indicate the access is being converted into durable
+  persistence; both are cheap to correlate on the grant time.
+- Failed attempts count too. Repeated `deviceCode` sign-ins with
+  non-zero `ResultType` against one user, or one user suddenly
+  appearing in device-code logs at all, can indicate targeting
+  before any approval succeeds.
+
+#### Alerting logic
+
+Alert design follows from the tenant's baseline, and there are
+only two honest configurations:
+
+- Tenants with no legitimate device-code use: alert on every
+  successful `deviceCode` sign-in, at high severity. The expected
+  false-positive rate is near zero by construction, and every
+  alert is either an incident or the discovery of an undocumented
+  legitimate use that the prevention policy needs to know about
+  anyway.
+- Tenants with known legitimate use: alert on successful
+  `deviceCode` sign-ins that fall outside the baselined set of
+  (user, application) pairs, and enrich automatically with the
+  follow-through checks — token use from a second IP, device
+  registration, rule creation — so the analyst receives the
+  incident's shape, not just its first event.
+
+In both configurations, the alert should page as a suspected
+account compromise, not as an informational sign-in anomaly: the
+window between approval and first misuse is short, the refresh
+token is already issued by the time the alert fires, and the
+response (below) is time-sensitive. Microsoft Defender XDR
+tenants may also see platform detections for this pattern —
+Huntress reported Defender incidents titled "User session
+compromised by device code phishing" in tenants where Defender
+was connected — but a platform detection is a supplement to, not
+a substitute for, the tenant's own protocol-based alerting,
+because coverage depends on licensing and connector state.
+
+### Prevention controls
+
+Every control below is named as Microsoft currently documents it.
+They are ordered by how completely they close the flow.
+
+#### Block the flow: Conditional Access authentication flows
+
+The decisive control is a Conditional Access policy using the
+**Authentication flows** condition. Microsoft's guidance
+("Block authentication flows with Conditional Access policy") is
+to get as close as possible to a unilateral block on device code
+flow. The documented policy shape:
+
+- Assignments: all users (excluding emergency-access / break-glass
+  accounts, whose exclusion list Microsoft instructs admins to
+  audit regularly).
+- Target resources: all resources (formerly "All cloud apps").
+- Conditions → Authentication flows: Configure = Yes, select
+  **Device code flow**.
+- Grant: **Block access**.
+- Roll out in **Report-only** first, review what would have been
+  blocked against the sign-in-log inventory, then switch to **On**.
+
+Microsoft also ships the same control as a Microsoft-managed
+Conditional Access policy named **Block device code flow**. Per
+Microsoft's managed-policies documentation, Microsoft-managed
+policies arrive preconfigured, appear in the tenant's policy list
+with Microsoft in the "Created by" column, start in Report-only,
+and Microsoft enables them no less than 30 days after introduction
+if left in that state; admins can exclude users or turn them off.
+Check whether the managed policy is present and what state it is
+in before building a duplicate — and note that if both exist,
+every applicable policy must be satisfied, so exclusions have to
+be aligned across both.
+
+Two documented refinements matter when scoping exceptions:
+
+- The exception unit is the account, not the scenario. Microsoft's
+  Teams-devices guidance is explicit that there is no way to scope
+  a device-code exception to just one resource or scenario — an
+  excepted account can use the flow anywhere the rest of policy
+  allows. Keep exception groups persistent, minimal, and owned:
+  Microsoft's recommended shape is a dedicated group containing
+  only the Teams device resource accounts (or other approved
+  accounts) that genuinely need the flow, reviewed like any other
+  standing privilege.
+- Device registration interplay. Since September 2024, an
+  all-resources authentication-flows policy also applies to the
+  Device Registration Service. Microsoft's Teams guidance pairs
+  the block with an exclusion for the Device Registration Service
+  resource where device registration through device code flow must
+  keep working. Do not add that exclusion speculatively; add it
+  when the report-only results show registration actually
+  breaking.
+- The same Authentication flows condition also covers
+  **Authentication transfer** (moving an authentication from a PC
+  to a mobile device). Block it in a separate policy if the
+  organisation does not use it; it is a neighbouring flow with
+  the same structural property — approval on one device,
+  session on another.
+
+Conditional Access requires Microsoft Entra ID P1 licensing for
+the users in scope, per Microsoft's device-code guidance.
+
+#### Controls that help but do not close the flow
+
+Assess these honestly; each is worth having, and none of them
+substitutes for blocking the flow:
+
+- Authentication strengths. A Conditional Access policy requiring
+  a strong authentication strength (up to the built-in
+  phishing-resistant MFA strength) raises the bar for the
+  approval sign-in — but the approving user is genuine and will
+  satisfy it. Authentication strengths defeat credential theft
+  and AiTM relay; against device-code phishing they change
+  nothing structural, because no credential is stolen and no
+  session is relayed. Deploy them for the attacks they do stop;
+  do not record them as a device-code mitigation.
+- Token protection. The Conditional Access session control
+  "Require token protection for sign-in sessions" makes Entra ID
+  accept only sign-in session tokens (such as the PRT) that are
+  cryptographically bound to the device they were issued to, for
+  supported applications, platforms, and resources (Exchange
+  Online, SharePoint Online, and Microsoft Teams services are the
+  core supported resources; coverage is Windows-first, requires
+  Entra ID P1, and is validated in sign-in logs via the
+  `tokenProtectionStatusDetails` attribute). It is a real control
+  against token replay from a foreign device. Its limit here is
+  scope: it binds session tokens on registered devices for
+  supported apps, and a device-code grant to an arbitrary client
+  on attacker infrastructure is largely outside that envelope.
+  Layer it; do not rely on it for this flow.
+- Continuous Access Evaluation (CAE). CAE is the honest bright
+  spot for response time. CAE-capable services (initially
+  Exchange Online, SharePoint Online, and Teams; Microsoft Graph
+  for Conditional Access policy evaluation) subscribe to critical
+  events — account deleted or disabled, password changed or
+  reset, MFA enabled, administrator revokes all refresh tokens
+  for a user, high user risk detected by Entra ID Protection —
+  and enforce them near real time, with Microsoft documenting
+  possible latency of up to 15 minutes from event propagation,
+  while IP-location policy enforcement through CAE is instant.
+  What CAE does not do: it does not prevent the device-code
+  grant, it does not cover every application and client, and it
+  only helps after a defender or a risk signal generates one of
+  the critical events. It shortens the incident; it is not a
+  preventive control for this technique.
+- Sign-in frequency and session controls. Conditional Access
+  sign-in frequency forces periodic reauthentication, which caps
+  how long a stolen refresh token stays silently useful. It does
+  not prevent the grant and imposes real user friction; treat it
+  as a blast-radius reducer for high-risk populations, not as
+  the fix.
+- User education — one rule, honestly bounded. There is exactly
+  one user-side control that works, and it should be taught
+  verbatim: only enter a device code that you requested, on a
+  device you are signing in, at the moment you requested it. A
+  code that arrives by message, email, or call is never
+  legitimate, however plausible the sender. Teach it — and
+  record its limit in the same breath: the entire technique is
+  engineered to make the request feel self-initiated, the page
+  is genuine, and well-run campaigns build the pretext over days.
+  Education reduces the success rate; policy removes the flow.
+  A defence that consists only of education is a decision to
+  keep the flow open and accept the incidents.
+
+### Incident response playbook — confirmed device-code compromise
+
+Trigger: a successful `deviceCode` sign-in the user does not
+recognise as their own approval, or any of the follow-through
+signals (foreign token use, device registration, inbox rule)
+tied to one. Work the steps in order; the sequence is designed
+around how the tokens actually behave.
+
+1. Preserve evidence first. Export the interactive and
+   non-interactive sign-in logs for the user covering at least
+   the grant and everything after it, plus the audit-log window
+   (consent events, device registrations, rule-related changes),
+   before retention or remediation muddies the record. Note the
+   grant's `SessionId`, `CorrelationId`, client `AppId`, IP, and
+   ASN — they are the pivots for tenant-wide scoping.
+2. Revoke the user's sessions. In the Entra admin center, use
+   **Revoke sessions** on the user (Microsoft Graph:
+   `revokeSignInSessions`). Per Microsoft's revoke-access
+   documentation, this invalidates all refresh tokens issued to
+   the user and the user's browser session cookies by resetting
+   the sessions-valid-from timestamp; Microsoft notes a small
+   delay of a few minutes is possible. This is the single action
+   that retires the family refresh token wherever it has been
+   exchanged — which is why it is done at user scope, not per
+   application.
+3. Reset the password and review authentication methods. The
+   password was not captured, but the account is treated as
+   compromised: reset it, and audit registered MFA methods and
+   authentication contact details for additions or changes made
+   during the window. A password change or reset is also one of
+   the critical events CAE propagates to supported services.
+4. Account for the access-token tail. Revocation does not recall
+   access tokens already issued; they remain valid until expiry
+   (60–90 minutes by default, longer in CAE-aware sessions)
+   except where CAE enforcement reaches the resource sooner.
+   State this window explicitly in the incident record rather
+   than declaring containment at the moment of revocation, and
+   consider disabling the account outright where the tail risk
+   is unacceptable — disablement is likewise a CAE critical
+   event.
+5. Remove attacker-registered devices. Search the audit log and
+   the tenant device list for devices registered by the user in
+   the window from the grant onward. Disable and then remove any
+   device the user and the asset inventory cannot account for; a
+   registered device with a PRT survives password resets if it is
+   left in place. Export the device evidence before deletion.
+6. Audit consent and app grants. Review consent grants by the
+   user during the window ("Consent to application" audit
+   events), enterprise-app assignments, and any new service
+   principals or credentials added to existing ones. Revoke
+   grants that are not explained by the user's real work.
+7. Audit the mailbox. Enumerate inbox rules (including rules
+   that move, forward, or delete mail), forwarding addresses,
+   and delegate permissions for the account, and remove anything
+   created or changed in the window that the user did not make.
+   Check sent items and message trace for internal phishing sent
+   from the compromised account — Microsoft observed Storm-2372
+   moving laterally by sending further device-code lures from
+   compromised accounts inside the organisation.
+8. Scope sideways with the grant's pivots. Hunt the tenant for
+   other `deviceCode` sign-ins sharing the grant's ASN, IP
+   ranges, client `AppId`, or time window, and for other users
+   with device registrations or inbox rules in the same period.
+   One confirmed phish against a staffed organisation is rarely
+   the only one delivered.
+9. Verify closure in the logs. Confirm that post-revocation
+   token-redemption attempts by the user fail, that no sign-ins
+   succeed from the incident networks, and that the user
+   re-authenticates cleanly from their known device. Then close
+   the loop on policy: if the tenant still permits device code
+   flow for this user's population, the incident record should
+   name that as the root-cause finding, with the Conditional
+   Access block (or a dated, owned exception decision) as the
+   corrective action.
+
+### Neighbouring techniques — telling them apart in triage
+
+Three techniques all end with an attacker holding tokens for a
+real user, and all three are routinely confused in first triage.
+Their log signatures differ in ways that decide the response, so
+distinguish them before revoking anything:
+
+| Property | Device-code phishing | Illicit consent phishing | AiTM proxy phishing |
+|---|---|---|---|
+| What the user interacts with | The genuine IdP device-login page; enters a code | The genuine IdP consent screen for an app | A lookalike proxy page relaying the real sign-in |
+| Credential captured | None — user authenticates to the real IdP | None — user consents, may not even re-enter credentials | Yes — credentials and the post-MFA session cookie are relayed/captured |
+| MFA outcome | Satisfied legitimately by the user | Often not involved at all | Satisfied through the proxy; the captured session carries the result |
+| Defining log artefact | Sign-in with `AuthenticationProtocol` = `deviceCode` | Audit-log "Consent to application" event naming the app, publisher, and scopes; no unusual sign-in required | Interactive sign-in that succeeds from the proxy's IP/ASN, frequently with the same `SessionId` then appearing from a second, different network |
+| What the attacker holds | Access + refresh tokens for the requested client (potentially a family refresh token) | Tokens issued to the consented application, within the granted scopes | The session cookie (and credentials) for the proxied sign-in |
+| First response emphasis | Revoke all user sessions; hunt device registrations and FOCI-width token use | Revoke the consent grant and the app's tokens; review the app's scope use and publisher | Revoke sessions; reset credentials (they are actually compromised here); hunt session reuse across networks |
+| Control that prevents it | Conditional Access authentication-flows block on device code flow | Admin consent workflow; restrict user consent; verified-publisher requirements | Phishing-resistant authentication (origin-bound, e.g. FIDO2/passkeys); token protection |
+
+The triage rule that falls out of the table: read the protocol
+and the audit trail before reaching for a narrative. A
+`deviceCode` protocol value settles the first column; a consent
+event with no corresponding hostile sign-in settles the second;
+a successful interactive sign-in from infrastructure the user has
+never touched, followed by the session appearing elsewhere,
+settles the third. Each column then drives a different
+revocation scope — user-wide for device code, grant-scoped for
+consent, credential-plus-session for AiTM — and mixing them up
+either leaves tokens alive or burns response time revoking the
+wrong artefacts.
+
 ## Per-vector detection tables
 
 Detection is half the product of an initial-access engagement. For
