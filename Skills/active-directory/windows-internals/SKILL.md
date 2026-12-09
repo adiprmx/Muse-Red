@@ -13045,6 +13045,2907 @@ rotation list fall out of the prerequisites table rather than out of alarm.
   special pool) and the PoolMon / pooltag tooling documentation in the
   Windows Driver Kit documentation.
 
+## Deep dive: the hypervisor, virtual trust levels, the secure kernel and isolated user mode
+
+The opening VBS section of this file states the design claim — VTL1 memory
+cannot be read from VTL0, even by a compromised VTL0 kernel — and records
+the configured-versus-running discipline for Credential Guard and memory
+integrity. This deep dive explains the machinery underneath that claim:
+what the hypervisor actually is on a Windows host, how partitions and
+trust levels differ, what the secure kernel does all day, and how the
+isolated user-mode (IUM) trustlets that hold the secrets are created,
+identified and talked to. None of this duplicates the survey section: the
+survey answers "is it running and what does it protect"; this section
+answers "how is it built, and therefore where can the claim fail".
+
+### Two different partitions of trust: partitions and trust levels
+
+Windows virtualization uses two orthogonal concepts that are routinely
+conflated in reports, and the conflation produces wrong findings.
+
+| Concept | What it divides | Who creates it | Example |
+|---|---|---|---|
+| Partition | A virtual machine boundary: separate address spaces, virtual devices, virtual processors | The hypervisor, at the request of a management stack | The root partition running the host Windows; a child partition running a guest VM; the disposable VM under Windows Sandbox |
+| Virtual Trust Level (VTL) | A protection level *inside* one partition's memory model | The hypervisor together with the secure kernel, within the root partition (and, for shielded/enclave scenarios, within guests) | VTL0 (normal world) and VTL1 (secure world) inside the root partition |
+
+A child partition is isolated because it is a different machine, in
+effect. VTL1 is isolated because, inside the same machine, the hypervisor
+enforces a second layer of memory protection that the VTL0 kernel does
+not control. Credential Guard does not run in "a VM" in the guest sense;
+it runs in VTL1 of the root partition, beside the normal kernel. Reports
+that describe Credential Guard as "LSASS running in a virtual machine"
+are gesturing at the right intuition with the wrong mechanism, and the
+distinction matters when a finding turns on what a hypervisor
+administrator, as opposed to a VTL0 kernel compromise, can reach.
+
+### The hypervisor itself: launch, type, and what it owns
+
+The Windows hypervisor (Hyper-V) is a type-1 hypervisor: it loads before
+the root partition's Windows kernel and owns the hardware
+virtualization extensions from that point on.
+
+| Aspect | Documented behaviour |
+|---|---|
+| Launch point | The boot loader (`winload.efi` on UEFI systems) starts the hypervisor image (the `hvix64.exe` / `hvax64.exe` family, Intel versus AMD builds) when the boot configuration calls for hypervisor launch — automatically when a VBS or Hyper-V feature requires it — and then loads the root partition's kernel under it |
+| What it owns | Second-level address translation (SLAT — Intel EPT, AMD NPT), virtual-processor scheduling at the coarsest level, partition creation and teardown, hypercall handling, and the VTL memory protections described below |
+| What it does not own | Devices, drivers, file systems, networking policy and everything else the root partition's Windows instance manages on behalf of itself and its guests |
+| Interface upward | Hypercalls: a defined call interface by which partitions request hypervisor services. The root partition additionally uses privileged interfaces for partition management and VTL control |
+| Visibility from VTL0 | Deliberately thin. VTL0 sees that a hypervisor is present (the CPUID hypervisor-present leaf and related interfaces) and interacts through hypercalls and shared pages; it does not get to inspect VTL1 state |
+
+The assessment consequence: "the hypervisor is running" is a property of
+the boot, not of a service. A host can have every Hyper-V management
+service stopped and still be running its Windows instance as a root
+partition under the hypervisor with VBS active — and, conversely, a host
+can have the Hyper-V role's management tools installed with the
+hypervisor not launched at boot at all. Evidence for the hypervisor
+layer comes from the device-guard status surfaces and system
+information, not from the service list.
+
+### SLAT: the mechanism that makes VTL protection physical
+
+Second-level address translation is the hardware mechanism the whole
+VTL model rests on, so it is worth stating precisely.
+
+- A guest (or VTL0) page table translates a virtual address to a
+  *guest-physical* address. SLAT translates that guest-physical address
+  to a real machine address, under tables the hypervisor — not the
+  guest kernel — controls.
+- Because the second translation is outside VTL0's control, the
+  hypervisor can mark a machine page as inaccessible to VTL0 (or
+  accessible only to VTL1) no matter what mappings the VTL0 kernel
+  builds in its own page tables. A VTL0 kernel that maps "all of RAM"
+  still faults when it touches a page SLAT withholds from VTL0.
+- VTL1 memory is therefore protected by absence of a mapping at a layer
+  VTL0 cannot edit, not by a permission check VTL0 software performs.
+  This is the entire architectural difference between VBS isolation and
+  every purely in-kernel protection in this file (PPL, object ACLs,
+  PatchGuard), all of which ultimately rely on kernel data structures a
+  sufficiently privileged kernel attacker is positioned to alter.
+
+The honest limit sits one layer down: the hypervisor and the firmware
+that launched it are inside the trust base. VBS raises the bar from
+"compromise the Windows kernel" to "compromise the hypervisor, the
+secure kernel, or the boot chain beneath them" — a smaller, more
+heavily reviewed target, not an empty one. Firmware and hypervisor
+vulnerabilities are serviced as boundary-crossing when they break this
+isolation, which is precisely why the servicing-criteria section of this
+file treats VBS escape differently from an ordinary kernel bug.
+
+### The secure kernel: securekernel.exe and its code-integrity twin
+
+Inside VTL1, two components do the work.
+
+| Component | Role |
+|---|---|
+| The secure kernel (`securekernel.exe`) | A minimal kernel for VTL1: owns VTL1 memory management, schedules and services the trustlets, brokers their requests to VTL0, and enforces the VTL1-side rules (for example, that VTL0-supplied data is copied and validated rather than trusted) |
+| Secure Kernel Code Integrity (`skci.dll`) | The VTL1 code-integrity engine. Under memory integrity (HVCI), this is the component that validates kernel code pages for VTL0 and maintains the rule that executable kernel pages are validated pages — the enforcement half of HVCI lives here, in VTL1, not in the VTL0 `ci.dll` |
+
+Design points that matter to an assessor:
+
+- **Minimality is the security property.** The secure kernel implements
+  a small fraction of the normal kernel's surface: no general driver
+  model, no file system stack of its own, no arbitrary third-party code.
+  Trustlets are Microsoft-signed, purpose-built components. The attack
+  surface comparison — the full `ntoskrnl` plus every loaded driver in
+  VTL0, versus the secure kernel plus a handful of signed trustlets in
+  VTL1 — is the argument for the architecture, stated numerically.
+- **VTL0 is untrusted input.** Calls from VTL0 into the secure kernel
+  (for example, LSASS asking LsaIso to perform an operation) are treated
+  the way a kernel treats user-mode input: parameters are validated,
+  buffers are copied, and identities are not taken on the caller's word.
+  A design in which VTL1 trusted VTL0's assertions would collapse the
+  boundary, and the published architecture is explicit that it does not.
+- **Failure posture.** If VBS is configured but the secure kernel cannot
+  start (incompatible state, missing requirements), the features that
+  depend on it report configured-but-not-running — the state vocabulary
+  this file already insists on. The secure kernel failing to load is
+  fail-closed for the protected material: LsaIso simply does not exist
+  to hold it.
+
+### Isolated user mode: trustlets, their identities and their lifecycle
+
+Isolated User Mode (IUM) is the VTL1 execution environment for
+user-mode-shaped components. Its processes are called trustlets.
+
+| Property | Documented behaviour |
+|---|---|
+| Image form | A trustlet is a specially built and signed user-mode image, loaded by the secure kernel into VTL1 rather than by the normal loader into VTL0. Ordinary binaries cannot be loaded as trustlets |
+| Identity | Each trustlet type has a defined identity within the VBS system (its trustlet identity), and the secure kernel mediates which VTL0 processes may connect to which trustlet and for what |
+| Address space | A trustlet has its own VTL1 address space, protected from VTL0 by SLAT. Its VTL0-side counterpart process (where one exists) is a separate, normal process |
+| Communication | Trustlets expose a narrow, purpose-specific call interface to their VTL0 counterparts. The VTL0 side marshals a request; the secure kernel carries it; the trustlet validates and services it in VTL1 |
+| Signing | Trustlets must carry the appropriate Microsoft signing for their class. This is a stricter gate than ordinary code signing: there is no enterprise opt-in that lets arbitrary third-party code become a trustlet |
+
+The trustlets an assessor will actually meet:
+
+| Trustlet | VTL0 counterpart / host | What it holds or does |
+|---|---|---|
+| LsaIso | The LSASS process in VTL0 | The Credential Guard store: derived credential material for covered logon sessions, with LSASS reduced to protocol work and cryptographic operations brokered into VTL1 |
+| KeyIso (key isolation) | The Key Isolation service in VTL0 | Key operations for keys marked for isolation, so that private-key material can be used without being exposed to VTL0 memory in the ordinary way; the CNG key-isolation path discussed further in the Windows Hello deep dive |
+| NgcIso | The Next Generation Credentials components in VTL0 | Protection of Windows Hello credential material, detailed in the Windows Hello deep dive |
+| BioIso | The biometric framework components in VTL0 | Isolation for biometric template handling where Enhanced Sign-in Security is in play, detailed in the Windows Hello deep dive |
+
+Reading the process list honestly: seeing `lsaiso.exe`, `ngciso.exe` or
+`keyiso.exe`-family processes present, at the expected protection and
+with VBS reported running, is corroborating evidence for the trustlets'
+existence. Their absence on a host that claims Credential Guard running
+is a contradiction worth resolving before the report ships — either the
+status surface or the process evidence is being misread.
+
+### How a Credential Guard operation actually flows
+
+The survey section says LSASS "asks the trustlet for operations". The
+flow, at the level the published architecture supports:
+
+1. A logon or authentication operation in VTL0 LSASS needs credential
+   material that Credential Guard covers.
+2. LSASS issues the request over the defined LsaIso interface. The
+   request crosses into VTL1 through the secure kernel; LSASS does not
+   receive the raw protected material back for covered operations.
+3. LsaIso performs the operation in VTL1 — for example, producing a
+   proof or a derived value the protocol needs — using material that
+   never leaves VTL1 in reusable form.
+4. The result returns to LSASS, which completes the protocol exchange.
+
+The grading consequence is exact: memory disclosure of the VTL0 LSASS
+process on a Credential Guard host yields LSASS's working state, not
+the covered sessions' reusable credential material, because that
+material is not in the process being read. Findings that claim hash or
+ticket extraction "from LSASS memory" on such a host must name a
+mechanism that reaches VTL1, a session class Credential Guard does not
+cover, or a different source entirely (directory replication, the
+user's own context, keylogging-class capture) — each of which is a
+different finding with a different remediation.
+
+### VBS enclaves: the same machinery, offered to applications
+
+VBS enclaves generalise the trustlet idea to application code: a
+developer can place a portion of an application inside a VTL1 enclave
+whose memory is protected from the host application and from VTL0
+generally, with the host calling in through a defined interface.
+
+| Aspect | Behaviour |
+|---|---|
+| Trust direction | Reversed relative to most sandboxing: the enclave distrusts its own host process. The host loads and schedules the enclave but cannot read its memory |
+| Loading | Enclave modules are signed and loaded through the enclave loader path (`Vertdll` and the `Enclave` API family, for example `CreateEnclave`, `InitializeEnclave`, `CallEnclave`); the secure kernel validates and measures the enclave image |
+| Attestation | An enclave's identity can be attested so a remote party can verify what code holds the data it is about to release |
+| Scope honesty | An enclave protects data in use from VTL0 software. It does not protect data the enclave itself is induced to release through its own interface, and interface design errors are the enclave author's, not the platform's |
+
+For the assessor, enclaves appear as a dependency question: an
+application claiming enclave protection should show a VBS-running host,
+a properly signed enclave module, and a call interface that does not
+simply hand the protected data back to any host-side caller that asks.
+
+### Kernel DMA protection and the IOMMU: closing the bus-level door
+
+VTL and process protections all assume the attacker is executing code.
+DMA-capable external devices break that assumption: a device that can
+read and write system memory directly can reach memory no process could.
+Kernel DMA Protection is the platform answer, and it is only named in
+passing earlier in this file, so it is treated here.
+
+| Element | Documented behaviour |
+|---|---|
+| Mechanism | The IOMMU (Intel VT-d, AMD-Vi) is programmed so that external, hot-pluggable DMA-capable devices (the documented scope centres on Thunderbolt and similar external PCIe buses) are restricted to assigned memory regions until an authorised user session is present, rather than having unrestricted access to all of RAM from the moment of connection |
+| Policy surface | Controlled by the Kernel DMA Protection policy and reported in system information; internal devices and devices present at boot are treated under separate rules from hot-plugged external devices |
+| Relationship to BitLocker | DMA attacks are one of the physical-access paths against a locked-but-powered machine; Kernel DMA Protection plus a pre-boot authentication protector (TPM+PIN) address different halves of that scenario and are reported separately |
+| Limits, honestly | The documented scope is external DMA over the covered buses. It is not a claim about malicious internal devices, compromised device firmware in already-trusted internal hardware, or cold-boot memory remanence |
+
+Verification is a system-information and policy read: the feature's
+state appears in the same system-information surface used for the VBS
+family, and "unsupported" (no suitable IOMMU or firmware support) is a
+distinct state from "disabled by policy" — the remediation owner
+differs, as it does everywhere else in this file.
+
+### Hyper-V child partitions, briefly and only where they touch this file
+
+General Hyper-V administration is out of scope for this file, but three
+child-partition facts intersect Windows-internals assessments often
+enough to state:
+
+- **The root partition is not a guest.** The host Windows the assessor
+  logs into *is* the root partition. Its kernel is VTL0 of that
+  partition, and everything in this file applies to it unchanged.
+- **Integration and enlightenments.** Guest kernels use documented
+  enlightenments (hypercalls and synthetic interfaces) for clocks,
+  interrupts and I/O. A guest's internal state is the guest's problem;
+  the host-side security questions are about the virtual device stack
+  the host exposes into the guest, which is host attack surface.
+- **Shielded VMs and the Host Guardian Service** move the trust line
+  the other way — protecting a guest from a compromised host fabric —
+  using TPM-backed attestation of the host. Where an estate claims
+  shielded-VM protection, the evidence is the attestation policy and
+  the guardian configuration, not the presence of Hyper-V alone.
+
+### Assessment checklist for this section
+
+- [ ] VBS state read as running / configured-but-not-running / not
+  configured from the device-guard status surface, never inferred from
+  feature installation or from the Hyper-V role's presence.
+- [ ] Credential Guard and memory integrity recorded as separate rows;
+  each is independently capable of being configured-but-not-running.
+- [ ] Trustlet presence (LsaIso at minimum, on a Credential Guard host)
+  corroborated against the status surface, and any contradiction
+  resolved rather than reported around.
+- [ ] Any LSASS-memory finding on a Credential Guard host names its
+  actual source class (uncovered session class, non-memory source, or
+  a claimed VTL reach) instead of asserting extraction generically.
+- [ ] Kernel DMA Protection state recorded with its support state
+  (supported-and-on / supported-but-off / unsupported), separately from
+  BitLocker protector type.
+- [ ] Enclave claims by in-scope applications checked for a VBS-running
+  host and a signed enclave module, not accepted from product prose.
+
+#### References for this section
+
+- Microsoft Learn — Virtualization-Based Security documentation family:
+  the VBS architecture material covering virtual trust levels, the
+  secure kernel, isolated user mode and trustlets, and the requirements
+  and enablement references for Credential Guard and memory integrity.
+- Microsoft Learn — Hyper-V architecture and hypervisor documentation:
+  the material covering partitions, the root partition, hypercalls and
+  second-level address translation, together with the Hypervisor
+  Top-Level Functional Specification (TLFS) as the published hypercall
+  interface reference.
+- Microsoft Learn — Kernel DMA Protection documentation: covering the
+  IOMMU-based protection scope for external DMA devices, policy control
+  and system-information reporting.
+- Microsoft Learn — VBS enclaves documentation (Windows App SDK /
+  Win32 enclave API family): covering enclave creation, loading,
+  attestation concepts and the `Enclave` API surface.
+- Windows Internals (Microsoft Press), 7th edition — the
+  virtualization and security chapters covering the hypervisor launch
+  sequence and the secure kernel's role in VBS.
+## Deep dive: Windows Hello, Hello for Business, FIDO2 and passkeys
+
+Nothing earlier in this file covers how a user proves their identity
+to the machine itself at sign-in beyond the password-era LSA picture.
+That is a large omission on a modern estate: the primary sign-in on a
+current Windows device is routinely a PIN or a biometric gesture
+backed by TPM-held keys, and the web sign-in increasingly rides on
+FIDO2 credentials and passkeys. This deep dive covers the credential
+architecture underneath those experiences: what a Windows Hello
+credential actually is, where its keys live, what the PIN really
+unlocks, how the biometric path is isolated, how Hello for Business
+extends the model into a domain, and how FIDO2/WebAuthn credentials —
+including synced passkeys — differ from all of the above.
+
+### The core idea: Hello is key-based, the PIN is a key release
+
+The single most misstated fact in this area is what a Windows Hello
+PIN is. It is not a short password, and it is not verified against a
+server or a stored hash in the password sense.
+
+| Element | Documented behaviour |
+|---|---|
+| The credential | A key pair generated for the user on the device. The private key is held under TPM protection where a TPM is present, and is never exported in normal operation |
+| The PIN's role | The PIN is an *authenticator for the key*: entering it authorises the TPM to use the private key. The PIN itself is not the credential and does not leave the device |
+| The biometric role | A successful biometric match performs the same release function as the PIN: it authorises use of the key for that sign-in |
+| Why a PIN can be stronger than a password here | A password is a shared secret verified remotely, reusable wherever it is accepted and phishable as a value. The Hello PIN is device-bound: it is useless on any other device and reveals nothing that can be replayed elsewhere, because what it releases — a signature from a device-held key — is the actual proof |
+| Anti-hammering | PIN guessing is rate-limited by the TPM's anti-hammering logic, which imposes escalating delays and can lock PIN authentication after repeated failures. A four-to-six digit PIN behind TPM anti-hammering is a different proposition from the same digits as an online password guess |
+
+Assessment consequence: a finding that reads "users sign in with a
+four-digit PIN, therefore authentication is weak" has graded the
+wrong object. The questions that decide the grade are whether the key
+is TPM-backed, whether anti-hammering and lockout policy are in
+force, what PIN complexity policy requires (length, and whether
+letters and symbols are permitted), and what fallback paths exist
+alongside Hello on that device.
+
+### The NGC container and the trustlets behind it
+
+Hello credentials are managed by the Next Generation Credentials
+(NGC) components. The moving parts an assessor will meet:
+
+| Component | Role |
+|---|---|
+| The NGC service and client components | Enrol, manage and use Hello containers: the per-user, per-device credential containers that hold the key material references and credential metadata |
+| The on-device container store | Container state held under the Local Service profile's NGC data store (the `Microsoft\Ngc` store in the local service profile). Its contents are protected material, not a portable credential database: the keys that matter are TPM-bound, so copying the store to another machine does not transplant the credential |
+| NgcIso | The VTL1 trustlet (see the hypervisor deep dive) that isolates Hello key operations where VBS is running, so private-key use is brokered into the secure world |
+| KeyIso and the CNG key isolation path | Private-key operations for isolated keys are performed through the key isolation service rather than by handing key material to the calling process |
+| The TPM | Holds and guards the private key, enforces anti-hammering, and binds key use to the authorised authenticator (PIN or biometric release) |
+
+Two properties follow from this construction and belong in any report
+that touches Hello:
+
+- **Device binding is architectural, not configurational.** A Hello
+  credential proves "this user, on this enrolled device". That is
+  precisely its value for conditional access, and precisely why
+  device enrolment and device compliance become part of the
+  authentication story rather than a separate inventory question.
+- **Theft of files is not theft of the credential.** Offline imaging
+  of the disk yields protected containers whose keys are TPM-sealed.
+  The realistic offline questions are the familiar ones from the
+  credential-stores deep dive — the strength of whatever protects the
+  disk and the boot chain — not a claim that Hello keys were "found
+  in a folder".
+
+### Biometrics: the Windows Biometric Framework and Enhanced Sign-in Security
+
+Biometric sign-in is not the camera or the fingerprint reader
+comparing anything. The pipeline is deliberately layered.
+
+| Layer | Role |
+|---|---|
+| Sensor | The fingerprint reader, IR camera or other biometric device, with its own matching capability depending on class (match-on-sensor, match-on-host, secure match) |
+| Windows Biometric Framework (WinBio) | The OS framework (`WbioSrvc`, the Windows Biometric Service) that brokers enrolment, capture and verification between sensors, credential providers and applications, so applications never handle raw biometric samples directly |
+| Template storage | Biometric templates are stored protected, per user, and are not the raw image; a template is not reversible into the fingerprint or face image it came from |
+| The release decision | A successful verification is converted into the same kind of authorisation the PIN provides: permission to use the Hello key for this sign-in. The biometric is an authenticator for the key, never a credential transmitted anywhere |
+
+**Enhanced Sign-in Security (ESS)** raises the isolation of this
+pipeline on supporting hardware: the biometric path runs with VBS
+isolation (BioIso in VTL1) and requires sensors with the documented
+secure-connection properties, so that the capture-to-match path is
+protected from a compromised VTL0. The assessment discipline is the
+familiar one: ESS is a hardware-and-configuration state to be read,
+not a property of "having a fingerprint reader". Record sensor class
+and ESS state separately from the mere presence of biometric sign-in.
+
+Spoofing resistance is a sensor property with its own vocabulary —
+presentation-attack detection and liveness requirements are part of
+the Windows Hello hardware requirements for face and fingerprint
+sensors. An assessor grades the sensor against those requirements;
+"the device has a camera" establishes nothing about face sign-in
+assurance.
+
+### Windows Hello for Business: the same keys, three trust models
+
+Hello for Business is the enterprise deployment of the same key-based
+model for domain and Entra-joined devices, replacing the password at
+sign-in with the Hello gesture plus the device-held key. Its
+deployment complexity lives in one question: how does the directory
+come to trust the key the device generated? Three documented models
+answer it.
+
+| Model | How trust is established | Infrastructure consequence |
+|---|---|---|
+| Key trust | The public key is written to the directory (the `msDS-KeyCredentialLink` attribute on the user object in Active Directory, or the corresponding Entra ID key credential), and authentication succeeds because the KDC / identity provider trusts the key registered there | Requires the directory and DC / IdP support for key credentials; no user certificate is issued |
+| Certificate trust | The key is enrolled for a certificate from the enterprise PKI, and authentication proceeds as certificate (PKINIT-style) authentication | Requires a functioning issuing CA, templates and revocation story; the certificate, not a raw key registration, carries the trust |
+| Cloud Kerberos trust (cloud trust) | For Entra-joined devices authenticating to on-premises resources, a Kerberos trust object in the domain lets Entra ID-issued tickets be exchanged for on-premises access without key synchronisation to the DCs in the key-trust pattern | Requires the cloud Kerberos trust object and suitably current DCs; removes the key-sync wait that affected earlier hybrid deployments |
+
+Points that decide real-world grades:
+
+- **Provisioning is a privileged moment.** Enrolling a Hello for
+  Business credential binds a key to an identity. The documented
+  model requires multi-factor authentication at provisioning time on
+  managed deployments — the logic being that the strength of every
+  later gesture rests on the enrolment having been the real user's.
+  An estate that provisions Hello with only a password has moved its
+  weakest moment, not removed it, and that is a finding about
+  provisioning policy.
+- **The gesture is two factors in one motion.** Possession of the
+  enrolled device (the key) plus the PIN (knowledge) or biometric
+  (inherence) is why Hello for Business sign-in is treated as
+  multi-factor by the platforms that consume it. Reports should say
+  this explicitly rather than describing the sign-in as "PIN only".
+- **Recovery is re-provisioning.** A forgotten PIN is reset through
+  the documented reset flows (including the PIN reset service for
+  Entra-joined devices), and a lost device means revoking that
+  device's key credential and provisioning a new device. There is no
+  "recover the key" path, by design; the operational finding is
+  whether revocation actually happens when devices are lost.
+- **Remote Desktop and delegation have documented edges.** Which
+  Hello credentials can be used over RDP, and which scenarios fall
+  back to passwords (some legacy protocols and account types are
+  outside Hello's scope), are per-scenario facts. The estate's
+  exception list — the paths where the password still works — is
+  where the residual risk concentrates, exactly as with Credential
+  Guard's scope limits earlier in this file.
+
+Evidence for Hello for Business state comes from the device
+registration status tooling (`dsregcmd /status` reports join state
+and the NGC / Hello for Business provisioning fields, including
+whether a Hello credential is provisioned for the user and whether
+the device holds the relevant keys), from group policy and MDM
+policy state for the Hello for Business policies (PIN complexity,
+biometric use, ESS requirements), and from the directory side for
+the trust model actually deployed.
+
+### FIDO2 and WebAuthn: the same idea, standardised for the web
+
+FIDO2 separates the two halves of Hello-style authentication into
+open standards so any site can consume them.
+
+| Standard | Role |
+|---|---|
+| WebAuthn (Web Authentication API) | The browser-side API (`navigator.credentials`) by which a site (the *relying party*) asks the platform to create or use a credential, scoped to the relying party's ID |
+| CTAP2 (Client to Authenticator Protocol) | The protocol between the platform/client and the authenticator (the device's platform authenticator, or a roaming authenticator such as a USB/NFC/BLE security key) |
+| The authenticator | Holds per-relying-party private keys, enforces user presence (a touch) and user verification (PIN or biometric) locally, and returns signatures. Private keys never leave the authenticator |
+| Origin binding | Credentials are scoped to the relying-party ID, and assertions are produced only for the matching origin. This scoping is the anti-phishing property: a look-alike domain cannot obtain an assertion for the real domain's credential, because the credential simply does not exist for the attacker's origin |
+
+Windows' role in this stack:
+
+- Windows provides the platform WebAuthn implementation that browsers
+  and applications call, and exposes the built-in **platform
+  authenticator** backed by Windows Hello — a WebAuthn credential
+  whose private key is held like other Hello material and whose user
+  verification is the Hello gesture.
+- Windows equally supports **roaming authenticators**: FIDO2 security
+  keys over USB, NFC and Bluetooth, under the same API, so a site
+  cannot tell (and does not need to know) which authenticator class
+  satisfied the ceremony, beyond the attestation and authenticator
+  data the ceremony returns.
+- **Authenticator data and attestation** give the relying party signed
+  facts about the ceremony: the relying-party ID hash, flags for user
+  presence and user verification, a signature counter, and (at
+  creation) an attestation statement about the authenticator. Policy
+  on the relying-party side — not Windows — decides which of these it
+  requires.
+
+### Passkeys: discoverable credentials, and the sync question
+
+A **passkey** is a FIDO2 discoverable (resident) credential presented
+under a user-friendly name. The protocol is the same as above; what
+changed is discoverability and, in the consumer ecosystem, sync.
+
+| Property | Device-bound device-bound credential | Synced passkey |
+|---|---|---|
+| Key residence | One authenticator (this device's Hello store, or one security key) | The credential is synchronised through the user's platform account ecosystem and becomes available on their other enrolled devices |
+| Loss consequence | Losing the device loses the credential; re-provision per relying party | A new device signed into the same ecosystem account regains the credentials |
+| Phishing resistance | Full: origin binding applies identically | Full: origin binding applies identically — sync changes key *distribution*, not the ceremony's origin checks |
+| Assurance question for the assessor | Which device, and how is it protected | Which ecosystem account, and how is *it* protected — account recovery for the sync account becomes part of the credential's assurance story |
+
+Windows supports passkeys through the same WebAuthn platform surface:
+passkeys stored in Windows Hello act as platform credentials, and
+Windows can also broker passkeys held on a linked phone or a security
+key for cross-device ceremonies. The reportable facts per estate are
+which authenticator classes policy permits, whether synced passkeys
+are acceptable for which relying parties, and whether high-assurance
+resources demand device-bound credentials with attestation — a
+relying-party policy decision that Windows surfaces but does not make.
+
+### What none of this protects, stated plainly
+
+- Hello and FIDO2 protect the *authentication ceremony*. A session
+  already established — cookies, tokens in a browser, a signed-in
+  application — is a separate target class, and infostealer-style
+  theft of session material is not answered by any strength in the
+  sign-in that created the session.
+- A coerced or observed PIN plus a stolen device defeats the two
+  factors together; device theft response (revocation, disk
+  encryption, PIN reset) is the compensating control, not the
+  credential design.
+- Fallback paths define the floor. If the password still works
+  everywhere the Hello credential works, the estate has added
+  convenience and phishing resistance at the primary path while
+  keeping the old path's risk. The finding is the fallback inventory,
+  not the Hello deployment itself.
+
+### Assessment checklist for this section
+
+- [ ] Hello credentials recorded as TPM-backed or not, per device
+  class, with PIN complexity and anti-hammering / lockout policy
+  stated — never graded as "a short password".
+- [ ] Biometric sign-in recorded with sensor class and ESS state,
+  separately from the presence of a reader or camera.
+- [ ] Hello for Business trust model named (key trust, certificate
+  trust, or cloud Kerberos trust), with the provisioning MFA
+  requirement and the device-key revocation practice evidenced.
+- [ ] Join and provisioning state evidenced from device registration
+  status output rather than from policy intention.
+- [ ] FIDO2/passkey position stated per relying-party class:
+  permitted authenticator types, sync acceptability, and attestation
+  requirements for high-assurance resources.
+- [ ] Password fallback inventory listed alongside every Hello or
+  passkey deployment claim.
+
+#### References for this section
+
+- Microsoft Learn — Windows Hello and Windows Hello for Business
+  documentation families: covering the key-based credential model,
+  PIN behaviour and policy, biometric requirements, the deployment
+  and trust-model references (key trust, certificate trust, cloud
+  Kerberos trust), and PIN reset.
+- Microsoft Learn — Enhanced Sign-in Security documentation:
+  covering the VBS-isolated biometric pipeline and its sensor
+  requirements.
+- W3C — Web Authentication (WebAuthn) specification, and FIDO
+  Alliance — CTAP2 specification: the primary standards for the
+  relying-party API and the client-to-authenticator protocol,
+  including authenticator data, attestation and the user-presence /
+  user-verification flags.
+- Microsoft Learn — passkeys and FIDO2 support in Windows
+  documentation: covering the platform authenticator, roaming
+  authenticator support and cross-device passkey flows.
+- Microsoft Learn — TPM and key isolation (KeyIso / CNG key
+  isolation) documentation: covering isolated private-key operations
+  and TPM anti-hammering behaviour.
+## Deep dive: exploit mitigations in depth — dynamic code, image loading, and control flow beyond CFG
+
+The process-mitigations section earlier in this file surveys the
+mitigation families in tables: DEP, ASLR, CFG, CET, and the policy
+rows for dynamic code and image loading, each in a few lines. Three
+of those families — Arbitrary Code Guard, Code Integrity Guard and
+eXtended Flow Guard — appear there only as a policy name or not at
+all, and the CET and exception-continuation machinery is summarised
+rather than explained. This deep dive gives those mechanisms their
+working depth: what each one actually enforces at the memory-manager
+and loader level, what legitimate software it breaks and why, and
+how an assessor reads its real state on a host.
+
+### Arbitrary Code Guard (ACG): the process may not create new code
+
+**What it enforces.** With ACG applied to a process (the
+dynamic-code policy in the process mitigation settings,
+`ProhibitDynamicCode`), the process loses the ability to turn data
+into executable code at runtime:
+
+| Operation | Behaviour under ACG |
+|---|---|
+| Allocating a new executable private page | Blocked: requests for executable protection on newly allocated private memory fail |
+| Changing a data page to executable | Blocked: protection changes that would make a writable data page executable are refused |
+| Modifying an existing code page | Blocked: code pages cannot be made writable for patching |
+| Executing code that was loaded as an image | Unaffected: code that arrived as a properly loaded, signed image section executes normally — ACG governs *new* code, not loaded code |
+
+The enforcement point is the memory manager acting on the process's
+mitigation policy during virtual-memory operations: the same calls a
+JIT compiler or a shellcode loader both depend on are the calls that
+fail. That symmetry is the point and the problem.
+
+**The JIT problem and the documented escape hatches.** Just-in-time
+compilers — browser JavaScript engines, .NET's JIT, managed
+runtimes generally — exist to generate code at runtime, which is
+exactly what ACG forbids. The documented accommodations:
+
+- A thread can be temporarily opted out of the dynamic-code policy
+  (`SetThreadInformation` with the thread dynamic-code policy class)
+  so that a designated JIT thread may emit code while the rest of
+  the process remains guarded. This is a deliberate, narrow hole:
+  the assessor's question is which threads hold it and whether the
+  JIT's own hardening (for example, writing code through a separate
+  mapping or a separate process) compensates.
+- Modern browser engines moved JIT compilation out of the sandboxed
+  renderer process or into a dedicated mapping pattern precisely so
+  the renderer could run under ACG-class policies. Where an in-scope
+  application claims ACG, its JIT story is part of the evidence, not
+  a footnote.
+
+**ACG with thread opt-out auditing.** The policy surface distinguishes
+the plain policy from the variant that permits thread opt-out, and
+from the audit mode that logs rather than blocks. Audit mode is a
+deployment tool for finding what would break; reporting an
+audit-mode state as enforcement is the same class of error as
+reporting audit-mode WDAC as enforcement, and this file forbids it
+in both places.
+
+**What ACG does not do.** It does not inspect code, judge code, or
+stop an attacker from using the executable code already loaded in
+the process (return- and call-oriented techniques against existing
+code are the control-flow mitigations' problem, below). ACG removes
+the "write fresh shellcode and run it" step. Graded honestly, it is
+a strong constraint on post-exploitation *convenience*, composed
+with — never substituted for — CFG/CET and CIG.
+
+### Code Integrity Guard (CIG): the process may only load signed code
+
+**What it enforces.** With CIG applied (the image-load policy family
+in the mitigation settings, including its Microsoft-signed-only and
+store-signed tiers), the loader and memory manager refuse to map
+executable image sections that do not meet the policy's signing
+requirement:
+
+| Load attempt | Behaviour under CIG (strict tier) |
+|---|---|
+| A properly signed DLL from disk | Loads normally |
+| An unsigned DLL | Refused: the image section cannot be created for execution |
+| A DLL whose signature does not validate | Refused, on the same basis as unsigned |
+| A data file, or a non-image mapping | Unaffected: CIG governs executable images, not data |
+| Code already in memory being modified | That is ACG's and the page-protection rules' territory, not CIG's |
+
+**Why CIG matters beyond its own process.** CIG closes the classic
+persistence-and-injection convenience of dropping an unsigned DLL
+into a trusted process's load path. Composed with ACG, the pair
+express a complete position: the process may only *run* code that
+arrived as a signed image (CIG), and may not *manufacture* new code
+at all (ACG). The remaining execution surface is the signed code
+itself — which is why the control-flow family below carries the
+rest of the weight, and why the signing tier chosen for CIG
+(Microsoft-signed only versus any valid signature) is itself a
+reportable decision: the looser tier admits any attacker's
+commercially signed binary.
+
+**Compatibility reality.** Plug-in architectures that load unsigned
+extensions, older line-of-business applications with unsigned
+helper DLLs, and some instrumentation and accessibility tooling are
+the standard breakage classes. As with HVCI's incompatible-driver
+list, an estate that "cannot enable CIG" on a named application
+should be able to name the unsigned module; the module, not the
+policy, is the actionable finding.
+
+### Reading real mitigation state
+
+Both guards are per-process policy with several possible sources —
+the binary's own request, system Exploit Protection defaults,
+per-program overrides, and a parent process imposing policy on a
+child at creation through the mitigation-policy attribute described
+in the process-internals deep dive. The evidence discipline:
+
+- Read the *effective* policy for the specific process with the
+  process-mitigation tooling (`Get-ProcessMitigation`, against the
+  running process or the program's configured settings), and record
+  which source set it.
+- Distinguish the four states that prose routinely merges:
+  not configured, configured off, on in audit mode, and on and
+  enforcing. Only the last is a control.
+- A policy that a process's own loaded modules contradict (the
+  classic case: CET disabled by an incompatible module) is reported
+  as the *observed* state with the contradicting module named.
+
+#### References for this section
+
+- Microsoft Learn — Exploit Protection and process mitigation
+  documentation families: covering the dynamic-code policy
+  (Arbitrary Code Guard) including thread opt-out and audit mode,
+  and the image-load policies (Code Integrity Guard) and their
+  signing tiers, together with the `Get-ProcessMitigation` /
+  `Set-ProcessMitigation` reference.
+- Microsoft Learn — Windows mitigation and threat-model
+  publications on ACG and CIG as deployed in Microsoft Edge:
+  covering the JIT accommodations and the composition of the two
+  guards in a production browser.
+- Windows Internals (Microsoft Press) — the memory-management and
+  process chapters covering mitigation policy storage in the
+  process object and enforcement at virtual-memory operations.
+### eXtended Flow Guard (XFG): CFG with type information
+
+CFG, as surveyed earlier in this file, validates that an indirect
+call lands on a function entry the compiler marked as a legitimate
+target. Its known granularity limit is that any marked function is
+an acceptable target for any checked call site: the bitmap knows
+*that* an address is a function start, not *which* functions a given
+call site may legitimately reach.
+
+XFG — eXtended Flow Guard — is the refinement Microsoft developed
+to close that granularity gap:
+
+| Aspect | CFG | XFG |
+|---|---|---|
+| Validated property | Target is a marked function entry | Target is a marked function entry *whose recorded signature hash matches the call site's expected signature* |
+| Compile-time data | A bitmap of valid targets | Per-function type/signature hashes derived from the function's parameter signature, carried alongside the target data |
+| Runtime check | Consult the bitmap before the indirect call | Compute/compare the call-site's expected hash against the target's hash, in addition to target validity |
+| Effect on an attacker | Any valid function can serve as a gadget target | A type-confused call — reaching a function whose signature does not match what the caller intended — fails the check even though the target is a genuine function |
+| Deployment reality | Broadly shipped and commonly enabled for participating binaries | Shipped in more limited form: present in Windows components built for it and discussed by Microsoft as the successor direction, but not a universal per-process policy switch an assessor will find across an estate the way CFG is |
+
+The reporting rule follows from the deployment reality: XFG is
+recorded where a specific in-scope binary is evidenced to use it,
+and is never claimed as a host-level mitigation state. A report
+that lists "XFG enabled" for a machine, without naming the
+component and the evidence, has overstated the surface.
+
+### CET in working depth: the shadow stack as a second, protected stack
+
+The survey section states the shadow-stack idea in one row. The
+mechanics deserve the fuller treatment, because they explain both
+the strength of the control and its compatibility edges.
+
+**The two stacks.** Under Hardware-enforced Stack Protection
+(Windows' exposure of Intel CET, with AMD's shadow-stack support
+following the same architectural idea):
+
+- The ordinary stack works exactly as before: `CALL` pushes a
+  return address, `RET` pops and jumps to it. It remains writable
+  by the program — and therefore by any memory-corruption bug in
+  the program.
+- The **shadow stack** is a parallel stack maintained by the
+  processor. `CALL` also pushes the return address onto the shadow
+  stack; `RET` compares the address popped from the ordinary stack
+  against the shadow stack's top. A mismatch raises a
+  control-protection fault (`#CP`) and the process is terminated
+  rather than allowed to "return" to an attacker-chosen address.
+- Shadow-stack pages are a distinct page type. Ordinary stores
+  cannot write them; they are manipulated only by the call/return
+  machinery and specific shadow-stack instructions, under a
+  shadow-stack pointer (SSP) the OS manages per thread. This is
+  the crucial property: the bug that overwrites the ordinary
+  return address cannot, by the same write, fix up the shadow
+  copy.
+
+**What the OS must do to make this real.** The processor feature
+alone is not the control. Windows must allocate shadow stacks per
+thread, switch them on context switches, handle their interaction
+with exception unwinding and thread creation/termination, and
+decide — per process — whether the protection is in strict or
+compatibility mode, based on the binary's CET compatibility
+marking and on whether every loaded module is compatible. The
+survey section's warning stands and is explained by this list: a
+single incompatible module can force the process into a relaxed
+state, because the OS cannot maintain a coherent shadow stack
+through code that manipulates return addresses in ways the model
+forbids.
+
+**Indirect Branch Tracking (IBT), kept separate.** CET's other
+half requires indirect branches to land on a marked landing-pad
+instruction (`ENDBRANCH`). Windows' exposure of IBT has been
+narrower and more component-specific than its shadow-stack
+support, varying by build and by user-mode versus kernel-mode
+context. Assessors record IBT state only where a named component's
+documentation or measured state establishes it, and never infer it
+from "CET supported" on a CPU datasheet.
+
+**Kernel-mode shadow stacks** follow the same principle for
+kernel threads on supporting builds and hardware, and are a
+separate evidence line from user-mode state: a host can show
+user-mode hardware-enforced stack protection available while the
+kernel feature's state differs.
+
+### EH continuation metadata: making the exception path a checked path
+
+Exception handling is a control-flow mechanism, and unchecked
+exception metadata was historically a way to redirect execution
+without ever touching a return address — the SEH-overwrite era on
+32-bit Windows, which the loader deep dive covers through SafeSEH
+and SEHOP. The 64-bit model replaced stack-resident handler chains
+with table-based unwinding, and the modern addition is
+**EH Continuation (EHCONT)**:
+
+| Element | Behaviour |
+|---|---|
+| The metadata | Binaries built with EH continuation carry, in their load configuration, a list of the valid *continuation addresses* — the points at which execution may legitimately resume after an exception is handled or unwound through the image |
+| The check | Where the guard is active for a process, the exception-dispatch path validates that a continuation target for the image is on the recorded list before control resumes there |
+| The attack it closes | Forging exception/unwind state to resume execution at an arbitrary mid-function address — a control-flow transfer that neither CFG's call checks nor the shadow stack's return checks directly govern, because no call or return produced it |
+| The relationship to CFG | EHCONT is carried in the same load-configuration ecosystem as the CFG function table; a binary's guard metadata is a package, and tools that report CFG state for a binary are reading the same structure family |
+
+The assessment point is narrow but real: for a hardened in-scope
+binary, "CFG present" is an incomplete reading of its guard
+metadata. The load configuration also tells the reader about EH
+continuation targets, the CFG strictness options, and related
+guard flags — and a binary built with an older toolchain may carry
+a partial package. Report the package, not the acronym.
+
+### How the control-flow family composes — and where it stops
+
+| Technique class | CFG | XFG | Shadow stack (CET) | EHCONT |
+|---|---|---|---|---|
+| Indirect call to a non-function address | Blocked | Blocked | Not its path | Not its path |
+| Indirect call to a genuine function of the wrong type | Permitted by design | Blocked where XFG applies | Not its path | Not its path |
+| Overwritten return address (ROP) | Not its path | Not its path | Blocked on the mismatched return | Not its path |
+| Forged exception continuation | Not its path | Not its path | Not its path | Blocked where EHCONT applies |
+| Data-only attack (no control transfer at all) | Not addressed | Not addressed | Not addressed | Not addressed |
+
+The last row is the honest boundary of the whole family, and it
+belongs in every report that grades these controls: control-flow
+integrity constrains *where execution may go*. An attack that
+achieves its effect purely by corrupting data the program then
+uses legitimately — a flag, a pointer to data, a configuration
+value — transfers no control and is invisible to all four
+mechanisms. Their presence raises the cost of the classic
+code-reuse paths; it does not convert a memory-corruption bug
+into a non-issue, and severity language must keep that straight.
+
+#### References for this section
+
+- Microsoft Learn and Microsoft security publications —
+  Control-flow Enforcement Technology and hardware-enforced
+  stack protection documentation: covering shadow-stack
+  behaviour, per-process modes, compatibility rules and kernel
+  shadow stacks; and the Control Flow Guard documentation
+  covering the load-configuration guard metadata.
+- Microsoft publications on eXtended Flow Guard (XFG): the
+  engineering descriptions of signature-hash-based call-target
+  validation and its deployment in Windows components.
+- Microsoft Learn — EH Continuation metadata and the load
+  configuration reference: covering the guard continuation
+  target list and its validation during exception dispatch.
+## Deep dive: code integrity internals, driver signing and the boot-driver gate
+
+The I/O deep dive treats driver signing at concept level — a
+short section noting that signature enforcement exists, that HVCI
+interacts with it, and that the details belong to the boot layer.
+This deep dive supplies those details: the components that perform
+code-integrity validation, the signature levels a binary can
+carry, the two ways a driver's signature can be represented
+(embedded and catalog), the signing programmes that issue the
+certificates, and the two boot-time gates — ELAM and the
+vulnerable-driver blocklist — that decide which drivers get to run
+at all. Bring-your-own-vulnerable-driver (BYOVD) is treated here
+as what it is in this architecture: a question about which signed
+binaries the gates admit, answered by policy and list currency,
+not a mystery.
+
+### The components: CI.dll in VTL0, SKCI in VTL1
+
+| Component | Where it runs | What it validates |
+|---|---|---|
+| `ci.dll` (Code Integrity) | VTL0 kernel | Image signatures at load time for kernel images and, through the CI policy, the validation services user-mode code integrity (UMCI) relies on for WDAC enforcement in user mode |
+| `skci.dll` (Secure Kernel Code Integrity) | VTL1 (see the hypervisor deep dive) | Under memory integrity (HVCI), the validation of kernel code pages and the writable/executable separation rules, enforced from the trust level the VTL0 kernel cannot override |
+
+The split explains a behaviour assessors meet in the field: with
+HVCI running, a driver can pass the ordinary CI checks and still
+fail to load, because SKCI's page-level rules (no writable
+executable kernel memory, code pages validated before they become
+executable) are a second, stricter gate than signature validity
+alone. "The driver is signed" and "the driver is HVCI-compatible"
+are different findings, and the incompatible-driver list produced
+when memory integrity cannot start is precisely the record of
+drivers that failed the second gate.
+
+### What CI actually checks when an image loads
+
+At the level the documentation supports, image validation combines:
+
+- **The signature itself**: an Authenticode signature over the
+  image, verified against a chain that terminates in a root the CI
+  policy trusts for that image class.
+- **The signer's identity and EKU**: kernel code requires
+  code-signing certificates with the appropriate extensions,
+  chained to the Microsoft cross-signing / root programme for
+  kernel-mode code. A perfectly valid commercial code-signing
+  certificate for user-mode software does not, by itself, make a
+  driver loadable.
+- **The policy in force**: the active CI policy (the built-in
+  policy, a deployed WDAC policy, or both) can raise requirements
+  above the baseline — for example requiring specific signers for
+  specific components, or denying named binaries outright.
+- **Revocation and timestamp state**: signatures are evaluated
+  with their signing time and timestamping in mind; a certificate
+  revoked after a properly timestamped signature was made is
+  treated differently from one revoked before it, which is why
+  timestamping is a required part of the signing programmes rather
+  than a courtesy.
+
+Failure is fail-closed at load: an image that fails validation
+does not load with a warning. The observable artefacts are the
+CodeIntegrity event logs (the `Microsoft-Windows-CodeIntegrity/
+Operational` log), which record validation failures with the file,
+the expected and actual hash state, and the policy context — the
+first place to look when a legitimate driver "mysteriously" fails,
+and a log source whose absence from an estate's collection is
+itself worth noting, since driver-load attacks announce themselves
+there when they are blocked.
+
+### Signature levels: not all "signed" is equal
+
+Windows internally grades code by signature level — an ordering
+of how strongly the signer is trusted for protected contexts.
+The levels matter wherever a component demands a minimum signer
+quality: protected processes and their plug-ins, trustlets, ELAM
+drivers, and antimalware components all key off this ordering.
+
+| Level (conceptual order, strongest first) | Meaning |
+|---|---|
+| Windows | Signed by Microsoft as part of Windows itself |
+| Windows Hardware / WHQL-class | Signed through the hardware programme pipelines for drivers that passed the applicable certification path |
+| ELAM / antimalware signer classes | The specialised classes for early-launch and antimalware components, with their own programme requirements |
+| Standard Authenticode | A valid commercial code-signing chain, sufficient for ordinary user-mode software |
+| Unsigned | No valid signature |
+
+Two consequences follow. First, "signed" in a finding must name
+the level class where the mechanism cares about it: a PPL plug-in
+rejected for an insufficient signature level is a different story
+from an unsigned file. Second, the level is assigned from the
+actual signing chain and programme, not from the vendor's claims —
+it is read from the file's signature with signature-inspection
+tooling (`Get-AuthenticodeSignature`, Sigcheck) and from the
+policy context, not from a product page.
+
+### Embedded signatures versus catalog signing
+
+A driver's signature can travel in two forms, and driver packages
+routinely mix them:
+
+| Form | How it works | Where it is typical |
+|---|---|---|
+| Embedded | The Authenticode signature is carried inside the PE file itself | Individual binaries signed directly by their publisher's pipeline |
+| Catalog-signed | A separate catalog file (`.cat`) contains signed hashes of the package's files; each file is validated by looking its hash up in a catalog whose signature chains appropriately | Driver packages: the Hardware Dev Center signs the package's catalog, covering binaries that are not individually embedded-signed |
+
+Assessment consequences:
+
+- A file that reports "not signed" in isolation may be validly
+  catalog-signed as part of its package. Grading a driver binary
+  unsigned without checking for a covering catalog is a known
+  false-positive class; signature tooling that understands catalog
+  validation (Sigcheck's catalog-aware checks, the driver's
+  install state, the CodeIntegrity logs) settles the question.
+- Conversely, catalog coverage is per-hash: modify the binary and
+  the catalog no longer covers it. A tampered file inside an
+  otherwise signed package fails validation exactly as an unsigned
+  one does.
+- Catalogs live in the catalog stores (the system catalog database
+  under the `CatRoot` store, and package catalogs installed with
+  the driver package), which is why catalog corruption or a
+  pruned store can break otherwise healthy drivers — an
+  operational failure mode that presents as a security control
+  firing.
+
+### The signing programmes: how a driver earns a loadable signature
+
+Since the Windows 10 era policy change, new kernel-mode drivers
+for Secure Boot systems must be signed through Microsoft's
+pipelines; the era of loading a driver signed only with a
+third-party cross-certificate ended for new submissions.
+
+| Route | What it is | Notes for the assessor |
+|---|---|---|
+| WHQL certification | The full hardware-quality certification path through the Windows Hardware Dev Center: testing with the Hardware Lab Kit (HLK), then Microsoft signs the package | The strongest programme signal; the historical default for production drivers |
+| Attestation signing | A lighter Dev Center path: the publisher (holding an EV code-signing certificate for the account) submits the package, Microsoft attestation-signs it without HLK certification | Produces a loadable signature for supported Windows versions; attestation-signed is a distinct provenance from WHQL-certified and reports should not merge them |
+| Test signing | A signature from a locally generated test certificate, honoured only on machines booted in test-signing mode | A lab facility. Test-signing mode enabled on a production host (visible in the boot configuration and watermarked on the desktop) is a standing finding: it re-opens the load surface CI exists to close |
+| Development / debugging loads | Kernel-debugger-attached boots and related facilities relax load checks for development | Same rule: legitimate on a bench, a finding anywhere else. Boot-configuration queries (`bcdedit` reporting of `testsigning`, `debug`, and related flags) are the evidence |
+
+The publisher-side gate common to the Dev Center routes — an
+extended-validation (EV) code-signing certificate for the
+submitting organisation — is why a stolen ordinary code-signing
+certificate does not directly yield loadable drivers, and why
+incidents in this space so often involve abused *accounts* or
+fraudulently obtained EV credentials rather than a cryptographic
+break. The defence reading: driver provenance is an identity
+problem administered by a programme, and the programme's
+revocation actions (visible as drivers that stop loading after an
+update) are part of the control.
+
+### Reading CI policy state on a host
+
+The tooling that reports this layer truthfully:
+
+| Surface | What it establishes |
+|---|---|
+| `CiTool.exe` (the Code Integrity tool shipped with Windows) | Lists and manages deployed CI/WDAC policies on supported builds (`CiTool --list-policies` for the active policy inventory, including policy IDs and whether each is active), and refreshes policy state |
+| The CodeIntegrity Operational event log | Load-time validation outcomes: failures, policy-block events, and the file and hash context for each |
+| `Get-AuthenticodeSignature` and Sigcheck | Per-file signature validity, signer, timestamp and (with the catalog-aware checks) catalog coverage |
+| `bcdedit` boot configuration output | Test-signing, debug and hypervisor-launch flags that change what CI will accept at boot |
+| `Get-CimInstance -ClassName Win32_DeviceGuard` (and the system-information summary) | The running state of VBS, memory integrity and related services — the configured-versus-running separation applied to this layer |
+
+#### References for this section
+
+- Microsoft Learn — Code Integrity and driver signing
+  documentation families: covering `ci.dll` policy behaviour,
+  signature levels, catalog signing, the driver signing policy
+  change for Windows 10 and later, and test-signing.
+- Microsoft Learn — Windows Hardware Dev Center documentation:
+  covering WHQL/HLK certification and attestation signing, and
+  the EV certificate requirement for Dev Center accounts.
+- Microsoft Learn — CiTool and WDAC tooling references: covering
+  policy listing and management, and the CodeIntegrity event log
+  channel.
+- Windows Internals (Microsoft Press) — the chapters covering
+  image loading and code integrity validation in the boot and
+  I/O paths.
+### ELAM in working depth: the first driver judges the rest
+
+Early Launch Anti-Malware exists because of an ordering problem.
+Boot-start drivers initialise before any ordinary antimalware
+service can run, so a malicious or compromised boot driver would
+own the machine before its referee arrived. ELAM inverts the
+order for exactly one driver.
+
+| Stage | Behaviour |
+|---|---|
+| Registration | An antimalware vendor's ELAM driver is specially signed (the ELAM signer class from the previous section), declares the callback it will provide, and is recorded so the boot path can find it before other boot drivers initialise |
+| First load | The boot loader loads the ELAM driver *first* among boot-start drivers, before the rest of the boot driver set initialises |
+| Classification | As each subsequent boot-start driver is about to initialise, the ELAM callback is consulted with the driver's identity. The ELAM driver classifies it under the documented verdict set: known good, known bad, known bad but critical to boot, or unknown |
+| Enforcement | Known-bad drivers are blocked from initialising — except the known-bad-but-boot-critical case, where blocking would render the machine unbootable and the documented behaviour is to allow the load and report it, trading a bootable machine for a detection event |
+| Policy | The treatment of *unknown* drivers (allow, or allow-except-for-sensitive-classes) is governed by the ELAM initialisation policy in the boot configuration, which is why that BCD setting is a security-relevant line in a boot review |
+
+The limits are as structural as the mechanism:
+
+- ELAM judges **boot-start drivers at boot**. It is not a general
+  driver-load referee for drivers loaded later in the session;
+  those are governed by CI, WDAC policy and the blocklist below.
+  Reports that credit ELAM with blocking a runtime driver load
+  have misassigned the mechanism.
+- ELAM's verdict is only as good as the ELAM product's own
+  classification data, delivered through its update channel. A
+  stale ELAM component is a stale referee.
+- The boot-critical exception is deliberate and documented, and
+  it is the seam an assessor should probe in a design review: the
+  class exists so a misclassification cannot brick a fleet, and
+  its cost is that "blocked by ELAM" is not an absolute statement
+  for every driver class.
+
+### The Microsoft Vulnerable Driver Blocklist: revoking by list, at scale
+
+CI and the signing programmes answer "was this driver signed
+acceptably when it was issued?" They cannot answer "has this
+properly signed driver since been found dangerously vulnerable?"
+— the BYOVD problem in its exact form: the driver is genuine,
+signed, loadable, and hands any local caller the kernel primitives
+catalogued in the I/O deep dive's bug classes. The blocklist is
+the mechanism built for that second question.
+
+| Aspect | Documented behaviour |
+|---|---|
+| Form | A signed policy file (the vulnerable-driver blocklist, distributed as a CI policy, `driversipolicy.p7b` in the code-integrity store) listing blocked drivers by identity and by file hash, so both the named binary and its measured content are covered |
+| Distribution | Delivered and refreshed through Windows Update as part of the platform's security content, and updatable as a standalone policy download for managed estates that stage it themselves |
+| Enforcement point | Driver load: a driver matching the blocklist is refused even though its signature is valid. On systems with memory integrity (HVCI) running, the blocklist is applied as part of the default posture; on systems without HVCI, the blocklist's application depends on the platform version and policy state, and on current Windows versions it is enabled by default through the Microsoft Vulnerable Driver Blocklist control in Core Isolation |
+| Estate control | Administrators can deploy their own supplemental driver-block policy (a WDAC policy denying named drivers) beyond Microsoft's list — the mechanism estates use to block a vulnerable driver on their own timetable rather than the list's |
+| Versioning reality | The list is only as current as the last update applied to the host. A host that defers feature or quality updates can run a materially stale list, and "the blocklist is on" without a currency observation is an incomplete finding in exactly the way a stale Secure Boot `dbx` is |
+
+**Grading BYOVD exposure honestly.** The finding is never "a
+vulnerable driver exists somewhere on the internet". It is a
+composition of host facts:
+
+1. Is a driver on the known-vulnerable set *already installed or
+   loadable* on this host (present in the driver store, or
+   installable by a standard user through any permitted path)?
+2. Is the blocklist present, enabled and current enough to
+   contain it — or does a local WDAC deny policy cover it?
+3. Who can trigger the load? A driver that loads only on an
+   administrator's action is a different exposure from one a
+   standard user can install or start, because BYOVD's value to
+   an attacker is crossing from administrator *or below* into
+   kernel. (Per the servicing criteria in this file, administrator-
+   to-kernel is not itself a boundary — so a BYOVD finding must
+   state its starting privilege precisely: the technique's weight
+   is that it converts an administrator foothold into kernel
+   control that survives controls aimed at administrators, such
+   as PPL protection for LSASS, which a kernel attacker simply
+   steps around.)
+4. What does kernel control buy *on this host* — which protected
+   processes, credential stores and visibility components named
+   elsewhere in this file fall once the kernel does?
+
+A report that works those four questions has graded the technique.
+A report that pastes a driver name and a CVE number has not.
+
+### The residual load surface, collected
+
+With CI, ELAM and the blocklist in place, the documented residual
+paths by which hostile code still reaches the kernel are worth
+listing in one place, because each has a different owner:
+
+| Residual path | Owning control |
+|---|---|
+| A signed, non-blocklisted driver with an undiscovered or unlisted vulnerability | Blocklist currency, supplemental deny policy, driver inventory hygiene (remove drivers the estate does not need) |
+| A legitimately signed driver that exposes dangerous function *by design* (hardware utilities with physical-memory or MSR features) | Same as above; these are the recurring BYOVD population precisely because their function is the vulnerability |
+| Test-signing or debug boot states left enabled | Boot configuration review |
+| Firmware and option-ROM layers below CI's reach | Secure Boot and the firmware story in the boot deep dive that follows |
+| A compromised signing-programme account producing genuinely signed malware | Programme revocation, visible after the fact as list and revocation updates — a detection-and-response posture, not a prevention claim |
+
+#### References for this section
+
+- Microsoft Learn — Early Launch Anti-Malware documentation:
+  covering ELAM driver requirements, the classification
+  callback and verdict set, boot-critical handling and the
+  initialisation policy for unknown drivers.
+- Microsoft Learn — Microsoft Vulnerable Driver Blocklist
+  documentation: covering the list's form, distribution,
+  enforcement relationship with memory integrity, the Core
+  Isolation control, and deploying supplemental driver-block
+  WDAC policies.
+- Microsoft Security Response Center — the published guidance
+  on vulnerable and malicious driver reporting and the
+  blocklist update cadence.
+## Deep dive: the boot and startup chain, stage by stage
+
+The Secure Boot section earlier in this file covers the signature
+databases, the TPM and measured boot at survey depth. What it does
+not do is walk the chain itself: the ordered sequence of components
+that hand control to one another from firmware to a logon prompt,
+each verifying or measuring the next. That walk belongs in this
+file, because nearly every boot-layer finding — a bootkit claim, a
+BitLocker grading, an ELAM question, a test-signing observation —
+is a statement about one specific hand-off in this sequence, and
+cannot be made precisely without knowing which one.
+
+### Stage 0: firmware — SEC, PEI and DXE in one honest paragraph
+
+UEFI firmware runs in phases (security, pre-EFI initialisation,
+and the driver execution environment) whose internals belong to
+firmware engineering rather than to this file. The two facts the
+Windows assessor needs are these: the firmware initialises the
+hardware and the TPM, and it is the firmware that enforces Secure
+Boot policy when it loads the first Windows component — checking
+the boot manager's signature against the signature databases
+(`db` permitted, `dbx` forbidden, under the platform key and key
+exchange keys surveyed earlier in this file). Everything Windows
+claims about its boot integrity is inherited from this stage
+having done its job, which is why firmware currency and the
+estate's handling of `dbx` updates are boot findings and not
+housekeeping.
+
+### Stage 1: the Windows Boot Manager
+
+| Element | Behaviour |
+|---|---|
+| Image | `bootmgfw.efi` on UEFI systems, loaded by firmware from the EFI System Partition, signature-checked by Secure Boot |
+| Job | Reads the Boot Configuration Data (BCD) store, presents any boot menu, and loads the boot loader for the selected entry |
+| Measurement | Extends the early boot measurements into the TPM's PCRs, beginning the measured-boot record that attestation later reads |
+| Security-relevant BCD state | The entries that change the security story live here: hypervisor launch type, test-signing and debug flags, boot-driver policy, and recovery options. The BCD is therefore a protected configuration object — its ACLs and the physical-access story around offline BCD editing belong in a boot review |
+
+### Stage 2: winload — the OS loader
+
+`winload.efi` is where the Windows kernel's world is assembled:
+
+1. It loads the kernel (`ntoskrnl.exe`), the HAL, the code
+   integrity module, and — where the configuration requires it —
+   the hypervisor image, in the order the hypervisor deep dive
+   describes.
+2. It loads the SYSTEM registry hive so the kernel can find its
+   boot configuration and driver list.
+3. It verifies signatures on the kernel-side images it loads
+   (the Trusted Boot portion of the chain: Secure Boot verified
+   the boot manager; winload and then CI verify what follows).
+4. It loads the **boot-start drivers** — the drivers marked for
+   boot start, including the storage stack without which the
+   system disk is unreachable — under the ELAM discipline
+   described in the previous deep dive: the ELAM driver first,
+   classifying the rest as they initialise.
+5. It builds the loader parameter block — memory map, boot device,
+   boot options — and transfers control to the kernel's
+   initialisation entry point.
+
+A bootkit's historical position in this chain is instructive:
+code that subverts an early stage inherits every later stage's
+trust. That is why the chain's verification is *transitive by
+construction* (each stage checks the next) and why measured boot
+exists alongside it — verification decides whether a stage may
+run; measurement records what actually did, for a verifier who
+was not present.
+
+### Stage 3: kernel initialisation, in its two phases
+
+Kernel initialisation proceeds in the documented two-phase
+pattern (phase 0 and phase 1, split around the initialisation of
+the first user-mode process):
+
+| Phase | What happens that matters here |
+|---|---|
+| Phase 0 | The executive subsystems initialise in dependency order on the boot processor: HAL and kernel core, then Object Manager, Memory Manager, Security Reference Monitor (with the boot token and the SYSTEM identity), I/O Manager foundations, and the rest of the component map from the kernel-architecture deep dive. Interrupts are constrained for much of this phase; the machine is being built, not yet operated |
+| Driver load, system-start set | As the I/O system comes up, system-start drivers initialise in their load-order groups — the phase in which most third-party kernel code first runs |
+| Phase 1 | Initialisation completes, the remaining processors start, the balance set manager and other system threads described in the process deep dive begin work, and the kernel creates the first user-mode process |
+
+### Stage 4: SMSS, CSRSS, wininit, winlogon — the user-mode startup chain
+
+The survey sections name these processes in passing; their order
+and division of labour is the substance of a startup review,
+because persistence mechanisms and boot-time findings attach to
+specific entries in this chain.
+
+| Step | Process | What it does |
+|---|---|---|
+| 1 | Session Manager (`smss.exe`) | The first user-mode process, created by the kernel at the end of initialisation. Sets up the session environment: pagefile configuration, the `BootExecute` work (for example the autochk file-system check), session creation, and starting the subsystem and logon infrastructure for each session |
+| 2 | Client/Server Runtime Subsystem (`csrss.exe`) | One instance per session: the user-mode side of the Windows subsystem, whose role in the ALPC and Win32 story is covered in the IPC deep dive |
+| 3 | Windows Start-Up Application (`wininit.exe`) | Session 0's startup coordinator: starts the Service Control Manager, LSASS and the local session manager, and holds the session-0 process set together |
+| 4 | Service Control Manager (`services.exe`) | Starts the auto-start services in dependency order — the service-start phase in which security products' services, and any malicious service persistence, actually execute |
+| 5 | LSASS (`lsass.exe`) | Initialised under wininit, loads its authentication packages, and — where configured — registers for LSA protection and connects to its VTL1 counterpart per the earlier deep dives |
+| 6 | Local Session Manager (`lsm`) and, per interactive logon, `winlogon.exe` | Winlogon drives the interactive logon sequence for a session: credential providers are loaded and presented on the secure desktop, the user authenticates, the user profile loads, and the user shell starts |
+
+Each row is an attachment point an assessor inventories:
+`BootExecute` entries, auto-start services and their image paths
+and signatures, credential providers registered for winlogon,
+and the shell value the logon sequence launches. The technique
+is never "persistence exists somewhere in startup"; it is a named
+entry in a named stage, with the stage's normal population as the
+baseline it deviates from.
+### Secure Launch and the DRTM: measuring late, trusting differently
+
+Secure Boot's chain of verification starts at power-on, which
+means it transitively trusts everything the firmware did before
+the boot manager loaded. **System Guard Secure Launch** exists to
+narrow that inheritance, using the CPU's dynamic root of trust
+for measurement (DRTM — Intel TXT / AMD's late-launch mechanism):
+
+| Aspect | Behaviour |
+|---|---|
+| Mechanism | After the ordinary early boot, the firmware/boot path invokes the CPU's late-launch instruction, which resets the dynamic PCRs and measures a known loader (the Secure Launch code) into them, establishing a measurement root that does not depend on the entire pre-launch firmware history |
+| What consumes it | The measured environment underpins the runtime attestation story: System Guard's runtime measurements continue from this base, and the resulting claims are what Device Health Attestation evaluates |
+| Hardware dependence | Requires the supporting CPU/firmware capability and enablement; like ESS and kernel shadow stacks elsewhere in this file, it is a per-device-class state to be read, not a Windows-version assumption |
+| Honest scope | Secure Launch strengthens the *measurement* root. It does not re-verify the whole firmware stack retroactively, and a report should describe it as a DRTM measurement feature, not as "Secure Boot but stronger" |
+
+### Measured boot and the PCRs: what the numbers actually record
+
+The survey section introduces PCRs as registers that accumulate
+measurements. The working detail an assessor needs when reading a
+measured-boot log or an attestation report:
+
+- A PCR cannot be written directly. It is **extended**: the new
+  value is the hash of the previous value concatenated with the
+  new measurement. History therefore cannot be rewritten in place
+  — any different sequence of measured events yields different
+  final PCR values, which is the entire basis of attestation.
+- Different PCRs are assigned different event classes by the
+  platform specifications (firmware code and configuration, boot
+  manager and its configuration, the Secure Boot policy variables,
+  and the Windows boot components each have their documented
+  homes). A verifier's policy is a statement about expected values
+  or expected event logs for specific PCRs, not about "the TPM"
+  in general.
+- The **TCG log** (the event log of what was measured, in order)
+  is the companion artefact: PCR values alone prove *that* the
+  history differs from expectation; the log is what lets a
+  verifier determine *which* event differs. Boot reviews that ask
+  for "the PCR values" without the log have asked for the half of
+  the evidence that cannot explain itself.
+- BitLocker's TPM protector binds key release to a chosen PCR
+  profile — a selected set of PCRs whose values must match the
+  sealed expectation. This is why the survey section insists the
+  protector and profile are the finding: TPM-only with a profile
+  that includes the boot-configuration PCRs reacts to BCD changes;
+  a profile that omits a class does not, and neither is visible in
+  the sentence "BitLocker is on".
+
+### The BitLocker unlock sequence, end to end
+
+1. The sealed volume metadata holds the Volume Master Key (VMK),
+   itself encrypted by each configured protector.
+2. At boot, the TPM protector path asks the TPM to unseal the
+   protector key. The TPM complies only if the PCRs match the
+   sealed profile (and, for TPM+PIN, the PIN authorisation is
+   presented correctly, with TPM anti-hammering behind it).
+3. The unsealed key decrypts the VMK; the VMK decrypts the
+   per-sector Full Volume Encryption Key; the filter driver in
+   the boot stack then decrypts the volume as it is read.
+4. If unsealing fails — a changed boot chain, a moved disk, a
+   wrong PIN budget exhausted — the path falls to the recovery
+   protector: the recovery password, whose escrow state (to the
+   directory, to the user's Microsoft account, or nowhere) the
+   survey section already establishes as a first-class finding.
+
+The attack-model sentence that follows from the sequence: against
+a powered-off machine, TPM-only BitLocker's confidentiality rests
+on the boot chain being unmodified *and* on the running system the
+chain boots into resisting the attacker who gets it to the logon
+screen — which is why TPM+PIN exists for the threat model where
+the attacker has the machine and time, and why neither protector
+says anything about a machine attacked while running and unlocked.
+
+### Restart, shutdown and the hybrid complication
+
+Modern Windows does not fully shut down by default: **Fast
+Startup** hibernates the kernel session on shutdown, so the next
+"boot" restores a kernel image rather than re-running the full
+chain above. The assessment consequences are concrete: driver and
+boot-policy changes that require a true restart do not take
+effect across a shutdown/start cycle; a forensic expectation that
+shutdown clears kernel state is wrong on a default-configured
+host; and boot measurements across a fast-startup resume describe
+a resume, not a fresh chain. Record Fast Startup state in any
+engagement where boot behaviour is evidence, and use an explicit
+restart — never a shutdown cycle — when a change's effect is being
+verified.
+
+### Boot-chain evidence checklist
+
+- [ ] Boot mode (UEFI versus legacy) and Secure Boot state read
+  from the OS surfaces, with `dbx` currency observed where the
+  estate manages revocations.
+- [ ] BCD security flags inventoried: test-signing, kernel debug,
+  hypervisor launch type, ELAM initialisation policy.
+- [ ] Measured-boot log present and collected; PCR claims in any
+  attestation report tied to the log, not to values alone.
+- [ ] BitLocker recorded per volume as protector set plus PCR
+  profile class plus recovery escrow destination.
+- [ ] Startup chain inventoried stage by stage: `BootExecute`,
+  boot-start and system-start driver population, auto-start
+  services, credential providers, shell configuration — each
+  deviation named against its stage's baseline.
+- [ ] Fast Startup state recorded wherever boot or shutdown
+  behaviour is treated as evidence.
+- [ ] Secure Launch recorded as supported-and-enabled /
+  supported-but-off / unsupported, per device class.
+
+#### References for this section
+
+- Windows Internals (Microsoft Press) — the system startup and
+  shutdown chapters: covering winload, kernel initialisation
+  phases, SMSS/CSRSS/wininit/winlogon roles and the service
+  control manager's start sequence.
+- Microsoft Learn — Secure Boot, Trusted Boot, System Guard and
+  Secure Launch documentation families: covering the DRTM
+  measurement flow, runtime attestation and Device Health
+  Attestation.
+- Trusted Computing Group — PC Client Platform Firmware Profile
+  and related specifications: the primary source for PCR
+  assignments and the measured-boot event log format.
+- Microsoft Learn — BitLocker documentation: covering protector
+  types, the VMK/FVEK key hierarchy, TPM PCR profiles and
+  recovery.
+## Deep dive: the Windows Filtering Platform, the firewall engine and network callouts
+
+One platform appears nowhere earlier in this file despite sitting
+under the host firewall, IPsec, and a large fraction of all
+endpoint network visibility: the Windows Filtering Platform (WFP).
+Every packet and connection a Windows host sends or receives is
+classified through WFP layers, and the verdicts of the firewall,
+of IPsec policy and of third-party callout drivers are composed
+there. An assessor who cannot describe this composition cannot
+grade a "the firewall is on" claim, an EDR's network-visibility
+claim, or a finding about traffic that bypassed the expected
+control. This deep dive supplies the architecture.
+
+### The components
+
+| Component | Where it runs | Role |
+|---|---|---|
+| Base Filtering Engine (BFE) | User mode, the `BFE` service | Owns the filter database: accepts management transactions from policy providers and administrators, resolves and weights filters, and pushes the compiled result to the kernel components |
+| Kernel-mode filtering engine | Kernel | Performs classification at packet/connection time against the compiled filters, at the layers below |
+| Callout drivers | Kernel (with user-mode companions where needed) | Third-party and Microsoft drivers registered at specific layers to inspect, permit, block, modify or redirect traffic beyond what fixed filter conditions can express |
+| Management clients | User mode | The firewall service, IPsec policy agents, Group Policy, MDM, local administrators and security products — all of them are *providers* writing filters into the same engine, not separate firewalls |
+
+The architectural sentence that follows, and that most firewall
+findings get wrong by omission: **Windows Firewall with Advanced
+Security is a policy provider to WFP, not the packet filter
+itself.** Disabling or misconfiguring a provider changes which
+filters exist; the engine and any other providers' filters —
+IPsec's, a security product's callouts — continue to operate.
+"The firewall service is stopped" and "no filtering is occurring"
+are different statements, and only the second is about traffic.
+
+### Layers, sublayers and weights: how a verdict is composed
+
+Classification happens at **layers**, each corresponding to a
+point in the network stack's processing of a packet or
+connection. The layers an assessor will meet by name:
+
+| Layer family | What is classified there |
+|---|---|
+| Application Layer Enforcement (ALE) layers | Connection-level events: the outbound and inbound connection establishment and acceptance, with rich context — the process, the user, the application identity — available because classification happens where the connection is being created, not per raw packet |
+| Stream and datagram layers | Per-payload inspection points for TCP stream data and UDP datagrams |
+| Transport and network packet layers | Per-packet classification on inbound/outbound IP packets and transport headers — the layer family closest to the "packet filter" mental model |
+| Forwarding and tunnel layers | Forwarded traffic and IPsec tunnel-mode processing points |
+
+Within a layer, filters are organised by **sublayer** (an
+ordering partition, used to separate providers: the firewall's
+filters, IPsec's filters and a product's filters occupy different
+sublayers) and by **weight** (an ordering within the evaluation).
+The composition rules that decide real outcomes:
+
+- Filters are evaluated in weight order within their sublayer,
+  and sublayers in their order, until a **terminating verdict**
+  (permit or block) settles the classification; callouts can
+  return verdicts of their own or defer to further evaluation.
+- A block at a higher-priority evaluation point is final: later
+  permit filters do not resurrect the traffic. "There is an allow
+  rule for this application" is therefore not evidence the traffic
+  flows — an earlier block filter, from any provider, outranks it.
+- ALE reauthorisation events exist because connection context
+  changes: a connection classified at establishment can be
+  reclassified when policy changes or when the endpoint's
+  identity context changes, which is how firewall policy edits
+  take effect on live connections rather than only on new ones.
+
+### ALE: why the process identity in firewall rules is trustworthy
+
+Application-based firewall rules ("allow this executable") are
+enforced at the ALE layers, where the kernel classifies the
+connection attempt in the context of the requesting process. The
+application identity attached to the classification comes from
+the kernel's own record of the process and its token — the user
+SID in an ALE classification is the process token's user, not a
+value the application supplied. This is the same design principle
+as the ALPC impersonation rules in the IPC deep dive: identity
+used for authorisation is taken from kernel-held state, and a
+process cannot classify its own traffic as another user's by
+asking. Findings that claim a process "spoofed the firewall" by
+naming another executable misunderstand where the identity comes
+from; the realistic bypass classes are the ones below.
+
+### IPsec's place in the same engine
+
+Connection security rules and IPsec policy are not a second
+network stack beside WFP: IPsec's requirements (require
+authentication, require encryption, isolate by computer or user
+identity) are expressed into the same filtering composition, with
+the IPsec stack performing the cryptographic operations the
+filters demand. Two assessment consequences:
+
+- A host can show no user-authored firewall rules of interest and
+  still be strongly filtered and authenticated by IPsec policy —
+  server and domain isolation estates are built exactly this way.
+  Reviewing "the firewall rules" alone misses the policy that is
+  actually governing traffic.
+- Conversely, IPsec policy delivered but not applied (policy
+  agent faults, BFE state problems) leaves the host in its
+  intended posture on paper only. The evidence is the applied
+  filter state, not the policy object.
+
+### Callout drivers: the security-product surface
+
+EDR network inspection, third-party firewalls, VPN clients'
+kill-switches and data-loss tools are, mechanically, WFP callout
+drivers plus a management client:
+
+| Property | Behaviour |
+|---|---|
+| Registration | A callout registers for specific layers with the filtering engine, with a classify function invoked at classification time and flow-management functions for connection lifetime events |
+| Verdicts | A classify function can permit, block, or pass the packet on for further evaluation; callouts at stream layers can inspect and modify payload data and can pend classification while user-mode analysis decides |
+| Persistence of state | Callouts can associate per-flow context, which is how connection tracking across a flow's lifetime is implemented by products |
+| Failure posture | A callout driver's failure modes are product-specific and load-bearing: whether its absence (failed service, unloaded driver) leaves traffic permitted, blocked, or unaffected is a design property of the product, and the honest test is to observe traffic behaviour with the product's components stopped — in a lab — rather than to assume a fail-closed posture from marketing |
+
+### Reading the real filter state
+
+Because providers compose, the evidence for any network-filtering
+claim is the engine's effective state:
+
+| Surface | What it establishes |
+|---|---|
+| `netsh wfp show state` | Exports the effective WFP state (filters, callouts, providers, sublayers) to an XML file — the ground truth of what the engine will actually do, as opposed to any one provider's intended rules |
+| `Get-NetFirewallRule` / `Get-NetFirewallProfile` and the firewall policy store | The firewall provider's rules and profile state (domain / private / public profiles, per-profile default actions and enablement) — necessary, and by the composition argument above, not sufficient |
+| `Get-NetIPsecRule` and the IPsec policy surfaces | The connection-security policy in force |
+| The BFE service state and the WFP diagnostic event channels | Whether the engine that applies all of the above is running, and its record of filter additions and deletions — including which provider added a filter, which is how unexpected filters are attributed |
+| Group Policy / MDM effective policy | Which of the local rules are locally authored versus delivered, and therefore who can change them |
+
+**The profile trap, stated once.** Firewall behaviour is
+per-profile, and the active profile follows the network's
+classification (domain-authenticated, private, public). A host
+reviewed on the office LAN evidences the domain profile only.
+Findings about behaviour "on untrusted networks" require the
+public profile's rules and default actions to be read as their
+own evidence line.
+
+### Bypass and failure classes, honestly bounded
+
+- **Traffic below WFP's layers.** WFP classifies the traffic of
+  the Windows network stack. Traffic that never enters that stack
+  — a malicious driver's own packet handling, firmware-level
+  networking, another OS on the same hardware — is outside its
+  reach by construction. Kernel compromise defeats WFP for the
+  same reason it defeats every in-OS control in this file.
+- **Filter-shadowing errors.** A permissive high-weight filter
+  from a legitimate provider can silently nullify a stricter
+  control below it. This is a configuration finding provable from
+  the exported state, and it is the most common real-world form
+  of "the firewall was on but the traffic flowed".
+- **Local administrator reconfiguration.** Administrators can add
+  filters and disable profiles. Per the servicing criteria used
+  throughout this file, that is not a boundary crossing; it is,
+  however, an audit question — WFP's eventing records filter
+  changes, and an estate that never reads them has chosen not to
+  know.
+
+#### References for this section
+
+- Microsoft Learn — Windows Filtering Platform documentation
+  family: covering the architecture (BFE, layers, sublayers,
+  weights), the ALE layers and connection classification, and
+  callout driver development in the Windows Driver Kit
+  documentation.
+- Microsoft Learn — Windows Defender Firewall with Advanced
+  Security and IPsec documentation: covering profiles, rule
+  composition, connection security rules and domain/server
+  isolation designs.
+- Microsoft Learn — `netsh wfp` command reference and the
+  NetSecurity PowerShell module reference: covering effective-
+  state export and the firewall/IPsec policy cmdlets.
+## Deep dive: the Antimalware Scan Interface and script-content visibility
+
+The kernel-visibility deep dive covers what the OS lets defenders
+see about processes, images, handles and registry operations. It
+leaves one visibility surface at mention depth: how defenders see
+*inside content* — the script text, the decoded payload, the
+command line a scripting host is about to execute — after every
+layer of obfuscation has been peeled away by the interpreter
+itself. That surface is the Antimalware Scan Interface (AMSI),
+and it is the reason modern script-based attacks are visible at
+all. It deserves the same working depth as the callback family.
+
+### The problem AMSI was built to solve
+
+Scanning files on disk fails against script-borne attacks for
+three structural reasons:
+
+- The malicious content may never exist as a file (a reflective
+  download-and-execute pattern delivers it in memory).
+- The content on disk or on the wire is deliberately obfuscated —
+  encoded, encrypted, concatenated — and only becomes readable
+  inside the interpreter, at the moment of execution.
+- Behavioural judgement needs the *final* form: the string the
+  script will actually pass to the execution call, not any of its
+  intermediate encodings.
+
+AMSI's answer is to place the scan request at that final moment,
+inside the host process, issued by the interpreter itself.
+
+### Architecture: hosts, the AMSI API, and providers
+
+| Element | Role |
+|---|---|
+| The scripting / content host | The application that interprets content: PowerShell, Windows Script Host (VBScript/JScript), Office's VBA engine, JavaScript hosts, .NET's in-memory assembly loading, and third-party hosts that adopt the interface. The host calls AMSI at defined points with the content about to be executed or loaded |
+| `amsi.dll` and the AMSI API | The in-process interface the host calls (`AmsiScanBuffer`, `AmsiScanString`, session and context APIs). It brokers the request to the registered provider and returns a result in the documented range from clean to detected |
+| The antimalware provider | The registered AMSI provider — Microsoft Defender Antivirus by default, or a third-party product that registers as the provider — which makes the actual judgement, using its signatures and models, and can additionally log the content |
+| Session and context correlation | A host can open an AMSI session and attribute multiple scan requests to one logical operation, so a payload assembled across many small script fragments can be judged in aggregate rather than fragment by fragment — the design answer to splitting malicious content under per-call thresholds |
+
+### What gets scanned, per host — the coverage that decides findings
+
+AMSI is not a property of "Windows"; it is a property of each
+host's integration. The coverage an assessor records is
+per-host:
+
+| Host | What reaches AMSI |
+|---|---|
+| PowerShell | Script blocks as they are compiled for execution — including interactively typed and dynamically constructed code, which is why AMSI and PowerShell Script Block Logging (the event-log record of the same script blocks, a separate but sibling control) together define PowerShell content visibility |
+| Windows Script Host | Script content for the engines that integrate, at execution |
+| Office VBA | Macro behaviour and content at runtime points in the VBA engine — the integration that lets macro judgement use runtime-decoded content rather than the stored macro stream |
+| .NET | In-memory assembly loads (the runtime's AMSI integration scans assemblies loaded from memory rather than disk) |
+| JavaScript / other engines | Content for the engines that adopt the interface in their Windows builds |
+
+The negative space is equally reportable: a scripting host that
+does not integrate AMSI executes content with no AMSI visibility.
+Estates that permit alternative interpreters and runtimes inherit
+their visibility posture; "AMSI is enabled" is not a sentence
+that survives contact with a per-host inventory.
+
+### The tamper surface, and why it is graded the way it is
+
+AMSI's strength — it runs in-process, at the point of execution —
+is also its documented weakness class: code already executing in
+the host process is positioned to interfere with the interface
+itself (patching the in-process AMSI functions, corrupting the
+result, or preventing provider initialisation in that process).
+The honest grading of that class follows the file's standing
+rules:
+
+- In-process AMSI tampering requires the attacker to already be
+  executing code inside the target process. It is a
+  detection-evasion step *after* initial execution, not an
+  initial-access mechanism — and the initial execution that made
+  it possible is itself the event the surrounding controls
+  (script policy, WDAC, the first AMSI scan) were positioned to
+  catch.
+- The tamper is itself highly visible behaviour: the patching
+  pattern is a well-known detection target, AMSI scan results and
+  failures are surfaced through the provider and ETW, and a host
+  whose AMSI calls suddenly fail or return anomalous results is
+  announcing the interference to any consumer that watches for
+  it.
+- AMSI was never the only layer for its content class: script
+  execution policy, WDAC/AppLocker script rules, Constrained
+  Language Mode in managed PowerShell deployments, and script
+  block logging each constrain or record the same activity from
+  different positions. The finding is written against the
+  composition, not against AMSI alone.
+
+### Constrained Language Mode: the companion that changes what scripts can do
+
+Where PowerShell visibility is in scope, its enforcement
+companion belongs in the same paragraph. **Constrained Language
+Mode** restricts PowerShell to a core language subset — removing
+arbitrary .NET type access, `Add-Type` compilation, and the other
+general-purpose escape hatches — and it engages automatically
+when a WDAC/AppLocker policy in enforcement mode governs the
+session, or by explicit configuration. Its assessment
+significance: under a properly enforced code policy, an attacker
+with a PowerShell prompt holds a deliberately weakened language,
+and the estate's real control is the code policy — with AMSI and
+script block logging providing the visibility into what the
+weakened language is still asked to do. Recording "PowerShell is
+restricted" without naming which of these three mechanisms is
+doing the work produces findings nobody can remediate.
+
+### Evidence for this surface
+
+- The registered AMSI provider's identity and health, from the
+  antimalware product's own status surfaces (for Defender, the
+  platform status cmdlets and the management console state).
+- Per-host coverage established by test in a lab: representative
+  test content executed in each in-scope host, with the
+  provider's detection or the AMSI/ETW record as the observation.
+  The industry-standard harmless test strings used for exactly
+  this purpose exist so the check can be run without live
+  malware; a lab that cannot demonstrate the scan path firing
+  has an assertion, not a control.
+- Script block logging policy state and log flow, recorded
+  separately from AMSI: the two are siblings, not substitutes,
+  and either can be present without the other.
+
+#### References for this section
+
+- Microsoft Learn — Antimalware Scan Interface documentation:
+  covering the AMSI API family, provider registration, session
+  and context semantics, and the result model, in the Win32
+  developer documentation.
+- Microsoft Learn — PowerShell security documentation: covering
+  script block logging, transcription, Constrained Language
+  Mode's engagement under code policy, and the execution-policy
+  statement that it is not a security boundary.
+- Microsoft security publications on AMSI integrations in
+  Office VBA and the .NET runtime: covering the runtime scan
+  points for macros and in-memory assembly loads.
+## Deep dive: server silos, the Host Compute Service and Windows Sandbox
+
+The process deep dive covers job objects thoroughly and closes
+with a short subsection noting that silos reuse the job as a
+container substrate. That subsection is the whole of this file's
+treatment of the technology underneath Windows containers and
+Windows Sandbox. Both deserve working depth: they are the
+isolation boundary an assessor is asked to grade whenever a
+workload is described as "containerised on Windows", and the word
+covers two architecturally different things.
+
+### From job object to silo: what the extra machinery is
+
+A job object groups processes and applies limits and accounting.
+A **silo** takes the job as its base and adds the property that
+makes it a container: *namespace and state virtualisation* for
+the processes inside, so they see their own view of the system.
+
+| Silo addition | What it virtualises |
+|---|---|
+| Object namespace | Processes in the silo see a silo-local object directory view; named objects are scoped to the silo rather than colliding with the host's namespace (built on the private-namespace machinery from the object-manager deep dive, generalised) |
+| Registry view | The silo's processes operate against a registry view layered for the container — the container's own hive state composed over the host image's, so container writes do not rewrite the host's hives |
+| File system view | The container's file system is a composed view: the base image's content read-only beneath the container's writable layer, presented by the container file-system filtering stack |
+| Device and service scoping | The silo has its own service control manager instance and device view appropriate to the container type, so services inside the container are managed inside the container |
+| Network compartment | Networking is compartmentalised: the container receives its own network compartment and virtualised connectivity (NAT or other modes) rather than the host's raw stack identity |
+
+The silo types an assessor will meet by name: the **application
+silo** (the lighter-weight isolation used by some packaged and
+sandboxed application scenarios), the **server silo** (the basis
+of Windows Server process-isolation containers), and the silo
+arrangements used internally by platform features. The type
+matters because the boundary claim differs by type — see the
+grading table below.
+
+### Process isolation versus Hyper-V isolation: the one decision that defines the boundary
+
+Windows containers run in two isolation modes, and they are not
+two settings of one control; they are two different boundaries.
+
+| Property | Process isolation (server silo) | Hyper-V isolation |
+|---|---|---|
+| Kernel | The container's processes run on the **host's kernel**, inside a server silo | The container runs inside a utility VM (a lightweight child partition) with **its own kernel** |
+| Boundary crossed by a kernel exploit in the workload | The host kernel — the container and the host fall together, as with any silo escape that reaches kernel | The utility VM's kernel; the host still stands behind the hypervisor boundary from the hypervisor deep dive |
+| Performance and density | Lightest: no second kernel, direct system calls | Heavier per container, still far lighter than a full guest VM |
+| Compatibility | The container image's build must match the host kernel's compatibility requirements closely — the shared kernel is the reason | The utility VM absorbs build differences, so compatibility is broader |
+| Correct grading language | "Namespace and resource isolation on a shared kernel" — a strong organisational and accidental-interference boundary, a limited hostile-workload boundary | "Hypervisor isolation" — the hostile-workload boundary, graded like other VM boundaries |
+
+A report that calls a process-isolated container "isolated"
+without the shared-kernel qualifier has hidden the load-bearing
+fact. Conversely, a report that dismisses process isolation as
+worthless has missed its real purpose: it is an excellent
+boundary against accidents, noise and ordinary application
+compromise containment, deployed with open eyes about which
+adversary it does not claim to stop.
+
+### The Host Compute Service and the management stack
+
+Containers on Windows are created and run through a management
+layer whose components an assessor inventories:
+
+| Component | Role |
+|---|---|
+| Host Compute Service (HCS) | The service (`vmcompute` for the Hyper-V-isolated path, and the HCS API family generally) that creates, starts and tears down compute systems — the platform term covering containers and utility VMs alike |
+| Host Network Service (HNS) | The companion service that creates the network compartments, virtual switches and NAT/firewall state for containers — its rules land in the same WFP composition described in the filtering-platform deep dive |
+| The container runtime above HCS | Docker Engine, containerd, or the Kubernetes Windows node components: these are callers of HCS, not the isolation mechanism itself. Findings about "Docker on Windows" resolve, at the boundary question, to which isolation mode HCS was asked for |
+
+### Windows Sandbox: the same machinery aimed at a single user
+
+Windows Sandbox is a pre-packaged use of Hyper-V isolation for
+desktop editions: a disposable, lightweight VM with a clean
+Windows image, started on demand and destroyed on close.
+
+| Property | Behaviour |
+|---|---|
+| Isolation basis | Hyper-V isolation: its own kernel in a utility VM, with virtualised GPU support for usability. It is not an application sandbox in the AppContainer sense, and grading it as one understates it |
+| State model | Non-persistent by design: closing the sandbox discards the environment. Optional configuration (a `.wsb` file) can map host folders (read-only or read-write), control networking, vGPU and other options at launch |
+| The mapped-folder seam | A read-write mapped host folder is a deliberate hole in the disposability story: content the sandbox writes there persists and is host-visible. Configuration review — which folders, which writability — is the sandbox's real policy surface |
+| Networking seam | Networking can be disabled by configuration; when enabled, the sandbox reaches the network through the host's virtualisation stack, and its traffic is subject to the host's filtering composition like any other local workload's |
+| Correct use grading | Excellent for detonating an untrusted file or testing an installer on a supported edition. Not a malware-analysis lab by itself: it has no instrumentation story, and its clean-image convenience is the opposite of a monitored detonation chamber unless the estate adds one |
+
+### Grading container and sandbox claims: the consolidated questions
+
+1. Which isolation mode — and does the report's language match
+   it (shared-kernel silo versus hypervisor boundary)?
+2. For process isolation: what is the host's kernel patch state,
+   since the container's boundary *is* the host kernel's
+   correctness, and are the workloads in the silo mutually
+   trusting or merely co-located?
+3. What crosses the seam by design: mapped volumes and their
+   writability, network mode, shared credentials or tokens passed
+   into the container, and device assignments.
+4. Who administers the management layer? Control of HCS-level
+   operations is control of every boundary it creates; the
+   administrators of the container host are, transitively, inside
+   every container's trust story.
+5. Image provenance: the base image's source and signing/update
+   state — a container faithfully isolates whatever was in the
+   image, including anything that should not have been.
+
+#### References for this section
+
+- Microsoft Learn — Windows Containers documentation family:
+  covering container architecture, process versus Hyper-V
+  isolation, image compatibility requirements, and the Host
+  Compute Service.
+- Microsoft Learn — Windows Sandbox documentation: covering
+  its Hyper-V-isolated architecture, configuration file options
+  (mapped folders, networking, vGPU) and its non-persistence
+  model.
+- Microsoft Learn — Host Compute Service API documentation and
+  the container networking (HNS) documentation: covering the
+  management and network-compartment layers.
+## Deep dive: logon, authentication packages and credential providers in depth
+
+The opening sections of this file treat logon briefly: the local
+LSA picture in a handful of paragraphs, and the startup chain's
+winlogon row in the boot deep dive. The machinery between a user
+typing a gesture and a token existing deserves its own depth,
+because a large share of real-world authentication findings —
+an unexpected credential provider, a legacy package still
+enabled, a cloud logon path nobody inventoried — live here.
+
+### The division of labour at logon
+
+| Component | Role |
+|---|---|
+| Winlogon | Owns the interactive logon sequence and the secure attention sequence (Ctrl+Alt+Delete) that guarantees the user is talking to the genuine logon path on the secure desktop |
+| LogonUI | The process that hosts the credential provider user interface on the logon screen |
+| Credential providers | The pluggable tiles on the logon screen: each registered provider enumerates its tiles, collects a credential of its type, and serialises it for the authentication package that will validate it. The password provider, the Hello providers, the smart-card provider and any third-party provider are peers in this list |
+| LSASS and the LSA | Receives the logon request, selects the authentication package for the credential type, and on success builds the logon session and the token the token sections of this file describe |
+| Authentication packages / security support providers | The protocol engines inside LSASS that actually validate credentials against their authority (the local SAM, a domain controller, or a cloud identity provider) |
+
+The assessor's inventory follows the table: the registered
+credential providers on a host are enumerable configuration
+(the provider registration under the Winlogon configuration and
+the provider CLSIDs), and an unexpected provider is a finding in
+exactly the way an unexpected authentication package is — both
+are code positioned to see every credential presented at logon.
+
+### The packages, one by one
+
+| Package | What it validates | Standing notes |
+|---|---|---|
+| MSV1_0 | Password authentication against the local SAM, and pass-through authentication to a domain for NTLM-family validation | The oldest package and still the fallback of last resort; its presence is normal, its *use* for network authentication is the NTLM question estates manage separately |
+| Kerberos (KDCSVC client side in LSASS) | Kerberos authentication to a domain: the AS exchange for the TGT, then service tickets, with the keys protected per the Credential Guard story where that applies | The domain default and the package whose delegation modes (unconstrained, constrained, resource-based constrained) carry their own well-known risk gradings in the Active Directory material |
+| Negotiate | Not a protocol: the SPNEGO selector that chooses Kerberos where possible and falls back to NTLM where the target or configuration requires it | "Negotiate is enabled" says nothing until the fallback conditions are stated; the finding is always the conditions under which NTLM is actually selected |
+| Schannel | The TLS/SSL security package: validates credentials in the TLS sense (certificates, and the channel bindings for TLS-based authentication) | Underpins LDAPS, HTTPS client-certificate authentication and the TLS legs of other protocols |
+| CredSSP | Credential delegation for Remote Desktop and related remoting, in its modern restricted forms | Historically significant for its delegation of reusable credentials; current deployments use Remote Credential Guard or restricted-admin modes precisely to avoid that delegation, and the estate's RDP credential posture is read here, not in the RDP settings alone |
+| CloudAP | The cloud authentication provider package: validates sign-in against Entra ID for Entra-joined and hybrid-joined devices, and brokers the Primary Refresh Token (PRT) that single sign-on to cloud resources rests on | The package that makes "sign in to Windows with a work account" work without a domain controller in reach; see below |
+| Digest, and other legacy packages | HTTP Digest and similar legacy validation | Present in the architecture's history and in compatibility configurations; an estate that finds a legacy package *enabled and used* has a downgrade finding, because each enabled package is a validation path an attacker can aim a credential at |
+
+### CloudAP and the Primary Refresh Token: the cloud logon path
+
+Cloud sign-in changes where the authority sits, and the assessor
+needs its moving parts named:
+
+- At an Entra-joined device logon, CloudAP validates the user's
+  credential (password, or the Hello for Business gesture backed
+  by its key) with Entra ID and obtains the **Primary Refresh
+  Token**: a long-lived, device-bound refresh token, protected
+  on the device (DPAPI and, where present, TPM binding), which
+  the Web Account Manager and the browser SSO extensions then
+  use to obtain access tokens for cloud applications without
+  re-prompting.
+- The PRT is therefore one of the most valuable artefacts on a
+  cloud-joined device: it is a session with the identity
+  provider, not with one application. Its protections — device
+  binding, TPM protection where the platform supports it, and
+  Conditional Access policies that evaluate the device and the
+  PRT's claims — are the controls; a finding about PRT theft
+  must state which of those was absent or bypassed, because
+  "the PRT was extracted" against a TPM-bound, compliant-device
+  configuration is a claim that needs its mechanism.
+- Cached logon on cloud-joined devices follows the same
+  principle as the domain cached-logon story in the credential
+  stores deep dive: offline sign-in is possible against cached
+  verification material, and the cache policy is a deliberate
+  trade recorded as configuration, not discovered as a surprise.
+
+### The secure desktop and the trusted path, stated once
+
+Interactive logon runs on the **secure desktop** (the Winlogon
+desktop of the interactive window station, in the session/desktop
+vocabulary of the opening sections), whose ACLs exclude ordinary
+user processes. That exclusion is the entire basis of the
+trusted-path claim: a standard user's malware cannot draw a fake
+logon prompt *on that desktop*, cannot read the real prompt's
+input, and cannot inject the secure attention sequence. The
+limits are equally definite and belong in the same breath: the
+protection is about the logon desktop, not about prompts an
+application draws on the user's own desktop afterwards — which
+is why consent and credential prompts that matter (UAC's secure
+desktop prompts, per the UAC section) are placed there, and why
+a credential prompt on the ordinary desktop is, by design, only
+as trustworthy as the applications running on it.
+
+### Password filters and LSA plug-ins: the sanctioned interception points
+
+Two documented extensibility points sit inside this machinery,
+and both are standard inventory items because both see password
+material by design:
+
+| Mechanism | Function | Assessment rule |
+|---|---|---|
+| Password filters | DLLs registered with the LSA that are notified of password changes and can enforce custom password policy (complexity rules beyond the built-in policy) | Every registered filter sees every new password in cleartext at change time. The inventory must be empty or contain only the estate's known, signed filters; an unknown entry is graded as a credential-interception finding |
+| Authentication package / SSP plug-ins and LSA plug-ins generally | Third-party packages loaded into LSASS | Subject to the signing requirements that LSA protection (RunAsPPL) enforces: with LSA protection running, unsigned or improperly signed plug-ins do not load. A plug-in that "requires LSA protection off" is the finding, as established in the LSA protection section |
+
+#### References for this section
+
+- Microsoft Learn — Windows authentication documentation
+  family: covering the authentication packages (MSV1_0,
+  Kerberos, Negotiate, Schannel, CredSSP), LSA architecture
+  and logon sessions, and password filter registration and
+  policy enforcement.
+- Microsoft Learn — Entra ID device identity and Primary
+  Refresh Token documentation: covering CloudAP sign-in, PRT
+  acquisition, protection and Conditional Access evaluation.
+- Microsoft Learn — credential providers documentation:
+  covering provider registration, the LogonUI hosting model
+  and the secure desktop logon sequence.
+## Deep dive: kernel synchronisation — dispatcher objects, locks and the rules that keep drivers honest
+
+The kernel-architecture and process deep dives use the
+synchronisation machinery constantly — wait blocks, ready queues,
+dispatcher headers — without ever cataloguing the primitives
+themselves. Driver reviewers need the catalogue, because a large
+share of real driver defects are synchronisation defects: the
+wrong lock for the IRQL, the lock held across a blocking call,
+the shared structure protected by optimism. This deep dive is
+that catalogue, at the level the driver documentation supports.
+
+### Dispatcher objects: the things a thread can wait on
+
+The executive's waitable objects share the dispatcher header
+noted in the EPROCESS/KTHREAD structures. The family:
+
+| Object | Signal semantics | Typical kernel use |
+|---|---|---|
+| Event | Set to signalled explicitly; notification events stay signalled until reset, synchronisation events auto-reset after releasing one waiter | "This has happened" coordination between drivers and between kernel and user mode |
+| Mutex (mutant) | Owned by one thread at a time; signalled when unowned; ownership is tracked, and a thread that exits owning a mutant abandons it — waiters are released with an abandoned status | Protecting a structure with ownership semantics, where abandonment must be detectable |
+| Semaphore | Counting: signalled while its count is positive, each wait consumes one unit | Bounded-resource accounting (queue slots, hardware units) |
+| Timer (KTIMER) | Becomes signalled at a due time (absolute or relative), optionally periodic; expiry can queue a DPC | Timeouts, watchdogs, periodic work |
+| Thread and process objects | Signalled when the object terminates | "Wait until that thread/process exits" without polling |
+| Queue object | The kernel queue behind I/O completion-style work distribution | The thread-pool and work-queue machinery's kernel half |
+
+Waits come in the modes the process deep dive's APC discussion
+implies: a wait can be alertable (interruptible by APC delivery
+and alerts) or not, can carry a timeout (a zero timeout is a
+poll; a negative relative interval is the common timeout form),
+and a thread can wait on multiple objects with wait-any or
+wait-all semantics, subject to the documented maximum wait
+block count for a single call. Every one of those choices is a
+design decision a reviewer reads in a driver's wait calls.
+
+### Spin locks: the highest-discipline primitive
+
+A spin lock is the only lock usable at elevated IRQL, because it
+never sleeps: a contender busy-waits, spinning, until the holder
+releases. That single property generates its entire rule set.
+
+| Rule | Reason |
+|---|---|
+| Acquiring an ordinary spin lock raises IRQL to `DISPATCH_LEVEL` | Pre-emption of the holder by a thread that then spins on the same lock, on the same processor, would deadlock instantly; the IRQL raise is the mechanism that prevents it |
+| Hold time must be minimal — a handful of instructions' worth of work | Every cycle held is a cycle burned spinning on every contending processor, and at `DISPATCH_LEVEL` the holder itself cannot be scheduled away |
+| No page faults, no blocking calls, no calls into code that does either, while held | At `DISPATCH_LEVEL` the scheduler and the paging path are unavailable; touching pageable memory under a spin lock is a bugcheck-class defect (`IRQL_NOT_LESS_OR_EQUAL` and its relatives) |
+| Lock ordering must be global and acyclic | Two spin locks taken in opposite orders by two processors is the textbook kernel deadlock; the platform cannot detect it for the driver, so the discipline is the driver's |
+
+**Queued spin locks** are the fairness refinement the kernel
+itself uses for its global locks: contenders queue in order and
+spin on local state rather than all hammering one cache line,
+which bounds both unfairness and cache-coherence traffic on
+many-processor machines. Driver-facing guidance steers ordinary
+drivers to the standard spin-lock and in-stack queued spin-lock
+APIs (`KeAcquireInStackQueuedSpinLock` family) rather than to
+hand-rolled atomics, and a reviewer treats a hand-rolled locking
+scheme in a third-party driver as a defect hypothesis to be
+tested, not a stylistic choice.
+
+### The PASSIVE_LEVEL family: locks that may sleep
+
+| Primitive | Semantics | Where it fits |
+|---|---|---|
+| Fast mutex | Unowned/owned, blocks waiters by waiting; acquiring raises IRQL to `APC_LEVEL`, disabling APC delivery while held | The workhorse for structures touched at `PASSIVE_LEVEL` by code that must not be interrupted by APCs mid-update |
+| Guarded mutex | Like the fast mutex but enters a guarded region: acquiring disables *kernel* APCs as well | Protecting state that APC-level code also touches |
+| ERESOURCE | The reader/writer lock of the kernel: shared ownership by many readers or exclusive ownership by one writer, with ownership tracking and documented fairness behaviour | Structures read constantly and written rarely — the file-system and registry code are the canonical users, and the lock statistics tooling (`!locks` in the debugger) speaks ERESOURCE natively |
+| Push lock | A lightweight reader/writer lock with a very small footprint, used pervasively inside the memory manager and object manager for hot structures (the VAD tree among them) | Chosen where thousands of instances make ERESOURCE's size unacceptable; its presence in a structure dump tells the reader the structure is a hot path |
+| Executive spin lock variants and interlocked sequences | Lock-free updates for counters and list heads where a single atomic operation suffices | The `Interlocked*` and singly-linked-list families: correct for statistics and simple queues, a defect when stretched to protect multi-field invariants |
+
+### The IRQL contract, restated as a review instrument
+
+The kernel-architecture deep dive defines the IRQL ladder. As a
+review instrument over a driver's code, it compresses to three
+questions per function:
+
+1. At what IRQL can this function run (dispatch entry points run
+   in arbitrary thread context at `PASSIVE_LEVEL` for most
+   majors, completion and DPC paths at `DISPATCH_LEVEL`, ISRs at
+   device IRQL)?
+2. What does it touch — pageable or nonpaged memory, which locks,
+   which downstream drivers — and is every one of those legal at
+   that IRQL?
+3. What does it assume about the thread it runs on? Code in a DPC
+   or completion path that assumes it is in the requesting
+   process's context — reading user buffers directly, using
+   process-relative handles — is defective by construction, and
+   this is the synchronisation-adjacent form of the I/O deep
+   dive's arbitrary-thread-context warning.
+
+Driver Verifier's contribution belongs here: its IRQL checking,
+lock-order and deadlock detection, and its forced-failure
+options exist to convert exactly these latent defects into
+reproducible bugchecks in a lab. A driver security review that
+never ran the driver under Verifier's standard settings has left
+its cheapest evidence uncollected.
+
+#### References for this section
+
+- Microsoft Learn — Windows Driver Kit documentation on kernel
+  synchronisation: covering spin locks and queued spin locks,
+  fast and guarded mutexes, ERESOURCE, push locks, dispatcher
+  objects and the wait APIs, with their IRQL requirements.
+- Windows Internals (Microsoft Press) — the kernel mechanisms
+  chapters covering dispatcher objects, wait semantics and the
+  synchronisation primitives' implementations.
+- Microsoft Learn — Driver Verifier documentation: covering
+  deadlock detection, IRQL checking and the standard and custom
+  verification settings.
+## Deep dive: TPM 2.0 internals — hierarchies, keys and authorisation
+
+The boot and credential sections of this file use the TPM
+constantly — PCRs, sealing, anti-hammering, BitLocker protectors
+— while treating the chip as a black box with registers. The
+TPM 2.0 object model is worth opening, because several findings
+an assessor writes (why a key cannot be moved, why a policy
+cannot be satisfied, why lockout behaves as it does) are direct
+consequences of that model.
+
+### Hierarchies: the TPM's separate worlds
+
+A TPM 2.0 maintains **hierarchies** — independent trees of keys,
+each under its own authorisation and each clearable separately:
+
+| Hierarchy | Purpose | Notes |
+|---|---|---|
+| Platform hierarchy | Controlled by the platform firmware / manufacturer domain: the hierarchy under which firmware-era objects live | Authorisation is set during manufacturing and platform initialisation; it is not the OS user's to manage |
+| Storage hierarchy | The general-purpose tree the operating system and applications use: the Storage Primary Key derived here is the ancestor of most sealed objects and keys Windows creates | Clearing this hierarchy (a TPM clear) destroys the usability of everything sealed under it — which is exactly why TPM clear is the recovery action of last resort and an event worth logging |
+| Endorsement hierarchy | Home of the Endorsement Key (EK): the TPM's identity anchor, created by the manufacturer, with a certificate (EKCert) chaining the EK to the TPM's maker | The EK is an identity, not a workhorse: privacy-sensitive protocols use it indirectly, through attestation keys, rather than signing with the EK itself |
+| NULL hierarchy | Ephemeral objects that do not persist and are not tied to a hierarchy's authorisation | Used for session-bound and short-lived operations |
+
+Each hierarchy has a **primary seed** — a TPM-internal secret
+from which primary keys are *derived* deterministically. This
+derivation is why a TPM does not need vast secure storage for
+keys: a primary key is regenerated from the seed on demand, and
+child keys are stored outside the TPM as encrypted blobs that
+only that TPM, under that hierarchy, can load. "The key never
+leaves the TPM" is shorthand for this construction: what leaves
+is a blob encrypted to a key the TPM alone can re-derive.
+
+### The key roles an assessor will meet
+
+| Key | Role |
+|---|---|
+| Endorsement Key (EK) | The device's TPM identity; its certificate is the root of device-identity claims and of the attestation enrolment flows (including the EK-based device identity used by attestation and autoprovisioning scenarios) |
+| Storage / Storage Root Key (SRK-class primary) | The ancestor that protects stored keys and sealed objects in the storage hierarchy — BitLocker's and Hello's protected material ultimately anchors here |
+| Attestation Key (AK, historically AIK) | A signing key, certified as resident in a genuine TPM via the EK, that signs PCR quotes for attestation without exposing the EK to every verifier — the privacy-preserving indirection that lets a device prove its boot state to Device Health Attestation |
+| Sealed objects | Not keys but data blobs created with `Seal` against a policy: released by `Unseal` only when the authorisation and policy (including PCR state) are satisfied. BitLocker's TPM protector and Hello's key protection are applications of this pattern |
+
+### Authorisation, policies and the dictionary-attack defence
+
+TPM objects are used under **authorisation**: a password-like
+auth value, an HMAC session, or a **policy session** — a sequence
+of policy assertions (these PCRs, this auth value, this locality)
+that must *all* hold before the object can be used. Policy
+sessions are the mechanism behind the PCR-profile behaviour the
+boot deep dive describes: the sealed object does not contain a
+list of expected PCRs to compare; rather, unsealing requires a
+policy session whose accumulated digest matches the policy the
+object was sealed under, and PCR state is one assertion type in
+that accumulation.
+
+**Dictionary-attack (DA) protection** is the TPM's own
+anti-hammering, met earlier in this file behind the Hello PIN:
+failed authorisations increment a counter; crossing the
+threshold locks the TPM's DA-protected operations for a
+recovery interval that grows with continued failure. Two
+reporting consequences:
+
+- PIN and password guessing against TPM-held material is bounded
+  by the chip, not by software policy alone — a control that
+  survives the OS being replaced, and therefore belongs in the
+  physical-threat grading.
+- Lockout is also an availability surface: deliberate failed
+  attempts can lock legitimate users out of TPM operations for
+  the recovery window. Estates record the lockout threshold and
+  recovery behaviour (including whether the platform is
+  configured for TPM lockout auto-recovery) rather than
+  discovering them during an incident.
+
+### NVRAM, locality and the parts assessors rarely need — until they do
+
+- **NV indices** are small, policy-protected non-volatile
+  storage areas in the TPM, used by the platform for counters,
+  certificates and policy data (the EK certificate itself is
+  conventionally stored in a defined NV index). Firmware and
+  platform features depend on specific indices; an index's
+  authorisation policy decides who may write it.
+- **Locality** is the TPM's notion of the caller's privilege
+  domain, signalled by the platform (firmware and the hypervisor
+  use higher localities than the OS). The DRTM's dynamic PCRs
+  are resettable only from the late-launch locality — the
+  mechanism that keeps a running OS from forging a Secure Launch
+  measurement history after the fact.
+- **TPM clear and ownership** operations reset the storage and
+  endorsement hierarchies' authorisations and seeds' usability,
+  invalidating sealed data. Platform policy can disable clear
+  from the OS, requiring physical presence in firmware setup —
+  a state an assessor records on high-assurance device classes,
+  because a remotely triggerable clear is a denial-of-service
+  against every control in this file that seals to the TPM.
+
+### What the TPM does not do, collected in one place
+
+- It does not encrypt the disk (BitLocker does, with keys the
+  TPM protects), does not measure code by itself (the boot chain
+  measures *into* it), and does not decide policy (verifiers do,
+  from its quotes and logs).
+- It does not protect data in use: once unsealed into RAM, a key
+  is defended by the OS layers above, which is why unsealing is
+  gated to measured-good states and why the running-system
+  threat model is stated separately everywhere in this file.
+- Its guarantees assume the genuine chip: EK certificate
+  verification is the check that the TPM is a real TPM from a
+  known manufacturer, and virtual TPMs (the Hyper-V vTPM for a
+  guest) move that trust to the host and its own TPM — a
+  layering a report on shielded or vTPM-backed guests must name.
+
+#### References for this section
+
+- Trusted Computing Group — TPM 2.0 Library Specification
+  (Parts 1–3): the primary source for hierarchies, primary key
+  derivation, authorisation and policy sessions, dictionary-
+  attack protection, NV indices and locality.
+- Microsoft Learn — TPM documentation family: covering TPM
+  ownership, clear and lockout behaviour on Windows, the TPM
+  Base Services interface, and `Get-Tpm` reporting.
+- Microsoft Learn — Device Health Attestation and TPM
+  attestation documentation: covering EK/AK enrolment and the
+  quote verification flow.
+## Deep dive: tokens in depth — restriction, filtering and impersonation
+
+The opening token section establishes the token's anatomy: user
+SID, groups, privileges, integrity level, and the access check
+that consumes them. Three token mechanisms that real sandboxing
+and real privilege-escalation grading both turn on are only
+named there, if at all: restricted tokens, the filtered
+(linked) token pair behind UAC seen from the kernel's side, and
+the impersonation model with its four levels. This deep dive
+supplies them.
+
+### Primary tokens and impersonation tokens
+
+| Property | Primary token | Impersonation token |
+|---|---|---|
+| Attachment | Attached to a process; defines the process's default security context | Attached to a thread; temporarily replaces the thread's effective context for the duration of an operation |
+| Creation | Created at logon and assigned at process creation (`SeAssignPrimaryTokenPrivilege` governs assigning a primary token to a new process — the privilege behind "run as" machinery and service creation) | Created when a server duplicates a client's token (or its own) for impersonation, at a stated impersonation level |
+| Lifetime | The process's lifetime; a process's primary token cannot be swapped out from under it | Until the thread reverts to self, which well-behaved server code does immediately after the impersonated operation |
+
+The process deep dive's ETHREAD impersonation fields are this
+table's kernel representation: the impersonation information in
+the thread is present exactly while a server thread is acting as
+someone else, and its absence is the normal state.
+
+### The four impersonation levels: what a server may do with your identity
+
+When a client connects to a server (a named pipe, an RPC
+endpoint, a DCOM server), the server can impersonate the client
+only to the degree the client's token permits. The level is a
+property the client controls, and it is the dial that decides
+entire classes of token-relay findings.
+
+| Level | What the server gets |
+|---|---|
+| Anonymous | The server cannot obtain the client's identity at all; the impersonation token carries no usable identity for access checks |
+| Identification | The server learns the client's identity (SIDs, groups) and can perform access checks against it, but cannot *act* as the client — it cannot use the identity to access resources |
+| Impersonation | The server can act as the client on the **local** machine: open the client's objects, use the client's local privileges, present the identity to local access checks |
+| Delegation | The server can act as the client **on remote machines as well**: the identity can be carried onward to network resources. This is the level Kerberos delegation and CredSSP-style flows exist to provide, and the level whose unintended grant powers credential-forwarding findings |
+
+The grading rules that follow directly:
+
+- A service that impersonates at Identification and is reported
+  as "able to steal the user's token" has been over-graded: it
+  holds a name, not a usable credential.
+- A flow that silently obtains Delegation — a client induced to
+  authenticate to a hostile server with delegation permitted —
+  hands over the network-usable identity, which is why the
+  authentication-package deep dive treats delegation modes as
+  first-class findings and why the pipe/RPC impersonation
+  sections of the IPC deep dive insist servers validate what
+  they are about to do under an impersonated identity.
+- `SeImpersonatePrivilege` is the gate on the server side: a
+  process generally needs it to impersonate a token obtained
+  from an authenticated client (services hold it; ordinary user
+  processes do not), and its lesser-known sibling
+  `SeTrustedCredManAccessPrivilege` and the "trusted caller"
+  rules govern adjacent credential-manager paths. A standard
+  user process that can impersonate arbitrary clients is
+  therefore already holding a service-class privilege, and the
+  finding starts there.
+
+### Restricted tokens: subtraction as a sandbox primitive
+
+A **restricted token** is a token derived from an existing token
+by subtraction and constraint, created with
+`CreateRestrictedToken`. It is the primitive under the sandboxing
+models the AppContainer section composes, and under the
+"filtered" half of several hardening features.
+
+| Restriction operation | Effect on the derived token |
+|---|---|
+| Disabling SIDs | Named group SIDs are marked deny-only in the derived token: they can deny access but never grant it (the same mark the UAC filtered token carries for administrator groups) |
+| Deleting privileges | Named privileges are removed outright; the derived token cannot enable what it does not hold |
+| Restricting SIDs | A list of SIDs is added as *restricting SIDs*, changing the access check for the token: access is granted only if the object's DACL grants to a SID in the token **and** to a SID in the restricting list (with narrow documented exceptions, such as the `Everyone` handling) |
+| Integrity reduction | The derived token's integrity level can be lowered, compounding the restriction with the mandatory-policy effects from the integrity section |
+
+The double-check created by restricting SIDs deserves its own
+sentence, because it is the strongest and least intuitive part:
+an object the user's full token could open becomes unreachable
+to the restricted token unless the object's DACL *also* grants
+one of the restricting SIDs. Sandbox designs exploit exactly
+this by granting the sandbox's specific SID on precisely the
+objects the sandboxed code may touch, and nothing else anywhere
+in the system carries that grant. This is also why the access
+check in the SRM deep dive must be read with the restricting
+list in mind: a token dump that shows groups and privileges but
+not the restricting SIDs understates the confinement.
+
+**Write-restricted tokens** are the special case used by
+service hardening: the restricting list is applied only to write
+access checks, so the service can read broadly as its identity
+but can write only where its service SID is granted — the
+mechanism behind per-service SIDs and the service-isolation
+story in which a compromised service's write reach is confined
+to its own files and keys.
+
+### The UAC token pair, from the token side
+
+The UAC section describes the filtered/full pair from the
+user's side. From the token machinery's side, the pair is: one
+logon produces two linked primary tokens — the filtered token
+(administrator groups deny-only, powerful privileges removed,
+Medium integrity) and the full token (High integrity, groups
+and privileges intact) — recorded as **linked tokens**, with
+the elevation path being a controlled swap of which linked
+token a new process receives, performed by the Application
+Information service after the consent decision. The reporting
+consequence already stated in the boundary section is worth
+repeating in this vocabulary: moving from the filtered token to
+its linked full token is a designed transition inside one logon
+session, not a boundary crossing — which is precisely why the
+servicing criteria treat it as they do, and why findings must
+not grade it as one.
+
+### Token theft, graded in this file's vocabulary
+
+"Token stolen" resolves, in the machinery above, into distinct
+claims with distinct grades:
+
+| Claim | What was actually obtained | Grade driver |
+|---|---|---|
+| A handle to a token was opened and duplicated | Depends on the token type and level: a primary token permits process creation as that user; an impersonation token permits acting at its level while it lasts | The access check on the source process's token object is the gate — protected processes and PPL exist largely to close exactly this handle |
+| An impersonation token at Identification was captured | An identity, not a capability | Low by itself; becomes material only composed with another flaw |
+| A delegation-capable context was obtained | Network-usable identity | High: this is forwarding, not local impersonation |
+| A restricted token was "escaped" | The claim must name the check that failed — a DACL granting a restricting SID too broadly, or a privilege not removed | The named check is the finding; the token mechanism itself is doing what it documented |
+
+#### References for this section
+
+- Microsoft Learn — access token and authorisation
+  documentation: covering primary and impersonation tokens,
+  the four impersonation levels, `CreateRestrictedToken` and
+  restricting SIDs, and linked tokens.
+- Microsoft Learn — service hardening and per-service SID
+  documentation: covering write-restricted tokens and service
+  isolation.
+- Windows Internals (Microsoft Press) — the security chapter's
+  treatment of token restriction and impersonation in the SRM.
+## Deep dive: the servicing stack, the component store and TrustedInstaller
+
+Every control in this file is only as good as the code actually
+installed, and the machinery that installs, updates and protects
+that code has been absent from this file until now. The
+servicing stack decides which binaries on the disk are the real
+ones; an assessor who cannot describe it cannot grade a claim
+about patched state, about a tampered system file, or about why
+an administrator cannot simply edit a protected binary.
+
+### The component store and Component-Based Servicing
+
+| Element | Role |
+|---|---|
+| The component store (`WinSxS`) | The on-disk repository of every component version the servicing stack manages: manifests, catalogs and the component payloads themselves. Multiple versions of a component coexist in the store; the version a feature uses is selected by the store's state, not by copying files around |
+| Hardlinking | Files in system locations are typically hardlinks into the component store rather than independent copies. Editing "the file in System32" and editing its store copy are the same write — which is why the store's protections, below, are the real control |
+| Manifests and catalogs | Each component carries a manifest describing its files, registry state and dependencies, and the store's content is catalog-signed. Servicing operations validate components against their manifests and signatures; a component whose content no longer matches its manifest is corruption the stack can detect and, from a good source, repair |
+| Component-Based Servicing (CBS) | The engine that performs installs, updates, feature changes and repairs as transactions against the store: a servicing operation either commits as a whole or rolls back, including across a reboot for operations that must replace in-use files (the pending-operation state that "configuring updates" screens represent) |
+| The servicing stack itself | The code that performs servicing is itself serviced by dedicated servicing-stack updates, which must be applied by the prior stack — the bootstrap reason servicing-stack updates are a distinct, prerequisite class in update management |
+| DISM | The Deployment Image Servicing and Management tool: the command surface over CBS for online and offline images — enumerating features and packages, applying updates, and the `/RestoreHealth` repair path that compares the store against a known-good source and replaces corrupt components |
+
+Assessment consequences that follow directly:
+
+- **"Patched" is a store state, not a file-date observation.**
+  The evidence for update state is the servicing record (the
+  package state in the store, the update history, the CBS log),
+  because the store — not any one file's timestamp — is what the
+  stack will use at the next operation and what determines which
+  component version actually loads.
+- **Corruption and tampering present identically at first.**
+  A component that fails manifest validation may be disk
+  corruption or deliberate modification. The servicing repair
+  path resolves the operational question; the forensic question
+  of *how* it diverged is separate, and conflating them in a
+  report ("the file was corrupt, we repaired it") can quietly
+  close a tampering investigation that was never opened.
+- **Offline servicing is the golden-image control.** Images
+  serviced offline with DISM carry their update state into every
+  deployment; an image built from an old base and "patched on
+  first boot" has a window the report should name.
+
+### Windows Resource Protection and TrustedInstaller
+
+System files, registry keys and other protected resources are
+owned not by Administrators but by **TrustedInstaller** — the
+service identity (`NT SERVICE\TrustedInstaller`) under which
+the servicing stack runs.
+
+| Mechanism | Behaviour |
+|---|---|
+| Ownership and ACLs | Protected resources carry ACLs granting full control to TrustedInstaller and lesser rights (typically read/execute) to Administrators and SYSTEM. An administrator who wants to modify a protected file must first take ownership and re-ACL the resource — deliberate, auditable friction, not a hard boundary |
+| Windows Resource Protection (WRP) | The protection regime as a whole: protected resources are enumerated, their ACLs are as above, and the servicing stack is the only supported writer |
+| The servicing identity's reach | TrustedInstaller is, by construction, one of the most powerful identities on the box for the resources it owns. Code execution *as* TrustedInstaller is therefore a recognised escalation target class, and the services and scheduled tasks that run under powerful servicing-adjacent identities belong in a privilege inventory |
+| The honest boundary statement | Per the servicing criteria used throughout this file, administrator-to-anything is not a boundary crossing, and WRP does not claim to be one. WRP's security value is different: it makes modification of system code a deliberate, permission-changing, loggable act rather than a silent write, and it guarantees the servicing stack a consistent base to validate against |
+
+### Windows Update as a servicing client
+
+The update agent is one client of the servicing stack among
+several (DISM, Features on Demand, the Store's servicing paths
+for packaged apps each use related machinery), and its
+assessor-relevant properties are few and definite:
+
+- Update *applicability and installation state* are servicing
+  facts recorded by CBS; update *policy* (which source — Windows
+  Update, WSUS, or a management platform — and which deferrals
+  and deadlines) is configuration layered above it. A host can be
+  fully compliant with a deferral policy and months behind the
+  latest security release simultaneously; the report states both
+  numbers rather than merging them into "patching is managed".
+- The blocklist, revocation and CI-policy updates in the driver
+  deep dives arrive through this same channel, which is why
+  update deferral is never only a vulnerability-exposure
+  question: it is also a control-currency question for the
+  platform's own lists.
+
+#### References for this section
+
+- Microsoft Learn — Component-Based Servicing, DISM and
+  Windows servicing documentation families: covering the
+  component store, manifests, servicing transactions,
+  servicing-stack updates and image repair.
+- Microsoft Learn — Windows Resource Protection documentation:
+  covering protected resources, TrustedInstaller ownership and
+  the supported modification model.
+- Microsoft Learn — Windows Update and update management
+  documentation: covering update policy sources, deferral and
+  deadline configuration, and compliance reporting.
+## Deep dive: WDAC policy internals — from XML to enforced code integrity
+
+The opening WDAC section decides *which* control to use and
+surveys its rule types. The CI deep dive covers the validation
+engine. Between them sits the policy itself — how a WDAC policy
+is represented, signed, stored, combined and refreshed — which
+is where most real WDAC deployments succeed or fail, and which
+has had no depth in this file until now.
+
+### The policy artefact: XML in, binary policy out
+
+| Stage | Form |
+|---|---|
+| Authoring | Policies are authored and edited as XML documents (the policy schema with its signer rules, file rules, signing scenarios and policy settings) using the WDAC tooling cmdlets (`New-CIPolicy`, `Set-RuleOption`, `ConvertFrom-CIPolicy` and their companions in the ConfigCI module) |
+| Compilation | The XML is compiled to the binary policy form (a `.cip` file) that the code-integrity engine actually consumes. The binary, not the XML, is the deployed artefact; the XML is its source, and estates that keep only the binary have lost their ability to audit and evolve the policy deliberately |
+| Deployment | Active policies live in the code-integrity policy store on the device (the `CiPolicies\Active` store for the modern multi-policy format) and take effect on policy refresh or reboot, depending on policy type |
+| Identity | Every policy carries a GUID identity and a version. Event logs and block events cite the policy ID, which is how an assessor attributes a specific block to a specific policy in a multi-policy estate — and how a stale policy left active is identified rather than suspected |
+
+### Base and supplemental policies: composition by design
+
+Modern WDAC supports multiple simultaneous policies with two
+roles:
+
+| Role | Behaviour |
+|---|---|
+| Base policy | Defines the core rule set and the policy's fundamental posture (audit or enforced, which signing scenarios are active, whether supplemental policies are permitted at all) |
+| Supplemental policy | Adds allowances (and only allowances, in the supplemental model) on top of a named base policy — the mechanism by which a team-specific application set is layered over an estate-wide base without forking the base |
+| The composition rule | A file is allowed when the effective combination allows it. Because supplemental policies only widen, a base policy that does not permit supplementals for its scope is the control against well-meaning widening; and an inventory of *all* active policies — base and supplemental — is the minimum evidence for any "WDAC allows only X" claim |
+
+### Signed policies: protecting the policy from the administered machine
+
+A WDAC policy can itself be **signed**, and a signed-policy
+estate changes its trust posture materially:
+
+- Where a signed policy is deployed and the platform is
+  configured to require it, the policy cannot be replaced or
+  removed by local administrator action alone: replacement
+  requires a policy signed by an authorised policy signer (the
+  estate's Device Guard signing approach, with the signing
+  certificate's rules recorded in the policy itself).
+- This is one of the few mechanisms in this file that *does*
+  raise a control above the administrator line, and it does so
+  deliberately and narrowly: it protects the code-integrity
+  policy, not the machine generally. Reports should state it in
+  exactly those terms.
+- The operational cost is symmetric: an estate that loses its
+  policy-signing capability has lost its ability to change its
+  own code policy cleanly. Key custody for the policy signer is
+  therefore an assessment item, not an implementation detail.
+
+### The rule types, at the depth a policy review reads them
+
+| Rule family | What it matches | Review note |
+|---|---|---|
+| Publisher / signer rules | The signing certificate chain and, at the more specific levels, the signer's PCA and leaf identity, optionally combined with file attributes | The durable rule type: survives version updates of the signed product. The review question is breadth — a rule trusting a large publisher's entire output is a broad allowance wearing a narrow costume |
+| File-hash rules | A specific file's hashes | Exact and brittle by design: every update of the file needs a new rule. A policy full of hash rules for frequently updated software is a policy that will be bypassed operationally or abandoned; hash rules fit rare, static binaries |
+| File-name / attribute rules | Name, version and related attributes, in combination with signer requirements in the stronger forms | Name alone is not identity; these rules earn their place only in the combinations the schema supports with signer conditions |
+| Path rules | The file's location | Available with documented caveats: a path rule over a user-writable directory is an allow rule for the user, and reviewers treat it as such |
+| Managed Installer | Files installed by a designated, trusted installation mechanism (the estate's software-deployment tool, marked as a managed installer) are automatically allowed | Converts the deployment tool into part of the code-integrity trust base: whoever can push software through it can run code under the policy. That trust must be stated in the design, because it is real |
+| Intelligent Security Graph (ISG) | Microsoft's reputation service marks known-good files as allowed under the policy's ISG option | A reputation decision delegated to a cloud service: powerful for usability, and a deliberate acceptance that "known to Microsoft's graph" is part of the estate's allow definition. Estates either accept that in writing or do not enable it |
+
+### UMCI and the two signing scenarios
+
+A policy defines separate **signing scenarios**: the kernel
+scenario (which drivers and kernel components may load — the CI
+deep dive's subject) and the user-mode scenario (**UMCI**, User
+Mode Code Integrity), which extends the same policy engine to
+user-mode binaries, DLLs and scripts. The review consequences:
+
+- A policy with a rigorous kernel scenario and an empty or
+  permissive user-mode scenario is a driver policy, not an
+  application-control policy, and must not be reported as the
+  latter.
+- Script enforcement under UMCI is what engages PowerShell's
+  Constrained Language Mode from the AMSI deep dive: the three
+  sections describe one composed control from three sides.
+
+### Audit, enforcement and the events that tell the truth
+
+Policy rule options set audit versus enforced mode per policy.
+In audit mode, would-be blocks are logged and execution
+proceeds. The CodeIntegrity Operational log records policy
+load events, audit blocks and enforcement blocks with the
+policy ID and file identity; the AppLocker/WDAC event families
+add the user-mode view. The standing rule of this file applies
+with full force: an estate "running WDAC" in audit mode is
+running a measurement, and the report says so. The equally
+important second rule: the *transition* evidence — audit logs
+reviewed, blockers remediated, enforcement enabled per device
+class — is the deployment's real artefact, and its absence
+explains most permanently-auditing estates.
+
+#### References for this section
+
+- Microsoft Learn — Windows Defender Application Control
+  documentation family in depth: covering policy XML and the
+  ConfigCI cmdlets, base and supplemental policies, signed
+  policy deployment, Managed Installer and the Intelligent
+  Security Graph, UMCI, and audit-versus-enforced deployment
+  guidance.
+- Microsoft Learn — Code Integrity event logging documentation:
+  covering the CodeIntegrity Operational channel and policy
+  attribution by policy ID.
+## Deep dive: sessions, window stations and desktops in depth
+
+The opening section introduces sessions, window stations and
+desktops in a short survey: enough to place the secure desktop
+and UIPI. The isolation properties of this layer — why Session 0
+isolation exists, what a window station ACL actually decides,
+and which cross-desktop surfaces remain by design — repay a
+fuller treatment, because "the service could interact with the
+user's desktop" findings are still written, in both wrong
+directions, from the survey alone.
+
+### Sessions: the outermost container of interactive state
+
+A session is the kernel's container for a logon environment's
+interactive machinery: its own session space (the kernel address
+region from the memory deep dive), its own window stations, its
+own instance of the subsystem process, and its own object
+namespace view under the session's directories in the object
+manager namespace.
+
+| Session | Population |
+|---|---|
+| Session 0 | The system session: services, the service control manager, LSASS and the other session-0 processes from the boot deep dive. Since the Vista-era isolation change, session 0 is **non-interactive**: no user logs on there, and no user interface presented there is shown to a human |
+| Sessions 1..n | Interactive sessions, one per logged-on user (with Fast User Switching and Remote Desktop, several can be live simultaneously), plus the additional sessions the platform creates for specific virtualised and sandboxed contexts |
+
+**Session 0 isolation** deserves its history in one paragraph,
+because it explains a whole control family. Before the change,
+services ran in the same interactive session as the first user,
+and services that displayed UI shared a desktop with user
+applications — which made the window-message channel (below) a
+path from a standard user's code to SYSTEM-privileged service
+code: the **shatter attack** class, named for the technique of
+sending crafted window messages to a privileged window to hijack
+its processing. Moving services to a non-interactive session 0
+removed the shared desktop, and with it the class, *by
+construction* rather than by filtering messages. The modern
+residue: a service that requests an interactive desktop, or a
+product that works around session 0 isolation to show UI from a
+service, is re-opening a closed class and is graded as such.
+
+### Window stations and desktops: the ACL'd containers inside a session
+
+| Object | Contents | Security decision it carries |
+|---|---|---|
+| Window station | A securable kernel object containing desktops, the clipboard, atom tables and the input focus for its processes. Each session has a small number: the interactive window station (`WinSta0`) and non-interactive stations for services | Its DACL decides which security contexts may create and use desktops on it at all. A process attaches to exactly one window station |
+| Desktop | A securable object within a window station: the surface on which windows live, with its own thread-to-window association. The interactive station holds the familiar set: the default desktop (where applications run), the Winlogon desktop (the secure desktop of the logon deep dive), and the screen-saver desktop | Its DACL decides which processes may open it and create windows on it. The Winlogon desktop's restrictive ACL is the trusted path; the default desktop's permissive-to-its-user ACL is why same-user processes can automate and inspect each other's windows freely |
+| The thread desktop rule | A thread's windows live on the desktop it is assigned; input (keyboard, mouse) goes to the foreground desktop of the interactive station | Explains both why secure-desktop prompts are unreachable by ordinary automation and why screenshot/keyboard access *within* the user's own desktop is not a boundary the platform attempts to enforce between same-user processes |
+
+### The surfaces that cross, by design, and their rules
+
+- **Window messages.** Processes sharing a desktop can send each
+  other messages; that is the desktop's purpose. The integrity
+  dimension is UIPI from the opening sections: a lower-integrity
+  process cannot send most messages *up* to a higher-integrity
+  window, and the message filters (`ChangeWindowMessageFilterEx`)
+  let a higher-integrity application open specific, named holes.
+  A hole opened for a message that carries pointers or complex
+  payloads is a design decision the reviewer reads individually.
+- **The clipboard.** Clipboard contents are shared across the
+  interactive window station: any process on the user's desktop
+  can read what the user copies, including a password copied
+  from a password manager. This is documented behaviour of the
+  shared-desktop model, and it is graded as an exposure of the
+  *practice* (copying secrets) rather than as a platform flaw —
+  password managers' auto-clear features exist precisely because
+  the platform will not isolate the clipboard per-process.
+- **Global hooks and accessibility.** SetWindowsHookEx-style
+  global hooks and UI Automation / accessibility interfaces are
+  sanctioned cross-process observation channels *within* the
+  desktop, gated by integrity (UIPI) and, for the powerful
+  accessibility paths, by the UIAccess privilege and its signing
+  and location requirements. Malware abusing the same channels
+  is abusing intended capability at the same integrity level —
+  the finding is the code's presence, not the channel's
+  existence.
+- **Remote Desktop and session shadowing** operate at the
+  session layer, with their own consent and policy model; a
+  shadowed or remoted session's desktop is observable to the
+  operator by design, and the assessment item is the policy
+  (consent prompts, which accounts may shadow), not the
+  mechanism.
+
+### The one-sentence summary for reports
+
+Within a user's interactive desktop, the platform's position is
+that same-user, same-or-higher-integrity code is *not* confined
+from the user's other code; confinement begins at the desktop's
+edges (integrity, ACLs, the secure desktop) and at the session's
+edges (session 0 isolation, per-session namespaces). Findings
+written inside those edges must name an edge that was actually
+crossed.
+
+#### References for this section
+
+- Microsoft Learn — window stations and desktops
+  documentation: covering the object model, desktop ACLs,
+  the interactive window station and the secure desktop.
+- Microsoft Learn — Session 0 isolation documentation and
+  the service development guidance covering interactive
+  services and their prohibition.
+- Windows Internals (Microsoft Press) — the chapters covering
+  session space, the Windows subsystem's session components
+  and the window station/desktop structures.
+## Deep dive: device installation, the Driver Store and PnP security
+
+The kernel-architecture deep dive covers the Plug and Play
+manager's role in the executive map, and the I/O deep dive
+covers what happens once a driver is running. The installation
+path between them — how a device's driver is selected, staged
+and trusted, and how policy constrains which devices may be
+installed at all — is a security surface in its own right: it
+is the door through which BYOVD drivers and hostile USB devices
+both arrive. It has had no depth in this file until now.
+
+### The Driver Store: the staging area with its own trust rules
+
+| Property | Behaviour |
+|---|---|
+| What it is | The protected repository (`DriverStore\FileRepository`) into which driver packages are **staged** before any device uses them. A package in the store has been signature-validated at staging time and is available for PnP to select without further prompts |
+| Staging versus installation | Staging (for example by `pnputil /add-driver`) places the package in the store; installation binds a staged package to a device. The distinction matters because a pre-staged package installs silently when its device appears — pre-staging is pre-authorisation |
+| Selection | When a device is enumerated, PnP ranks candidate packages from the store and inbox drivers by the documented ranking criteria: signature status first (signed outranks unsigned), then feature score, then driver date and version. The ranking is why a newer but unsigned package does not displace a signed one |
+| Removal | Deleting a package from the store (`pnputil /delete-driver`) is the remediation for a staged-but-unwanted driver, and it is a separate act from uninstalling the device that currently uses it. BYOVD remediation that removes the device but leaves the package staged has left the door propped open |
+
+### Device installation restriction policies
+
+Group Policy's device installation restrictions are the
+estate's control over which devices may be installed, evaluated
+by hardware IDs, device setup classes, and device instance
+paths, in allow and deny forms:
+
+| Policy family | Use |
+|---|---|
+| Allow / prevent by setup class | Permit or block whole classes (for example, block the storage class to refuse USB mass storage while permitting input devices) |
+| Allow / prevent by hardware ID | Surgical control for named devices — the form used to permit one approved hardware security key model or to block a known-bad device |
+| Layered evaluation and precedence | Deny rules and allow rules compose under documented precedence, including the removable-device-specific policies and the "apply to matching devices already installed" option that decides whether a new policy reaches back to devices installed before it |
+| The administrator reality | These policies bind standard users absolutely and shape administrator behaviour through the same evaluation; per this file's standing criteria they are a management and standard-user control, and their real assessment value is the standard-user and kiosk/device-class story |
+
+The honest limits belong in the same section: device identity
+is what the device *reports*. Hardware IDs and classes are
+device-supplied strings, and a hostile device can report the
+identity of an approved one. Device installation policy is
+therefore a control over *classes of honest devices and casual
+attachment*, not an authentication of hardware — the same
+reason a permitted USB storage policy is never the control an
+estate relies on against a deliberately malicious peripheral,
+where port control and the DMA story from the hypervisor deep
+dive carry the weight.
+
+### The arrival path of a hostile driver, mapped to controls
+
+1. **Package introduction** — the package reaches the machine
+   (bundled installer, update channel, manual staging).
+   Controls: who may stage packages (an administrator-class
+   act), software inventory, WDAC policy on the installer.
+2. **Staging validation** — signature validation at the store
+   door. Controls: CI and the signing programmes from the CI
+   deep dive.
+3. **Device binding and load** — PnP selects and loads.
+   Controls: device installation restrictions, ELAM for the
+   boot-start subset, the vulnerable-driver blocklist at load.
+4. **Runtime behaviour** — the loaded driver's dispatch surface.
+   Controls: the I/O deep dive's review discipline, HVCI's
+   page rules, and the visibility family's callbacks.
+
+A BYOVD finding that names the stage it entered at, and the
+control that should have stopped it there, is actionable at
+exactly one desk. A finding that names only the driver is
+actionable at none.
+
+#### References for this section
+
+- Microsoft Learn — driver installation and Driver Store
+  documentation: covering package staging, PnP driver ranking,
+  and `pnputil` operations.
+- Microsoft Learn — device installation restriction policy
+  documentation (Group Policy reference): covering the allow/
+  deny policy families, evaluation precedence and the
+  apply-to-existing-devices option.
+- Windows Internals (Microsoft Press) — the Plug and Play
+  chapters covering device enumeration, driver selection and
+  the installation sequence.
+## Deep dive: audit policy and the Windows Event Log architecture
+
+Visibility in this file has meant callbacks and ETW. The third
+leg — the security audit log that investigations actually read
+months later — has been used throughout (event channels are
+cited as evidence in a dozen sections) without ever being
+explained. This deep dive covers how audit policy decides what
+is recorded, how the event log service stores and protects it,
+and the failure modes that decide whether the record exists
+when it is needed.
+
+### Audit policy: categories, subcategories and the force setting
+
+| Layer | Behaviour |
+|---|---|
+| Categories | The classic nine audit categories (account logon, logon/logoff, object access, policy change, privilege use, process tracking, system, and their peers) — the coarse, legacy granularity |
+| Subcategories | The advanced audit policy splits each category into subcategories (over fifty in current versions: "File System" and "Registry" under Object Access, "Special Logon" and "Other Logon/Logoff Events" under Logon/Logoff, "Removable Storage" as its own) that can be set independently for success and failure. Subcategories are the only granularity at which a modern baseline is expressible |
+| The override rule | When advanced audit policy is in force, it replaces the category settings — and the documented trap is the reverse: a legacy category policy applied by an older GPO can silently override subcategory intent unless the "force audit policy subcategory settings" option is set. Estates discover this when a baseline that exists in the GPO produces no events on the host |
+| Effective-state evidence | `auditpol /get` reports the effective per-subcategory state on the host, and `auditpol /list` / the policy backup forms provide the comparison set. As everywhere in this file, the effective state on the host outranks the policy document |
+
+### Object-access auditing: policy is only the first of three gates
+
+The most misunderstood audit family deserves its own table,
+because three independent conditions must all hold before a
+file or registry access produces an event:
+
+| Gate | What must be true |
+|---|---|
+| 1. Subcategory policy | The relevant object-access subcategory (File System, Registry, Removable Storage, and peers) must audit success and/or failure |
+| 2. The object's SACL | The specific object must carry a System ACL entry naming the principals and accesses to audit. No SACL entry, no event, however the policy is set — the platform does not audit every object by default, by deliberate design against log volume |
+| 3. The access must occur | And must match the SACL entry's principal and access mask |
+
+The SRM connection is exact: the same access check that the
+security deep dives describe evaluates the SACL alongside the
+DACL, and the audit is generated from that evaluation. A
+finding that "file access auditing is enabled" from gate 1
+alone, on an estate whose sensitive shares carry no SACLs, is
+the audit family's version of reporting a configured control
+as a running one.
+
+### The event log service and its channels
+
+| Element | Behaviour |
+|---|---|
+| Channel families | The classic logs (Security, System, Application, Setup) and the Applications and Services channels — the per-component operational channels this file cites throughout (CodeIntegrity Operational, AppLocker, PowerShell Operational, the WFP and BFE diagnostic channels, and hundreds more), each with its own ACL, retention and enablement state |
+| The Security channel's special status | Only LSASS (as the audit writer, through the security auditing path) may write security audit events — the design that keeps arbitrary processes from forging audit records. The channel's ACL additionally restricts who may read and clear it |
+| Log modes and sizing | Each channel has a maximum size and a retention behaviour (overwrite as needed, archive when full, or do not overwrite). "Do not overwrite" on a full Security log meets the crash-on-audit-failure policy below; "overwrite as needed" on an undersized log meets the retention finding that the record of an incident rotated away before collection |
+| Forwarding | Windows Event Forwarding (source-initiated or collector-initiated subscriptions over WinRM) moves events to a collector, which converts log retention from a per-host property into an estate property. The assessor records the subscription's channel and filter scope: forwarding that omits the operational channels cited in this file forwards the past, not the present |
+
+### CrashOnAuditFail and the audit-failure posture
+
+If the system is configured to halt when security audits
+cannot be logged (the `CrashOnAuditFail` setting, engaged by
+the corresponding security option), a full or failed audit path
+stops the machine rather than letting it run unaudited — the
+strongest possible statement that the record matters more than
+availability. Its states are graded carefully: the setting
+*armed* is a posture; the setting *tripped* leaves the machine
+in a restricted state where only administrators can log on
+until an administrator clears and resets it — a state that
+presents as an outage and is misdiagnosed as one by teams that
+do not know the mechanism. Both the deliberate denial-of-service
+angle (an attacker who can flood the audit path can trip it)
+and the recovery procedure belong in the design note of any
+estate that arms it.
+
+### Tamper and gap analysis, honestly bounded
+
+- **Administrators can clear logs and change audit policy.**
+  Per the standing criteria, that is not a boundary violation;
+  the controls that make it *visible* are forwarding (the copy
+  the local administrator cannot reach), the log-clear and
+  policy-change events themselves (which are audited events,
+  and whose absence in a forwarded stream is itself a signal),
+  and SACLs on the audit configuration.
+- **The realistic gap classes** are mundane and provable from
+  configuration: subcategories never enabled, SACLs never set,
+  channels disabled or undersized, forwarding filters that omit
+  the channels where modern detections live, and time skew that
+  makes correlation impossible. Each is a configuration finding
+  with a named owner — which is precisely why this surface,
+  unglamorous as it is, decides more real investigations than
+  any callback in this file.
+
+#### References for this section
+
+- Microsoft Learn — advanced audit policy documentation:
+  covering categories and subcategories, the force-subcategory
+  setting, and `auditpol` reference.
+- Microsoft Learn — Windows Event Log and event forwarding
+  documentation: covering channel architecture, log retention
+  modes, security-channel write restrictions and Windows Event
+  Forwarding subscriptions.
+- Microsoft Learn — security options documentation covering
+  the audit-failure (CrashOnAuditFail) behaviour and recovery.
+## Deep dive: protected processes — PP, PPL and the signer-level hierarchy
+
+LSA protection and the object-callback sections of this file
+use the protected-process machinery as a premise: LSASS runs
+"as PPL", antimalware services run protected, and handle
+stripping defends them. The machinery itself — what protection
+a process carries, who assigns it, and the signer hierarchy
+that decides which other processes may touch it — has only
+been summarised. This deep dive completes it.
+
+### Two axes: protection type and signer level
+
+A protected process is described by two values the kernel
+records in its process state (the protection field the process
+deep dive's EPROCESS survey points at):
+
+| Axis | Values | Meaning |
+|---|---|---|
+| Type | None; Protected Light (PPL); Protected (PP) | PP is the original, strongest form, reserved for the most sensitive system components (the system process's protected peers, the protected media path's core). PPL is the generalised form third-party and Microsoft security products use |
+| Signer | An ordering of signer classes: among them, from the hierarchy's working end, Authenticode (the lowest PPL signer class), Antimalware, Lsa, Windows, and WinTcb (the trusted-computing-base class at the top) | The signer records *who vouched for this binary* at the level the signature-level system from the CI deep dive assigns |
+
+### The access rule the pair produces
+
+Protection modifies the access check for process and thread
+objects, in the SRM evaluation this file describes, by one
+additional comparison: a process requesting access to a
+protected process is granted the powerful rights (memory read
+and write, handle duplication of the dangerous kind, thread
+creation and context manipulation) only if its own protection
+is at least equal in the combined ordering — informally, a PPL
+of a lower signer class cannot open a PPL of a higher class
+with those rights, and an unprotected process, however
+privileged its token, cannot open any protected process with
+them at all.
+
+That last clause is the mechanism's entire point, and it is
+worth stating in the file's boundary vocabulary: an
+administrator's unprotected process is *denied* access it would
+otherwise trivially hold. Protected processes are one of the
+few places Windows deliberately constrains the administrator
+inside the running OS — not as a servicing boundary (Microsoft
+does not service admin-to-PPL as a boundary crossing, because
+the administrator retains out-of-band paths such as loading a
+driver), but as a *friction and visibility* control: the
+remaining paths to the protected process's memory all require
+acts (driver loads, debuggers with their own gates, reboots
+into changed configurations) that are slower, rarer and
+auditable. Reports grade it in exactly those terms, and the
+BYOVD composition in the CI deep dive — kernel control stepping
+around PPL entirely — is the standing illustration of both its
+value and its ceiling.
+
+### Who gets to be protected: the eligibility gates
+
+| Gate | Requirement |
+|---|---|
+| Signing | The binary must carry a signature at the level its signer class demands: antimalware PPL requires the specialised antimalware signing (the ELAM-adjacent programme from the CI deep dive); LSA plug-ins and Lsa-class protection require their Microsoft signing; a merely Authenticode-signed binary qualifies only for the lowest class |
+| Image rules | Protected processes load only images that meet their protection's signing requirements — a PPL process cannot load an unsigned or under-signed DLL, which is the load-time half of the same rule and the reason plug-in compatibility is the recurring cost of enabling LSA protection |
+| Launch path | Protection is assigned at process creation by the kernel from the image's signing and the creator's request; a process cannot promote itself, and no API lets a running unprotected process become protected after the fact |
+| Debugging | Protected processes resist the standard debugging attach paths; the debugger story for a PPL component runs through its own signed tooling and the kernel-debugging path, which is an operational cost product teams must plan for rather than a defect |
+
+### The population an assessor inventories
+
+- **LSASS** under LSA protection: Lsa signer class, with the
+  plug-in signing consequences covered in the LSA section.
+- **Antimalware services**: Antimalware class, launched by
+  their ELAM-registered early driver ecosystem, which is what
+  entitles the service to its protection and binds the two
+  mechanisms together.
+- **The protected media and content path**: PP-class components
+  handling premium content decryption, the historical origin of
+  the whole mechanism — worth knowing because it explains the
+  design's strictness about image loading.
+- **System components at Windows and WinTcb classes**: the
+  platform's own most-sensitive processes, which even other
+  protected processes may not freely open.
+
+Evidence is read from the process's recorded protection in
+process-inspection tooling (which displays the protection type
+and signer for processes it can enumerate) and corroborated by
+the behavioural test the LSA section prescribes: an ordinary
+administrator-context attempt to open the process with memory
+access fails, and its failure is the control working, not an
+error to be explained away.
+
+#### References for this section
+
+- Microsoft Learn — protecting antimalware services and LSA
+  protection documentation: covering protected process light,
+  signer classes, eligibility and signing requirements, and
+  the image-loading rules for protected processes.
+- Windows Internals (Microsoft Press) — the security and
+  process chapters covering the protection field, the modified
+  access check for protected processes, and the protected
+  media path's origins of the mechanism.
+- Microsoft Learn — Early Launch Anti-Malware documentation:
+  covering the antimalware signing programme that entitles a
+  service to Antimalware-class protection.
+## Deep dive: provenance marking, SmartScreen and Smart App Control
+
+One trust input has been absent from this file: where a file
+*came from*. Code integrity asks who signed a file; the
+provenance system asks how it arrived, and two user-facing
+controls — SmartScreen and Smart App Control — plus Office's
+macro policy all consume that answer. Assessments of download
+and email-borne initial access cannot be written precisely
+without it.
+
+### Mark of the Web: the Zone.Identifier stream
+
+| Element | Behaviour |
+|---|---|
+| The mark | When a browser or other participating application saves a file from a network source, the Attachment Execution Services write an NTFS alternate data stream named `Zone.Identifier` to the file, recording the security zone it came from (the Internet zone for ordinary downloads) and, in richer cases, referrer and host URL data |
+| Who writes it | Participating applications through the attachment services API (`IAttachmentExecute`) — browsers, mail clients and download managers that adopt it. A file that arrives by a path that does not mark (some copy tools, some archive extractions of older provenance, direct writes by non-participating code) carries no mark, and the absence is itself the signal consumers key on |
+| Archives | Modern archive handling propagates the mark: when a marked archive is extracted with the shell's or current tools' participation, contained files inherit the mark. An extraction path that does not propagate is a provenance-laundering seam, and the estate's standard tooling decides whether that seam exists |
+| Zone mapping | The zone recorded follows the URL security zone model (Internet, Local Intranet, Trusted Sites, Local Machine, Restricted), which is why intranet file shares and internet downloads are treated differently by every consumer below |
+
+### SmartScreen: reputation consulted at first use
+
+Microsoft Defender SmartScreen evaluates files and sites
+against Microsoft's reputation service:
+
+| Check | Behaviour |
+|---|---|
+| Application reputation | When a user launches a downloaded executable carrying the mark, SmartScreen consults the file's reputation (hash and, where applicable, signing identity against known-good and known-bad data). Known-bad is blocked; unknown files on an enforcement-configured estate produce the prominent warning interstitial that the user must explicitly bypass |
+| Site / phishing reputation | Browsers (Edge natively; the network-protection integration extends related checks) evaluate URLs against phishing and malware site reputation |
+| Policy surface | SmartScreen is configurable per surface (apps and files, Edge, Store apps) by policy, including whether the user may bypass warnings at all. The bypass setting is the assessment line: a warning the user can click through is a speed bump whose value is measured in user behaviour, while a no-bypass configuration is an enforcement |
+
+### Protected View and macro policy: Office's consumption of the mark
+
+Office reads the same mark for its own decisions: documents
+from the Internet zone open in **Protected View** (a sandboxed,
+read-only mode using the AppContainer-era isolation story from
+the sandboxing sections), and VBA macros in marked files are
+blocked by default under the current macro policy for
+internet-sourced documents, with the unblock path being a
+deliberate per-file act (removing the mark through the file's
+properties or a trusted-location decision). The assessor records
+the macro policy state and the trusted locations list: a trusted
+location on a user-writable path silently exempts everything
+placed there from the entire provenance story.
+
+### Smart App Control: reputation as an always-on code policy
+
+Smart App Control (Windows 11) composes provenance, signing
+and reputation into a single consumer-facing control:
+
+| Aspect | Behaviour |
+|---|---|
+| Decision inputs | A file's signature state and the Intelligent Security Graph's reputation — the same cloud reputation service the WDAC deep dive describes as an optional WDAC input, here operating as the default consumer policy |
+| Modes | The feature runs first in an **evaluation mode**, observing whether its enforcement would disrupt the device's normal software, and only transitions to **enforcement** on devices where it judges itself compatible; it can also be off. Evaluation is observation, not enforcement — the file's standing audit-versus-enforced rule applies verbatim |
+| Enforcement effect | In enforcement, applications the service cannot verify as known-good are blocked from running, without the per-file prompt model of SmartScreen |
+| Interaction with WDAC | Smart App Control and estate WDAC are alternative governors for the same decision on a consumer device; an estate-managed device belongs under the estate's WDAC policy, and the presence of Smart App Control in an unmanaged state on a managed estate is a configuration observation, not a control |
+
+### Grading provenance-based controls, in one place
+
+- They govern **arrival and first use**, not behaviour after
+  execution. A file that passed (or bypassed) the provenance
+  gate is thereafter ordinary code, judged by the other layers
+  of this file.
+- Their strength is a product of three recorded facts: the mark
+  is written and propagated by the estate's actual arrival
+  paths; the consuming policy is in enforcement with its bypass
+  posture stated; and the deliberate unmarking paths (trusted
+  locations, per-file unblock, zone policy that reclassifies
+  hostile sources as intranet) are inventoried. A finding that
+  omits any of the three has not located the control it grades.
+
+#### References for this section
+
+- Microsoft Learn — Attachment Execution Services and security
+  zones documentation: covering the `Zone.Identifier` mark,
+  `IAttachmentExecute`, and zone policy.
+- Microsoft Learn — Microsoft Defender SmartScreen and Smart
+  App Control documentation: covering reputation evaluation,
+  policy configuration, evaluation versus enforcement modes,
+  and the Intelligent Security Graph's role.
+- Microsoft Learn — Office Protected View and macro blocking
+  documentation: covering Mark of the Web consumption for
+  documents and the internet-macro policy.
+### Worked reading: one downloaded installer through every gate
+
+A single ordinary event — a user downloads and runs an
+installer — passes, in order, through nearly every mechanism
+in the new deep dives, which is why it makes a good closing
+exercise for this file. Each step names the mechanism, the
+question it answers, and the artefact that proves its answer.
+
+1. **Arrival and marking.** The browser saves the file and the
+   attachment services write the `Zone.Identifier` mark
+   (provenance deep dive). Artefact: the stream's presence and
+   zone value on the file.
+2. **First launch.** SmartScreen consults reputation for the
+   marked file; on a Smart App Control device in enforcement,
+   the signature-plus-reputation decision is made instead
+   (provenance deep dive). Artefact: the SmartScreen / Smart
+   App Control event record and the policy's bypass setting.
+3. **Image load.** The loader maps the image; user-mode code
+   integrity under any deployed WDAC policy evaluates it, and
+   its embedded or catalog signature is validated (loader and
+   CI deep dives). Artefact: the CodeIntegrity log's silence —
+   or its block event, citing the policy ID (WDAC deep dive).
+4. **Process creation.** Callbacks fire, the process's
+   mitigation policy is applied from its binary and the
+   effective Exploit Protection settings, and ACG/CIG apply if
+   configured (visibility and mitigation deep dives).
+   Artefact: the effective per-process mitigation reading.
+5. **Content execution.** If the installer hosts scripts, each
+   script block passes AMSI at the point of execution (AMSI
+   deep dive). Artefact: the provider's scan record and the
+   script block log.
+6. **Driver offer.** If the package stages a driver, the
+   package is signature-validated into the Driver Store, and
+   at load the blocklist and CI gates apply (device
+   installation and CI deep dives). Artefact: the driver store
+   inventory and the CodeIntegrity record.
+7. **Network egress.** The installer's first connection is
+   classified at the ALE layers with its process identity,
+   under the composed WFP filter state (filtering-platform
+   deep dive). Artefact: the effective WFP state export.
+8. **Persistence of the record.** Every step above wrote to
+   channels whose audit policy, sizing and forwarding decide
+   whether the story can be reconstructed later (audit deep
+   dive). Artefact: the forwarded event set, complete or
+   visibly gapped.
+
+The exercise's lesson is the file's thesis stated once more:
+no single step in that list is "the security". The grade of
+the host is the composition — and every step's artefact exists
+independently, so a composition claim can always be checked
+one gate at a time.
+
+### Assessment checklist for the provenance surface
+
+- [ ] Marking verified on the estate's real arrival paths
+  (browser, mail client, archive extraction), not assumed.
+- [ ] SmartScreen policy recorded per surface, with the user
+  bypass posture stated.
+- [ ] Smart App Control mode recorded as evaluation,
+  enforcement or off, per device class.
+- [ ] Office Protected View and internet-macro policy recorded,
+  with every trusted location inventoried and its writability
+  checked.
+- [ ] Zone policy reviewed for any reclassification of external
+  sources into intranet or trusted zones.
+
 ## Sources & references
 
 All mechanism descriptions, boundary definitions and servicing positions in this file should be checked against the primary Microsoft documentation families below before they are quoted in a client report. Product documentation is the authority for what a mechanism is designed to do; the host's measured state is the authority for what it is doing.
@@ -13069,6 +15970,17 @@ All mechanism descriptions, boundary definitions and servicing positions in this
 - Microsoft Learn — Event Tracing for Windows and kernel-mode ETW documentation: covering providers, sessions, consumers and the Threat-Intelligence provider's documented behaviour.
 - Public ALPC research by James Forshaw (Google Project Zero): the reference body for ALPC port mechanics and the historical local-privilege-escalation classes discussed in the IPC deep dive.
 - Public kernel pool allocator research by Andrea Allievi: covering the segment-heap-based kernel pool allocator and the header-encoding mitigations described in the pool deep dive.
+
+- Microsoft Learn — Hyper-V architecture, the Hypervisor Top-Level Functional Specification (TLFS), Kernel DMA Protection, and VBS enclaves documentation: the families behind the hypervisor, virtual trust level, secure kernel and isolated user mode deep dive.
+- Microsoft Learn — Windows Hello, Windows Hello for Business and Enhanced Sign-in Security documentation families, together with the W3C Web Authentication (WebAuthn) specification and the FIDO Alliance CTAP2 specification: covering the key-based credential model, the key trust / certificate trust / cloud Kerberos trust deployment models, and the FIDO2 and passkey ceremony rules.
+- Microsoft Learn — Exploit Protection, Arbitrary Code Guard, Code Integrity Guard and Control-flow Enforcement Technology documentation, together with Microsoft's published engineering material on eXtended Flow Guard and EH Continuation metadata: covering the dynamic-code and image-load guards and the control-flow family's working depth.
+- Microsoft Learn — Code Integrity, driver signing, Early Launch Anti-Malware and Microsoft Vulnerable Driver Blocklist documentation families, including the Windows Hardware Dev Center (WHQL and attestation signing) and CiTool references: covering signature levels, catalog signing, ELAM classification and blocklist enforcement.
+- Windows Internals (Microsoft Press) — the system startup and shutdown chapters, and the Trusted Computing Group TPM 2.0 Library Specification and PC Client firmware profile specifications: covering the boot and startup chain, Secure Launch / DRTM measurement, PCR assignment and the TPM hierarchy and policy model.
+- Microsoft Learn — Windows Filtering Platform, Windows Defender Firewall with Advanced Security and IPsec documentation families: covering the Base Filtering Engine, layers, sublayers and weights, ALE classification, callout drivers, and effective-state export with `netsh wfp`.
+- Microsoft Learn — Antimalware Scan Interface (AMSI) and PowerShell security documentation: covering the AMSI API and provider model, per-host scan integration, script block logging and Constrained Language Mode.
+- Microsoft Learn — Windows Containers, Host Compute Service and Windows Sandbox documentation: covering server silos, process versus Hyper-V isolation, and the sandbox configuration surface.
+- Microsoft Learn — Windows authentication, credential providers, Entra ID device identity and Primary Refresh Token documentation: covering the authentication packages including CloudAP, password filters, and the secure desktop logon sequence.
+- Microsoft Learn — Windows Driver Kit synchronisation documentation (spin locks, mutexes, ERESOURCE, push locks and dispatcher objects), Component-Based Servicing / DISM / Windows Resource Protection documentation, WDAC policy documentation in depth (base and supplemental policies, signed policies, Managed Installer, UMCI), device installation restriction policy documentation, protected process light documentation, and the advanced audit policy and Windows Event Log / event forwarding documentation: the families behind the synchronisation, servicing, WDAC-internals, device-installation, protected-process and audit deep dives.
 
 Reference discipline:
 
