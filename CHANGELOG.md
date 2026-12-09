@@ -7,6 +7,73 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.9] — 2026-12-09
+
+### Added — the Library: a human wing, grown as a tree
+
+The repository gains its second half. **`Library/`** is the teacher
+and library for human readers — the same knowledge as `Skills/`,
+written for people instead of agents: plain language first, every
+term explained at first use, depth reached rung by rung and never
+diluted. It is organised as a **tree**: a trunk of foundations,
+branches mirroring the 36 skill categories, twigs and sub-twigs
+nested as deep as each subject genuinely goes, and chapters as
+leaves that always link back up. Every leaf is **bilingual** — an
+English chapter and a full Indonesian rendering side by side
+(`chapter.md` / `chapter.id.md`), same structure, same depth, same
+code; neither version is the lesser one.
+
+This wave grows the trunk and the first branches: **54 files,
+16,272 lines**, all of it complete chapters — the plan for the rest
+of the tree is enumerated on the Library's front door, and no
+placeholder files exist anywhere in it.
+
+Trunk (each with its Indonesian twin):
+
+- **00 · About This Library** (550 lines) — what this repository
+  is, how its two halves interlock, how the catalogue, router,
+  validator and CI fit together, the hat spectrum, and the tree
+  doctrine itself.
+- **01 · How the Web Works** (550) — one request followed end to
+  end: browser, DNS, HTTP, TLS, proxies, application, database —
+  and where the attack surface lives at each hop.
+- **02 · Networks, Systems, and Identity** (550) — the three
+  layers everything else stands on, and how they compose.
+- **03 · How Security Work Is Framed** (800) — authorization,
+  scope, evidence, findings, reporting, disclosure: the framing
+  every technique in this repository answers to.
+
+First leaves on the branches (each with its Indonesian twin):
+
+- **Glossary** (concepts, 559) — 124 terms defined for humans.
+- **SQL Injection, Step by Step** (web/injection, 720) and
+  **JWTs, Step by Step** (auth/tokens-and-sessions, 504) —
+  guided walkthroughs resting on the two flagship skills.
+- **Walking Through a Reconnaissance Workflow** (recon/osint,
+  725) and **Walking Through SOC Alert Triage**
+  (security-operations/alert-triage, 746).
+- **Reading a Binary** (reverse-engineering/first-steps, 500),
+  **Radio Basics, Explained** (wireless, 518), and **What a Crash
+  Really Is** (exploit-dev/memory-corruption, 501) — companion
+  explainers for the three deepest shelves.
+- Branch and twig indexes for every grown branch, each in both
+  languages, linking up to the trunk and down to the leaves.
+
+Also in this wave:
+
+- **LEARNING-PATH.md** is now the track table of contents: five
+  per-track routes (offensive, defensive, purple,
+  reverse-engineering, concepts-first) that alternate Library
+  chapters with the skill blocks they unlock — plus a full
+  Indonesian twin, **LEARNING-PATH.id.md**.
+- The main README gains a visible pointer to the Library as the
+  human entrance (README.id.md likewise).
+
+Skills census unchanged: **155 skills, 36 categories, 197,091
+total lines.** Validator: 155/155. The Library is guarded by its
+pairing rule — 27 English files, 27 Indonesian twins, zero
+unpaired — verified mechanically for this release.
+
 ## [1.0.8] — 2026-12-09
 
 ### Added — the leftovers wave: last census topics and shallow partials closed

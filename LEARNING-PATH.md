@@ -8,6 +8,22 @@ Ordered study routes for human readers. Each block runs **start here -> next -> 
 
 You do not need to read blocks in order — pick the block that matches your goal — but inside a block, follow the route top to bottom. Every skill is self-contained; the route exists so concepts land in the order they build on each other.
 
+## Start in the Library (the human wing)
+
+The skills below are operator references. If you are a human reader — especially a new one — start in **[Library/](Library/README.md)**, the wing of this repository written as a teacher: plain language first, every term explained, the same ground reached gradually. Every Library chapter exists as an English + Indonesian pair (`chapter.md` / `chapter.id.md`); Indonesian readers follow the same routes using the `.id.md` leaves (and [LEARNING-PATH.id.md](LEARNING-PATH.id.md) mirrors this page in Indonesian).
+
+The five tracks below alternate Library chapters with the blocks they unlock. Climb the trunk first, whichever track you choose:
+
+**Trunk (every track starts here):** [00 · About This Library](Library/00-about-this-library.md) -> [01 · How the Web Works](Library/01-foundations-how-the-web-works.md) -> [02 · Networks, Systems, and Identity](Library/02-foundations-networks-systems-and-identity.md) -> [03 · How Security Work Is Framed](Library/03-foundations-how-security-work-is-framed.md) — with the [Glossary](Library/concepts/glossary.md) open beside you.
+
+- **Offensive track:** trunk -> [SQL Injection, Step by Step](Library/web/injection/sql-injection-walkthrough.md) -> [JWTs, Step by Step](Library/auth/tokens-and-sessions/jwt-walkthrough.md) -> [Walking Through a Reconnaissance Workflow](Library/recon/osint/recon-workflow-walkthrough.md) -> then Blocks 1, 2 and 5 below.
+- **Defensive track:** trunk -> [Walking Through SOC Alert Triage](Library/security-operations/alert-triage/soc-alert-triage-walkthrough.md) -> then Block 10 below (operations, forensics, threat, audit, reporting).
+- **Purple track:** trunk -> the offensive and defensive tracks' chapters -> then Block 11 below.
+- **Reverse-engineering track:** trunk -> [Reading a Binary](Library/reverse-engineering/first-steps/reading-a-binary.md) -> then Block 9 below.
+- **Concepts-first detour (any track):** [Radio Basics, Explained](Library/wireless/radio-basics-explained.md) before Block 3; [What a Crash Really Is](Library/exploit-dev/memory-corruption/what-a-crash-really-is.md) before Block 6.
+
+The Library's own front door — [Library/README.md](Library/README.md) — draws the whole tree and names every chapter still to be grown; as new leaves land, they are woven into these tracks.
+
 ## Block 1 — Web, API & identity
 
 Start: `offensive-sqli` (Foundations) -> `offensive-xss` (Operator) -> `offensive-ssrf` (Operator) -> `offensive-idor` (Foundations) -> `offensive-business-logic` (Operator)

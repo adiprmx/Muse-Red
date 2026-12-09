@@ -16,6 +16,7 @@
 [![Quickstart](https://img.shields.io/badge/QUICKSTART-0f766e?style=flat-square)](#quickstart)
 [![Categories](https://img.shields.io/badge/CATEGORIES-0f766e?style=flat-square)](#categories)
 [![Learning Path](https://img.shields.io/badge/LEARNING_PATH-0f766e?style=flat-square)](LEARNING-PATH.md)
+[![Library](https://img.shields.io/badge/LIBRARY-FOR_HUMANS-0f766e?style=flat-square)](Library/README.md)
 [![Testing](https://img.shields.io/badge/TESTING-0f766e?style=flat-square)](TESTING.md)
 [![Contributing](https://img.shields.io/badge/CONTRIBUTING-0f766e?style=flat-square)](CONTRIBUTING.md)
 [![Bahasa Indonesia](https://img.shields.io/badge/README-BAHASA_INDONESIA-0f766e?style=flat-square)](README.id.md)
@@ -65,7 +66,7 @@ The Muse-native pack that existed before this one ships 31 skills. **This ships 
 
 1. **Muse (Meta's personal AI agent): the primary audience.** Install paths, trigger descriptions, and tooling references are written for Muse first. The root `SKILL.md` is a Muse entrypoint and router.
 2. **Other AI agents.** Every skill is portable plain Markdown with standard `name`/`description` frontmatter (the open Agent Skills format) and zero Muse-proprietary syntax. Point any agent at the root `SKILL.md` index; it opens the one specialist file the task needs. Tooling sections name the capability first and example tools second, so any agent can map them to its own hands.
-3. **Real humans.** Copy it and learn from it; that is what it is for. [LEARNING-PATH.md](LEARNING-PATH.md) orders all 36 categories into start-here, next, advanced routes with an honest difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources list that doubles as further reading.
+3. **Real humans.** Copy it and learn from it; that is what it is for. The human entrance is **[the Library](Library/README.md)**: a whole wing of the repo written as a teacher — plain language first, every term explained, chapters from absolute zero to full professional depth, every chapter in English and Indonesian. [LEARNING-PATH.md](LEARNING-PATH.md) then orders all 36 categories into start-here, next, advanced routes with an honest difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources list that doubles as further reading.
 
 ## Black hat surface. White hat hands. Gray hat honesty.
 
