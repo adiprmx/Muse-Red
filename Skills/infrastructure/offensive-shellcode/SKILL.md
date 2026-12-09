@@ -1129,9 +1129,12 @@ Windows shape (MSVC or MinGW), reduced to the essential calls:
 
 ```c
 #include <windows.h>
+#include <string.h>
 #include <stdio.h>
 
-unsigned char payload[] = { /* frozen, hashed test bytes */ };
+/* The frozen marker payload from the walkthrough below:
+   push 0x2A; pop rax; ret (returns 42, then control comes back) */
+unsigned char payload[] = { 0x6A, 0x2A, 0x58, 0xC3 };
 
 int main(void) {
     void *mem = VirtualAlloc(NULL, sizeof(payload),
@@ -1152,7 +1155,9 @@ Linux shape:
 #include <string.h>
 #include <stdio.h>
 
-unsigned char payload[] = { /* frozen, hashed test bytes */ };
+/* The frozen marker payload from the walkthrough below:
+   push 0x2A; pop rax; ret (returns 42, then control comes back) */
+unsigned char payload[] = { 0x6A, 0x2A, 0x58, 0xC3 };
 
 int main(void) {
     void *mem = mmap(NULL, sizeof(payload),
