@@ -6,7 +6,7 @@ description: Reverse engineer browser JavaScript for signing, crypto parameters,
 Trace browser JavaScript from network request back to the exact code that built its signed and encrypted parameters.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts: the analyst is expected to read modern
 JavaScript (including async code, modules, and bundler output), use browser
@@ -31,7 +31,7 @@ The difficulty is not access but scale and deliberate obscurity.
 Bundles run to hundreds of thousands of lines, names are mangled,
 control flow is flattened, and the interesting function is rarely labelled.
 This skill provides a disciplined route through that noise.
-Observe first: find the request, then its initiator, then the code.
+> **The principle:** Observe first: find the request, then its initiator, then the code.
 Sample at runtime rather than guessing from static text.
 Hook narrowly, capture real inputs and outputs, and only then rebuild.
 Rebuilding means reproducing the parameter generation locally,
@@ -67,8 +67,8 @@ Do not use this skill as the primary route when:
 In those cases capture what the browser proves, then hand over.
 
 ## Authorization & scope
-Authorization gate: before any active step, record the target,
-the scope, and the permission relied upon, in writing.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission relied upon, in writing.
 Active steps include interacting with a live site beyond normal
 browsing, replaying signed requests, bypassing a challenge,
 running extracted code against a production service,
@@ -95,6 +95,12 @@ Never use a recovered signing method to act against a service
 outside the recorded scope.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake and scoping"] --> B["2 · Observe the network surface"] --> C["3 · Trace to the initiator"] --> D["4 · Runtime sampling"] --> E["5 · Static recovery"] --> F["6 · Local rebuild"] --> G["7 · Deep analysis, when required"] --> H["8 · Reporting and closure"]
+```
+
 ### Phase 1 - Intake and scoping
 1. Record authorization fields from the section above.
 2. Identify the exact request, page or flow under question.
@@ -771,7 +777,8 @@ Human-learning layer for this skill:
   builds the fragility documentation habit this skill requires.
 
 ## Tooling
-Use browser-native tooling first; it sees the code exactly as served.
+> [!TIP]
+> Use browser-native tooling first; it sees the code exactly as served.
 | Task | Tool class | Notes |
 |---|---|---|
 | Observation | Browser DevTools | Network, Sources, Console, Application |

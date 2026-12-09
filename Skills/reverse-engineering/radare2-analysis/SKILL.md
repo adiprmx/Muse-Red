@@ -6,7 +6,7 @@ description: Analyse, patch and debug binaries with the radare2 CLI and its comp
 Drive a complete reverse engineering session from the command line: fast triage, incremental analysis, precise patching and scripted repetition, all in a tool that runs anywhere and costs nothing.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 radare2, usually invoked as r2, is a modular reverse engineering
 framework built around a fast interactive command shell. Where a
@@ -114,8 +114,8 @@ disassembly, function listing, string or import inspection, patching,
 or diffing of a native binary.
 
 ## Authorization & scope
-No active step is taken until the authorization gate is cleared and
-written down. Record, before running any command against the target:
+> [!CAUTION]
+> **Authorization gate.** No active step is taken until the authorization gate is cleared and written down. Record, before running any command against the target:
 
 - Target: exact file name, cryptographic hash, size, and source.
 - Scope: which binaries, functions, addresses, patches, or debugging

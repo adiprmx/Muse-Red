@@ -9,11 +9,14 @@ Audit low-power mesh networks - Zigbee, Z-Wave, Thread, and raw IEEE
 replay protection, using lab or owned devices only.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Mesh protocols trade cryptographic strength for battery life, cheap
-silicon, and painless commissioning. That trade is where the findings
-live. A Zigbee bulb, a Z-Wave lock, and a Thread sensor may all claim
+silicon, and painless commissioning.
+
+> **The principle:** That trade is where the findings live.
+
+A Zigbee bulb, a Z-Wave lock, and a Thread sensor may all claim
 "128-bit AES encryption" on the box while differing completely in how
 keys are generated, transported, rotated, and revoked - and it is the
 key lifecycle, not the cipher, that usually breaks.
@@ -91,10 +94,8 @@ Do not use this skill for:
 
 ## Authorization & scope
 
-Record the target, scope, and permission **before any active step**,
-including before the first transmit of any kind. Passive reception is
-the default starting posture and, in many jurisdictions, the only
-posture allowed without further checks.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission **before any active step**, including before the first transmit of any kind. Passive reception is the default starting posture and, in many jurisdictions, the only posture allowed without further checks.
 
 Write down, at minimum:
 
@@ -312,9 +313,8 @@ that reports trouble are good outcomes and should be written as such.
 
 ## Tooling
 
-Use tooling by role. Learn the concepts and keep versions pinned in
-the engagement notes; do not hard-code local machine paths into a
-report.
+> [!TIP]
+> Use tooling by role. Learn the concepts and keep versions pinned in the engagement notes; do not hard-code local machine paths into a report.
 
 | Role | Tooling concepts | Notes |
 |---|---|---|

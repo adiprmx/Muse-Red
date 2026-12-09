@@ -28,7 +28,7 @@ Understand an unknown binary from first contact to a verified behaviour model, w
 - The goal is understanding first; any further action inherits the quality of that understanding.
 
 
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts. This is the orientation file for all reverse engineering work, so it assumes only: comfort reading hexadecimal and two's-complement arithmetic, a working mental model of CPU registers, the stack, and the heap, basic C (pointers, structs, function calls) because most native targets are usefully modelled as C, and the discipline to keep the original artefact untouched. Core concepts used throughout: an artefact's format (ELF, PE, Mach-O, or a raw firmware image) tells the loader - and the analyst - the architecture, word size, endianness, and entry point; disassembly recovers instructions, decompilation proposes a high-level hypothesis about those instructions, and neither is ground truth until checked against the other or against a run; static analysis sees every path but no runtime values, dynamic analysis sees real values but only on paths actually executed, so a verified behaviour model always needs both; entropy is a measurement of byte randomness that suggests packing or encryption but never proves it; and symbolic execution explores paths with variables instead of concrete inputs, which is powerful inside bounded validators and unreliable as a whole-program method. Analysts who cannot yet explain calling conventions, the difference between the stack and the heap, or why comparison direction matters should build those on small crackmes first - this file's workflow is designed to be practised at that scale before it is used on large targets.
 
@@ -80,7 +80,8 @@ Work top to bottom; each answer routes the next action and is recorded in the ca
 - When in doubt, run triage; triage output usually makes the correct next skill obvious.
 
 ## Authorization & scope
-- Authorization gate: before any active step, record the target, the scope, and the permission relied on.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission relied on.
 - Target means the exact artefact: file name, hash, source, and version where known.
 - Scope means what may be done: static only, dynamic in a sandbox, network-isolated, or network-observed.
 - Permission means who authorised the work and on what basis.
@@ -99,6 +100,12 @@ Work top to bottom; each answer routes the next action and is recorded in the ca
 - The authorization record is part of the deliverable; keep it with the case notes from start to finish.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and preservation"] --> B["2 · Triage and identification"] --> C["3 · Surface mapping"] --> D["4 · Static deep dive"] --> E["5 · Dynamic observation"] --> F["6 · Targeted automation"] --> G["7 · Anti-analysis handling"] --> H["8 · Synthesis and behaviour model"] --> I["9 · Verification"] --> J["10 · Reporting and handover"]
+```
+
 1. Phase 1 - Intake and preservation.
    - Copy the artefact into a working directory; never analyse the only copy in place.
    - Compute cryptographic hashes (SHA-256 preferred) and record file size and timestamps.

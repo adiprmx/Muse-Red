@@ -6,11 +6,13 @@ description: Authorized WPA2-PSK assessment covering handshake capture, PMKID ex
 Systematic, authorized testing of WPA2-Personal networks through handshake and PMKID capture and offline passphrase recovery.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 WPA2-Personal, defined in IEEE 802.11i and commonly deployed as
 WPA2-PSK with CCMP/AES or legacy TKIP, remains the dominant model
 for homes, small offices, guest networks, and isolated lab segments.
-Its security collapses to a single shared secret: the pre-shared key.
+
+> **The principle:** Its security collapses to a single shared secret: the pre-shared key.
+
 Every client that knows the passphrase can derive the same Pairwise
 Master Key, and any observer who captures the right frames can test
 passphrase guesses entirely offline, without further interaction
@@ -88,10 +90,8 @@ Do not use this skill when:
   risk-assessed and scheduled.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step.
-Passive listening, active probing, deauthentication, PMKID
-solicitation, and association attempts have different legal and
-operational footprints. Treat each as separately authorized.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Passive listening, active probing, deauthentication, PMKID solicitation, and association attempts have different legal and operational footprints. Treat each as separately authorized.
 
 Before touching a radio, record in the engagement log:
 
@@ -136,8 +136,14 @@ Authorization rules:
    opportunistically across scope boundaries.
 
 ## Workflow
-Follow the phases in order. Do not skip validation steps; most
-failed assessments fail on capture hygiene, not cracking power.
+
+```mermaid
+flowchart LR
+    A["1 · Preparation and adapter validation"] --> B["2 · Passive discovery and target confirmation"] --> C["3 · Capture strategy selection"] --> D["4 · Handshake capture"] --> E["5 · PMKID extraction"] --> F["6 · Conversion and validation"] --> G["7 · Offline cracking"] --> H["8 · Analysis, reporting, and clean-up"]
+```
+
+> [!WARNING]
+> Follow the phases in order. Do not skip validation steps; most failed assessments fail on capture hygiene, not cracking power.
 
 ### Phase 1 - Preparation and adapter validation
 1. Confirm the wireless adapter supports monitor mode and, if
@@ -331,10 +337,8 @@ everywhere it was reused, a human pattern needs a generator.
 | WPA2/WPA3 transition, WPA2 leg | WPA2 handshake still capturable for WPA2 clients; see WPA3 assessment for the SAE leg |
 
 ## Tooling
-Tooling is described by role and concept. Use maintained,
-distribution-packaged or vendor-supplied builds, record exact
-versions in the evidence log, and validate the whole chain on a
-lab AP before site work. Never rely on an untested pipeline.
+> [!TIP]
+> Tooling is described by role and concept. Use maintained, distribution-packaged or vendor-supplied builds, record exact versions in the evidence log, and validate the whole chain on a lab AP before site work. Never rely on an untested pipeline.
 
 ### Roles
 

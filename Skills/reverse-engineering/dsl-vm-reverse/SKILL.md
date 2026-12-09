@@ -6,7 +6,7 @@ description: Reverse engineer custom DSL and bytecode virtual machines in JavaSc
 Recover the hidden program inside a custom interpreter: rebuild its instruction set from the handlers, then read its bytecode as a program again.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 A virtualized program ships two artefacts together.
 The first is an interpreter written in a host language the analyst can read.
 The second is bytecode: a flat stream of numbers whose meaning exists only in that interpreter.
@@ -77,7 +77,8 @@ In native code it is a loop over a byte buffer with a handler table of addresses
 The method in this skill is deliberately shared: find the dispatcher,
 rebuild the opcode map for this build only, recover the bytecode,
 reconstruct control flow, lift or translate, then prove equivalence by testing.
-Nothing about an opcode map transfers between builds unless proven on the new build.
+
+> **The principle:** Nothing about an opcode map transfers between builds unless proven on the new build.
 
 Scope boundaries for this skill:
 - Standard WebAssembly with the binary magic bytes 00 61 73 6D is not a custom DSL VM.
@@ -115,8 +116,8 @@ opcode dispatcher, devirtualization, virtualized function, DSL engine,
 risk-control engine, sensor script VM, and handler table.
 
 ## Authorization & scope
-Authorization gate: before any active step, record the target,
-the scope, and the permission relied upon, in writing.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission relied upon, in writing.
 Active steps include executing a protected sample, instrumenting a live page,
 replaying a token the VM produces, running extracted bytecode against a service,
 and automating interaction with a risk-control system.
@@ -646,7 +647,8 @@ Classification discipline:
 - Re-run classification after any unpacking step; the inner artefact may classify differently.
 
 ## Tooling
-Use the least exotic tool that can produce the next piece of evidence.
+> [!TIP]
+> Use the least exotic tool that can produce the next piece of evidence.
 | Task | Tool class | Notes |
 |---|---|---|
 | Hashing and triage | Terminal utilities and file inspection | Record hashes before any execution |

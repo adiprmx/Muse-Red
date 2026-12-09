@@ -18,8 +18,7 @@ This skill covers the full managed workflow from first identification
 through decompilation, deobfuscation, dynamic observation and patching.
 It treats the C# view as a convenience for browsing only.
 Ground truth always lives in IL and in observed runtime behaviour.
-A finding is not finished until it has been checked in IL,
-reproduced where possible, and recorded with evidence.
+> **The principle:** A finding is not finished until it has been checked in IL, reproduced where possible, and recorded with evidence.
 The skill also covers the cases that look managed but are not,
 including NativeAOT output and IL2CPP-based Unity builds,
 so effort is not wasted in the wrong tool.
@@ -27,7 +26,7 @@ Sharp-style offensive tooling, loaders, stealers and legitimate
 commercial applications all share the same underlying format.
 The techniques below apply to each, with triage questions
 that separate capability, configuration and intent.
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 Prerequisites and core concepts the analyst must already hold:
 - PE format literacy: sections, RVA to file-offset mapping, imports,
   and the difference between the native entry point and the CLR header.
@@ -54,14 +53,8 @@ Core concepts that recur through every phase:
   before most type constructors; protectors live there.
 - Decompiler as hypothesis: the C# view is a reconstruction.
   IL, metadata and runtime observation are the evidence.
-Outdated-assumption warning: material written for .NET Framework
-only (AppDomain-only loading, GAC-centric resolution, caspol and
-Code Access Security enforcement, BinaryFormatter ubiquity) does
-not transfer unchanged to .NET Core and .NET 5 and later, where
-AssemblyLoadContext replaces AppDomain as the isolation unit,
-there is no GAC for application assemblies, and CAS is not an
-enforcement boundary. Flag Framework-only guidance as outdated
-whenever the target is a Core-era binary, and vice versa.
+> [!WARNING]
+> Outdated-assumption warning: material written for .NET Framework only (AppDomain-only loading, GAC-centric resolution, caspol and Code Access Security enforcement, BinaryFormatter ubiquity) does not transfer unchanged to .NET Core and .NET 5 and later, where AssemblyLoadContext replaces AppDomain as the isolation unit, there is no GAC for application assemblies, and CAS is not an enforcement boundary. Flag Framework-only guidance as outdated whenever the target is a Core-era binary, and vice versa.
 Work proceeds in a fixed order: identify, detect protection,
 clean, analyse statically, observe dynamically, then patch only
 when patching is the stated goal.
@@ -90,8 +83,8 @@ In those cases start with general native reverse engineering
 and return here only for any managed companion assemblies.
 
 ## Authorization & scope
-Authorization gate: before any active step, record the target,
-the scope, and the permission relied upon, in writing.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission relied upon, in writing.
 Active steps include running the sample, debugging it,
 patching it, extracting keys or configurations for reuse,
 and contacting any network endpoint the sample references.
@@ -119,6 +112,12 @@ unless that service and that action are inside the recorded scope.
 Never widen scope because the binary references a new target.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake and hashing"] --> B["2 · Managed identification"] --> C["3 · Protection detection"] --> D["4 · Deobfuscation and cleaning"] --> E["5 · Static analysis"] --> F["6 · Dynamic observation"] --> G["7 · Patching, when authorised"] --> H["8 · Reporting and closure"]
+```
+
 ### Phase 1 - Intake and hashing
 1. Record authorization fields from the section above.
 2. Hash the sample with SHA-256 and record file size.
@@ -837,7 +836,8 @@ Analyst rules for adversary material:
 
 
 ## Tooling
-Use the tool that matches the phase; do not force one tool through all phases.
+> [!TIP]
+> Use the tool that matches the phase; do not force one tool through all phases.
 | Task | Tool class | Notes |
 |---|---|---|
 | Identification | PE and metadata inspector | Confirms CLR before decompiling |

@@ -6,7 +6,7 @@ description: Reverse engineer Android APK packages end to end: unpacking, jadx d
 Take an Android package from sealed artefact to understood, testable behaviour across its Java, resource, and native layers.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts: the analyst is expected to read Java or Kotlin at
 source level, read smali without a decompiler for short methods, and reason about
@@ -54,7 +54,8 @@ emulator, a test signing key, and test accounts created for the engagement.
 - If the app is a thin web wrapper, the interesting surface may be its web content rather than its DEX code.
 
 ## Authorization & scope
-- Authorization gate: before any active step, record the target, the scope, and the permission relied on.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission relied on.
 - Target means the exact APK: package name, version, SHA-256 hash, and source.
 - Scope means what may be done: static only, dynamic on a test device, patching, or repackaging.
 - Permission means who authorised the work and on what basis.
@@ -72,6 +73,12 @@ emulator, a test signing key, and test accounts created for the engagement.
 - The authorization record travels with the case notes and is summarised in the final report.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and preservation"] --> B["2 · Structure triage"] --> C["3 · Manifest review"] --> D["4 · Decompilation and Java-layer reading"] --> E["5 · Resource and configuration review"] --> F["6 · Smali confirmation and patching"] --> G["7 · Dynamic hooking"] --> H["8 · Pinning and transport analysis"] --> I["9 · Native handoff"] --> J["10 · Repack verification and reporting"]
+```
+
 1. Phase 1 - Intake and preservation.
    - Copy the APK into the case folder; never modify the original file.
    - Record SHA-256 hash, file size, package name, and version information.

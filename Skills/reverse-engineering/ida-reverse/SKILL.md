@@ -39,11 +39,12 @@ This skill covers the full working method:
 | Patching | What byte change tests or demonstrates the hypothesis? |
 | Automation | Which repeated steps should IDAPython do instead of me? |
 
-IDA is a commercial tool and the database is the deliverable-grade
-artifact of an engagement. Treat it with the same care as a report:
+> **The principle:** IDA is a commercial tool and the database is the deliverable-grade artifact of an engagement.
+
+Treat it with the same care as a report:
 save often, keep the original binary untouched, and record provenance.
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts the operator is assumed to hold:
 
@@ -94,7 +95,8 @@ Do not reach for IDA first when:
 
 ## Authorization & scope
 
-Before any active step, record the authorization gate in writing:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the authorization gate in writing:
 
 | Field | What must be recorded |
 |---|---|
@@ -124,6 +126,11 @@ Rules that follow from the gate:
   of you; re-record before continuing.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and hashing"] --> B["2 · Database creation"] --> C["3 · Survey"] --> D["4 · Anchor and navigate"] --> E["5 · Deep function analysis"] --> F["6 · Cross-reference and data-flow mapping"] --> G["7 · Signature pass"] --> H["8 · Patching (only when in scope)"] --> I["9 · Automation and export"] --> J["10 · Reporting"]
+```
 
 ### Phase 1 - Intake and hashing
 

@@ -7,7 +7,7 @@ description: Cross-version binary diffing and symbol migration with BinDiff, Dia
 Compare two builds of the same program at function, basic-block, and graph level to migrate symbols and isolate the changes that matter.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Aspect | What it means in practice |
 |---|---|
@@ -79,7 +79,8 @@ Level: Advanced
 
 ## Authorization & scope
 
-Authorization gate — complete every row before any active step.
+> [!CAUTION]
+> **Authorization gate.** Complete every row before any active step.
 
 | Gate item | What must be recorded |
 |---|---|
@@ -102,6 +103,11 @@ Rules that follow from the gate:
 | Do not redistribute vendor binaries or PDBs beyond the engagement terms | Symbols and binaries remain the vendor's material |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Frame the question"] --> B["2 · Prepare each binary independently"] --> C["3 · Run the first, exact pass"] --> D["4 · Run structural passes in strength order"] --> E["5 · Triage the result sets"] --> F["6 · Port symbols, types, and offsets"] --> G["7 · Verify the migration"] --> H["8 · Hand off"]
+```
 
 ### Phase 1 — Frame the question
 
@@ -667,7 +673,8 @@ These combinations are assembled from the documented primitives above; each step
 
 ## Tooling
 
-Use REA for binary analysis where relevant, a terminal for hashing, scripting, and batch work, and the differ that fits the disassembler already in use. Behaviour below is the documented behaviour of each tool.
+> [!TIP]
+> Use REA for binary analysis where relevant, a terminal for hashing, scripting, and batch work, and the differ that fits the disassembler already in use. Behaviour below is the documented behaviour of each tool.
 
 | Tool | Role | Documented behaviour and limits |
 |---|---|---|

@@ -34,9 +34,11 @@ An evil twin engagement answers questions a scanner cannot:
 - Does the client validate the RADIUS server certificate, or click past?
 - How long from twin-up to first association, and who notices first?
 
-Scope discipline matters more here than in almost any other wireless technique, because radio does not respect building walls. Every phase below assumes a shielded lab, a controlled floor, or explicit written authorization covering the location, the SSIDs, and the time window.
+> **The principle:** Scope discipline matters more here than in almost any other wireless technique, because radio does not respect building walls.
 
-Level: Operator
+Every phase below assumes a shielded lab, a controlled floor, or explicit written authorization covering the location, the SSIDs, and the time window.
+
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts. The operator is expected to already read 802.11 management frames in a capture (beacon, probe request/response, authentication, association, deauthentication), distinguish open, WPA2-Personal, WPA2/WPA3 transition, WPA3-Personal (SAE), Enhanced Open (OWE, RFC 8110), and WPA2/WPA3-Enterprise (802.1X/EAP) from the RSN information element in a beacon, and explain the four-way handshake at a conceptual level. Core concepts that recur through this file: the preferred network list (PNL) is the set of SSIDs a client remembers and may probe for or auto-join; a BSSID is the AP radio MAC and is not, by itself, proof of identity; Protected Management Frames (PMF, IEEE 802.11w) integrity-protect deauthentication, disassociation, and robust action frames after keys exist, and are mandatory in WPA3 and on the 6 GHz band, optional or absent in much WPA2; captive-portal detection is an OS HTTP probe to a vendor endpoint, not an 802.11 feature, so portal behaviour differs by OS even on the same twin; and enterprise evil-twin success turns almost entirely on whether the supplicant validates the RADIUS server certificate (CA plus expected server name) before tunnelling credentials. If any of those five concepts is shaky, rehearse them in a shielded lab with tester devices before attempting a live-floor run.
 
@@ -60,7 +62,8 @@ Do not use this skill when:
 - Local law or site rules prohibit rogue transmitters in that space, for example hospitals, airports, or industrial control areas.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step. Passive listening, transmitting a twin, sending deauthentication frames, and presenting a portal are four different risk levels; authorization must name which levels are permitted.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Passive listening, transmitting a twin, sending deauthentication frames, and presenting a portal are four different risk levels; authorization must name which levels are permitted.
 
 Record, in writing, before you transmit anything:
 
@@ -89,7 +92,14 @@ Scope rules that never bend:
 - Stop conditions: a production outage is blamed on the twin, a real user enters real credentials, an uninvolved network is disrupted, or site safety staff object. Any one of these ends the active phase.
 
 ## Workflow
-Work in numbered phases. Do not skip the passive and teardown phases; most real-world harm from twin testing comes from sloppy edges, not from the twin itself.
+
+```mermaid
+flowchart LR
+    A["0 · Authorization and lab design"] --> B["1 · Passive reconnaissance"] --> C["2 · Twin build and self-test"] --> D["3 · Attraction testing"] --> E["4 · Portal and authentication proof"] --> F["5 · Detection and response validation"] --> G["6 · Teardown and purge"]
+```
+
+> [!WARNING]
+> Work in numbered phases. Do not skip the passive and teardown phases; most real-world harm from twin testing comes from sloppy edges, not from the twin itself.
 
 ### Phase 0 - Authorization and lab design
 1. Complete the authorization record from the previous section.
@@ -506,7 +516,8 @@ Once a tester device is associated, the twin operator controls DHCP options, DNS
 | User training delivered | Repeat the portal exercise with new tester users drawn from the trained population | Completion vs abandon/report behaviour, reported without overstating a small sample |
 
 ## Tooling
-Tooling is described by role and concept. Use the standard, well-known open-source wireless tooling your distribution provides; do not trust a tool list that hardcodes local paths, and verify every tool's monitor and injection capabilities against your adapter before the window opens.
+> [!TIP]
+> Tooling is described by role and concept. Use the standard, well-known open-source wireless tooling your distribution provides; do not trust a tool list that hardcodes local paths, and verify every tool's monitor and injection capabilities against your adapter before the window opens.
 
 ### Radio and adapter layer
 - A wireless adapter that supports monitor mode and access point / master mode, ideally with two radios: one to host the twin and one to watch the environment independently.

@@ -6,7 +6,7 @@ description: Catalogue anti-analysis defences from the analyst's perspective: de
 Recognise every check a protected sample runs against you, name the artefact it reads, and counter it at the cheapest lawful layer inside your own laboratory.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 Anti-analysis is the set of techniques a program uses to detect or resist examination.
 It does not hide what the program does in the way encryption hides data.
 It changes what the program does when it believes it is being watched:
@@ -27,7 +27,9 @@ each leave measurable artefacts: flags in process structures, breakpoints in cod
 slower execution, unusual parents, missing user activity, hypervisor fingerprints.
 Every anti-analysis check reads one or more of those artefacts and compares
 the reading against the value a clean, real, unattended-by-an-analyst run would give.
-Find what the check reads, and the check stops being mysterious.
+
+> **The principle:** Find what the check reads, and the check stops being mysterious.
+
 Countering it means making the sample observe the clean value, at one of four layers:
 hide the artefact, patch the check, hook the query, or fix the environment.
 
@@ -93,8 +95,8 @@ Do not use this skill as the primary route when:
   taxonomy in this skill still helps name what is seen.
 
 ## Authorization & scope
-Authorization gate: before any active step, record the target,
-the scope, and the permission relied upon, in writing.
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the target, the scope, and the permission relied upon, in writing.
 Active steps include executing an unknown sample, attaching a debugger to a
 process on a shared system, patching a binary that will leave the laboratory,
 and defeating a licensing or integrity control on software the analyst does not own.
@@ -126,6 +128,12 @@ Additional hard limits for this skill:
 - Record the sample by cryptographic hash before and after any patch.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and laboratory preparation"] --> B["2 · Static triage for anti-analysis indicators"] --> C["3 · Classification"] --> D["4 · Controlled first run"] --> E["5 · Debugger-detection counters"] --> F["6 · VM, sandbox and timing counters"] --> G["7 · Unpacking"] --> H["8 · Deobfuscation"] --> I["9 · Environment keying investigation"] --> J["10 · Reporting and closure"]
+```
+
 ### Phase 1 - Intake and laboratory preparation
 1. Record authorization fields from the section above.
 2. Hash the sample and preserve a pristine copy.

@@ -6,7 +6,7 @@ description: Authorized WPA3-SAE assessment covering transition-mode downgrade, 
 Authorized evaluation of WPA3-Personal (SAE) networks, their transition modes, and the implementation flaws that can return them to WPA2-era risk.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 WPA3-Personal replaces the WPA2 pre-shared key exchange with
 Simultaneous Authentication of Equals (SAE), a password-
 authenticated key exchange based on the Dragonfly handshake.
@@ -15,9 +15,9 @@ observer who captures a handshake can no longer test password
 guesses offline at GPU speed, and each session gains forward
 secrecy so a password learned later does not decrypt old traffic.
 
-When SAE is implemented correctly, with a strong password,
-Protected Management Frames required, and no weaker fallback,
-the practical attack surface shrinks dramatically. Real
+> **The principle:** When SAE is implemented correctly, with a strong password, Protected Management Frames required, and no weaker fallback, the practical attack surface shrinks dramatically.
+
+Real
 deployments rarely present that clean picture:
 
 - Early SAE implementations carried the Dragonblood family of
@@ -90,10 +90,8 @@ Do not use this skill when:
   client hardware that the scope does not grant.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step.
-WPA3 testing involves protocol interaction that naive tooling
-performs aggressively. Each interaction class is authorized
-separately and logged separately.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. WPA3 testing involves protocol interaction that naive tooling performs aggressively. Each interaction class is authorized separately and logged separately.
 
 Before transmitting any frame, record:
 
@@ -138,6 +136,11 @@ Authorization rules:
    limits for the country of operation before any active step.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Preparation and lab replication"] --> B["2 · Passive discovery and mode determination"] --> C["3 · SAE exchange observation"] --> D["4 · Transition-mode downgrade assessment"] --> E["5 · Dragonblood-class implementation review"] --> F["6 · Side-channel measurement (lab only)"] --> G["7 · Password and policy review under SAE"] --> H["8 · Analysis, reporting, and clean-up"]
+```
 Phases are ordered from passive truth-gathering to increasingly
 active protocol interaction. Stop at the earliest phase that
 answers the engagement question; activity is not thoroughness.
@@ -342,9 +345,8 @@ answers the engagement question; activity is not thoroughness.
 | Disclosure / reuse | Near zero if password is posted or reused | Generation, distribution discipline, rotation on exposure |
 
 ## Tooling
-Tools are described by role. SAE tooling is less mature and
-more driver-sensitive than WPA2 tooling; validate every active
-capability against the lab replica and record versions.
+> [!TIP]
+> Tools are described by role. SAE tooling is less mature and more driver-sensitive than WPA2 tooling; validate every active capability against the lab replica and record versions.
 
 ### Roles
 

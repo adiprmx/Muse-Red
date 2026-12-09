@@ -8,7 +8,7 @@ Analyse Mach-O executables, bundles, and libraries through their load commands, 
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 - Prerequisites: comfort parsing a binary container format by hand,
   working knowledge of dynamic linking, basic familiarity with code
@@ -100,7 +100,8 @@ Level: Advanced
 
 ## Authorization & scope
 
-- The authorization gate applies before any active step is taken.
+> [!CAUTION]
+> **Authorization gate.** The authorization gate applies before any active step is taken.
 - Record the target, the scope, and the permission before analysis starts.
 - Target means the exact bundle or file, its hash, and its source.
 - Scope means static only, dynamic execution, network observation, or all.
@@ -136,6 +137,11 @@ Level: Advanced
 | Stop conditions | Events that pause work | Written list before running |
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and hashing"] --> B["2 · Bundle and format inventory"] --> C["3 · Signing and entitlement review"] --> D["4 · Mach-O structural analysis"] --> E["5 · Static code analysis"] --> F["6 · Persistence and privilege review"] --> G["7 · Behavioural analysis"] --> H["8 · Dynamic confirmation (only if scope allows)"] --> I["9 · Reporting and cleanup"]
+```
 
 1. Phase 1 - Intake and hashing
    - Hash every file in the bundle, not just the main executable.

@@ -7,7 +7,7 @@ description: Authorized Bluetooth Classic and BLE security testing for devices y
 Probe the short-range trust decisions of Bluetooth Classic and BLE devices — discovery, pairing, bonding, and GATT access — and prove what an attacker within radio range can read, write, or impersonate.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts. The operator is expected to already hold: (a) a working mental model of the 2.4 GHz ISM band and frequency hopping, (b) the ability to read a packet capture at the link-layer, ATT, and SMP level, (c) basic elliptic-curve and symmetric-key vocabulary (ECDH, AES-CCM, HMAC-SHA256), and (d) hands-on familiarity with at least one BLE central and one sniffer before touching a client target. Core concepts that every later section assumes: the Bluetooth stack splits into Controller (PHY, Link Layer) and Host (L2CAP, ATT, GATT, SMP, GAP) joined by HCI; BLE uses 40 channels of 2 MHz spacing (37 data channels plus advertising channels 37 at 2402 MHz, 38 at 2426 MHz, 39 at 2480 MHz) while Bluetooth Classic (BR/EDR) uses 79 channels of 1 MHz spacing hopping at 1600 hops/second; security is negotiated per link and per characteristic, never inherited from the product label; and a version number (for example Core 4.2, 5.0, 5.2, 5.3, 5.4) describes which optional features exist, not which features a given firmware actually enables. If any of those four prerequisites is missing, rehearse on owned development boards first — the workflow below assumes them and does not re-teach them.
 
@@ -39,7 +39,7 @@ Bluetooth findings age differently from web findings. A GATT permission error sh
 
 ### Architecture for assessors: BLE
 
-Read the stack bottom-up; each layer is a distinct test surface with distinct evidence.
+> **The principle:** Read the stack bottom-up; each layer is a distinct test surface with distinct evidence.
 
 | Layer / protocol | Role | Assessor relevance | Typical failure |
 |---|---|---|---|
@@ -108,7 +108,8 @@ Do not use this skill when:
 - You cannot identify your target device reliably by address and advertisement fingerprint. If you cannot be sure it is yours, do not connect to it.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step. Scanning passively, connecting, pairing, and attempting downgrade or MITM are escalating levels of interaction; the authorization must say which levels apply to which devices.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Scanning passively, connecting, pairing, and attempting downgrade or MITM are escalating levels of interaction; the authorization must say which levels apply to which devices.
 
 Record, in writing, before you connect to anything:
 
@@ -135,6 +136,12 @@ Scope rules that never bend:
 - Spectrum politeness: keep transmit activity to the test, avoid advertising floods or connection storms, and stop if site staff report interference with unrelated equipment.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["0 · Authorization and lab setup"] --> B["1 · Passive discovery and fingerprinting"] --> C["2 · Connection and GATT enumeration"] --> D["3 · Pairing, bonding, and downgrade testing"] --> E["4 · Sniffing and traffic analysis"] --> F["5 · MITM and rogue peer testing"] --> G["6 · Application protocol and companion app review"] --> H["7 · Teardown and reset"]
+```
+
 Work in numbered phases, passive before active, read before write, single-device proof before fleet claims.
 
 ### Phase 0 - Authorization and lab setup
@@ -630,7 +637,8 @@ Tag every finding with exactly one primary layer so remediation lands with the r
 | "Did the firmware update fix it?" | Handle-by-handle retest diff plus the full downgrade matrix, on the named new firmware | Phase 7 |
 
 ## Tooling
-Tooling is described by role and concept. Use maintained, well-known Bluetooth tooling from your platform; verify radio compatibility before the engagement, because chipset and firmware support decides what is possible far more than software choice does.
+> [!TIP]
+> Tooling is described by role and concept. Use maintained, well-known Bluetooth tooling from your platform; verify radio compatibility before the engagement, because chipset and firmware support decides what is possible far more than software choice does.
 
 ### Host and central tooling
 - A general-purpose BLE central on a laptop or phone for interactive GATT work: connect, discover, read, write, and subscribe, with a visible log of requests, responses, and ATT errors.

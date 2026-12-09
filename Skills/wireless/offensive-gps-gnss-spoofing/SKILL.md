@@ -39,7 +39,7 @@ the frequencies involved carry safety-of-life services and because
 a signal that escapes the lab does not stay in the lab.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -167,18 +167,8 @@ When NOT to use this skill:
 
 ## Authorization & scope
 
-This is the strictest authorization gate in the library, and it is
-strict because the law is. In most jurisdictions, transmitting on
-GNSS frequencies outside shielded conditions is unlawful regardless
-of intent or power level: the bands are allocated to radionavigation-
-satellite services, they carry safety-of-life users, and regulators
-treat deliberate interference with them as a serious offence -
-examples include the United States (Communications Act and 18 USC
-provisions applied to jamming devices, enforced by the FCC), the
-United Kingdom (Wireless Telegraphy Act 2006), and EU member states
-under their national implementations of the radio equipment and
-spectrum framework. This skill does not provide legal advice; it
-requires the engagement to obtain it, in writing, before work starts.
+> [!CAUTION]
+> **Authorization gate.** This is the strictest authorization gate in the library, and it is strict because the law is. In most jurisdictions, transmitting on GNSS frequencies outside shielded conditions is unlawful regardless of intent or power level: the bands are allocated to radionavigation-satellite services, they carry safety-of-life users, and regulators treat deliberate interference with them as a serious offence - examples include the United States (Communications Act and 18 USC provisions applied to jamming devices, enforced by the FCC), the United Kingdom (Wireless Telegraphy Act 2006), and EU member states under their national implementations of the radio equipment and spectrum framework. This skill does not provide legal advice; it requires the engagement to obtain it, in writing, before work starts.
 
 Non-negotiable rules for any work under this skill:
 
@@ -234,6 +224,11 @@ detection-capability review on recorded data) is the fallback, and
 it is a legitimate deliverable, not a failed engagement.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Scope and legal basis"] --> B["2 · Bench construction"] --> C["3 · Baseline under truth"] --> D["4 · Denial characterization"] --> E["5 · Simple spoofing validation"] --> F["6 · Gradual takeover observation"] --> G["7 · Defence validation"] --> H["8 · Reporting and teardown"]
+```
 
 1. **Scope and legal basis.** Complete the authorization record
    above before any equipment is powered. Decide per test case
@@ -957,9 +952,8 @@ miss, and in which detection reaches a human or a fallback in time.
 
 ## Tooling
 
-Capability first, in the order the workflow needs it. Every
-transmit-capable entry below is bound by the Authorization & scope
-gate: conducted or verified-shielded use only.
+> [!WARNING]
+> Capability first, in the order the workflow needs it. Every transmit-capable entry below is bound by the Authorization & scope gate: conducted or verified-shielded use only.
 
 ### Signal generation (capability: synthesize a constellation)
 

@@ -46,7 +46,7 @@ Ghidra is free and open, which makes it the default choice when a
 commercial licence is unavailable, when analysis must run in a
 pipeline, or when a whole team needs the same tooling.
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts the operator is assumed to hold:
 
@@ -97,7 +97,8 @@ Do not reach for Ghidra first when:
 
 ## Authorization & scope
 
-Before any active step, record the authorization gate in writing:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record the authorization gate in writing:
 
 | Field | What must be recorded |
 |---|---|
@@ -127,6 +128,11 @@ Rules that follow from the gate:
   is a new target, not a revision of the old one.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake"] --> B["2 · Project creation and import"] --> C["3 · Auto-analysis"] --> D["4 · Survey"] --> E["5 · Decompiler-led function analysis"] --> F["6 · Cross-reference mapping"] --> G["7 · Bookmarks and annotation sweep"] --> H["8 · Headless or scripted passes"] --> I["9 · Version tracking (when a second build exists)"] --> J["10 · Reporting"]
+```
 
 ### Phase 1 - Intake
 

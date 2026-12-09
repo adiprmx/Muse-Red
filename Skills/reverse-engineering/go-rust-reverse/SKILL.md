@@ -8,7 +8,7 @@ Recover usable names, types, and behaviour from stripped Go and Rust binaries wh
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 - Prerequisites: comfort reading stripped C binaries in a disassembler,
   working knowledge of calling conventions and virtual dispatch, basic
@@ -98,7 +98,8 @@ Level: Advanced
 
 ## Authorization & scope
 
-- The authorization gate applies before any active step is taken.
+> [!CAUTION]
+> **Authorization gate.** The authorization gate applies before any active step is taken.
 - Record the target, the scope, and the permission before analysis starts.
 - Target means the exact file, hash, and source it was obtained from.
 - Scope means static only, dynamic execution, network observation, or all.
@@ -133,6 +134,11 @@ Level: Advanced
 | Data handling | Retention and disposal | Case policy reference |
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and hashing"] --> B["2 · Format and architecture triage"] --> C["3 · Language identification"] --> D["4 · Metadata recovery"] --> E["5 · Structural mapping"] --> F["6 · Type and data recovery"] --> G["7 · Behavioural analysis"] --> H["8 · Dynamic confirmation (only if scope allows)"] --> I["9 · Reporting and review"]
+```
 
 1. Phase 1 - Intake and hashing
    - Hash the file with SHA-256 and record size and timestamps.

@@ -8,7 +8,7 @@ Authorized methodology for testing WPA2/WPA3-Enterprise authentication — rogue
 relay, and EAP certificate abuse — in lab and owned networks only.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts. The assessor is expected to already hold: (a) the Foundations wireless map — RSN/AKM parsing, PMF states, capture discipline, and rogue taxonomy — at working level; (b) TLS at working level: certificate chains, SAN/CN matching, CA trust stores, and why validation is a client decision made before any credential is sent; (c) RADIUS architecture literacy: supplicant, authenticator (AP/controller/switch), and authentication server, plus proxying and realm routing; and (d) directory literacy: what an NT hash is, why MSCHAPv2 needs it, and why PAP needs a directory that can check a plaintext password. Core concepts every later section assumes: EAP is a framework, not a method — the method negotiated decides everything; tunnelled methods have two independent security questions (is the tunnel authenticated by strict server-certificate validation, and is the inner method itself strong) and either one failing can be sufficient for capture; the authenticator learns only success/failure and keying material, it does not see the inner credential; and 802.1X controls a port/BSS association, it does not encrypt or authorize anything beyond that gate — segmentation and per-service authentication remain separate controls. If TLS validation cannot yet be explained from first principles, rehearse it in the lab phase of this file before any site work.
 
@@ -142,8 +142,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. Passive listening also requires authorization in many
-jurisdictions and under most engagement contracts — do not treat "I only listened" as exempt.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Passive listening also requires authorization in many jurisdictions and under most engagement contracts — do not treat "I only listened" as exempt.
 
 Before testing, capture and store the following in the engagement record:
 
@@ -180,9 +180,13 @@ Pre-flight confirmation checklist:
 
 ## Workflow
 
-The workflow is phased. Do not skip Phase 0 or Phase 1: most failed enterprise wireless tests fail because the
-tester transmitted a rogue AP before understanding which EAP methods and certificate settings the real network
-uses.
+```mermaid
+flowchart TD
+    A["0 · Authorization and safety setup"] --> B["1 · Passive reconnaissance"] --> C["2 · Client configuration review"] --> D["3 · Lab replication"] --> E["4 · Controlled active test (evil-twin RADIUS)"] --> F["5 · Credential validation and cracking"] --> G["6 · Relay feasibility assessment"] --> H["7 · Certificate abuse review (EAP-TLS)"] --> I["8 · Reporting and retest support"]
+```
+
+> [!WARNING]
+> The workflow is phased. Do not skip Phase 0 or Phase 1: most failed enterprise wireless tests fail because the tester transmitted a rogue AP before understanding which EAP methods and certificate settings the real network uses.
 
 ### Phase 0 — Authorization and safety setup
 
@@ -572,9 +576,8 @@ research, with wild-vs-lab honesty:
 
 ## Tooling
 
-Tooling is described by role and concept. Use versions your lab has validated; enterprise EAP behaviour changes
-between releases, so pin and record versions in evidence. Never assume a tool path or install location from memory
-— install and verify in your own environment.
+> [!TIP]
+> Tooling is described by role and concept. Use versions your lab has validated; enterprise EAP behaviour changes between releases, so pin and record versions in evidence. Never assume a tool path or install location from memory — install and verify in your own environment.
 
 | Role | Concept / representative tools | What it does in this skill |
 | --- | --- | --- |

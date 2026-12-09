@@ -6,13 +6,13 @@ description: Analyse binaries in Binary Ninja using LLIL, MLIL and HLIL, the Pyt
 Use Binary Ninja's layered intermediate languages to move from raw bytes to trustworthy, typed, human-readable logic without losing the ability to drop back to exact machine behaviour.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Binary Ninja is built around a single idea: lift machine code once into a
 family of intermediate languages, then let each higher layer discard detail
-that is irrelevant to the question being asked. The analyst works at the
-cheapest layer that can still answer the question, and drops down a layer
-whenever the higher layer has abstracted away something that matters.
+that is irrelevant to the question being asked.
+
+> **The principle:** The analyst works at the cheapest layer that can still answer the question, and drops down a layer whenever the higher layer has abstracted away something that matters.
 
 That design shapes every part of a sound workflow:
 
@@ -118,8 +118,8 @@ job, as well as requests to explain what a compiled function does when
 the sample is already open in Binary Ninja.
 
 ## Authorization & scope
-No active step is taken until the authorization gate is cleared and
-written down. Record, before opening the target in an analysis session:
+> [!CAUTION]
+> **Authorization gate.** No active step is taken until the authorization gate is cleared and written down. Record, before opening the target in an analysis session:
 
 - Target: exact file name, cryptographic hash, size, and source.
 - Scope: which binaries, functions, addresses, or behaviours are in

@@ -8,11 +8,15 @@ Authorized methodology for testing Wi-Fi Protected Setup — Pixie Dust offline 
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts. The operator is expected to already hold: (a) 802.11 monitor-mode capture literacy, including beacon / probe-response information elements and EAPOL / EAP framing, (b) the difference between an online oracle attack (every guess costs an interaction) and an offline attack (one capture, local compute), (c) basic hash-commitment vocabulary (HMAC-SHA256, Diffie-Hellman, key-derivation from a shared secret), and (d) a rehearsed lab run against an owned access point before any client target. Core concepts assumed throughout: WPS 1.0 shipped in 2007 under the Wi-Fi Alliance Wi-Fi Protected Setup specification (originally developed as Wi-Fi Simple Configuration); the PIN method's split validation is a specification design error documented by Stefan Viehbock in December 2011 and tracked by CERT/CC as VU#723755; Pixie Dust (Dominique Bongard, 2014) is a separate implementation failure in nonce generation, not a second specification break; and the successor onboarding system, Wi-Fi Easy Connect (Device Provisioning Protocol, DPP, introduced by the Wi-Fi Alliance in 2018), exists precisely because WPS could not be repaired in place — a fact that frames every "just patch it" conversation with a client.
 
-Wi-Fi Protected Setup (WPS) was designed to make adding devices to a WPA/WPA2 network easy: press a button, enter a short PIN, or tap an NFC tag, and the device receives the real network credentials without the user typing a long passphrase. That convenience is the vulnerability. WPS adds a second, much weaker authentication path alongside the main WPA passphrase, and an attacker only needs to break the weaker path to recover the stronger credential.
+Wi-Fi Protected Setup (WPS) was designed to make adding devices to a WPA/WPA2 network easy: press a button, enter a short PIN, or tap an NFC tag, and the device receives the real network credentials without the user typing a long passphrase.
+
+> **The principle:** That convenience is the vulnerability.
+
+WPS adds a second, much weaker authentication path alongside the main WPA passphrase, and an attacker only needs to break the weaker path to recover the stronger credential.
 
 The most important WPS mode for testing is the external registrar PIN method. The enrollee (access point) proves knowledge of an 8-digit PIN, but the protocol does not validate the PIN as a single secret:
 
@@ -111,7 +115,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. An online PIN attempt sequence is an active attack pattern in any log; Pixie Dust requires only one exchange but obtaining that exchange is still active association with the target.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. An online PIN attempt sequence is an active attack pattern in any log; Pixie Dust requires only one exchange but obtaining that exchange is still active association with the target.
 
 Before testing, capture and store the following in the engagement record:
 
@@ -146,6 +151,11 @@ Pre-flight confirmation checklist:
 - [ ] A baseline survey capture showing WPS state per target is saved before any attempt.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["0 · Authorization and safety setup"] --> B["1 · Passive survey and WPS enumeration"] --> C["2 · Target characterization and lab matching"] --> D["3 · Pixie Dust capture and offline recovery"] --> E["4 · Vendor and default PIN checks"] --> F["5 · Online PIN brute force (measured)"] --> G["6 · Validation and passphrase recovery"] --> H["7 · Disable-verification and retest support"]
+```
 
 ### Phase 0 — Authorization and safety setup
 
@@ -529,7 +539,8 @@ Survey discipline notes:
 
 ## Tooling
 
-Tooling is described by role and concept. Pin and record versions in evidence; WPS behaviour in tools and targets both change between releases. Install and verify tooling in your own lab environment; never assume a local path or a preinstalled binary.
+> [!TIP]
+> Tooling is described by role and concept. Pin and record versions in evidence; WPS behaviour in tools and targets both change between releases. Install and verify tooling in your own lab environment; never assume a local path or a preinstalled binary.
 
 | Role | Concept / representative tools | What it does in this skill |
 | --- | --- | --- |

@@ -10,7 +10,7 @@ see - for key provisioning, replay, and protocol weaknesses, starting
 receive-only and transmitting only in a shielded, authorized lab.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Below 1 GHz and outside the familiar Wi-Fi/Bluetooth world sits a
 huge population of radios that were designed for range, battery life,
@@ -43,7 +43,9 @@ This skill covers three connected bodies of work:
   telemetry, and pager or telemetry downlinks that are lawful to
   receive.
 
-The governing posture is **receive-only by default**. A software-defined
+> **The principle:** The governing posture is **receive-only by default**.
+
+A software-defined
 receiver hears everything and harms nothing. Transmission is a
 separate decision with legal weight: spectrum is regulated everywhere,
 some bands and services are strictly protected, and a replay or jamming
@@ -94,10 +96,8 @@ Do not use this skill for:
 
 ## Authorization & scope
 
-Record the target, scope, and permission **before any active step**.
-For RF work "active" means any transmission, including a single replay
-on a bench radio. The scope record is also where spectrum law gets
-answered for this engagement, in writing, before it becomes a problem.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission **before any active step**. For RF work "active" means any transmission, including a single replay on a bench radio. The scope record is also where spectrum law gets answered for this engagement, in writing, before it becomes a problem.
 
 | Field | What to record |
 |---|---|
@@ -279,8 +279,8 @@ Method rules:
 
 ## Tooling
 
-Tooling is described by role and concept. Pin versions in the
-engagement notes; keep local paths and host details out of reports.
+> [!TIP]
+> Tooling is described by role and concept. Pin versions in the engagement notes; keep local paths and host details out of reports.
 
 | Role | Tooling concepts | Notes |
 |---|---|---|

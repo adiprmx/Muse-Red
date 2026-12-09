@@ -7,9 +7,13 @@ description: Authorized Wi-Fi reconnaissance covering adapter selection and setu
 Map the airspace before judging it: validate the adapter, prove monitor mode, sweep every band, and produce a defensible inventory.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
-Reconnaissance is the foundation every later wireless finding stands on. If the inventory is incomplete, the assessment is incomplete, no matter how sophisticated the later analysis becomes. A missed access point, a missed band, or a capture taken on the wrong channel width produces a false sense of completeness, which is worse.
+Reconnaissance is the foundation every later wireless finding stands on.
+
+> **The principle:** If the inventory is incomplete, the assessment is incomplete, no matter how sophisticated the later analysis becomes.
+
+A missed access point, a missed band, or a capture taken on the wrong channel width produces a false sense of completeness, which is worse.
 
 This skill covers reconnaissance as its own discipline:
 
@@ -99,10 +103,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission in writing BEFORE any active step,
-and before passive capture begins on site.
-Recon feels harmless because it transmits nothing, but captures still
-contain identifiers and traffic metadata belonging to other people.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission in writing BEFORE any active step, and before passive capture begins on site. Recon feels harmless because it transmits nothing, but captures still contain identifiers and traffic metadata belonging to other people.
 
 ### Minimum authorization record for recon
 
@@ -133,6 +135,11 @@ contain identifiers and traffic metadata belonging to other people.
   note the fact, restrict access, and follow the data handling rule.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Define the survey before leaving"] --> B["2 · Select and prepare the adapter"] --> C["3 · Enter and validate monitor mode"] --> D["4 · Calibrate expectations in a known environment"] --> E["5 · Broad sweep of each zone"] --> F["6 · Fixed-channel deep capture"] --> G["7 · Client population observation"] --> H["8 · Perimeter and leakage walk"] --> I["9 · Inventory build and reconciliation"] --> J["10 · Archive and hand over"]
+```
 
 ### Phase 1 - Define the survey before leaving
 

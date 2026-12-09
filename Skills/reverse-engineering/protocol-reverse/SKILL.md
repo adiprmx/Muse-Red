@@ -7,7 +7,7 @@ description: Reverse engineer unknown and custom binary protocols from captures 
 Recover an evidence-backed specification for an unknown or undocumented protocol from wire bytes, endpoint behaviour, and client code, then prove it with a repeatable decoder.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Protocol reverse engineering is the disciplined reconstruction of three things
 that together define a protocol, following the vocabulary used by Netzob and
@@ -73,8 +73,9 @@ A fourth and fifth element complete a usable specification in practice:
 | Unknown | No evidence either way; stated as unknown, never as absent |
 
 The distinction matters because a failed fetch, a truncated capture, or a
-filter that dropped traffic proves nothing about absence. Unknown is a valid
-finding; a fabricated certainty is not.
+filter that dropped traffic proves nothing about absence.
+
+> **The principle:** Unknown is a valid finding; a fabricated certainty is not.
 
 ## When to use
 
@@ -107,10 +108,8 @@ finding; a fabricated certainty is not.
 
 ## Authorization & scope
 
-No active step is taken before the authorization gate is recorded. Passive
-analysis of a capture the owner already lawfully holds, and work in a lab the
-owner controls, still require the scope record so that later steps do not
-drift beyond it.
+> [!CAUTION]
+> **Authorization gate.** No active step is taken before the authorization gate is recorded. Passive analysis of a capture the owner already lawfully holds, and work in a lab the owner controls, still require the scope record so that later steps do not drift beyond it.
 
 ### Authorization gate - record before any active step
 
@@ -795,10 +794,8 @@ Hard limits, stated plainly:
 
 ## Tooling
 
-All tool behaviour below is documented behaviour of the named tool. Versions
-change flags occasionally; check the local manual page or `--help` output for
-the installed version before relying on a flag in a script that must be
-reproduced by others.
+> [!TIP]
+> All tool behaviour below is documented behaviour of the named tool. Versions change flags occasionally; check the local manual page or `--help` output for the installed version before relying on a flag in a script that must be reproduced by others.
 
 ### Capture and dissection: Wireshark and tshark
 

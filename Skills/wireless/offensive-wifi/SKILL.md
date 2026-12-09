@@ -7,7 +7,7 @@ description: Authorized 802.11 Wi-Fi security assessment entrypoint covering sco
 Entrypoint for authorized 802.11 assessment: scope first, observe passively, evaluate encryption and configuration, and report with evidence.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts. The assessor is expected to already hold: (a) basic networking literacy — MAC and IP addressing, DHCP, DNS, VLANs, and switching — because every wireless finding lands on a wired segment; (b) the ability to read a packet capture at frame level and tell management, control, and data frames apart; (c) symmetric-cryptography vocabulary (block cipher, stream cipher, MIC, nonce, key hierarchy) at recognition level, not derivation level; and (d) one prior passive capture on a network the assessor owns. Core concepts every later section assumes: 802.11 is a family of PHY and MAC standards, not a security protocol — security comes from amendments and certifications layered on it (802.11i for RSN/WPA2, 802.11w for protected management frames, 802.11r for fast transition, 802.11s for mesh, 802.11ax/be for Wi-Fi 6/7 PHYs); a radio can be in managed, monitor, or AP mode and the mode decides what it can see or send; encryption protects data frames after association, while most management frames were historically sent in cleartext and unauthenticated; and a certification label (WPA2, WPA3) describes a set of negotiated features, not a guarantee — the RSN information element in a real beacon is the truth, not the label on the box. If any prerequisite is missing, build it in a home lab first; this file is the map, not the first lesson.
 
@@ -186,10 +186,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission in writing BEFORE any active step.
-Passive listening also needs authorization in most jurisdictions and in
-every professional engagement, because captures can contain traffic and
-identifiers belonging to third parties.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission in writing BEFORE any active step. Passive listening also needs authorization in most jurisdictions and in every professional engagement, because captures can contain traffic and identifiers belonging to third parties.
 
 ### Minimum authorization record
 
@@ -224,8 +222,13 @@ identifiers belonging to third parties.
 
 ## Workflow
 
-The workflow is numbered and sequential.
-Do not skip phases; later phases depend on the records of earlier ones.
+```mermaid
+flowchart TD
+    A["1 · Intake and authorization"] --> B["2 · Desk review"] --> C["3 · Equipment preparation"] --> D["4 · Passive reconnaissance"] --> E["5 · Configuration analysis"] --> F["6 · Scoped active checks"] --> G["7 · Segmentation verification"] --> H["8 · Rogue and anomaly review"] --> I["9 · Analysis and reporting"] --> J["10 · Retest support"]
+```
+
+> [!WARNING]
+> The workflow is numbered and sequential. Do not skip phases; later phases depend on the records of earlier ones.
 
 ### Phase 1 - Intake and authorization
 
