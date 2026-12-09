@@ -7,6 +7,53 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.4] — 2026-12-09
+
+### Changed — wave 1: the thin flagships grow up
+
+Sixteen of the thinnest files were deepened on their real technique
+surface (+16,615 lines total). No new skills; the floor of the library
+rose instead.
+
+- **offensive-sqli 454 → 2,071** — per-engine deep dives (MySQL,
+  PostgreSQL, SQL Server, Oracle, SQLite), blind-inference optimization,
+  ORM/query-builder internals, prepared-statement edge cases, 24 real
+  sqlmap tamper scripts documented by what each actually does.
+- **api-authn-authz 493 → 1,999** — the OWASP API Security Top 10 (2023)
+  as a mapped testing methodology: BOLA enumeration, function-level
+  authorization, gateway misconfigurations, mTLS/HMAC signing flaws,
+  GraphQL authorization, runnable tooling workflows.
+- **offensive-network-attacks 491 → 1,788** — ARP/DNS/DHCP, the IPv6
+  attack set, VLAN hopping, LLMNR/NBT-NS poisoning with Responder,
+  802.1X and NAC bypass, plus a per-attack detection & defence playbook.
+- **mobile-runtime-instrumentation 494 → 1,763** — Frida in depth:
+  Java/native hooking, the SSL-pinning bypass taxonomy per stack
+  (OkHttp, BoringSSL, Flutter, Xamarin), root/jailbreak bypass patterns,
+  anti-instrumentation-aware testing.
+- **ot-ics-security 474 → 1,561** — per-protocol deep dives (Modbus,
+  DNP3, S7comm, BACnet, OPC UA, EtherNet/IP, PROFINET, IEC-104,
+  IEC 61850), Purdue-model attack paths, engineering-workstation and
+  historian attacks, ICS-safe discovery doctrine.
+- **auth block, all four files past 1,299** — identity-federation
+  509 → 1,462 (SAML/OIDC deep dives, Golden SAML, runnable assertion
+  tooling), session-cookie-security 524 → 1,557, offensive-oauth
+  520 → 1,398, offensive-jwt 524 → 1,299.
+- **wireless thin cluster, all five past 1,398** — offensive-wifi-recon
+  513 → 1,526, offensive-zigbee-zwave 480 → 1,522, offensive-lorawan-sdr
+  456 → 1,480, offensive-wpa3-sae 523 → 1,450 (Dragonfly mechanics,
+  Dragonblood at mechanism level), offensive-wpa2-psk 518 → 1,398
+  (handshake cryptography, hashcat operations, a runnable PSK verifier
+  validated against published test vectors).
+- **lateral-movement 501 → 1,419** — per-protocol movement deep dives
+  (PsExec, WMI, WinRM, DCOM, RDP, SSH, BITS) each with its detection
+  telemetry, plus an 18-technique detection matrix.
+- **edr-xdr-operations 706 → 1,102** — the defensive counterpart:
+  sensor operations, detection-content lifecycle, investigation
+  workflows with real KQL/SPL, response tradecraft, ASR rule rollout.
+
+New census: **150,290 total lines, median 874, 50 files at 1,000+
+lines, zero files below the 350-line floor.** Validator 134/134.
+
 ## [1.0.3] — 2026-12-09
 
 ### Changed — the depth wave: two book-length flagships
