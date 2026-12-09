@@ -7,7 +7,7 @@ description: Authorized testing of SAML and OIDC single sign-on federation flows
 Methodical, proof-of-concept level testing of SAML and OIDC federation, from metadata and trust setup through assertion validation and identity mapping.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 Federation lets one organisation trust another organisation's
 authentication. A user signs in once at an identity provider
 (IdP) and is accepted by many service providers (SPs) or relying
@@ -51,9 +51,9 @@ are forged, replayed, or mutated only for tester-controlled
 identities, and impact is shown by the session that results,
 never by exercising another person's account.
 
-This skill maps the trust first, then the message flow, then
-validation. It never treats a visually plausible assertion as
-evidence; the SP's resulting session is the evidence.
+> **The principle:** It never treats a visually plausible assertion as evidence; the SP's resulting session is the evidence.
+
+This skill maps the trust first, then the message flow, then validation.
 
 ## When to use
 Use this skill when any of the following are in scope:
@@ -79,9 +79,8 @@ Do not use this skill as the primary method when:
 Record the boundary plainly rather than stretching the method.
 
 ## Authorization & scope
-Record the target, scope, and permission BEFORE any active step.
-Authorized use only. Federation testing touches the keys to
-many doors at once, so the written scope matters more, not less.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission BEFORE any active step. Authorized use only. Federation testing touches the keys to many doors at once, so the written scope matters more, not less.
 
 Before any mutated assertion is sent, write down:
 - Every IdP and SP in scope, by entity ID and by hostname.
@@ -117,6 +116,11 @@ Hard boundaries that apply throughout:
   authorisation does not silently cover the other's systems.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Map the federation and its trust"] --> B["2 · Capture legitimate flows"] --> C["3 · Establish validation baselines"] --> D["4 · Signature and parsing tests"] --> E["5 · Assertion condition tests"] --> F["6 · Identity mapping and provisioning tests"] --> G["7 · OIDC federation tests"] --> H["8 · Session, logout, and lifecycle tests"] --> I["9 · Confirm, minimise, and report"]
+```
 Follow the phases in order. Trust mapping comes before messages.
 
 ### Phase 1 - Map the federation and its trust
@@ -324,8 +328,8 @@ Testing notes for this family:
 | Error page information leak | Federation errors echo assertion content | Identity data appears in shareable error output | Redact assertion content in the report itself |
 
 ## Tooling
-Federation testing is mostly careful message handling.
-Ordinary tools, used precisely, cover the whole skill.
+> [!TIP]
+> Federation testing is mostly careful message handling. Ordinary tools, used precisely, cover the whole skill.
 
 ### Terminal
 - Base64 and URL decoding in the shell for SAML messages,

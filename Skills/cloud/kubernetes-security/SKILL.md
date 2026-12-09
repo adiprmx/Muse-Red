@@ -8,7 +8,7 @@ Cluster exploitation, RBAC abuse, and pod escape testing for authorized assessme
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts: The operator should already understand Kubernetes
 objects at the level of reading a Pod spec, a Role and a Binding as YAML, and
@@ -44,7 +44,9 @@ Coverage spans:
 - Node compromise paths from a pod, and cluster compromise paths from a node
 - Logging, audit, and detection gaps that let the above paths run silently
 
-The goal is not a list of misconfigurations. The goal is a verified attack path, stated as Evidence -> Finding -> Path, with the exact permission or setting that enables each step and the smallest fix that breaks the chain.
+> **The principle:** The goal is not a list of misconfigurations.
+
+The goal is a verified attack path, stated as Evidence -> Finding -> Path, with the exact permission or setting that enables each step and the smallest fix that breaks the chain.
 
 ## When to use
 Use this skill when:
@@ -64,7 +66,8 @@ Do not use this skill when:
 - The environment is a shared managed control plane where the provider forbids testing of control plane components. In that case limit work to the customer-controlled surfaces the provider allows and record that boundary.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step. No enumeration, probing, or token use begins until this section is completed in the engagement notes.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No enumeration, probing, or token use begins until this section is completed in the engagement notes.
 
 Record all of the following:
 - Cluster identifier: name, provider or self-managed, region, and API server address as provided by the owner.
@@ -86,6 +89,11 @@ Scope rules:
 5. Revoke or delete test identities, pods, and bindings at the end of the engagement and record that cleanup.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and safety setup"] --> B["2 · External and unauthenticated discovery"] --> C["3 · Identity and permission mapping"] --> D["4 · Workload and manifest review"] --> E["5 · Secrets and configuration review"] --> F["6 · Controlled escalation proofs"] --> G["7 · Node and escape surface validation"] --> H["8 · Network movement review"] --> I["9 · Admission, supply chain, and logging review"] --> J["10 · Reporting and cleanup"]
+```
 ### Phase 1 - Intake and safety setup
 1. Complete the Authorization & scope record above and confirm the test window.
 2. Create a dedicated test namespace and a canary secret and canary ConfigMap inside it.
@@ -308,11 +316,8 @@ The tables below are the core reference. Variants are ordered by how often they 
 | AlwaysAllow / AlwaysDeny | No checks / all denied | AlwaysAllow anywhere outside a throwaway lab is a critical finding | Read API server flags in scope |
 | Anonymous authentication | Unauthenticated requests become system:anonymous in system:unauthenticated | A binding to system:unauthenticated or system:authenticated turns anonymity into real access | Unauthenticated request plus binding review; version/health alone is not a finding |
 
-Authorization order matters: authentication first, then authorization, then
-admission. A request denied by RBAC never reaches admission, and a request
-allowed by RBAC can still be denied by admission — testers must name which
-layer stopped or allowed each proof, or the fix will be applied to the
-wrong layer.
+> [!WARNING]
+> Authorization order matters: authentication first, then authorization, then admission. A request denied by RBAC never reaches admission, and a request allowed by RBAC can still be denied by admission — testers must name which layer stopped or allowed each proof, or the fix will be applied to the wrong layer.
 
 ### RBAC abuse catalogue — documented dangerous verbs and resources
 
@@ -739,7 +744,8 @@ re-buying the known one.
 
 
 ## Tooling
-Use tools the owner approves, from your own test workstation or jump host. Concepts matter more than any single binary; record tool name and version for every result you cite.
+> [!TIP]
+> Use tools the owner approves, from your own test workstation or jump host. Concepts matter more than any single binary; record tool name and version for every result you cite.
 
 Terminal and API access:
 - A POSIX shell with a transcript log for every session. The transcript is primary evidence.

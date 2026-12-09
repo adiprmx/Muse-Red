@@ -26,7 +26,7 @@ Every technique here is stated at the level an operator needs to prove it in a t
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -80,7 +80,7 @@ assumes a control exists because the documentation describes it. The workflow re
 tenant itself. A defence note that recommends a feature the client's edition does not include is a failed defence note; the report must name the edition-gated
 alternative or state the gap.
 
-A finding is complete only when the starting identity, the enabling role, setting, scope, or share, the demonstrated action against a canary or a settings read-back, and the resulting capability are all recorded, together with the audit event that proves the tenant could see it happen.
+> **The principle:** A finding is complete only when the starting identity, the enabling role, setting, scope, or share, the demonstrated action against a canary or a settings read-back, and the resulting capability are all recorded, together with the audit event that proves the tenant could see it happen.
 
 ## When to use
 
@@ -111,7 +111,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record the following before any active step, in the engagement record, and re-check it whenever the work moves from enumeration to action:
+> [!CAUTION]
+> **Authorization gate.** Record the following before any active step, in the engagement record, and re-check it whenever the work moves from enumeration to action:
 
 | Item | What to record |
 |---|---|
@@ -144,6 +145,11 @@ Authorization rules that never bend:
   and is removed and verified gone within the window.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Establish the tenant map"] --> B["2 · Enumerate posture and settings"] --> C["3 · Prove admin-plane paths"] --> D["4 · Prove mail, file, and group paths"] --> E["5 · Prove consent and delegation bridges"] --> F["6 · Detection review and cleanup"]
+```
 
 ### Pre-flight checks before any active Workspace step
 
@@ -727,7 +733,8 @@ Known detection realities to state plainly in reports:
 
 ## Tooling
 
-Capability first, tools second. The operator needs six capabilities; any tool providing one is interchangeable, and no tool's output is a finding until proved.
+> [!TIP]
+> Capability first, tools second. The operator needs six capabilities; any tool providing one is interchangeable, and no tool's output is a finding until proved.
 
 | Capability | What it must do | Representative means |
 |---|---|---|
@@ -862,7 +869,8 @@ Severity argument patterns, in order:
 
 A quiet forwarding rule on a finance mailbox outranks a loud super-admin proof in a test OU; the four factors make that argument explicit.
 
-Redaction: never print service account keys, refresh tokens, app passwords, or recovery information in a report; real users' addresses are quoted only where a finding requires them.
+> [!WARNING]
+> Redaction: never print service account keys, refresh tokens, app passwords, or recovery information in a report; real users' addresses are quoted only where a finding requires them.
 
 ## Defence notes
 

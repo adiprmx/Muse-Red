@@ -26,7 +26,7 @@ skill; this skill starts with a reachable endpoint and permission
 to call it.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -113,9 +113,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step.
-Authorized use only. No exceptions, no implied permission.
-Before the first call, write down:
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Authorized use only. No exceptions, no implied permission. Before the first call, write down:
 
 - Client or program name and the authorizing document or ticket.
 - In-scope endpoints: host, port, TLS or plaintext.
@@ -162,6 +161,11 @@ Account plan template:
 | Cert-only | Service identity | Tenant 1 | Client certificate only | Service objects |
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Scope, accounts, and safety bounds"] --> B["2 · Transport and channel baseline"] --> C["3 · Attack-surface enumeration"] --> D["4 · Authentication testing"] --> E["5 · Authorization testing per method"] --> F["6 · Input, streaming, and resource testing"] --> G["7 · Error, leakage, and confirmation"]
+```
 
 ### Phase 1 — Scope, accounts, and safety bounds
 
@@ -686,10 +690,8 @@ data. Otherwise the manual input tests are the ceiling — say so.
 
 ## Tooling
 
-Capability first: (1) schema recovery and method listing,
-(2) scripted invocation with full control of metadata, TLS, and
-payloads, (3) bounded load-shape probes, (4) traffic inspection.
-Tools second — the commands below cover those capabilities.
+> [!TIP]
+> Capability first: (1) schema recovery and method listing, (2) scripted invocation with full control of metadata, TLS, and payloads, (3) bounded load-shape probes, (4) traffic inspection. Tools second — the commands below cover those capabilities.
 
 ### grpcurl — enumeration and invocation
 

@@ -8,7 +8,7 @@ description: Test JSON Web Token implementations for algorithm confusion, weak s
 Break JWT authentication the way real implementations fail: confused algorithms, trusted headers, weak secrets, and claims the server never re-checks.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A JSON Web Token is three base64url segments joined by dots: a header that
 names the algorithm and key hints, a payload of claims, and a signature that is
@@ -43,10 +43,9 @@ invasive mutations (claim edits with an invalid signature) toward full forgery
 (unsigned tokens, re-signed tokens, attacker-keyed tokens), and prove impact
 only with test accounts you own.
 
-Separate three results that are often blurred: a token can be decoded (by
-design, not a finding), a token can contain sensitive data (an exposure
-finding), and a modified or forged token can be accepted (an authentication
-bypass). Only the third proves a verification failure.
+> **The principle:** Only the third proves a verification failure.
+
+Separate three results that are often blurred: a token can be decoded (by design, not a finding), a token can contain sensitive data (an exposure finding), and a modified or forged token can be accepted (an authentication bypass).
 
 ## When to use
 
@@ -77,7 +76,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record the target, scope, and permission in writing BEFORE any active step.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission in writing BEFORE any active step.
 
 Before testing any token, capture:
 
@@ -112,6 +112,11 @@ Authorization rules for this skill:
   and the response. JWT findings are only credible when they are reproducible.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Collect and decode genuine tokens"] --> B["2 · Map verification behaviour"] --> C["3 · Test algorithm handling"] --> D["4 · Test key handling"] --> E["5 · Test secret strength"] --> F["6 · Test claim validation"] --> G["7 · Prove impact with test accounts"] --> H["8 · Report and support retest"]
+```
 
 ### Phase 1 - Collect and decode genuine tokens
 
@@ -1149,7 +1154,8 @@ directly; each item is a yes/no the evidence should answer:
 
 ## Evidence & reporting
 
-Structure every result as Evidence -> Finding -> Path.
+> [!TIP]
+> Structure every result as Evidence -> Finding -> Path.
 
 Evidence:
 

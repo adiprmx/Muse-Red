@@ -8,13 +8,11 @@ description: Plan and execute initial access in authorized engagements, covering
 Methodology for gaining a first, evidenced foothold in an authorized engagement, using phishing, drive-by, and supply vectors at proof-of-concept level only.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
-Initial access is the step where an engagement stops being external
-observation and becomes a demonstrated presence inside the target
-environment. It is also the step with the highest risk of harming
-people who never agreed to be part of the test: recipients, help-desk
-staff, suppliers, and bystanders on shared infrastructure.
+> **The principle:** Initial access is the step where an engagement stops being external observation and becomes a demonstrated presence inside the target environment.
+
+It is also the step with the highest risk of harming people who never agreed to be part of the test: recipients, help-desk staff, suppliers, and bystanders on shared infrastructure.
 
 This skill therefore treats initial access as a controlled delivery
 problem, not a creativity contest:
@@ -124,9 +122,8 @@ Outputs this skill produces:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. For
-initial access this record is the engagement's main protection and
-the test users' main protection. No record, no delivery.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. For initial access this record is the engagement's main protection and the test users' main protection. No record, no delivery.
 
 Record, in writing, before starting:
 
@@ -183,6 +180,11 @@ Stop immediately if:
 
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Design and authorise"] --> B["2 · Build engagement infrastructure"] --> C["3 · Build and verify the proof-of-concept payload"] --> D["4 · Deliver in a controlled wave"] --> E["5 · Confirm and bound the foothold"] --> F["6 · Close, clean up, and disclose"]
+```
 
 ### Phase 0 — Design and authorise
 
@@ -331,9 +333,8 @@ under the sponsor's direction.
 
 ## Tooling
 
-Tooling is described by role and concept. Use engagement-owned
-infrastructure and the tooling your environment provides; record
-versions and configuration in the delivery log.
+> [!TIP]
+> Tooling is described by role and concept. Use engagement-owned infrastructure and the tooling your environment provides; record versions and configuration in the delivery log.
 
 ### Engagement infrastructure
 
@@ -1722,9 +1723,8 @@ minimum detection checklist per family.
 
 ## Delivery-infrastructure OPSEC
 
-Engagement infrastructure must be realistic enough to test controls
-and clean enough to never harm third parties or pollute shared
-reputation systems.
+> [!WARNING]
+> Engagement infrastructure must be realistic enough to test controls and clean enough to never harm third parties or pollute shared reputation systems.
 
 ### Domain and hosting discipline
 

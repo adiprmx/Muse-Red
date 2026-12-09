@@ -6,7 +6,7 @@ description: Assess EDR visibility on owned lab systems by mapping evasion techn
 Test what endpoint detection can actually see — technique family by technique family — so blind spots are proven in a lab and fixed, not assumed away.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts — this file assumes the assessor already understands: (a) Windows internals at the level of processes, threads, virtual memory, the image loader, and the Win32-to-Native API layering (Win32 API -> ntdll.dll -> syscall -> kernel); (b) how a modern EDR is assembled — userland hooks, kernel callbacks, minifilter drivers, ETW providers including ETW Threat Intelligence (ETW-TI), the Antimalware Scan Interface (AMSI), and cloud behavioural analytics; (c) Sysmon event semantics and Windows Security auditing; and (d) detection engineering basics (Sigma rule structure, baselining, false-positive testing). Core concepts used throughout: a technique class is a family of conceptually equivalent routes to the same OS effect; telemetry is what a sensor actually records (distinct from what it alerts on); an analytic is the logic that turns telemetry into a detection; and every class in this file is presented as a triple — class -> telemetry -> analytic — because an evasion claim without its telemetry and analytic is untestable. No ready-to-run bypass code appears in this file; all classes are described at methodology and detection level only, for authorised lab assessment and defender validation.
 
@@ -16,13 +16,9 @@ EDR evasion research, done lawfully, asks a narrow question: for a given
 technique family, what does the sensor see, what does it miss, and what
 detection would close the gap?
 
-This skill is a methodology for authorised assessment on owned lab systems.
-It works at concept and proof level: technique families, preconditions, and
-detection surfaces. It deliberately contains no ready-to-run bypass code.
-A proof in this skill means a minimal, reversible lab demonstration that a
-telemetry gap exists — for example, showing that a sensor records one route
-to an operating system service but not an equivalent route — paired with the
-log evidence that proves the gap and the detection idea that would close it.
+> **The principle:** A proof in this skill means a minimal, reversible lab demonstration that a telemetry gap exists — for example, showing that a sensor records one route to an operating system service but not an equivalent route — paired with the log evidence that proves the gap and the detection idea that would close it.
+
+This skill is a methodology for authorised assessment on owned lab systems. It works at concept and proof level: technique families, preconditions, and detection surfaces. It deliberately contains no ready-to-run bypass code.
 
 Why this work matters:
 - Vendors claim coverage in categories; only testing shows coverage in fact.
@@ -77,9 +73,8 @@ Unsuitable goals:
 - Combining evasion families into a full intrusion chain against production.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step.
-No sensor is touched, no proof is executed, and no configuration is changed
-until this section is complete for the specific lab systems involved.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No sensor is touched, no proof is executed, and no configuration is changed until this section is complete for the specific lab systems involved.
 
 Authorization record must contain:
 - Name and role of the authoriser, and proof they own the lab systems.
@@ -110,6 +105,11 @@ Abort conditions — stop and restore the snapshot if:
 - Anyone asks the team to move the proof onto a non-lab system.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Lab and baseline preparation"] --> B["2 · Control test: the visible route"] --> C["3 · Technique family selection"] --> D["4 · Proof execution"] --> E["5 · Telemetry comparison"] --> F["6 · Detection surface analysis"] --> G["7 · Tamper and health checks"] --> H["8 · Reporting and restoration"]
+```
 ### Phase 0 — Lab and baseline preparation
 1. Build or select an isolated lab host owned by the assessor.
 2. Install the operating system and sensor versions matching production policy.
@@ -517,8 +517,8 @@ Design rule restated with the inventory in view: no production detection may dep
 | Restore + attestation | Fixed closing block | Restoration attestation signed |
 
 ## Tooling
-Use only tooling approved for the lab engagement. Roles, not products,
-define what is needed; never assume a specific local installation or path.
+> [!TIP]
+> Use only tooling approved for the lab engagement. Roles, not products, define what is needed; never assume a specific local installation or path.
 
 | Role | Capability needed | Selection notes |
 |---|---|---|
@@ -1227,7 +1227,8 @@ Hunts are the logged-only cells' working form: scheduled queries over retained t
 | Sensitive-target access census | Injection support | All non-allowlisted accessors of credential-store and security processes, weekly census | Sysmon 10 | Census is the allowlist's audit; new accessor shapes become candidate analytics |
 | Autologger drift | H | Any change to Autologger / session configuration keys, diffed weekly against the golden record | Sysmon 12-14 | Any unexplained diff promotes immediately — the legitimate change rate is near zero |
 
-Hunt governance: every hunt has an owner, a cadence, and a written disposition for its hits (benign-explained, promoted, or escalated). A hunt whose hits are never dispositioned is deleted at the quarterly review — undispositioned hunts are how residue libraries become noise archives.
+> [!WARNING]
+> Hunt governance: every hunt has an owner, a cadence, and a written disposition for its hits (benign-explained, promoted, or escalated). A hunt whose hits are never dispositioned is deleted at the quarterly review — undispositioned hunts are how residue libraries become noise archives.
 
 ### Worked example 5 — Indirect-syscall stack analytic (Sigma-style descriptive form)
 Purpose: detect the indirect syscall class (Class C) by validating the full stack chain on sensitive operations, extending worked example discipline from the earlier walkthrough into a standing analytic.

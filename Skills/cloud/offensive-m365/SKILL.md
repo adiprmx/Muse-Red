@@ -37,7 +37,7 @@ found in the audit log under its real operation name is a finding.
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -125,7 +125,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record the following before any active step, in the engagement record:
+> [!CAUTION]
+> **Authorization gate.** Record the following before any active step, in the engagement record:
 
 | Item | What to record |
 |---|---|
@@ -156,6 +157,11 @@ Authorization rules that never bend:
   engagement.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Establish position and tenant map"] --> B["2 · Collect the governing settings"] --> C["3 · Prove workload abuse paths"] --> D["4 · Map persistence and lateral reach"] --> E["5 · Verify detection"] --> F["6 · Cleanup and verification"]
+```
 
 ### Phase 1 — Establish position and tenant map
 
@@ -801,11 +807,8 @@ GET https://graph.microsoft.com/v1.0/servicePrincipals/{id}/appRoleAssignedTo
 
 ## Tooling
 
-Capability first, tools second. Every proof in this file can be executed with first-party planes — Graph, Exchange
-Online PowerShell, SharePoint Online Management Shell, PnP PowerShell, and Teams PowerShell — and those planes are the
-evidence standard, because their commands and responses are reproducible by the tenant's own administrators.
-Specialist tooling accelerates enumeration and token handling; it never replaces the first-party read that confirms a
-finding.
+> [!TIP]
+> Capability first, tools second. Every proof in this file can be executed with first-party planes — Graph, Exchange Online PowerShell, SharePoint Online Management Shell, PnP PowerShell, and Teams PowerShell — and those planes are the evidence standard, because their commands and responses are reproducible by the tenant's own administrators. Specialist tooling accelerates enumeration and token handling; it never replaces the first-party read that confirms a finding.
 
 | Capability needed | First-party plane | Specialist tooling noted below |
 |---|---|---|

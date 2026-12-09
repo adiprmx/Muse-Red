@@ -6,15 +6,13 @@ description: Plan and run authorized advanced red team operations across the ful
 Simulate a capable adversary end to end — from objective setting to controlled impact — so defenders can prove or improve detection and response.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts — read this before planning any operation in this file. The operator is assumed to already hold: (a) working fluency in Windows and Linux administration, Active Directory / Entra ID identity, and TCP/IP networking; (b) hands-on experience with at least one prior penetration test lifecycle end to end; (c) literacy in MITRE ATT&CK Enterprise tactics, techniques, and data sources; (d) familiarity with endpoint and network telemetry at the level of Sysmon, Windows Event Log, Zeek, and an EDR console; and (e) a written authorisation workflow. Core concepts that recur throughout this file: objective-based operations (the business effect is the test, techniques are only the vehicle), adversary emulation (replicating the logic and constraints of a named threat profile, not copying a headline tool), assumed breach (starting inside the perimeter to test detection depth), deconfliction (continuous separation of simulated activity from real incidents via a white cell), detection-aware pacing (controlling noise and tempo so detection measurement stays meaningful), and purple teaming (structured replay where red and blue tune detections together). If any prerequisite is missing, the correct action is a scoped penetration test or a purple exercise first — an advanced operation run without them produces theatre, not measurement.
 
-An advanced red team operation is not a vulnerability scan with louder tools.
-It is a bounded simulation of how a real adversary would pursue a defined
-business objective against people, process, and technology together.
-The value is not the number of hosts touched. The value is the tested path:
-which controls fired, which stayed silent, and how long response actually took.
+> **The principle:** The value is not the number of hosts touched.
+
+An advanced red team operation is not a vulnerability scan with louder tools. It is a bounded simulation of how a real adversary would pursue a defined business objective against people, process, and technology together. The value is the tested path: which controls fired, which stayed silent, and how long response actually took.
 
 This skill covers operations that span multiple kill-chain stages and days
 or weeks of elapsed time. It assumes the team already knows basic network,
@@ -73,9 +71,8 @@ Poor candidate objectives:
 - Any objective whose proof requires destroying data or stopping a real service.
 
 ## Authorization & scope
-Record target, scope, and permission BEFORE any active step.
-No reconnaissance, scanning, phishing simulation, or infrastructure setup
-against the target begins until this section is complete and signed off.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No reconnaissance, scanning, phishing simulation, or infrastructure setup against the target begins until this section is complete and signed off.
 
 Authorization record must contain:
 - Legal name of the authorising organisation.
@@ -677,8 +674,8 @@ Cloud-specific safety rules:
 | Teardown | Domains released / parked per policy, certificates revoked where applicable, hosts wiped per inventory | Residual infrastructure abused by third parties in the operator's name |
 
 ## Tooling
-Tooling is described by role. Use the engagement's approved toolset only;
-never assume a specific local installation or path.
+> [!TIP]
+> Tooling is described by role. Use the engagement's approved toolset only; never assume a specific local installation or path.
 
 | Role | Capability needed | Selection notes |
 |---|---|---|
@@ -899,7 +896,8 @@ High-value detection investments this work usually justifies:
 | Collection | T1005 | Day 2 09:30 | Day 2 09:30 (4663 canary) | Day 2 09:41 | N/A (objective frozen) | Detected-and-acted |
 | C2 | T1071.001 | Day 1 09:20 | Day 1 09:20 (proxy log) | None | None | Logged, not detected |
 
-Reading the table: the operation was not "detected" or "undetected" — it was detected at three steps and blind at two, with MTTD ranging from 1 minute to never. Any report that collapses this into a single verdict has destroyed the measurement the operation was bought to produce.
+> [!WARNING]
+> Reading the table: the operation was not "detected" or "undetected" — it was detected at three steps and blind at two, with MTTD ranging from 1 minute to never. Any report that collapses this into a single verdict has destroyed the measurement the operation was bought to produce.
 
 ### Report quality gates
 | Gate | Check | Owner |

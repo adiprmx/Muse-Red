@@ -8,7 +8,7 @@ Map the directory as a graph, prove one privilege-escalation path at a time with
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts:
 
@@ -46,7 +46,9 @@ Scope of the families covered:
 | Lateral movement and persistence proofs | Pass-the-hash, pass-the-ticket, DCSync and ticket proofs, tightly gated |
 | Hybrid Entra ID | Sync, federation, pass-through, and cloud-only paths across the bridge |
 
-Impact framing: the deliverable is a proven path with evidence at each hop, plus the single change that breaks the path at its cheapest point. Raw credential counts and domain-admin screenshots without the path are not the product.
+> **The principle:** Raw credential counts and domain-admin screenshots without the path are not the product.
+
+Impact framing: the deliverable is a proven path with evidence at each hop, plus the single change that breaks the path at its cheapest point.
 
 ## When to use
 
@@ -68,7 +70,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following:
 
 - Target: forest and domain names, domain controllers, Entra tenant ID and domains, and any trusts in or out of scope.
 - Scope: which techniques are permitted - in particular whether password spraying, authentication coercion, relay, credential dumping, and synchronization attacks are allowed, forbidden, or allowed only against named hosts.
@@ -215,7 +218,8 @@ AS-REP notes: the vulnerable set is enumerable by directory read, so the finding
 | Stop rule | Any lockout of a real user stops spraying immediately and is reported the same day |
 | Offline preference | Cracked material from roasting is always preferred to live guessing |
 
-Never spray with a password that would lock out shared service accounts, and never spray the sync, krbtgt, or break-glass accounts under any scope.
+> [!WARNING]
+> Never spray with a password that would lock out shared service accounts, and never spray the sync, krbtgt, or break-glass accounts under any scope.
 
 ### ACL abuse
 
@@ -958,7 +962,8 @@ Phase 10 prompts (close):
 
 ## Tooling
 
-Use ordinary, realistic tooling; no specialized local setup is assumed.
+> [!TIP]
+> Use ordinary, realistic tooling; no specialized local setup is assumed.
 
 - BloodHound with SharpHound and AzureHound collectors: graph collection and path analysis for both on-premises and cloud edges.
 - NetExec: authenticated enumeration, access checks, and module-based proofs across hosts.

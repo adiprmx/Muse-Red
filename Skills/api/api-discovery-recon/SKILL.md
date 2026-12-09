@@ -7,11 +7,11 @@ description: Discover hidden API endpoints, recover OpenAPI and GraphQL schemas,
 Map the real API surface — endpoints, schemas, versions, hosts, and parameters — before any deeper testing begins.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
-API testing fails most often at the map, not at the exploit.
-If the inventory is incomplete, the best findings are never even attempted.
-Discovery builds that inventory from evidence, not guesses.
+> **The principle:** API testing fails most often at the map, not at the exploit.
+
+If the inventory is incomplete, the best findings are never even attempted. Discovery builds that inventory from evidence, not guesses.
 
 This skill covers passive and active discovery of REST and GraphQL APIs,
 recovery of machine-readable specifications such as OpenAPI and GraphQL
@@ -66,8 +66,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step.
-Authorized use only. No exceptions, no implied permission.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Authorized use only. No exceptions, no implied permission.
 
 Before sending a single active probe, write down:
 
@@ -97,6 +97,11 @@ Authorization rules:
 10. Log the exact time active discovery started and stopped.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Intake and scope freeze"] --> B["2 · Passive collection"] --> C["3 · Application traffic capture"] --> D["4 · Client artifact analysis"] --> E["5 · Specification recovery"] --> F["6 · Active endpoint discovery"] --> G["7 · Method, version, and host expansion"] --> H["8 · GraphQL surface mapping"] --> I["9 · Parameter and content-type mapping"] --> J["10 · Validation, coverage, and handoff"]
+```
 
 ### Phase 1 — Intake and scope freeze
 
@@ -371,9 +376,8 @@ the report. A fingerprint is a lead; a live route is evidence.
 - DNS tools — resolve candidates and compare host answers.
 - A scripting runtime — normalize, diff, and de-duplicate inventories.
 
-Terminal discipline: keep one command log per host so request counts
-are auditable, set explicit timeouts and rate flags on every automated
-run, and save raw output instead of relying on scrollback as evidence.
+> [!TIP]
+> Terminal discipline: keep one command log per host so request counts are auditable, set explicit timeouts and rate flags on every automated run, and save raw output instead of relying on scrollback as evidence.
 
 ### Browser
 
@@ -393,9 +397,8 @@ run, and save raw output instead of relying on scrollback as evidence.
 - Intruder — only for authorized, throttled content discovery runs.
 - Export history slices as evidence for the inventory entries.
 
-Never invent local paths for tools or wordlists. Refer to tools by name
-and role; obtain binaries and lists only through approved, documented
-channels for the engagement.
+> [!WARNING]
+> Never invent local paths for tools or wordlists. Refer to tools by name and role; obtain binaries and lists only through approved, documented channels for the engagement.
 
 ## Evidence & reporting
 

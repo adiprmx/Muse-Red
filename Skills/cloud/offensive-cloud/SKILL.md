@@ -58,12 +58,11 @@ Key concepts the tester must hold throughout:
   Cloud Audit Logs) that should record every step, and whether anyone is
   actually watching it.
 
-A finding is complete only when the starting principal, the exact policy or
-trust statement that enables the step, the demonstrated action, and the
-resulting privilege are all recorded. A scanner verdict that a policy "looks
-over-privileged" is a lead, not a finding, until the escalation is shown.
+> **The principle:** A finding is complete only when the starting principal, the exact policy or trust statement that enables the step, the demonstrated action, and the resulting privilege are all recorded.
 
-Level: Operator
+A scanner verdict that a policy "looks over-privileged" is a lead, not a finding, until the escalation is shown.
+
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts the operator must hold before the first API call:
 
@@ -123,8 +122,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record the following before any active step, in the engagement record, and
-re-check it whenever the work crosses an account boundary:
+> [!CAUTION]
+> **Authorization gate.** Record the following before any active step, in the engagement record, and re-check it whenever the work crosses an account boundary:
 
 | Item | What to record |
 |---|---|
@@ -158,6 +157,11 @@ Authorization rules that never bend:
   explicitly allows persistence proofs.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Establish identity and inventory"] --> B["2 · Compute effective permissions"] --> C["3 · Test privilege escalation paths"] --> D["4 · Test metadata and workload identity exposure"] --> E["5 · Map and test cross-account pivots"] --> F["6 · Validate detection and clean up"]
+```
 
 ### Pre-flight checks before any active cloud step
 
@@ -661,7 +665,8 @@ Managed Kubernetes clusters are cloud identity infrastructure, not a separate wo
 | Node identity fallback | Pods that can reach the node metadata endpoint inherit the node identity when workload identity is not enforced | Node roles are routinely broader than any single workload's role; metadata concealment or its GKE equivalent is the control | Test from a pod, record whether node credentials are reachable, and name the concealment state |
 | Cluster-admin to cloud | A cluster administrator who can create pods can run a pod under any service account the cluster offers | Cluster RBAC findings become cloud findings through the binding; report them chained | Pod creation rights evidence plus the binding evidence, as one path |
 
-Rules: never test the binding from the node when the claim is about pods, and never test from a pod when the claim is about the node. The two positions have different metadata reachability by design, and mixing them produces findings that retests cannot reproduce.
+> [!WARNING]
+> Rules: never test the binding from the node when the claim is about pods, and never test from a pod when the claim is about the node. The two positions have different metadata reachability by design, and mixing them produces findings that retests cannot reproduce.
 
 ### Serverless and managed compute in depth
 
@@ -744,10 +749,8 @@ Handling rules for found material:
 
 ## Tooling
 
-Work from a terminal with the official cloud CLIs and well-known open-source
-assessment frameworks. Install tooling only in the test environment, pin
-versions where the engagement requires reproducibility, and keep all output
-inside the evidence location agreed in the scope.
+> [!TIP]
+> Work from a terminal with the official cloud CLIs and well-known open-source assessment frameworks. Install tooling only in the test environment, pin versions where the engagement requires reproducibility, and keep all output inside the evidence location agreed in the scope.
 
 | Tool | Purpose | Typical use |
 |---|---|---|

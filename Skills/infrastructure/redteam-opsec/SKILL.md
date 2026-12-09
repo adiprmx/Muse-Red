@@ -7,7 +7,7 @@ description: Operational security tradecraft for authorized red team engagements
 Tradecraft, attribution management, and engagement hygiene that keep an authorized operation deniable to detection, traceable only to its approved infrastructure, and clean to close out.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Operational security (OPSEC) for a red team is not secrecy for its own
 sake. It is the disciplined control of every signal an operation emits:
@@ -31,11 +31,9 @@ This skill treats OPSEC as an engineering problem with three layers:
   the order in which actions are taken so that no single action betrays
   the whole.
 
-Good OPSEC is measurable. You should be able to answer, at any moment:
-what does the defender see, what can they correlate, what can they
-attribute, and what happens to the operation if this one node, account,
-or operator is burned? If you cannot answer those four questions, you
-are not running OPSEC — you are hoping.
+> **The principle:** If you cannot answer those four questions, you are not running OPSEC — you are hoping.
+
+Good OPSEC is measurable. You should be able to answer, at any moment: what does the defender see, what can they correlate, what can they attribute, and what happens to the operation if this one node, account, or operator is burned?
 
 Core principles that run through everything below:
 
@@ -75,16 +73,13 @@ Use this skill when:
 - Training new operators, where habits formed early (naming, timing,
   reuse) are the ones that later burn operations.
 
-Do not use this skill as a substitute for authorization. OPSEC protects
-an authorized operation; it does not create one. If scope or permission
-is unclear, stop and resolve that first — see the next section.
+> [!WARNING]
+> Do not use this skill as a substitute for authorization. OPSEC protects an authorized operation; it does not create one. If scope or permission is unclear, stop and resolve that first — see the next section.
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. No
-infrastructure purchase, registration, scan, or connection that touches
-a target or a third party happens before this section is complete in
-writing.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No infrastructure purchase, registration, scan, or connection that touches a target or a third party happens before this section is complete in writing.
 
 ### Authorization record
 
@@ -140,6 +135,11 @@ engagement log:
 - [ ] Infrastructure in this plan touches no out-of-scope third party.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Threat model the operation itself"] --> B["2 · Design infrastructure in compartments"] --> C["3 · Build and harden"] --> D["4 · Prepare operators"] --> E["5 · Execute with discipline"] --> F["6 · Respond to detection or burn"] --> G["7 · Teardown and closeout"]
+```
 
 ### Phase 1 — Threat model the operation itself
 
@@ -307,9 +307,8 @@ engagement log:
 
 ## Tooling
 
-Tooling here is described by role and concept. Choose specific products
-with the client and your own lab validation; never assume a tool is
-safe, quiet, or appropriate because it is popular.
+> [!TIP]
+> Tooling here is described by role and concept. Choose specific products with the client and your own lab validation; never assume a tool is safe, quiet, or appropriate because it is popular.
 
 ### Operator environment
 

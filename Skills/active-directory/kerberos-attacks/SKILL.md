@@ -17,7 +17,9 @@ Every major Kerberos attack exploits one of four trust assumptions:
 3. A forged ticket is believed. If the krbtgt key or a service key is known, a ticket built entirely offline can name any user, any group set, and any lifetime, and services will accept it.
 4. Delegation moves identity between services. Unconstrained, constrained, and resource-based delegation each let one service act as a user to another service. Misconfigured delegation turns a single service compromise into impersonation of its users, including administrators who connect to that service.
 
-The tester's job is not to collect tickets. It is to prove, within the agreed scope, one clear outcome per finding: a recovered weak credential for a named account, a ticket accepted as a named target identity, or a delegated ticket obtained for a named user to a named service. Each outcome needs the precondition that made it possible stated plainly, so the client can remove that precondition.
+> **The principle:** The tester's job is not to collect tickets.
+
+It is to prove, within the agreed scope, one clear outcome per finding: a recovered weak credential for a named account, a ticket accepted as a named target identity, or a delegated ticket obtained for a named user to a named service. Each outcome needs the precondition that made it possible stated plainly, so the client can remove that precondition.
 
 Kerberos work is quiet compared with many network attacks, but it is not invisible. Roasting generates distinctive ticket requests, forged tickets create logon events without matching KDC issuance in some detection views, and delegation abuse creates S4U events. Plan evidence capture with the client's detection team where the engagement includes detection validation, and keep volumes low where it does not.
 
@@ -30,7 +32,7 @@ Terminology used consistently in this skill:
 - Long-term key: the RC4 hash (NT hash) or AES128 / AES256 key derived from an account password.
 - Encryption types: RC4 (etype 23) is weakest and fastest to attack offline; AES types (17 and 18) raise offline cost considerably.
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites and core concepts the tester must hold before any request is sent:
 
@@ -88,7 +90,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. Authorized use only.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Authorized use only.
 
 Before sending any Kerberos request for test purposes, write down:
 
@@ -103,9 +106,15 @@ Before sending any Kerberos request for test purposes, write down:
 - Handling rules for hashes, keys, and tickets: all are secrets. Store encrypted, redact in reports, and destroy at the end as the client directs.
 - Stop conditions: account lockouts beginning, KDC errors suggesting instability, a cracked credential for an out-of-scope account appearing in captured material, or any ticket accepted as an identity not on the agreed target list.
 
-If offline attack, forgery, or delegation is not explicitly in scope, limit work to enumeration and configuration review and report those techniques as unproved hypotheses with their preconditions.
+> [!WARNING]
+> If offline attack, forgery, or delegation is not explicitly in scope, limit work to enumeration and configuration review and report those techniques as unproved hypotheses with their preconditions.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Prepare and record"] --> B["2 · Enumerate the Kerberos surface"] --> C["3 · Prioritize targets"] --> D["4 · Roasting proofs (offline material)"] --> E["5 · Credential-to-ticket proofs"] --> F["6 · Forgery proofs (only if separately in scope)"] --> G["7 · Delegation proofs"] --> H["8 · Cleanup"] --> I["9 · Report"]
+```
 
 Phase 0 - Prepare and record
 
@@ -569,7 +578,8 @@ Grounding rules for the tester:
 
 ## Tooling
 
-Use tools by capability, record exact versions in evidence, and never invent local paths or prebuilt scripts.
+> [!TIP]
+> Use tools by capability, record exact versions in evidence, and never invent local paths or prebuilt scripts.
 
 Terminal and protocol basics:
 

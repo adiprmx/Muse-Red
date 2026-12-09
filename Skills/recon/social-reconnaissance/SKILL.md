@@ -8,7 +8,7 @@ Profiling people and organisations from public social and professional sources, 
 authorisation, privacy, and platform-terms limits.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Social reconnaissance is the people-focused branch of open-source intelligence. Where infrastructure
 reconnaissance maps machines, this discipline maps the public footprint of people, roles, teams, and the
@@ -34,8 +34,9 @@ Two principles govern everything that follows:
 - Public does not mean fair game. A post being reachable does not make collecting, retaining, or
   publishing it proportionate in every case.
 
-Social reconnaissance touches real people, including people who are not the target. Minimisation is not
-an afterthought in this skill; it is a technique.
+> **The principle:** Minimisation is not an afterthought in this skill; it is a technique.
+
+Social reconnaissance touches real people, including people who are not the target.
 
 ## When to use
 
@@ -63,8 +64,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-People data raises the authorisation bar above ordinary technical reconnaissance. Record the following
-BEFORE any collection beyond confirming that a seed exists.
+> [!CAUTION]
+> **Authorization gate.** People data raises the authorisation bar above ordinary technical reconnaissance. Record the following BEFORE any collection beyond confirming that a seed exists.
 
 | Field | What to record |
 |---|---|
@@ -113,6 +114,11 @@ Privacy gate - answer before Phase 1:
 - If any answer is no, collection does not start.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Seeds and scope confirmation"] --> B["2 · Username enumeration"] --> C["3 · Identity resolution"] --> D["4 · Platform profiling"] --> E["5 · Metadata, location, and organisation"] --> F["6 · Email and exposure correlation"] --> G["7 · Analysis and dossier"]
+```
 
 ### Phase 0 - Seeds and scope confirmation
 
@@ -173,7 +179,8 @@ Privacy gate - answer before Phase 1:
 
 ### Target-profiling framework
 
-Build a profile in layers, in this order. Do not skip to a deeper layer on weak attribution.
+> [!TIP]
+> Build a profile in layers, in this order. Do not skip to a deeper layer on weak attribution.
 
 | Layer | Content | Gate to proceed |
 |---|---|---|
@@ -232,8 +239,8 @@ Rules:
 | Username match alone | Weak | Different people share handles |
 | Posting style similarity | Very weak | Imitation and coincidence |
 
-Attribution standard: at least two marker types, at least one of them strong, recorded in the log.
-Anything below that standard is reported as a lead with its confidence, never as the person.
+> [!WARNING]
+> Attribution standard: at least two marker types, at least one of them strong, recorded in the log. Anything below that standard is reported as a lead with its confidence, never as the person.
 
 ### Platform method - LinkedIn
 

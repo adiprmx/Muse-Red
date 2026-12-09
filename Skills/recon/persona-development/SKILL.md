@@ -9,14 +9,11 @@ description: Resource-development persona tradecraft for authorized red-team and
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
-Persona development is the resource-development discipline of building a synthetic online identity that can withstand casual and motivated scrutiny
-for the duration of an authorized engagement. It sits inside MITRE ATT&CK's Resource Development tactic (TA0042): the work of creating, purchasing, or
-compromising resources before they are used against a target. Within that tactic, persona work maps most directly to **T1585 Establish Accounts** —
-creating and cultivating accounts, including the persona development ATT&CK itself describes as "the development of public information, presence,
-history and appropriate affiliations" — and, at planning level, to **T1586 Compromise Accounts**, where an existing account's history and
-relationships are the resource instead of a freshly built identity.
+> **The principle:** Persona development is the resource-development discipline of building a synthetic online identity that can withstand casual and motivated scrutiny for the duration of an authorized engagement.
+
+It sits inside MITRE ATT&CK's Resource Development tactic (TA0042): the work of creating, purchasing, or compromising resources before they are used against a target. Within that tactic, persona work maps most directly to **T1585 Establish Accounts** — creating and cultivating accounts, including the persona development ATT&CK itself describes as "the development of public information, presence, history and appropriate affiliations" — and, at planning level, to **T1586 Compromise Accounts**, where an existing account's history and relationships are the resource instead of a freshly built identity.
 
 This skill covers the full persona lifecycle as a process discipline: design, backstopping, photo sourcing, account establishment and aging,
 behavioural consistency, operator OPSEC, active use, burn criteria, and retirement. It also covers the other side of the glass in equal depth — how
@@ -69,8 +66,8 @@ Do **not** use this skill when:
 
 ## Authorization & scope
 
-Persona work touches real platforms, real communities, and sometimes real people who are not the client. That makes the authorization gate here
-heavier than for most technical skills in this library. All of the following must be true before any persona is created:
+> [!CAUTION]
+> **Authorization gate.** Persona work touches real platforms, real communities, and sometimes real people who are not the client. That makes the authorization gate here heavier than for most technical skills in this library. All of the following must be true before any persona is created:
 
 - **Documented engagement authorization.** A signed statement of work or RoE that names social engineering (or adversary emulation including persona
   use) as an in-scope activity, names the target organization and the classes of personnel who may be contacted, and names the platforms or channels
@@ -104,10 +101,15 @@ Hard boundaries that authorization cannot waive:
 - **Jurisdiction.** Impersonation, fraud, computer-misuse, and privacy law vary by jurisdiction and can apply to the operator personally. The
   engagement's legal review — not this skill — is the authority on what is lawful where you operate.
 
-If any element of the gate cannot be satisfied, the correct action is to stop and escalate to the engagement lead, not to narrow the persona's
-ambitions quietly and proceed.
+> [!WARNING]
+> If any element of the gate cannot be satisfied, the correct action is to stop and escalate to the engagement lead, not to narrow the persona's ambitions quietly and proceed.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Authorization and design brief"] --> B["2 · Persona design"] --> C["3 · Backstopping"] --> D["4 · Account establishment"] --> E["5 · Aging and warm-up"] --> F["6 · Pre-engagement verification (red-team your own persona)"] --> G["7 · Active use"] --> H["8 · Burn assessment and retirement"]
+```
 
 Persona work runs in eight phases. Skipping phases is how personas die young: most platform and target-side detections exploit gaps left by rushing
 phases 2–4.
@@ -722,8 +724,8 @@ library would recognize.
 
 ## Tooling
 
-Persona work is a process discipline. The tools below are real, established, and limited to the supporting roles they actually perform: checking your
-own artefacts before someone else does, inspecting metadata, and keeping records. No tool on this list creates believability.
+> [!TIP]
+> Persona work is a process discipline. The tools below are real, established, and limited to the supporting roles they actually perform: checking your own artefacts before someone else does, inspecting metadata, and keeping records. No tool on this list creates believability.
 
 | Tool | Real role in persona work |
 | --- | --- |

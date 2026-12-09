@@ -25,7 +25,7 @@ starts where enumeration ends: what an attacker can do with the DNS layer.
 
 ## Overview
 
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 |---|---|
@@ -38,13 +38,9 @@ Level: Operator
 | Proof discipline | Claim, serve a harmless marker, screenshot, release, disclose — never squat |
 | Output | Transfer evidence or takeover proof package, graded findings, remediation guidance |
 
-The two headline techniques differ in temperament. Zone transfer is loud in
-the logs but quiet on the wire: one TCP connection to port 53, one query
-type, and either the server refuses or the whole zone arrives. Subdomain
-takeover is the opposite: the DNS query itself is innocent — every resolver
-asks it daily — and all the risk sits in what the tester does at the
-provider end. That is why this skill spends as much space on proof
-discipline as on technique.
+> **The principle:** That is why this skill spends as much space on proof discipline as on technique.
+
+The two headline techniques differ in temperament. Zone transfer is loud in the logs but quiet on the wire: one TCP connection to port 53, one query type, and either the server refuses or the whole zone arrives. Subdomain takeover is the opposite: the DNS query itself is innocent — every resolver asks it daily — and all the risk sits in what the tester does at the provider end.
 
 Three ideas organise everything that follows:
 
@@ -99,11 +95,8 @@ Do **not** use this skill when:
 
 ## Authorization & scope
 
-Record the authorisation before the first AXFR attempt and before any
-provider account is created for a proof. Transfer attempts are active queries
-against the target's infrastructure; takeover proofs go further, creating
-resources in third-party systems under a name the client owns. Both need
-paper.
+> [!CAUTION]
+> **Authorization gate.** Record the authorisation before the first AXFR attempt and before any provider account is created for a proof. Transfer attempts are active queries against the target's infrastructure; takeover proofs go further, creating resources in third-party systems under a name the client owns. Both need paper.
 
 Minimum authorisation record:
 
@@ -149,6 +142,11 @@ Rules that bind every run in this skill:
   tooling, purge on schedule.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake and record model"] --> B["2 · Zone transfer attempts"] --> C["3 · Zone content analysis"] --> D["4 · DNSSEC zone walking (signed zones)"] --> E["5 · Dangling-record fingerprinting"] --> F["6 · Takeover proof (gated)"] --> G["7 · Reporting and hand-off"]
+```
 
 ### Phase 0 — Intake and record model
 
@@ -638,9 +636,8 @@ the cache attack skill.
 
 ## Tooling
 
-Capability first, tools second. Any tool that provides the capabilities
-below honestly is acceptable, and no tool's output is a finding until
-verified against authoritative DNS.
+> [!TIP]
+> Capability first, tools second. Any tool that provides the capabilities below honestly is acceptable, and no tool's output is a finding until verified against authoritative DNS.
 
 | Capability | Why it matters |
 |---|---|

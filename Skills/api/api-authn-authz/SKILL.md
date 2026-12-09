@@ -7,7 +7,7 @@ description: Test API authentication and authorization for BOLA, BFLA, broken to
 Prove who the API believes you are, what it lets you do, and where that enforcement breaks — with controlled accounts only.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Authentication answers who is calling. Authorization answers what that
 caller may see or do. APIs fail at both, and the failures differ.
@@ -18,10 +18,9 @@ can be confused or bypassed. Authorization failures include accessing
 another user's objects (BOLA), invoking functions reserved for higher
 roles (BFLA), and crossing tenant boundaries.
 
-This skill provides a PoC-level, authorized-testing methodology built
-around controlled test accounts, explicit role matrices, and pairwise
-comparison. Every claim is proven by replaying the same request with
-different identities and comparing the results.
+> **The principle:** Every claim is proven by replaying the same request with different identities and comparing the results.
+
+This skill provides a PoC-level, authorized-testing methodology built around controlled test accounts, explicit role matrices, and pairwise comparison.
 
 Core principles:
 
@@ -68,8 +67,8 @@ Do not use this skill as the primary method when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step.
-Authorized use only. No exceptions, no implied permission.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Authorized use only. No exceptions, no implied permission.
 
 Before testing any identity behaviour, write down:
 
@@ -111,6 +110,11 @@ Account plan template:
 | None | Anonymous | None | None | Unauthenticated baseline |
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Scope and account setup"] --> B["2 · Authentication baseline"] --> C["3 · Role matrix construction"] --> D["4 · Unauthenticated testing"] --> E["5 · Horizontal (BOLA) testing"] --> F["6 · Vertical (BFLA) testing"] --> G["7 · Tenant isolation testing"] --> H["8 · Token and session handling"] --> I["9 · Confirmation and cleanup"]
+```
 
 ### Phase 1 — Scope and account setup
 
@@ -361,9 +365,8 @@ used; a screenshot of a data response without the query is not evidence.
 - JWT decoders — inspect claims of your own test tokens offline.
 - Base64 tools — prepare single-claim tamper variants of test tokens.
 
-Terminal discipline: script the pairwise replays so owner, peer, and
-anonymous runs differ only in the credential, and log every request
-count. Never point an automated sweep at real user IDs.
+> [!TIP]
+> Terminal discipline: script the pairwise replays so owner, peer, and anonymous runs differ only in the credential, and log every request count. Never point an automated sweep at real user IDs.
 
 ### Browser
 
@@ -382,9 +385,8 @@ count. Never point an automated sweep at real user IDs.
 - Decoder — inspect and rebuild test token variants for replay.
 - Session handling notes — track which credential each tab is using.
 
-Never invent local paths for tools or extensions. Refer to tools by
-name and role; obtain them only through approved, documented channels
-for the engagement.
+> [!WARNING]
+> Never invent local paths for tools or extensions. Refer to tools by name and role; obtain them only through approved, documented channels for the engagement.
 
 ## Deep dive: OWASP API Security Top 10 (2023) mapped methodology
 

@@ -8,7 +8,7 @@ description: Assess API abuse and rate limiting controls at proof level, coverin
 Measure whether an API's rate, quota, and concurrency controls actually hold under adversarial use, and prove gaps with small, safe, reproducible evidence.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Rate limiting is not one control. A production API usually stacks several
 different limiters that were configured at different times by different teams:
@@ -28,13 +28,9 @@ is to map every limiter that applies to a target endpoint, identify what each
 one counts, find the dimension it does not count, and confirm the gap with the
 smallest test that proves it.
 
-This skill is deliberately proof-level. The goal is never to exhaust a service,
-degrade it for other users, or generate load that resembles a real attack. A
-finding is proven when a controlled test shows that requests which should have
-been throttled were accepted past the documented or observed limit, or that a
-single logical request can be amplified into disproportionate server work. A
-handful of requests past the threshold, a timing measurement, or a header
-sequence is sufficient evidence. Volume is not evidence.
+> **The principle:** Volume is not evidence.
+
+This skill is deliberately proof-level. The goal is never to exhaust a service, degrade it for other users, or generate load that resembles a real attack. A finding is proven when a controlled test shows that requests which should have been throttled were accepted past the documented or observed limit, or that a single logical request can be amplified into disproportionate server work. A handful of requests past the threshold, a timing measurement, or a header sequence is sufficient evidence.
 
 Three abuse families dominate real engagements:
 
@@ -80,7 +76,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record the target, scope, and permission in writing BEFORE any active step.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission in writing BEFORE any active step.
 
 Before sending a single test request, capture:
 
@@ -118,6 +115,11 @@ Authorization rules for this skill:
   what you sent, you cannot defend the finding or rule out causing an incident.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Inventory the API surface"] --> B["2 · Establish a baseline"] --> C["3 · Characterize each limiter"] --> D["4 · Test identity and keying bypasses"] --> E["5 · Test routing and surface consistency"] --> F["6 · Test batching and amplification"] --> G["7 · Assess expensive-operation surfaces"] --> H["8 · Validate, bound, and report"]
+```
 
 ### Phase 1 - Inventory the API surface
 
@@ -256,8 +258,8 @@ Key testing notes:
 
 ### Race conditions and concurrency
 
-Concurrency abuse is assessed with very small parallel batches, typically
-two to ten simultaneous requests, never with load-generation tooling.
+> [!WARNING]
+> Concurrency abuse is assessed with very small parallel batches, typically two to ten simultaneous requests, never with load-generation tooling.
 
 | Variant | Condition | Signal | Edge case |
 |---|---|---|---|
@@ -409,7 +411,8 @@ Custom scripting:
 
 ## Evidence & reporting
 
-Structure every result as Evidence -> Finding -> Path.
+> [!TIP]
+> Structure every result as Evidence -> Finding -> Path.
 
 Evidence:
 

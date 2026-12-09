@@ -7,7 +7,7 @@ description: Test session management and cookie security for fixation, weak flag
 Hunt the session flaws that turn a valid login into someone else's session: fixation, leaky cookies, tokens stored where scripts can steal them, and sessions that never really die.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 A session is the application's memory of authentication. After a user
 proves who they are, the application issues a session identifier or
@@ -40,10 +40,9 @@ Typical impact, in ascending order:
 | Overly broad Domain or Path scope | Subdomain compromise or sibling application steals the session |
 | Weak remember-me tokens | Long-lived, low-visibility account takeover |
 
-The testing stance throughout is proof-of-concept with accounts and
-browsers you control. A finding is proven when your own test session
-is fixed, replayed, retained, or exposed in a way the design says it
-should not be - never by taking over a real user's live session.
+> **The principle:** A finding is proven when your own test session is fixed, replayed, retained, or exposed in a way the design says it should not be - never by taking over a real user's live session.
+
+The testing stance throughout is proof-of-concept with accounts and browsers you control.
 
 
 
@@ -78,7 +77,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following:
 
 - Target: hosts, subdomains, applications, API bases, and identity
   providers in scope, including which subdomains may be tested for
@@ -366,8 +366,8 @@ Notes:
 
 ## Tooling
 
-Use ordinary, realistic tooling; no specialized local setup is
-assumed.
+> [!TIP]
+> Use ordinary, realistic tooling; no specialized local setup is assumed.
 
 - Browser: two or more separate profiles or containers - attacker,
   victim, and clean observer - with developer tools for cookie,

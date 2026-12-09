@@ -7,10 +7,9 @@ description: Structured OSINT methodology for authorised intelligence collection
 A structured, repeatable method for intelligence collection and analysis that keeps authorised OSINT lawful, proportionate, verified, and useful for decisions.
 
 ## Overview
-Level: Foundations
+**Level:** <kbd>Foundations</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
-Tools collect data. Methodology decides whether
-that data becomes intelligence or noise.
+> **The principle:** Tools collect data. Methodology decides whether that data becomes intelligence or noise.
 
 This skill defines a complete working method for
 open-source intelligence in authorised testing and
@@ -84,9 +83,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any
-active step - and before passive collection that
-goes beyond trivial seed confirmation.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step - and before passive collection that goes beyond trivial seed confirmation.
 
 The authorisation record for a methodological
 engagement must contain:
@@ -129,6 +127,11 @@ Binding rules:
   they are part of the audit trail.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Direction"] --> B["2 · Collection planning"] --> C["3 · Collection"] --> D["4 · Processing"] --> E["5 · Verification"] --> F["6 · Analysis"] --> G["7 · Reporting and dissemination"]
+```
 
 ### Phase 0 - Direction
 
@@ -312,9 +315,8 @@ Confidence language:
 | Low | Single source or indirect inference | "Low confidence; treat as a lead..." |
 | Unknown | Cannot be graded honestly | "We cannot assess..." |
 
-Never upgrade confidence to make a report sound
-stronger. A low-confidence statement that is honest
-is worth more than a firm claim that collapses.
+> [!WARNING]
+> Never upgrade confidence to make a report sound stronger. A low-confidence statement that is honest is worth more than a firm claim that collapses.
 
 ### Analysis pitfalls as signals
 

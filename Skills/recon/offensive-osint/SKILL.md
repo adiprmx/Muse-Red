@@ -7,7 +7,7 @@ description: Hands-on OSINT tooling for authorised reconnaissance with recon-ng,
 Run recon-ng, theHarvester, Maltego, and SpiderFoot as a disciplined, passive-first tool chain that turns public data into verified, reportable findings.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 This skill is about tooling, not theory alone.
 It covers how to configure, run, combine, and
@@ -34,10 +34,9 @@ The operating principles are simple:
 - Personal data is minimised, protected, and purged
   on the schedule agreed with the client.
 
-This skill assumes a lawful engagement: a penetration
-test, a red team exercise with written rules, a threat
-intelligence task, or research on your own organisation.
-If that basis does not exist, the tools do not run.
+> **The principle:** If that basis does not exist, the tools do not run.
+
+This skill assumes a lawful engagement: a penetration test, a red team exercise with written rules, a threat intelligence task, or research on your own organisation.
 
 ## When to use
 
@@ -74,9 +73,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any
-active step, and before any tool is even configured
-with a target value.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step, and before any tool is even configured with a target value.
 
 Minimum authorisation record:
 
@@ -118,6 +116,11 @@ Rules that bind every run in this skill:
   until the authoriser answers in writing.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Intake and scoping"] --> B["2 · Passive seed expansion"] --> C["3 · Structured enrichment with recon-ng"] --> D["4 · Visual analysis with Maltego"] --> E["5 · Verification"] --> F["6 · Analysis and hand-off"]
+```
 
 ### Phase 0 - Intake and scoping
 
@@ -381,10 +384,8 @@ Supporting source families:
 - Threat intelligence feeds, for indicator work
   that the engagement explicitly includes.
 
-Never invent local paths, wrapper scripts, or
-install locations for these tools. Install and run
-them by their published documentation, record the
-version used, and note the source of each API key.
+> [!TIP]
+> Never invent local paths, wrapper scripts, or install locations for these tools. Install and run them by their published documentation, record the version used, and note the source of each API key.
 
 ## Evidence & reporting
 
@@ -428,10 +429,8 @@ Reporting structure:
    accept each exposure, with an owner suggested.
 7. Appendix: raw export inventory and hashes.
 
-Never present a tool's raw count as a result.
-"SpiderFoot found 400 events" is not a finding.
-"Twelve current subdomains expose a legacy login
-page, corroborated by two sources" is a finding.
+> [!WARNING]
+> Never present a tool's raw count as a result. "SpiderFoot found 400 events" is not a finding. "Twelve current subdomains expose a legacy login page, corroborated by two sources" is a finding.
 
 ## Defence notes
 

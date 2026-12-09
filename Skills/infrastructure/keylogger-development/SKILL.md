@@ -8,7 +8,7 @@ description: Develop, test, and detect keylogging and input-capture techniques f
 Build, test, and document input-capture tradecraft in an authorized lab so credential exposure can be proved, measured, and defended against.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Keylogging is the capture of keyboard input, and by extension related input events, on a system where the operator has a legitimate reason to observe that input.
 In MITRE ATT&CK it is catalogued as T1056.001, Input Capture: Keylogging, a sub-technique of T1056 under the Collection and Credential Access tactics.
@@ -37,8 +37,9 @@ The working discipline is simple:
 3. Measure reliability, visibility, and detection as first-class results alongside the captured text itself.
 4. Report in a chain a reviewer can check, then destroy the logs.
 
+> **The principle:** A capture characterized across logon sessions, input methods, protected processes, and sensor configurations, with its blind spots named, is a finding.
+
 A capture that works once against a developer typing a test string is a hypothesis.
-A capture characterized across logon sessions, input methods, protected processes, and sensor configurations, with its blind spots named, is a finding.
 ## When to use
 
 Use this skill when:
@@ -64,9 +65,8 @@ If the use case is unclear, stop at the design and detection discussion stage an
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step.
-No hook is installed, no driver is loaded, no tap is created, and no input is captured until the record below is complete.
-Input capture is among the most intrusive techniques in a red-team programme because it collects content indiscriminately by default; the scope record is what makes it discriminate.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No hook is installed, no driver is loaded, no tap is created, and no input is captured until the record below is complete. Input capture is among the most intrusive techniques in a red-team programme because it collects content indiscriminately by default; the scope record is what makes it discriminate.
 
 Record these fields in the engagement notes:
 
@@ -98,9 +98,14 @@ Authorization rules:
 - Do not test kernel-mode capture on a host that also serves other users or workloads, even inside the time window.
 - Treat engagement rules as scope: time limits, named hosts, and any prohibition on credential access all bind the work.
 
-Scope changes require a new record, not an edit in place. Note what changed, who approved it, and when.
-In particular, moving from user-mode to kernel-mode capture, or from synthetic input to any broader capture, is always a new authorization decision, never a minor variation.
+> [!WARNING]
+> Scope changes require a new record, not an edit in place. Note what changed, who approved it, and when. In particular, moving from user-mode to kernel-mode capture, or from synthetic input to any broader capture, is always a new authorization decision, never a minor variation.
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Define the proof"] --> B["2 · Characterize the target"] --> C["3 · Select the technique"] --> D["4 · Build a test harness"] --> E["5 · Implement the capture in the lab"] --> F["6 · Test reliability and blind spots"] --> G["7 · Observe the detection surface"] --> H["8 · Handle, encrypt, and review captured data"] --> I["9 · Compare and, if scoped, repeat per technique"] --> J["10 · Package, report, and clean up"]
+```
 
 ### Phase 1 - Define the proof
 
@@ -435,7 +440,8 @@ OPSEC here means protecting the test, the data, and the people around the test, 
 - If a sensor alerts the wider security team mid-test, follow the agreed deconfliction path immediately and record it.
 ## Tooling
 
-Use ordinary, well-known tool categories. Do not assume a specific local installation path; verify what the lab machine actually provides before relying on it.
+> [!TIP]
+> Use ordinary, well-known tool categories. Do not assume a specific local installation path; verify what the lab machine actually provides before relying on it.
 
 | Category | Examples of the kind of tool | Used for |
 |---|---|---|

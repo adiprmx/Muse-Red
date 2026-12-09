@@ -9,7 +9,7 @@ description: Container escape and runtime misconfiguration testing for authorize
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts: The tester should already be comfortable reading Linux process state under /proc, interpreting capability bitmasks, mount tables, and namespace inodes, and distinguishing a container runtime (runc, crun) from a high-level runtime (containerd, CRI-O, Docker Engine). Core concepts that recur throughout: (1) namespaces isolate visibility (pid, net, mnt, uts, ipc, user, cgroup, time); (2) cgroups limit resources and, in v1, historically exposed a host execution primitive via release_agent; (3) capabilities split root power into discrete bits checked in the initial user namespace for the most dangerous operations; (4) seccomp filters syscalls, LSMs (AppArmor, SELinux) mediate file and capability use, and both are independent layers from namespaces; (5) the runtime and kubelet are privileged host processes whose sockets and APIs are part of the boundary. Without that grounding, a finding such as CAP_SYS_ADMIN cannot be graded correctly.
 
@@ -67,10 +67,9 @@ Key concepts the tester must hold throughout:
 - Detection surface: runtime events, audit logs, and kernel logs that should
   record namespace changes, socket access, and unexpected host interaction.
 
-A finding is complete only when the starting workload configuration, the
-specific weakness, the demonstrated host reach, and the cleanup are all
-recorded. "Running as privileged" is a configuration observation; it becomes
-a finding when the tester shows what that privilege reaches.
+> **The principle:** A finding is complete only when the starting workload configuration, the specific weakness, the demonstrated host reach, and the cleanup are all recorded.
+
+"Running as privileged" is a configuration observation; it becomes a finding when the tester shows what that privilege reaches.
 
 ## When to use
 
@@ -103,7 +102,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record the following before any active step, in the engagement record:
+> [!CAUTION]
+> **Authorization gate.** Record the following before any active step, in the engagement record:
 
 | Item | What to record |
 |---|---|
@@ -137,6 +137,11 @@ Authorization rules that never bend:
   host-side artefact a proof created, for verified removal.
 
 ## Workflow
+
+```mermaid
+flowchart LR
+    A["1 · Establish the starting position"] --> B["2 · Profile the isolation posture"] --> C["3 · Test configuration escape paths"] --> D["4 · Test orchestrator and runtime API paths"] --> E["5 · Grade host reach and blast radius"] --> F["6 · Clean up and verify the node"]
+```
 
 ### Phase 1 — Establish the starting position
 
@@ -651,9 +656,8 @@ The catalogue is a measurement instrument, not a score to maximise.
 
 ## Tooling
 
-Work from a terminal inside the test workload and, where the scope provides
-it, from the host. Prefer the runtime's own tooling and small, auditable
-utilities over opaque exploit bundles, and record versions in the evidence.
+> [!TIP]
+> Work from a terminal inside the test workload and, where the scope provides it, from the host. Prefer the runtime's own tooling and small, auditable utilities over opaque exploit bundles, and record versions in the evidence.
 
 | Tool | Purpose | Typical use |
 |---|---|---|
@@ -711,8 +715,8 @@ Reporting rules:
 | Detection note | Which runtime or audit events the proof generated, or an explicit "no event observed" statement |
 | Negative results | Paths blocked by hardening are listed with the control and failure mode observed |
 
-Redact real tokens, keys, and credentials from reports; a token's existence,
-type, and permissions are the evidence, never its value.
+> [!WARNING]
+> Redact real tokens, keys, and credentials from reports; a token's existence, type, and permissions are the evidence, never its value.
 
 ## Defence notes
 

@@ -8,7 +8,7 @@ Prove how a low-privileged domain identity can become another identity through a
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts:
 
@@ -36,7 +36,9 @@ The tester's job is to establish three things for every finding:
 2. The identity the resulting certificate can authenticate as.
 3. The concrete authentication proof, kept to the minimum scope agreed in advance, such as a PKINIT authentication that returns a ticket for the target identity and is then stopped.
 
-A certificate in hand is not itself impact. Impact is demonstrated when that certificate authenticates as a different, more privileged principal, or grants a capability such as decryption or signing that the original account did not have. Report the chain, not just the request.
+> **The principle:** A certificate in hand is not itself impact.
+
+Impact is demonstrated when that certificate authenticates as a different, more privileged principal, or grants a capability such as decryption or signing that the original account did not have. Report the chain, not just the request.
 
 AD CS findings are durable. A misissued certificate usually remains valid until expiry or revocation, often one to two years, and revocation is rarely checked for every use. That durability is why scope, evidence handling, and cleanup notes matter more here than in a transient password-spray finding.
 
@@ -62,7 +64,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step. Authorized use only.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. Authorized use only.
 
 Before enumeration that touches the CA, write down:
 
@@ -77,9 +80,15 @@ Before enumeration that touches the CA, write down:
 - Revocation and cleanup plan agreed with the CA owner before the first enrollment: which serial numbers will be recorded, who will revoke them, and how revocation will be verified.
 - Stop conditions: unexpected issuance to a real user, CA errors that suggest service instability, or any request that would be approved automatically for a tier-zero identity not on the target list.
 
-If any item above is missing, limit work to passive review of documentation the client provides and report the gap. Do not enroll first and seek forgiveness later; a signed certificate cannot be un-issued, only revoked, and revocation is not always honoured.
+> [!WARNING]
+> If any item above is missing, limit work to passive review of documentation the client provides and report the gap. Do not enroll first and seek forgiveness later; a signed certificate cannot be un-issued, only revoked, and revocation is not always honoured.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Prepare and record"] --> B["2 · Discover the PKI"] --> C["3 · Enumerate templates and rights"] --> D["4 · Review CA-level configuration"] --> E["5 · Prioritize candidate paths"] --> F["6 · Controlled enrollment proof"] --> G["7 · Authentication proof"] --> H["8 · Cleanup and revocation"] --> I["9 · Report"]
+```
 
 Phase 0 - Prepare and record
 
@@ -717,7 +726,8 @@ Cross-cutting:
 
 ## Tooling
 
-Use tools conceptually as described here; select the build and host appropriate to the engagement and record versions in evidence.
+> [!TIP]
+> Use tools conceptually as described here; select the build and host appropriate to the engagement and record versions in evidence.
 
 Terminal and directory basics:
 

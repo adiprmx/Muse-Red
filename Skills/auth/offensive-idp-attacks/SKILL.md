@@ -43,7 +43,7 @@ IdP internals that vendors do not publish are not invented here.
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 | Item | Detail |
 | --- | --- |
@@ -81,12 +81,9 @@ The attack surface follows from that concentration:
 - Signing material: token-signing certificates and keys whose theft converts directly into assertion
   forgery.
 
-Two properties make IdP findings different in kind from ordinary application findings. First,
-transitivity: a single forged or abused assertion is honoured by every relying party that trusts the IdP,
-so severity is a property of the federation, not of one endpoint. Second, log asymmetry: after Golden
-SAML forgery, the relying party's logs show a normal sign-in and only the IdP side — if the forgery
-touched it at all — can show that no matching authentication ever happened. Detection design has to
-account for both properties from the start.
+> **The principle:** Two properties make IdP findings different in kind from ordinary application findings.
+
+First, transitivity: a single forged or abused assertion is honoured by every relying party that trusts the IdP, so severity is a property of the federation, not of one endpoint. Second, log asymmetry: after Golden SAML forgery, the relying party's logs show a normal sign-in and only the IdP side — if the forgery touched it at all — can show that no matching authentication ever happened. Detection design has to account for both properties from the start.
 
 ## When to use
 
@@ -128,10 +125,8 @@ When NOT to use this skill:
 
 ## Authorization & scope
 
-Record the target, scope, and permission BEFORE any active step. Authorized use only. IdP work is
-tier-zero work: a mistake here does not affect one application, it can lock out, impersonate, or
-deprovision an entire organisation. The written scope therefore needs language that ordinary application
-testing does not require.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission BEFORE any active step. Authorized use only. IdP work is tier-zero work: a mistake here does not affect one application, it can lock out, impersonate, or deprovision an entire organisation. The written scope therefore needs language that ordinary application testing does not require.
 
 Before any active step, write down:
 
@@ -181,6 +176,11 @@ Hard boundaries that apply throughout:
   parties.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Inventory the IdP and its power"] --> B["2 · Establish the detection baseline"] --> C["3 · Admin plane and role review"] --> D["4 · Programmatic credential review"] --> E["5 · Federation trust abuse tests"] --> F["6 · MFA, enrollment, and recovery tests"] --> G["7 · Provisioning abuse tests"] --> H["8 · Target-family deep dives"] --> I["9 · Session and token replay tests"] --> J["10 · Confirm, minimise, and report"]
+```
 
 Follow the phases in order. Map the IdP and its trusts before touching any token, trust, or signing
 material.
@@ -727,9 +727,8 @@ Per Microsoft's documentation, the PRT's protection is the point of the design:
   require re-authentication or additional factors; the PRT does not silently override Conditional
   Access.
 
-Claims about PRT internals beyond this documented level — undocumented key derivations, broker internals,
-or platform behaviours Microsoft does not publish — are not stated in this skill and must not be stated
-in a report either. Test what can be observed.
+> [!WARNING]
+> Claims about PRT internals beyond this documented level — undocumented key derivations, broker internals, or platform behaviours Microsoft does not publish — are not stated in this skill and must not be stated in a report either. Test what can be observed.
 
 ### PRT cookies, minting, and replay in public research
 
@@ -827,7 +826,8 @@ to test and report:
 
 ## Tooling
 
-Capability first, tools second. The tool is never the finding; the IdP state it demonstrates is.
+> [!TIP]
+> Capability first, tools second. The tool is never the finding; the IdP state it demonstrates is.
 
 | Capability needed | Representative tooling |
 | --- | --- |

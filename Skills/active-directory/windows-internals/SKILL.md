@@ -8,7 +8,7 @@ Understand the operating system underneath the directory: every AD escalation, p
 
 ## Overview
 
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Prerequisites & core concepts:
 
@@ -50,7 +50,9 @@ Scope of the families covered:
 | Secure Boot and TPM measured boot | Proving the boot chain started in a known state |
 | Security-boundary definition | Microsoft's servicing criteria for what counts as a boundary at all |
 
-Impact framing: the deliverable is a per-host, per-mechanism state table with evidence, plus the single configuration change that closes each gap found. A list of feature names copied from a product page, without the observed state of each feature on the tested host, is not the product.
+> **The principle:** A list of feature names copied from a product page, without the observed state of each feature on the tested host, is not the product.
+
+Impact framing: the deliverable is a per-host, per-mechanism state table with evidence, plus the single configuration change that closes each gap found.
 
 ## When to use
 
@@ -73,7 +75,8 @@ Do not use this skill when:
 
 ## Authorization & scope
 
-Before any active step, record all of the following:
+> [!CAUTION]
+> **Authorization gate.** Before any active step, record all of the following:
 
 - Target: host names, Windows editions and build numbers, hardware class (CPU family, TPM version, virtualization support), and whether each host is physical, virtual or a lab clone.
 - Scope: which mechanisms may be tested actively — in particular whether token manipulation, service reconfiguration, policy changes, driver loading, boot-setting changes and reboot are permitted, forbidden, or permitted only on a named lab host.
@@ -829,7 +832,8 @@ Reading the map honestly:
 
 ## Tooling
 
-Use ordinary, realistic tooling; no specialized local setup is assumed.
+> [!TIP]
+> Use ordinary, realistic tooling; no specialized local setup is assumed.
 
 - System information and status queries: edition, build, TPM, Secure Boot and VBS/Credential Guard/HVCI running state from the operating system's own reporting.
 - Token inspection: whoami with its privilege and group switches, and token-listing utilities that show integrity level, SIDs, privileges and AppContainer state for a named process.
@@ -881,7 +885,8 @@ Severity guidance:
 - Audit-mode application control reported by the estate as enforcement is a reporting-integrity finding as well as a hardening gap; grade both aspects.
 - A prompt-free elevation that stays within the same administrator's rights is graded as hardening, per the boundary section — and the report must show that grading reasoning rather than inflating or hiding it.
 
-Never include real credential material in a report for this skill. Mitigation state, token structure with test identities, and redacted descriptors carry every finding here.
+> [!WARNING]
+> Never include real credential material in a report for this skill. Mitigation state, token structure with test identities, and redacted descriptors carry every finding here.
 
 ## Defence notes
 

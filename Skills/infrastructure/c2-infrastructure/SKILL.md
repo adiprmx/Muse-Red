@@ -8,7 +8,7 @@ description: Design, build, test, and tear down command-and-control infrastructu
 Build disposable, well-documented command-and-control infrastructure for an authorized operation so its traffic can be controlled, observed, and detected.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Command-and-control, or C2, is the channel through which an operator
 tasking reaches an implant or agent running in a target environment
@@ -20,9 +20,8 @@ logging, access control, and a teardown plan, all built to be
 disposable and all built to be observed by the defending team when
 the exercise rules call for it.
 
-The purpose of building C2 in an engagement is to test detection,
-response, and control effectiveness under realistic conditions, not
-to create a permanent or hidden capability.
+> **The principle:** The purpose of building C2 in an engagement is to test detection, response, and control effectiveness under realistic conditions, not to create a permanent or hidden capability.
+
 Good C2 work is therefore judged on four qualities:
 
 - Control: the operator can task, pause, and stop activity reliably.
@@ -77,9 +76,8 @@ channel, there is no channel to build.
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step.
-No domain registration, no server provisioning, no redirector build,
-and no agent configuration happens until the record is complete.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No domain registration, no server provisioning, no redirector build, and no agent configuration happens until the record is complete.
 
 Record these fields in the engagement notes:
 
@@ -114,6 +112,11 @@ Authorization rules:
   scope change and needs a new approval entry.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Define the exercise requirement"] --> B["2 · Design the channel on paper"] --> C["3 · Provision disposable infrastructure"] --> D["4 · Stand up the team server"] --> E["5 · Build redirectors"] --> F["6 · Configure the transport profile"] --> G["7 · Deploy the agent to in-scope test systems"] --> H["8 · Operate with discipline"] --> I["9 · Share ground truth for detection"] --> J["10 · Teardown and account"]
+```
 
 ### Phase 1 - Define the exercise requirement
 
@@ -321,11 +324,8 @@ changes have reduced how well it works.
 | Review public exposure of each asset before use | Search engines, scanners, and certificate logs are public |
 | Plan teardown at build time | Disposable design is an OPSEC and a safety property |
 
-OPSEC in an authorized operation protects the exercise and the
-client's data.
-It is never a reason to hide activity from the owners who
-authorized it, from the agreed logging, or from post-exercise
-review.
+> [!WARNING]
+> OPSEC in an authorized operation protects the exercise and the client's data. It is never a reason to hide activity from the owners who authorized it, from the agreed logging, or from post-exercise review.
 
 ### Resilience and failure handling
 
@@ -340,9 +340,8 @@ review.
 
 ## Tooling
 
-Use well-known tool categories and concept-level framework knowledge.
-Do not assume a specific local installation path; verify what the
-operation's own systems provide.
+> [!TIP]
+> Use well-known tool categories and concept-level framework knowledge. Do not assume a specific local installation path; verify what the operation's own systems provide.
 
 | Category | Examples of the kind of tool | Used for |
 |---|---|---|

@@ -7,7 +7,7 @@ description: Authorized testing of OAuth 2.0 and OpenID Connect flows for redire
 Systematic, proof-of-concept level testing of OAuth 2.0 and OpenID Connect implementations, centred on redirect URI abuse, token leakage, and PKCE bypass.
 
 ## Overview
-Level: Operator
+**Level:** <kbd>Operator</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 OAuth 2.0 delegates authorization without sharing passwords.
 OpenID Connect (OIDC) adds an identity layer on top of OAuth.
 Both rely on a chain of redirects, parameters, and tokens.
@@ -37,10 +37,9 @@ They are validation failures:
 - A state or nonce value generated but never verified.
 - A scope accepted from the client without server-side policy.
 
-This skill treats the flow as a state machine to be mapped first.
-Every parameter is inventoried before any parameter is mutated.
-Every finding is proved with the smallest exchange that shows impact.
-No destructive payload is needed here: token capture, code replay, and scope escalation are shown by controlled requests between tester-owned or authorised accounts.
+> **The principle:** Every parameter is inventoried before any parameter is mutated.
+
+This skill treats the flow as a state machine to be mapped first. Every finding is proved with the smallest exchange that shows impact. No destructive payload is needed here: token capture, code replay, and scope escalation are shown by controlled requests between tester-owned or authorised accounts.
 
 ## When to use
 Use this skill when any of the following are in scope:
@@ -63,8 +62,8 @@ Do not use this skill as the primary method when:
 - The engagement forbids interacting with a third-party provider.
 In those cases record the boundary and hand the lead to the matching specialism. 
 ## Authorization & scope
-Record the target, scope, and permission BEFORE any active step.
-Authorized use only. No step in this skill is exempt.
+> [!CAUTION]
+> **Authorization gate.** Record the target, scope, and permission BEFORE any active step. Authorized use only. No step in this skill is exempt.
 
 Before sending a single mutated request, write down:
 - The client name, client ID, and whether it is public or
@@ -96,6 +95,11 @@ Hard boundaries that apply throughout:
   covers the provider directly when it says so in writing.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Discover and fingerprint"] --> B["2 · Inventory parameters"] --> C["3 · Establish a clean baseline"] --> D["4 · Redirect URI testing"] --> E["5 · Flow and grant testing"] --> F["6 · PKCE, state, and nonce testing"] --> G["7 · Token leakage and storage testing"] --> H["8 · Scope, consent, and privilege testing"] --> I["9 · Account linking and session testing"] --> J["10 · Confirm, minimise, and report"]
+```
 Follow the phases in order. Do not skip the mapping phases.
 
 ### Phase 1 - Discover and fingerprint
@@ -347,7 +351,8 @@ Nonce defends the relying party against ID token replay.
 | Password change persistence | Refresh tokens survive a password change | Old refresh chain still mints tokens | Some providers intentionally keep grants; record policy |
 
 ## Tooling
-Use ordinary tooling, driven carefully. No exotic kit is required.
+> [!TIP]
+> Use ordinary tooling, driven carefully. No exotic kit is required.
 
 ### Terminal
 - curl for discovery documents, token endpoint probes, and

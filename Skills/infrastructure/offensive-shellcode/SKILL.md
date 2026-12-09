@@ -8,7 +8,7 @@ description: Develop, encode, test, and debug position-independent shellcode for
 Write, encode, and validate small position-independent payloads in a lab so code execution can be proved, measured, and defended against.
 
 ## Overview
-Level: Advanced
+**Level:** <kbd>Advanced</kbd> · **Authorization:** <kbd>Required — gate before any active step</kbd>
 
 Shellcode is a small, self-contained sequence of machine code that a
 vulnerable process executes after control of its instruction pointer
@@ -40,9 +40,9 @@ The working discipline is simple:
 3. Measure size, bad bytes, and reliability as first-class results.
 4. Record evidence for every claim about execution.
 
+> **The principle:** A payload that works repeatedly in a clean harness that matches the target build, architecture, and mitigations is a finding.
+
 A payload that works once on a developer machine is a hypothesis.
-A payload that works repeatedly in a clean harness that matches the
-target build, architecture, and mitigations is a finding.
 ## When to use
 
 Use this skill when:
@@ -79,9 +79,8 @@ stage and clarify scope before writing any executable payload.
 
 ## Authorization & scope
 
-Record target, scope, and permission BEFORE any active step.
-No assembler run against a target binary, no harness execution, and
-no injection test happens until the record below is complete.
+> [!CAUTION]
+> **Authorization gate.** Record target, scope, and permission BEFORE any active step. No assembler run against a target binary, no harness execution, and no injection test happens until the record below is complete.
 
 Record these fields in the engagement notes:
 
@@ -114,9 +113,14 @@ Authorization rules:
 - Treat CTF rules as scope: flag format, instance limits, and any
   prohibition on attacking the platform itself all bind the work.
 
-Scope changes require a new record, not an edit in place.
-Note what changed, who approved it, and when.
+> [!WARNING]
+> Scope changes require a new record, not an edit in place. Note what changed, who approved it, and when.
 ## Workflow
+
+```mermaid
+flowchart TD
+    A["1 · Define the proof"] --> B["2 · Characterize the target"] --> C["3 · Build a test harness"] --> D["4 · Draft the position-independent core"] --> E["5 · Resolve runtime dependencies"] --> F["6 · Handle byte constraints"] --> G["7 · Encode only if needed"] --> H["8 · Test injection context in the harness"] --> I["9 · Check mitigation interaction"] --> J["10 · Package, report, and clean up"]
+```
 
 ### Phase 1 - Define the proof
 
@@ -364,9 +368,8 @@ larger payload that fits and runs every time.
 
 ## Tooling
 
-Use ordinary, well-known tool categories.
-Do not assume a specific local installation path; verify what the
-lab machine actually provides before relying on it.
+> [!TIP]
+> Use ordinary, well-known tool categories. Do not assume a specific local installation path; verify what the lab machine actually provides before relying on it.
 
 | Category | Examples of the kind of tool | Used for |
 |---|---|---|
