@@ -428,12 +428,17 @@ write path; the assessor does not demonstrate it on production.
 tshark -r plant-a-day2.pcap -Y "modbus" -T fields \
   -e ip.src -e ip.dst -e modbus.func_code | sort | uniq -c | sort -nr
 
-# Device identification objects only, against one approved lab target
-nmap -Pn -p 502 --script modbus-discover \
-  --script-args modbus-discover.aggressive=false 192.168.90.41
+# Device identification only, against one approved lab target.
+# No script-args: modbus-discover stops at the first responding slave
+# ID by default. Do NOT pass modbus-discover.aggressive=false hoping
+# to disable it — NSE returns the string "false", which is truthy in
+# Lua, so any value at all switches the script to aggressive mode
+# (it then probes every slave ID 1-246).
+nmap -Pn -p 502 --script modbus-discover 192.168.90.41
 
-# Read holding registers 0-9 once with mbpoll against a lab replica
-mbpoll -m tcp -a 1 -r 1 -c 10 -t 4 -o 1.0 192.168.90.41
+# Read holding registers 1-10 once (-1 = poll only once) with mbpoll
+# against a lab replica; -r is a 1-based reference by default
+mbpoll -m tcp -a 1 -r 1 -c 10 -t 4 -o 1.0 -1 192.168.90.41
 ```
 
 `plcscan` (the community Modbus and S7 scanner) can fingerprint Modbus
@@ -616,9 +621,13 @@ broadcast load badly. In a lab or an approved outage window, a single
 bounded discovery is defensible:
 
 ```bash
-# Lab-only BACnet discovery with the Python bacpypes stack
-# Run against an isolated lab VLAN, never a production BAS segment
-python3 -m bacpypes --address 192.168.95.10/24 whois 192.168.95.0/24
+# Lab-only BACnet discovery with the Python bacpypes3 stack
+# Run against an isolated lab VLAN, never a production BAS segment.
+# bacpypes3 opens an interactive console; whois is a console command,
+# not a command-line argument.
+python3 -m bacpypes3 --address 192.168.95.10/24
+# At the bacpypes3 prompt, send the Who-Is to the lab range:
+#   whois 192.168.95.0/24
 
 # Passive: BACnet services present in an existing capture
 tshark -r bas.pcap -Y "bacnet" -T fields \
@@ -665,7 +674,7 @@ channel exists, so listing endpoints and their stated policies verifies
 configuration without authenticating.
 
 ```bash
-# List endpoints and security policies with the open62541-based opcua client
+# List endpoints and security policies with the python-opcua client
 # uaexpert is the Unified Automation GUI equivalent for interactive review
 python3 -c "
 from opcua import Client
@@ -713,8 +722,9 @@ Session and object model essentials:
 # Identity read via the Nmap enip-info script (single approved target)
 nmap -Pn -p 44818 --script enip-info 192.168.90.70
 
-# Lab identity read with the Python cpppo library
-python3 -m cpppo.server.enip.list_identity 192.168.90.70
+# Lab identity read with the Python cpppo library (its EtherNet/IP
+# client module; there is no cpppo.server.enip.list_identity module)
+python3 -m cpppo.server.enip.client --list-identity -a 192.168.90.70
 
 # Passive implicit-messaging census: who talks I/O to whom
 tshark -r cell1.pcap -Y "udp.port==2222" -T fields \
