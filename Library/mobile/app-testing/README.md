@@ -27,7 +27,7 @@ graph TD
   server, the classic failure families — shipped secrets, weak
   local storage, pinning, deep links — and the OWASP MASVS/MASTG
   rulebook defenders test against. Full reference:
-  [offensive-mobile](../../../Skills/mobile/offensive-mobile/SKILL.md).
+  [offensive-mobile](../../../Arsenal/mobile/offensive-mobile/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

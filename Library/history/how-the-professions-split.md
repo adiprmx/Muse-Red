@@ -736,7 +736,7 @@ profession each one belongs to is decided entirely by which side
 of the line the permission puts them on. The colours are new. The
 line is the oldest thing in the field.
 
-**The full reference:** History has no `Skills/` counterpart, so
+**The full reference:** History has no `Arsenal/` counterpart, so
 this chapter's "full reference" is its living descendants. The
 blue profession's modern home is the
 [Security Operations branch index](../security-operations/README.md),

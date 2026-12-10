@@ -29,7 +29,7 @@ graph TD
   perangkatnya, temuan-temuan klasik di dalam firmware nyata,
   dan sisi pembela berupa menandatangani pembaruan serta tidak
   mengirim rahasia apa pun. Referensi lengkap:
-  [firmware-pentest](../../../Skills/iot/firmware-pentest/SKILL.md).
+  [firmware-pentest](../../../Arsenal/iot/firmware-pentest/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

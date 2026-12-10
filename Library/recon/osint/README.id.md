@@ -27,7 +27,7 @@ graph TD
   diikuti sesuai urutannya: ruang lingkup, pertanyaan, rencana
   pengumpulan, garis pasif/aktif, verifikasi, dan penyerahan
   temuan sebagai bukti. Referensi lengkap:
-  [offensive-osint-methodology](../../../Skills/recon/offensive-osint-methodology/SKILL.md).
+  [offensive-osint-methodology](../../../Arsenal/recon/offensive-osint-methodology/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

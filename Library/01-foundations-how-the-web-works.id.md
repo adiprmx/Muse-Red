@@ -16,7 +16,7 @@ Bab ini menjelaskan apa yang sebenarnya terjadi, langkah demi langkah, dalam beb
 
 **Sebelum mulai:** Tidak ada. Kalau kamu bisa memakai komputer dan browser web, kamu sudah punya semua yang dibutuhkan. Beberapa perintah opsional muncul di sepanjang bab; semuanya aman dijalankan di mesinmu sendiri dan dijelaskan sebelum muncul.
 
-**Ke mana arah bab ini:** Bab batang berikutnya, [Jaringan, Sistem, dan Identitas](02-foundations-networks-systems-and-identity.id.md), menjelaskan tanah tempat perjalanan ini berjalan. Setelah itu, cabang web dari Library ini dibangun langsung di atas bab ini, dan skill-skill web langsung di [`Skills/web/`](../Skills/web/) mengasumsikan kamu sudah tahu semua yang diajarkan di sini.
+**Ke mana arah bab ini:** Bab batang berikutnya, [Jaringan, Sistem, dan Identitas](02-foundations-networks-systems-and-identity.id.md), menjelaskan tanah tempat perjalanan ini berjalan. Setelah itu, cabang web dari Library ini dibangun langsung di atas bab ini, dan skill-skill web langsung di [`Arsenal/web/`](../Arsenal/web/) mengasumsikan kamu sudah tahu semua yang diajarkan di sini.
 
 > [!NOTE]
 > **Sekilas:** Satu tekanan Enter memicu sebuah rantai: DNS menemukan komputernya, TCP membuka jalannya, dan HTTP membawa suratnya.
@@ -572,7 +572,7 @@ Kini kamu memegang peta tempat seluruh cabang web Library ini digambar. Ketika b
 Secara konkret, bab ini membuka:
 
 - **Cabang web Library ini**, yang menelusuri lapisan aplikasi secara mendalam — bagaimana browser menegakkan pemisahan antar situs, bagaimana server membangun halaman dan pertanyaan, dan bagaimana setiap kelas kesalahan aplikasi muncul dari mekanika yang baru saja kamu pelajari.
-- **Skill-skill web** di [`Skills/web/`](../Skills/web/), yang mengasumsikan bab ini di seluruh isinya: mereka berbicara tentang permintaan, header, cookie, sesi, dan kode status tanpa berhenti mendefinisikannya, karena kini kamu tahu.
+- **Skill-skill web** di [`Arsenal/web/`](../Arsenal/web/), yang mengasumsikan bab ini di seluruh isinya: mereka berbicara tentang permintaan, header, cookie, sesi, dan kode status tanpa berhenti mendefinisikannya, karena kini kamu tahu.
 - Kebiasaan yang tahan lama: untuk perilaku web, klaim, atau bug apa pun yang kamu temui mulai sekarang, tanyakan *lompatan mana, mesin mana, memercayai apa?* Satu pertanyaan itu, diterapkan dengan sabar, adalah sebagian besar tujuan bab ini.
 
 Bab batang berikutnya, [Jaringan, Sistem, dan Identitas](02-foundations-networks-systems-and-identity.id.md), turun satu tingkat dan naik satu tingkat pada saat yang sama: turun ke bagaimana jaringan dan sistem operasi disusun, dan naik ke bagaimana identitas manusia direpresentasikan dalam mesin — dua fondasi yang sengaja dipakai bab ini tanpa dijelaskan.

@@ -25,7 +25,7 @@ graph TD
   what its three parts really are, how signatures are checked, the
   classic ways the checking goes wrong, and how each failure is
   prevented. Full reference:
-  [offensive-jwt](../../../Skills/auth/offensive-jwt/SKILL.md).
+  [offensive-jwt](../../../Arsenal/auth/offensive-jwt/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

@@ -30,7 +30,7 @@ graph TD
   fuzzer, harness, satu target C asli dengan satu bug asli yang
   Anda bangun dan jalankan sendiri, korpus dan mutasi, serta
   triase yang jujur. Referensi lengkap:
-  [offensive-fuzzing](../../../Skills/fuzzing/offensive-fuzzing/SKILL.md).
+  [offensive-fuzzing](../../../Arsenal/fuzzing/offensive-fuzzing/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate every written Muse-Red skill against the library standard.
 
-Checks per skill file under Skills/:
+Checks per skill file under Arsenal/ (the agent wing):
 - frontmatter present, name matches folder, description >= 80 chars
 - authorization gate present
 - required sections present (Workflow, Tooling, Evidence, Self-check)
@@ -10,24 +10,40 @@ Checks per skill file under Skills/:
   (flags references to field-journal/, tool-index, references/ paths)
 - English heuristic: no CJK characters
 
+The planned-skill list comes from tree.json (the single two-wing index).
+Without tree.json (e.g. an installed copy), every skill on disk is
+validated on its own merits.
+
+Usage: validate-skills.py [ROOT]   (default: the repo this tool lives in)
+
 Exit code 0 = all written skills pass. Planned (unwritten) skills are
-listed from catalogue.json but do not fail validation.
+listed from tree.json but do not fail validation.
 """
 import json, os, re, sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MIN_LINES = 350
 REQUIRED = ["## When to use", "Authorization", "## Workflow", "## Tooling", "Evidence", "Self-check"]
 BAD_REFS = ["field-journal/", "tool-index", "../references/", "precedent-"]
 
+
+def planned_skills(root):
+    """slug -> category, from tree.json."""
+    tree_path = os.path.join(root, "tree.json")
+    if os.path.isfile(tree_path):
+        doc = json.load(open(tree_path, encoding="utf-8"))
+        return {s["slug"]: c["category"]
+                for c in doc.get("arsenal", {}).get("categories", [])
+                for s in c["skills"]}
+    return None
+
+
 def main():
-    cat = json.load(open(os.path.join(ROOT, "catalogue.json")))
-    planned = {}
-    for c in cat:
-        for s in c["skills"]:
-            planned[s["slug"]] = (c["slug"], s)
+    root = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else \
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    wing = "Arsenal" if os.path.isdir(os.path.join(root, "Arsenal")) else "Skills"
+    planned = planned_skills(root)
     failures, checked = [], 0
-    skills_root = os.path.join(ROOT, "Skills")
+    skills_root = os.path.join(root, wing)
     found = []
     if os.path.isdir(skills_root):
         for cat_slug in sorted(os.listdir(skills_root)):
@@ -42,12 +58,13 @@ def main():
         checked += 1
         text = open(path, encoding="utf-8").read()
         lines = text.count("\n") + 1
-        rel = f"Skills/{cat_slug}/{skill_slug}/SKILL.md"
-        if skill_slug not in planned:
-            failures.append(f"{rel}: not in catalogue.json")
-            continue
-        if planned[skill_slug][0] != cat_slug:
-            failures.append(f"{rel}: catalogue category is {planned[skill_slug][0]}")
+        rel = f"{wing}/{cat_slug}/{skill_slug}/SKILL.md"
+        if planned is not None:
+            if skill_slug not in planned:
+                failures.append(f"{rel}: not in tree.json")
+                continue
+            if planned[skill_slug] != cat_slug:
+                failures.append(f"{rel}: tree.json category is {planned[skill_slug]}")
         m = re.match(r"^---\n(.*?)\n---", text, re.S)
         if not m:
             failures.append(f"{rel}: missing frontmatter")
@@ -69,9 +86,10 @@ def main():
                 failures.append(f"{rel}: not self-contained, references '{bad}'")
         if re.search(r"[\u4e00-\u9fff]", text):
             failures.append(f"{rel}: contains CJK characters (skills are English-only)")
-    missing = [s for s in planned if s not in {f[1] for f in found}]
     print(f"written skills checked: {checked}")
-    print(f"planned, not yet written: {len(missing)}")
+    if planned is not None:
+        missing = [s for s in planned if s not in {f[1] for f in found}]
+        print(f"planned, not yet written: {len(missing)}")
     if failures:
         print(f"\nFAILURES ({len(failures)}):")
         for f_ in failures:
@@ -79,6 +97,7 @@ def main():
         return 1
     print("all written skills pass the standard")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

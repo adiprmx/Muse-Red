@@ -33,7 +33,7 @@ is a clue and not a trophy.
 > [!CAUTION]
 > **The gate:** fuzz your own code and systems; pointing a fuzzer at someone else's live service is an attack, not research.
 
-**The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — engine selection, coverage theory in depth, corpus science, dictionaries, sanitizer matrices, protocol and stateful fuzzing — is the skill file: [Skills/fuzzing/offensive-fuzzing/SKILL.md](../../../Skills/fuzzing/offensive-fuzzing/SKILL.md). When this chapter walks one path, the skill is where the whole map lives.
+**The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — engine selection, coverage theory in depth, corpus science, dictionaries, sanitizer matrices, protocol and stateful fuzzing — is the skill file: [Arsenal/fuzzing/offensive-fuzzing/SKILL.md](../../../Arsenal/fuzzing/offensive-fuzzing/SKILL.md). When this chapter walks one path, the skill is where the whole map lives.
 
 ## First, the permission gate — in plain words
 
@@ -794,7 +794,7 @@ exactly as long as the target stays yours: your code, your machine, your desk. A
 The full reference for everything in this chapter — engine selection in depth, coverage-guided theory,
 corpus science, dictionary construction, the sanitizer integration matrix, protocol and stateful fuzzing,
 and the complete campaign workflow — is the skill file linked at the top:
-[Skills/fuzzing/offensive-fuzzing/SKILL.md](../../../Skills/fuzzing/offensive-fuzzing/SKILL.md).
+[Arsenal/fuzzing/offensive-fuzzing/SKILL.md](../../../Arsenal/fuzzing/offensive-fuzzing/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

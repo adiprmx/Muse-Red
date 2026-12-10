@@ -35,7 +35,7 @@ short form. This chapter is that stance, taught in full.
 **Where this leads:** Back to [About This Library](00-about-this-library.md)
 for the map of the whole repository. The full operator reference for
 this chapter's subject is the
-[security reporting skill](../Skills/utility/security-reporting/SKILL.md);
+[security reporting skill](../Arsenal/utility/security-reporting/SKILL.md);
 the binding authorized-use statement is [SECURITY.md](../SECURITY.md).
 Later chapters assume this frame everywhere: when a technique
 chapter says "with permission," it means what this chapter defines.

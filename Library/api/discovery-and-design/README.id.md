@@ -30,7 +30,7 @@ graph TD
   OpenAPI — lalu belokannya, tempat kegagalan klasik dari desain yang
   sama berada: otorisasi tingkat objek, paparan data berlebih, batas
   laju yang hilang, dan autentikasi per permintaan. Referensi
-  lengkap: [api-discovery-recon](../../../Skills/api/api-discovery-recon/SKILL.md).
+  lengkap: [api-discovery-recon](../../../Arsenal/api/api-discovery-recon/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

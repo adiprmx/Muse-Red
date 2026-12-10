@@ -10,7 +10,7 @@
 > and the machinery around it — the delivery routes, the command
 > channels, the quiet tradecraft — at the level of maps and
 > defenders, not operator recipes. It is the human companion to the
-> 7 skills under `Skills/infrastructure/`; climb the trunk first
+> 7 skills under `Arsenal/infrastructure/`; climb the trunk first
 > (foundations chapter 03 covers how security work is framed,
 > authorised, and scoped).
 
@@ -29,7 +29,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/infrastructure](../../Skills/infrastructure).
+[Arsenal/infrastructure](../../Arsenal/infrastructure).
 
 ## Twigs
 

@@ -65,7 +65,7 @@ miliki sendiri atau yang secara eksplisit masuk dalam ruang lingkup Anda.
 referensi lengkap dan padat yang menjadi sumbernya — katalog eskalasi privilese,
 varian penyalahgunaan metadata, peta pivot lintas akun, dan permukaan serangan
 per penyedia — adalah berkas skill:
-[Skills/cloud/offensive-cloud/SKILL.md](../../../Skills/cloud/offensive-cloud/SKILL.md).
+[Arsenal/cloud/offensive-cloud/SKILL.md](../../../Arsenal/cloud/offensive-cloud/SKILL.md).
 Ketika bab ini berjalan di satu jalur, skill itulah tempat seluruh petanya
 berada.
 
@@ -761,7 +761,7 @@ benar-benar pernah menjadi milik Anda untuk diamankan.
 > ke dokumentasi penyedia itu sendiri — mulailah dari sana,
 > bukan dari penuturan ulang.
 
-- **Referensi lengkap untuk cabang ini:** [offensive-cloud](../../../Skills/cloud/offensive-cloud/SKILL.md)
+- **Referensi lengkap untuk cabang ini:** [offensive-cloud](../../../Arsenal/cloud/offensive-cloud/SKILL.md)
 — skill operator yang menjadi sumber bab ini: katalog eskalasi, varian metadata,
 peta pivot lintas akun, dan permukaan serangan per penyedia.
 - **AWS — IAM User Guide:** https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html

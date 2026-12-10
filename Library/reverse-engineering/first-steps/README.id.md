@@ -26,7 +26,7 @@ graph TD
   pertanyaan; string, impor, dan simbol sebagai narasi program itu
   sendiri; dan lingkaran kerja analis — hipotesis, bukti,
   hipotesis yang direvisi. Referensi lengkap:
-  [reverse-engineering-general](../../../Skills/reverse-engineering/reverse-engineering-general/SKILL.md).
+  [reverse-engineering-general](../../../Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

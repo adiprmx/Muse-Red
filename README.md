@@ -4,21 +4,20 @@
 
 # MUSE-RED
 
-### 155 security skills. 36 categories. Zero filler.
+### One library, two wings: an arsenal for agents, a library for humans.
 
-**The full-spectrum security arsenal for Muse: offensive, reverse-engineering, and defensive `SKILL.md` files that turn an AI agent into an operator who has done this before.**
+**The full-spectrum security library for Muse — 155 agent skills that execute, and a bilingual human wing that teaches. Same knowledge, two readers, zero filler.**
 
-[![Skills](https://img.shields.io/badge/SKILLS-155-b91c1c?style=for-the-badge)](SKILL.md)
+[![Skills](https://img.shields.io/badge/SKILLS-155-b91c1c?style=for-the-badge)](Arsenal/)
 [![Categories](https://img.shields.io/badge/CATEGORIES-36-d97706?style=for-the-badge)](SKILL.md)
-[![Lines](https://img.shields.io/badge/METHODOLOGY-197K%2B%20LINES-111827?style=for-the-badge)](TESTING.md)
+[![Library](https://img.shields.io/badge/LIBRARY-124%20FILES-0f766e?style=for-the-badge)](Library/README.md)
 [![License](https://img.shields.io/badge/LICENSE-MUSE--RED%20(MRL)-2563eb?style=for-the-badge)](LICENSE)
 
+[![Arsenal — for agents](https://img.shields.io/badge/ARSENAL-FOR_AGENTS-0f766e?style=flat-square)](Arsenal/)
+[![Library — for humans](https://img.shields.io/badge/LIBRARY-FOR_HUMANS-0f766e?style=flat-square)](Library/README.md)
 [![Quickstart](https://img.shields.io/badge/QUICKSTART-0f766e?style=flat-square)](#quickstart)
-[![Categories](https://img.shields.io/badge/CATEGORIES-0f766e?style=flat-square)](#categories)
 [![Learning Path](https://img.shields.io/badge/LEARNING_PATH-0f766e?style=flat-square)](LEARNING-PATH.md)
-[![Library](https://img.shields.io/badge/LIBRARY-FOR_HUMANS-0f766e?style=flat-square)](Library/README.md)
 [![Testing](https://img.shields.io/badge/TESTING-0f766e?style=flat-square)](TESTING.md)
-[![Contributing](https://img.shields.io/badge/CONTRIBUTING-0f766e?style=flat-square)](CONTRIBUTING.md)
 [![Bahasa Indonesia](https://img.shields.io/badge/README-BAHASA_INDONESIA-0f766e?style=flat-square)](README.id.md)
 
 </div>
@@ -27,15 +26,52 @@
 > **Authorized use only.** Everything in this library is built for systems you own or are explicitly authorized to test. Every skill opens with an authorization gate, and that gate is not decoration. Read [SECURITY.md](SECURITY.md) before you run anything.
 
 > [!IMPORTANT]
-> **Status: PUBLIC — v1.0.0, released 2026-12-08.** Build complete, head-to-head audit passed. This repository is the canonical original.
+> **Status: PUBLIC — v1.0.13.** Two-wing identity release: the agent wing is `Arsenal/`, the human wing is `Library/`, one index (`tree.json`) maps both. This repository is the canonical original.
 
-## This is not a starter pack
+## Two wings, one library
 
-Most AI security packs hand you a handful of shallow checklists and call it coverage. Muse-Red was built under the opposite doctrine:
+Most AI security packs hand you a handful of shallow checklists and call it coverage — and nothing at all for the human who wants to actually understand the work. Muse-Red was built under the opposite doctrine, and it is built in two wings:
 
 > <mark>**No skill ships thin. No topic ships missing. No number on this page is a claim: every one is a measurement.**</mark>
 
-One master `SKILL.md` at the root maps and routes the entire library. Each specialist skill is a single self-contained file: authorization gate first, numbered workflow, technique tables instead of prose walls, adversary grounding from real actor behaviour, worked walkthroughs, and a closing self-check. Skills load on demand, so the agent carries exactly the expertise the task needs and nothing else.
+| | <kbd>Arsenal/</kbd> — for agents | <kbd>Library/</kbd> — for humans |
+|---|---|---|
+| **Reader** | Muse first; any AI agent second | Real humans, from absolute zero to professional depth |
+| **Form** | **155 `SKILL.md` files** across **36 categories**, **197,703 lines** of methodology | **124 files**, **44,403 lines**, written as a teacher: plain language first, every term explained |
+| **Language** | Agent-facing Markdown, standard `name`/`description` frontmatter | **Bilingual** — every chapter in English **and** Indonesian |
+| **How it is used** | Loaded on demand: the agent opens exactly the one specialist skill the task needs | Read in order like a textbook, chapter by chapter |
+| **Start here** | Root [`SKILL.md`](SKILL.md) — the router | [`Library/README.md`](Library/README.md) — the front door |
+
+Two files hold the wings together:
+
+- **[`SKILL.md`](SKILL.md) — the router.** One master file at the root maps the whole Arsenal and routes any authorized security task to the correct specialist skill. Agents start here; humans who land here get pointed to the Library.
+- **[`tree.json`](tree.json) — the index.** The machine-readable map of the entire tree, both wings, so tooling (and agents) can navigate the library without guessing paths.
+
+```text
+Muse-Red/
+├── SKILL.md      ← router: agents enter here, humans get pointed onward
+├── tree.json     ← machine-readable index of the whole tree
+├── Arsenal/      ← 155 skills · 36 categories · 197,703 lines · for agents
+└── Library/      ← 124 files · 44,403 lines · English + Indonesian · for humans
+```
+
+### The Arsenal wing
+
+Each specialist skill is a single self-contained file: authorization gate first, numbered workflow, technique tables instead of prose walls, adversary grounding from real actor behaviour, worked walkthroughs, and a closing self-check. Skills load on demand, so the agent carries exactly the expertise the task needs and nothing else. The 36 categories run from web, API, Active Directory, wireless, and cloud through a 15-skill reverse-engineering block, malware, security operations, forensics, threat hunting, and purple team — out to blockchain, physical, automotive, telecom, and game security.
+
+### The Library wing
+
+The human entrance is **[the Library](Library/README.md)**: a whole wing of the repo written as a teacher — plain language first, every term explained, chapters from absolute zero to full professional depth, every chapter in English and Indonesian. [LEARNING-PATH.md](LEARNING-PATH.md) then orders all 36 categories into start-here, next, and advanced routes with an honest difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a file dump.
+
+> The agent executes from the Arsenal. The human learns from the Library. Neither wing is the other's appendix.
+
+## Who gets to use it (in priority order)
+
+1. **Muse (Meta's personal AI agent): the primary audience.** Install paths, trigger descriptions, and tooling references are written for Muse first. The root `SKILL.md` is a Muse entrypoint and router into the Arsenal.
+2. **Other AI agents.** Every skill is portable plain Markdown with standard `name`/`description` frontmatter (the open Agent Skills format) and zero Muse-proprietary syntax. Point any agent at the root `SKILL.md` index; it opens the one specialist file the task needs. Tooling sections name the capability first and example tools second, so any agent can map them to its own hands.
+3. **Real humans.** Copy it and learn from it; that is what the Library wing is for. Start at [Library/README.md](Library/README.md), in English or Indonesian, and use [LEARNING-PATH.md](LEARNING-PATH.md) to order the climb.
+
+The measured head-to-head against **the incumbent in red** — full census, every number checkable — is kept further down this page, under [The scoreboard](#the-scoreboard). It no longer leads, because the architecture is the point; the scoreboard is just the receipt.
 
 ## The scoreboard
 
@@ -61,12 +97,6 @@ Head-to-head vs. **the incumbent in red** (full census, Dec 2026):
 ```
 
 The Muse-native pack that existed before this one ships 31 skills. **This ships 155.**
-
-## Who gets to use it (in priority order)
-
-1. **Muse (Meta's personal AI agent): the primary audience.** Install paths, trigger descriptions, and tooling references are written for Muse first. The root `SKILL.md` is a Muse entrypoint and router.
-2. **Other AI agents.** Every skill is portable plain Markdown with standard `name`/`description` frontmatter (the open Agent Skills format) and zero Muse-proprietary syntax. Point any agent at the root `SKILL.md` index; it opens the one specialist file the task needs. Tooling sections name the capability first and example tools second, so any agent can map them to its own hands.
-3. **Real humans.** Copy it and learn from it; that is what it is for. The human entrance is **[the Library](Library/README.md)**: a whole wing of the repo written as a teacher — plain language first, every term explained, chapters from absolute zero to full professional depth, every chapter in English and Indonesian. [LEARNING-PATH.md](LEARNING-PATH.md) then orders all 36 categories into start-here, next, advanced routes with an honest difficulty level per skill (Foundations / Operator / Advanced), so the repo reads like a textbook instead of a file dump. Flagship skills carry prerequisites, worked walkthroughs, and a Sources list that doubles as further reading.
 
 ## Black hat surface. White hat hands. Gray hat honesty.
 
@@ -96,16 +126,17 @@ Press <kbd>./install.sh</kbd> and pick your mode:
 ./install.sh --category web             # one category only
 ./install.sh --dry-run                  # show what would land, write nothing
 ./install.sh --list                     # list categories and counts
+./install.sh --with-library             # also copy the Library/ human wing
 ```
 
 ### Single category, raw git
 
 ```bash
 git clone --filter=blob:none --sparse https://github.com/adiprmx/Muse-Red
-cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
+cd Muse-Red && git sparse-checkout set Arsenal/web Arsenal/reverse-engineering
 ```
 
-## Categories
+## Arsenal categories
 
 | Category | Skills | Contents |
 |---|---:|---|
@@ -146,7 +177,7 @@ cd Muse-Red && git sparse-checkout set Skills/web Skills/reverse-engineering
 | Game Security | 1 | Game Security & Anti-Cheat |
 | Purple Team | 4 | Purple Team Operations, Adversary Emulation & Detection Testing, Threat-Informed Defense, Breach & Attack Simulation |
 
-Full map: [MINDMAP.md](MINDMAP.md). Every link in the master index is machine-verified; see [TESTING.md](TESTING.md) for the evidence and the exact commands to re-run every check yourself.
+Full map: [Library/mindmap.md](Library/mindmap.md). Every link in the master index is machine-verified; see [TESTING.md](TESTING.md) for the evidence and the exact commands to re-run every check yourself.
 
 ## How a skill is built
 
@@ -168,6 +199,8 @@ Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagsh
 3. ✓ Installer tested end-to-end, CI validation on every push
 4. ✓ Head-to-head anti-lose audit vs comparable libraries: **passed**
 5. ✓ Public release: **v1.0.0, 2026-12-08**
+6. ✓ Library wing grown: bilingual human tree beside the Arsenal
+7. ✓ Two-wing identity: `Arsenal/` + `Library/`, one `tree.json` index (**v1.0.13**)
 
 ## License
 

@@ -17,7 +17,7 @@ Seseorang menyerahkan sebuah berkas kepada Anda. Ia adalah program — sebanyak 
 
 **Sebelum Anda mulai:** Anda membutuhkan berkas Anda sendiri untuk berlatih (program kecil apa pun yang Anda berhak periksa — yang Anda kompilasi sendiri adalah yang ideal), terminal Linux, dan fondasi batang: apa itu proses, apa itu stack dan heap, dan cara membaca heksadesimal. Tidak ada berkas target yang disertakan dengan bab ini; pembaca selalu bekerja pada berkasnya sendiri.
 
-**Rujukan lengkapnya:** bab ini adalah penjelas pendamping untuk [General Reverse Engineering](../../../Skills/reverse-engineering/reverse-engineering-general/SKILL.md), skill yang memuat alur kerja lengkap, tabel keputusan, dan standar pelaporan. Semua di sini konsisten dengannya; di mana bab ini menyederhanakan untuk pengajaran, skill adalah otoritasnya.
+**Rujukan lengkapnya:** bab ini adalah penjelas pendamping untuk [General Reverse Engineering](../../../Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md), skill yang memuat alur kerja lengkap, tabel keputusan, dan standar pelaporan. Semua di sini konsisten dengannya; di mana bab ini menyederhanakan untuk pengajaran, skill adalah otoritasnya.
 
 > [!NOTE]
 > **Sekilas:**
@@ -588,7 +588,7 @@ Jika semua lainnya memudar, pegang ini:
 > **Ide besar:** Dokumen primer dan skill pendamping adalah otoritas di mana pun bab ini menyederhanakan demi pengajaran.
 
 
-- *General Reverse Engineering* — skill pendamping dalam library ini: [Skills/reverse-engineering/reverse-engineering-general/SKILL.md](../../../Skills/reverse-engineering/reverse-engineering-general/SKILL.md). Alur kerja lengkap, tabel keputusan, dan standar pelaporan tempat bab ini mengajar darinya.
+- *General Reverse Engineering* — skill pendamping dalam library ini: [Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md](../../../Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md). Alur kerja lengkap, tabel keputusan, dan standar pelaporan tempat bab ini mengajar darinya.
 - Spesifikasi ELF (Tool Interface Standard / System V ABI) dan spesifikasi PE/COFF Microsoft — dokumen utama untuk struktur format yang dideskripsikan dalam §2.
 - Apple, *Mach-O File Format Reference* — load command, segment, dan biner universal.
 - Dokumentasi proyek Ghidra (ghidra-sre.org) — disassembly, dekompilasi, dan alur kerja analisis platform gratis bawaan.

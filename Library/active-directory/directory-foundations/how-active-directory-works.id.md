@@ -24,7 +24,7 @@ Dari fondasi Anda mengetahui bentuk dasar identitas di tempat kerja: seseorang d
 > [!CAUTION]
 > **Gerbangnya:** Mengkueri direktori milik orang lain adalah tindakan pada sistem mereka, bukan pandangan dari luar. Membaca buku itu, mengubah satu halamannya, dan mengikuti jalur menembusnya adalah pekerjaan yang dilakukan *di dalam* kantor seseorang — dan hanya ruang lingkup tertulis, yang disepakati sebelum kueri pertama, yang membuat pekerjaan itu menjadi pengujian alih-alih pelanggaran.
 
-**Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — metodologi penilaian graph-first, setiap keluarga penyalahgunaan secara mendalam, disiplin pembuktian — adalah berkas skill: [Skills/active-directory/offensive-active-directory/SKILL.md](../../../Skills/active-directory/offensive-active-directory/SKILL.md). Ketika bab ini berjalan di peta, skill itulah tempat seluruh wilayahnya berada.
+**Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — metodologi penilaian graph-first, setiap keluarga penyalahgunaan secara mendalam, disiplin pembuktian — adalah berkas skill: [Arsenal/active-directory/offensive-active-directory/SKILL.md](../../../Arsenal/active-directory/offensive-active-directory/SKILL.md). Ketika bab ini berjalan di peta, skill itulah tempat seluruh wilayahnya berada.
 
 ## Pertama, gerbang izin — dengan kata-kata sederhana
 
@@ -594,7 +594,7 @@ Membaca kembali bab ini, satu kebiasaan layak disimpan di atas semua fakta: kapa
 - RFC 4120 — The Kerberos Network Authentication Service (V5). Standar di balik KDC, ticket-granting ticket, dan tiket layanan. https://www.rfc-editor.org/rfc/rfc4120
 - RFC 2782 — A DNS RR for specifying the location of services (DNS SRV). Standar di balik record SRV yang melaluinya klien menemukan domain controller dan KDC. https://www.rfc-editor.org/rfc/rfc2782
 
-Referensi lengkap untuk semua isi bab ini — metodologi graph-first, keluarga enumerasi dan jalur secara mendalam, delegasi, layanan sertifikat, relay, jalur hibrida, dan gerbang otorisasi lengkap — adalah berkas skill yang ditautkan di bagian atas: [Skills/active-directory/offensive-active-directory/SKILL.md](../../../Skills/active-directory/offensive-active-directory/SKILL.md).
+Referensi lengkap untuk semua isi bab ini — metodologi graph-first, keluarga enumerasi dan jalur secara mendalam, delegasi, layanan sertifikat, relay, jalur hibrida, dan gerbang otorisasi lengkap — adalah berkas skill yang ditautkan di bagian atas: [Arsenal/active-directory/offensive-active-directory/SKILL.md](../../../Arsenal/active-directory/offensive-active-directory/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

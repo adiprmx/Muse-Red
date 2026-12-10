@@ -12,7 +12,7 @@
 > mengajarkan bagaimana perangkat lunak itu dibongkar dan diuji —
 > secara jujur, pada perangkat dan aplikasi milik penguji sendiri.
 > Ia adalah pendamping manusiawi bagi 2 skill di bawah
-> `Skills/mobile/`; panjatlah batang terlebih dahulu (bab fondasi
+> `Arsenal/mobile/`; panjatlah batang terlebih dahulu (bab fondasi
 > 01 membahas API yang diajak bicara oleh setiap aplikasi).
 
 ```mermaid
@@ -24,7 +24,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/mobile](../../Skills/mobile).
+[Arsenal/mobile](../../Arsenal/mobile).
 
 ## Ranting
 

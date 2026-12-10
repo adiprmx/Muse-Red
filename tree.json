@@ -1,0 +1,1757 @@
+{
+  "name": "Muse-Red",
+  "schema": 1,
+  "totals": {
+    "skills": 155,
+    "categories": 36,
+    "written": 155,
+    "validated": 155,
+    "library_files": 124,
+    "library_pairs": 62
+  },
+  "arsenal": {
+    "wing": "Arsenal",
+    "categories": [
+      {
+        "category": "web",
+        "title": "Web Application",
+        "skills": [
+          {
+            "slug": "offensive-sqli",
+            "title": "SQL Injection",
+            "focus": "Error-based, blind, OOB, DB-specific payloads, ORM cases",
+            "path": "Arsenal/web/offensive-sqli/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-xss",
+            "title": "Cross-Site Scripting",
+            "focus": "Stored, reflected, DOM-based, mutation XSS",
+            "path": "Arsenal/web/offensive-xss/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-ssrf",
+            "title": "Server-Side Request Forgery",
+            "focus": "Cloud metadata pivots, filter bypass",
+            "path": "Arsenal/web/offensive-ssrf/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-ssti",
+            "title": "Server-Side Template Injection",
+            "focus": "Engine fingerprinting, RCE chains, SSI/ESI injection",
+            "path": "Arsenal/web/offensive-ssti/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-xxe",
+            "title": "XML External Entity",
+            "focus": "OOB exfiltration, blind XXE techniques",
+            "path": "Arsenal/web/offensive-xxe/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-idor",
+            "title": "Insecure Direct Object References",
+            "focus": "Enumeration, authorization bypass",
+            "path": "Arsenal/web/offensive-idor/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-file-upload",
+            "title": "File Upload Attacks",
+            "focus": "Extension bypass, polyglot files, webshell deployment",
+            "path": "Arsenal/web/offensive-file-upload/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-rce",
+            "title": "Remote Code Execution",
+            "focus": "Command injection, deserialization chains",
+            "path": "Arsenal/web/offensive-rce/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-deserialization",
+            "title": "Insecure Deserialization",
+            "focus": "Java, PHP, .NET gadget chains",
+            "path": "Arsenal/web/offensive-deserialization/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-race-condition",
+            "title": "Race Conditions",
+            "focus": "TOCTOU, single-packet attacks, limit bypass",
+            "path": "Arsenal/web/offensive-race-condition/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-request-smuggling",
+            "title": "HTTP Request Smuggling",
+            "focus": "CL.TE, TE.CL, HTTP/2 desync",
+            "path": "Arsenal/web/offensive-request-smuggling/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-open-redirect",
+            "title": "Open Redirect",
+            "focus": "OAuth token theft, phishing, SSRF pivots",
+            "path": "Arsenal/web/offensive-open-redirect/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-parameter-pollution",
+            "title": "HTTP Parameter Pollution",
+            "focus": "WAF bypass, logic confusion",
+            "path": "Arsenal/web/offensive-parameter-pollution/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-graphql",
+            "title": "GraphQL Attacks",
+            "focus": "Introspection abuse, batching, alias-based IDOR",
+            "path": "Arsenal/web/offensive-graphql/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-waf-bypass",
+            "title": "WAF Bypass",
+            "focus": "Encoding, chunked transfer, case mutation",
+            "path": "Arsenal/web/offensive-waf-bypass/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-business-logic",
+            "title": "Business Logic Abuse",
+            "focus": "Workflow bypass, pricing abuse, multi-step chains",
+            "path": "Arsenal/web/offensive-business-logic/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-csrf",
+            "title": "Cross-Site Request Forgery",
+            "focus": "Token failure modes, SameSite gaps, login CSRF, CSWSH",
+            "path": "Arsenal/web/offensive-csrf/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-cors",
+            "title": "CORS Misconfiguration Attacks",
+            "focus": "Reflected origins, null origin, allowlist flaws, credentialed reads",
+            "path": "Arsenal/web/offensive-cors/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-prototype-pollution",
+            "title": "Prototype Pollution",
+            "focus": "Merge sinks, client/server pollution, gadget chains",
+            "path": "Arsenal/web/offensive-prototype-pollution/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-nosql-injection",
+            "title": "NoSQL Injection",
+            "focus": "Operator injection, blind regex extraction, Mongoose contexts",
+            "path": "Arsenal/web/offensive-nosql-injection/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-ldap-xpath-injection",
+            "title": "LDAP & XPath Injection",
+            "focus": "Filter injection, blind LDAP/XPath inference, AD contexts",
+            "path": "Arsenal/web/offensive-ldap-xpath-injection/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-cache-deception",
+            "title": "Web Cache Deception & Poisoning",
+            "focus": "Path-confusion deception, unkeyed-input poisoning, cache keys",
+            "path": "Arsenal/web/offensive-cache-deception/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-http3-attacks",
+            "title": "HTTP/3 & QUIC Attacks",
+            "focus": "Version negotiation & downgrade, 0-RTT replay, connection migration, translation-gateway smuggling",
+            "path": "Arsenal/web/offensive-http3-attacks/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-websocket-security",
+            "title": "WebSocket Security",
+            "focus": "CSWSH, upgrade-handshake auth, per-message authorization, socket message injection",
+            "path": "Arsenal/web/offensive-websocket-security/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "api",
+        "title": "API Security",
+        "skills": [
+          {
+            "slug": "api-discovery-recon",
+            "title": "API Discovery & Recon",
+            "focus": "Endpoint discovery, OpenAPI/GraphQL SDL recovery",
+            "path": "Arsenal/api/api-discovery-recon/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "api-authn-authz",
+            "title": "API Authentication & Authorization",
+            "focus": "BOLA/BFLA, token handling, role matrices",
+            "path": "Arsenal/api/api-authn-authz/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "api-abuse-rate-limit",
+            "title": "API Abuse & Rate Limiting",
+            "focus": "Rate-limit bypass, batching abuse, DoS surfaces",
+            "path": "Arsenal/api/api-abuse-rate-limit/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "grpc-security-testing",
+            "title": "gRPC Security Testing",
+            "focus": "Reflection abuse, per-method authorization, streaming abuse",
+            "path": "Arsenal/api/grpc-security-testing/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "auth",
+        "title": "Auth & Identity",
+        "skills": [
+          {
+            "slug": "offensive-jwt",
+            "title": "JWT Attacks",
+            "focus": "alg:none, key confusion, secret cracking, claim tampering",
+            "path": "Arsenal/auth/offensive-jwt/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-oauth",
+            "title": "OAuth / OIDC Abuse",
+            "focus": "Redirect URI abuse, token leakage, PKCE bypass",
+            "path": "Arsenal/auth/offensive-oauth/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "identity-federation",
+            "title": "SAML / SSO Federation",
+            "focus": "SAML/OIDC federation flows and misconfigurations",
+            "path": "Arsenal/auth/identity-federation/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "session-cookie-security",
+            "title": "Session & Cookie Security",
+            "focus": "Session fixation, cookie flags, token storage",
+            "path": "Arsenal/auth/session-cookie-security/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-idp-attacks",
+            "title": "Identity Provider Attacks",
+            "focus": "Okta attacks, AD FS, Golden SAML, pass-the-PRT",
+            "path": "Arsenal/auth/offensive-idp-attacks/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "active-directory",
+        "title": "Active Directory & Windows",
+        "skills": [
+          {
+            "slug": "offensive-active-directory",
+            "title": "Active Directory Methodology",
+            "focus": "Kerberoast, ACL abuse, delegation, hybrid Entra ID",
+            "path": "Arsenal/active-directory/offensive-active-directory/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "adcs-abuse",
+            "title": "AD CS Abuse",
+            "focus": "ESC1-ESC15 certificate template attacks",
+            "path": "Arsenal/active-directory/adcs-abuse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "kerberos-attacks",
+            "title": "Kerberos Attacks",
+            "focus": "AS-REP roasting, ticket forgery, delegation abuse",
+            "path": "Arsenal/active-directory/kerberos-attacks/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "windows-internals",
+            "title": "Windows Internals & Mitigations",
+            "focus": "Windows security architecture: tokens, integrity levels, AppContainer, UAC, WDAC, CFG/CET, VBS/Credential Guard, security-boundary model",
+            "path": "Arsenal/active-directory/windows-internals/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "recon",
+        "title": "Reconnaissance",
+        "skills": [
+          {
+            "slug": "offensive-osint",
+            "title": "OSINT Tooling",
+            "focus": "recon-ng, theHarvester, Maltego, SpiderFoot",
+            "path": "Arsenal/recon/offensive-osint/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-osint-methodology",
+            "title": "OSINT Methodology",
+            "focus": "Structured intelligence collection and analysis",
+            "path": "Arsenal/recon/offensive-osint-methodology/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "social-reconnaissance",
+            "title": "Social Reconnaissance",
+            "focus": "People and social-media reconnaissance: username enumeration, profile correlation, organisational mapping, pretext groundwork for authorized engagements",
+            "path": "Arsenal/recon/social-reconnaissance/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-dns-attacks",
+            "title": "DNS Attacks: Zone Transfer & Subdomain Takeover",
+            "focus": "AXFR, NSEC walking, dangling-record takeover",
+            "path": "Arsenal/recon/offensive-dns-attacks/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "persona-development",
+            "title": "Persona Development",
+            "focus": "Resource-development personas: design, backstopping, account aging, OPSEC separation, burn criteria",
+            "path": "Arsenal/recon/persona-development/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "network",
+        "title": "Network Attacks",
+        "skills": [
+          {
+            "slug": "offensive-network-attacks",
+            "title": "Layer 2/3 Network Attacks",
+            "focus": "ARP, VLAN, routing and protocol poisoning",
+            "path": "Arsenal/network/offensive-network-attacks/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "network-mitm",
+            "title": "Man-in-the-Middle",
+            "focus": "Interception, credential relay, downgrade attacks",
+            "path": "Arsenal/network/network-mitm/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "edge-device-exploitation",
+            "title": "Edge & Network Device Exploitation",
+            "focus": "VPN gateways, appliance CVE classes, VoIP/SIP, printers",
+            "path": "Arsenal/network/edge-device-exploitation/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "wireless",
+        "title": "Wireless & RF",
+        "skills": [
+          {
+            "slug": "offensive-wifi",
+            "title": "Wi-Fi Security Overview",
+            "focus": "802.11 assessment entrypoint",
+            "path": "Arsenal/wireless/offensive-wifi/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-wifi-recon",
+            "title": "Wi-Fi Reconnaissance",
+            "focus": "Adapter setup, monitor mode, airspace mapping",
+            "path": "Arsenal/wireless/offensive-wifi-recon/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-wpa2-psk",
+            "title": "WPA2-PSK Attacks",
+            "focus": "Handshake capture, PMKID extraction, cracking",
+            "path": "Arsenal/wireless/offensive-wpa2-psk/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-wpa3-sae",
+            "title": "WPA3-SAE Attacks",
+            "focus": "Transition downgrade, Dragonblood, side channels",
+            "path": "Arsenal/wireless/offensive-wpa3-sae/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-wpa-enterprise",
+            "title": "WPA Enterprise / 802.1X",
+            "focus": "Credential relay, evil-twin RADIUS, certificate abuse",
+            "path": "Arsenal/wireless/offensive-wpa-enterprise/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-wps",
+            "title": "WPS Attacks",
+            "focus": "Pixie Dust, online PIN brute force, vendor PINs",
+            "path": "Arsenal/wireless/offensive-wps/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-evil-twin",
+            "title": "Evil Twin Attacks",
+            "focus": "KARMA, Mana, captive portal credential capture",
+            "path": "Arsenal/wireless/offensive-evil-twin/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-bluetooth",
+            "title": "Bluetooth & BLE Attacks",
+            "focus": "GATT enumeration, pairing downgrade, sniffing, MITM",
+            "path": "Arsenal/wireless/offensive-bluetooth/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-zigbee-zwave",
+            "title": "Zigbee / Z-Wave / Mesh",
+            "focus": "802.15.4 mesh, Touchlink abuse, S0/S2 attacks",
+            "path": "Arsenal/wireless/offensive-zigbee-zwave/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-lorawan-sdr",
+            "title": "LoRaWAN, Sub-GHz & SDR",
+            "focus": "ABP/OTAA attacks, KeeLoq, replay, TPMS, SDR research",
+            "path": "Arsenal/wireless/offensive-lorawan-sdr/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-gps-gnss-spoofing",
+            "title": "GPS & GNSS Spoofing",
+            "focus": "Synthesized spoofing, meaconing, receiver testing, OSNMA",
+            "path": "Arsenal/wireless/offensive-gps-gnss-spoofing/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "cloud",
+        "title": "Cloud & Kubernetes",
+        "skills": [
+          {
+            "slug": "offensive-cloud",
+            "title": "Multi-Cloud Attacks",
+            "focus": "Privilege escalation, IMDS abuse, cross-account pivots",
+            "path": "Arsenal/cloud/offensive-cloud/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "container-escape",
+            "title": "Container Escape",
+            "focus": "Container breakouts, runtime misconfiguration",
+            "path": "Arsenal/cloud/container-escape/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "kubernetes-security",
+            "title": "Kubernetes Security",
+            "focus": "Cluster exploitation, RBAC abuse, pod escapes",
+            "path": "Arsenal/cloud/kubernetes-security/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-m365",
+            "title": "Microsoft 365 Workload Attacks",
+            "focus": "Exchange rules, SharePoint sharing, Teams, consent grants",
+            "path": "Arsenal/cloud/offensive-m365/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-google-workspace",
+            "title": "Google Workspace Attacks",
+            "focus": "Admin abuse, OAuth consent, Drive sharing, domain-wide delegation",
+            "path": "Arsenal/cloud/offensive-google-workspace/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "mobile",
+        "title": "Mobile",
+        "skills": [
+          {
+            "slug": "offensive-mobile",
+            "title": "Mobile App Pentesting",
+            "focus": "Android and iOS application testing, OWASP MASTG",
+            "path": "Arsenal/mobile/offensive-mobile/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "mobile-runtime-instrumentation",
+            "title": "Mobile Runtime Instrumentation",
+            "focus": "Frida/Objection, pinning and root-detection bypass",
+            "path": "Arsenal/mobile/mobile-runtime-instrumentation/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "iot",
+        "title": "IoT, Firmware & Hardware",
+        "skills": [
+          {
+            "slug": "offensive-iot",
+            "title": "IoT & Embedded Attacks",
+            "focus": "Hardware, firmware, RTOS, MQTT/CoAP",
+            "path": "Arsenal/iot/offensive-iot/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "firmware-pentest",
+            "title": "Firmware Pentesting",
+            "focus": "OWASP FSTM: extraction, emulation, fuzzing, exploitation",
+            "path": "Arsenal/iot/firmware-pentest/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "hardware-interfaces",
+            "title": "Hardware Debug Interfaces",
+            "focus": "UART/JTAG/SWD, read-only extraction, handoff",
+            "path": "Arsenal/iot/hardware-interfaces/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "embedded-protocols",
+            "title": "Embedded Protocol Attacks",
+            "focus": "ICS/embedded protocols, bus analysis",
+            "path": "Arsenal/iot/embedded-protocols/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "fault-injection-side-channels",
+            "title": "Fault Injection & Side-Channel Attacks",
+            "focus": "Voltage/EM glitching, power analysis, secure-boot bypass",
+            "path": "Arsenal/iot/fault-injection-side-channels/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "rtos-security",
+            "title": "RTOS Security",
+            "focus": "Task and privilege models, MPU isolation, bundled network stacks, IPC abuse, RTOS firmware analysis",
+            "path": "Arsenal/iot/rtos-security/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "infrastructure",
+        "title": "Infrastructure & Red Team Ops",
+        "skills": [
+          {
+            "slug": "offensive-initial-access",
+            "title": "Initial Access",
+            "focus": "Phishing payloads, drive-by delivery, supply vectors",
+            "path": "Arsenal/infrastructure/offensive-initial-access/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-advanced-redteam",
+            "title": "Advanced Red Team Operations",
+            "focus": "Full kill chain, C2 infrastructure, OPSEC, persistence",
+            "path": "Arsenal/infrastructure/offensive-advanced-redteam/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-edr-evasion",
+            "title": "EDR Evasion",
+            "focus": "Userland unhooking, indirect syscalls, PPID spoofing",
+            "path": "Arsenal/infrastructure/offensive-edr-evasion/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-shellcode",
+            "title": "Shellcode Development",
+            "focus": "Writing, encoding, injection, position-independent code",
+            "path": "Arsenal/infrastructure/offensive-shellcode/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "c2-infrastructure",
+            "title": "C2 Infrastructure",
+            "focus": "Redirectors, domain fronting concepts, OPSEC, detection",
+            "path": "Arsenal/infrastructure/c2-infrastructure/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "redteam-opsec",
+            "title": "Red Team OPSEC",
+            "focus": "Tradecraft, attribution management, engagement hygiene",
+            "path": "Arsenal/infrastructure/redteam-opsec/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "keylogger-development",
+            "title": "Keylogger Development",
+            "focus": "Input-capture tradecraft for authorized engagements: API hooks, polling, kernel and form-grabbing techniques, log handling, ATT&CK T1056.001, detection surfaces",
+            "path": "Arsenal/infrastructure/keylogger-development/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "exploit-dev",
+        "title": "Exploit Development & Pwn",
+        "skills": [
+          {
+            "slug": "offensive-exploit-development",
+            "title": "Exploit Development",
+            "focus": "Stack/heap corruption, ROP, mitigation bypass",
+            "path": "Arsenal/exploit-dev/offensive-exploit-development/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-basic-exploitation",
+            "title": "Basic Binary Exploitation",
+            "focus": "Linux exploitation, beginner to intermediate",
+            "path": "Arsenal/exploit-dev/offensive-basic-exploitation/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-crash-analysis",
+            "title": "Crash Analysis",
+            "focus": "Exploitability assessment, root-cause analysis",
+            "path": "Arsenal/exploit-dev/offensive-crash-analysis/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-mitigations",
+            "title": "Exploit Mitigations",
+            "focus": "ASLR, CFG, CET, PAC analysis and bypass",
+            "path": "Arsenal/exploit-dev/offensive-mitigations/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "pwn-chain",
+            "title": "RE to Exploit Chain (Pwn)",
+            "focus": "From reverse engineering to a stable working exploit",
+            "path": "Arsenal/exploit-dev/pwn-chain/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "fuzzing",
+        "title": "Fuzzing & Vulnerability Research",
+        "skills": [
+          {
+            "slug": "offensive-fuzzing",
+            "title": "Fuzzing",
+            "focus": "libFuzzer, AFL++, coverage-guided strategies",
+            "path": "Arsenal/fuzzing/offensive-fuzzing/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "fuzzing-harness-engineering",
+            "title": "Fuzzing Harness Engineering",
+            "focus": "Harness design, corpus management, triage pipelines",
+            "path": "Arsenal/fuzzing/fuzzing-harness-engineering/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-bug-identification",
+            "title": "Bug Identification",
+            "focus": "Code review patterns, static analysis triggers",
+            "path": "Arsenal/fuzzing/offensive-bug-identification/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "offensive-vuln-classes",
+            "title": "Vulnerability Classes",
+            "focus": "Taxonomy, real-world examples, classification",
+            "path": "Arsenal/fuzzing/offensive-vuln-classes/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "cryptography",
+        "title": "Cryptography",
+        "skills": [
+          {
+            "slug": "crypto-implementation-attacks",
+            "title": "Cryptographic Implementation Attacks",
+            "focus": "Padding oracles, nonce misuse, weak randomness",
+            "path": "Arsenal/cryptography/crypto-implementation-attacks/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "tls-ssl-attacks",
+            "title": "TLS / SSL Attacks",
+            "focus": "Protocol downgrade, certificate and configuration flaws",
+            "path": "Arsenal/cryptography/tls-ssl-attacks/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "privilege-escalation",
+        "title": "Privilege Escalation",
+        "skills": [
+          {
+            "slug": "privesc-linux",
+            "title": "Linux Privilege Escalation",
+            "focus": "Kernel, SUID, capabilities, cron, service abuse",
+            "path": "Arsenal/privilege-escalation/privesc-linux/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "privesc-windows",
+            "title": "Windows Privilege Escalation",
+            "focus": "Tokens, services, UAC, credential stores",
+            "path": "Arsenal/privilege-escalation/privesc-windows/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "post-exploitation",
+        "title": "Post-Exploitation & C2",
+        "skills": [
+          {
+            "slug": "lateral-movement",
+            "title": "Lateral Movement",
+            "focus": "Pass-the-hash/ticket, remote services, pivoting",
+            "path": "Arsenal/post-exploitation/lateral-movement/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "persistence-mechanisms",
+            "title": "Persistence Mechanisms",
+            "focus": "Userland and system persistence across platforms",
+            "path": "Arsenal/post-exploitation/persistence-mechanisms/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "data-exfiltration",
+            "title": "Data Exfiltration",
+            "focus": "Channels, staging, detection surfaces",
+            "path": "Arsenal/post-exploitation/data-exfiltration/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "database",
+        "title": "Database Security",
+        "skills": [
+          {
+            "slug": "database-security",
+            "title": "Database Security Assessment",
+            "focus": "MySQL/PG/MSSQL/Mongo/Redis exposure and configuration",
+            "path": "Arsenal/database/database-security/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "social-engineering",
+        "title": "Email & Social Engineering",
+        "skills": [
+          {
+            "slug": "phishing-campaigns",
+            "title": "Phishing Campaigns",
+            "focus": "Campaign design, infrastructure, measurement",
+            "path": "Arsenal/social-engineering/phishing-campaigns/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "email-security-analysis",
+            "title": "Email Security & Phishing Analysis",
+            "focus": "SPF/DKIM/DMARC, BEC, header and payload analysis",
+            "path": "Arsenal/social-engineering/email-security-analysis/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "vishing-smishing",
+            "title": "Vishing & Smishing",
+            "focus": "Voice and SMS social engineering operations",
+            "path": "Arsenal/social-engineering/vishing-smishing/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "supply-chain",
+        "title": "Supply Chain & CI/CD",
+        "skills": [
+          {
+            "slug": "supply-chain-attacks",
+            "title": "Supply Chain Attacks",
+            "focus": "Dependency confusion, build integrity, SBOM/SCA",
+            "path": "Arsenal/supply-chain/supply-chain-attacks/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "dependency-confusion",
+            "title": "Dependency Confusion",
+            "focus": "Namespace hijacking across package ecosystems",
+            "path": "Arsenal/supply-chain/dependency-confusion/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "cicd-pipeline-attacks",
+            "title": "CI/CD Pipeline Attacks",
+            "focus": "Pipeline exploitation, secrets extraction",
+            "path": "Arsenal/supply-chain/cicd-pipeline-attacks/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "ai-security",
+        "title": "AI / LLM Security",
+        "skills": [
+          {
+            "slug": "llm-security-testing",
+            "title": "LLM Security Testing",
+            "focus": "OWASP LLM Top 10, prompt injection, RAG poisoning",
+            "path": "Arsenal/ai-security/llm-security-testing/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "ai-agent-abuse",
+            "title": "AI Agent Abuse",
+            "focus": "Tool abuse, memory poisoning, agent hijacking",
+            "path": "Arsenal/ai-security/ai-agent-abuse/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "ot-ics",
+        "title": "OT / ICS",
+        "skills": [
+          {
+            "slug": "ot-ics-security",
+            "title": "OT / ICS Security",
+            "focus": "Purdue model, PLC/SCADA, passive-first assessment",
+            "path": "Arsenal/ot-ics/ot-ics-security/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "thick-client",
+        "title": "Thick Client & Browser",
+        "skills": [
+          {
+            "slug": "thick-client-security",
+            "title": "Thick Client Security",
+            "focus": "Desktop C/S, local storage, IPC, update channels",
+            "path": "Arsenal/thick-client/thick-client-security/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "browser-extension-security",
+            "title": "Browser Extension Security",
+            "focus": "Chrome/Firefox extensions, MV3 workers, permission surface",
+            "path": "Arsenal/thick-client/browser-extension-security/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "desktop-app-security",
+            "title": "Desktop App Security",
+            "focus": "Electron and native desktop attack surfaces",
+            "path": "Arsenal/thick-client/desktop-app-security/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "reverse-engineering",
+        "title": "Reverse Engineering",
+        "skills": [
+          {
+            "slug": "reverse-engineering-general",
+            "title": "General Reverse Engineering",
+            "focus": "GDB/Frida/angr, anti-analysis, cross-platform RE, CTF patterns",
+            "path": "Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "apk-reverse",
+            "title": "APK Reverse Engineering",
+            "focus": "APK unpacking, jadx, smali patching, Frida hooks, repackaging",
+            "path": "Arsenal/reverse-engineering/apk-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "dotnet-reverse",
+            "title": ".NET / C# Reverse Engineering",
+            "focus": "dnSpyEx, deobfuscation, IL patching, Sharp* tool analysis",
+            "path": "Arsenal/reverse-engineering/dotnet-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "js-reverse",
+            "title": "JavaScript Reverse Engineering",
+            "focus": "Browser signing, crypto parameter analysis, runtime sampling",
+            "path": "Arsenal/reverse-engineering/js-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "ida-reverse",
+            "title": "IDA Pro Reverse Engineering",
+            "focus": "Decompilation, disassembly, data-flow, cross-references",
+            "path": "Arsenal/reverse-engineering/ida-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "ghidra-reverse",
+            "title": "Ghidra Reverse Engineering",
+            "focus": "Open-source decompilation, headless analysis",
+            "path": "Arsenal/reverse-engineering/ghidra-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "binary-ninja-reverse",
+            "title": "Binary Ninja Reverse Engineering",
+            "focus": "HLIL/MLIL/LLIL, Python API",
+            "path": "Arsenal/reverse-engineering/binary-ninja-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "radare2-analysis",
+            "title": "radare2 Analysis",
+            "focus": "CLI binary recon, disassembly, patching",
+            "path": "Arsenal/reverse-engineering/radare2-analysis/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "go-rust-reverse",
+            "title": "Go / Rust Reverse Engineering",
+            "focus": "Stripped binaries, pclntab, panic strings",
+            "path": "Arsenal/reverse-engineering/go-rust-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "macos-reverse",
+            "title": "macOS / Mach-O Reverse Engineering",
+            "focus": "Code signing, ObjC/Swift, LaunchAgents, samples",
+            "path": "Arsenal/reverse-engineering/macos-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "dsl-vm-reverse",
+            "title": "DSL VM Reverse Engineering",
+            "focus": "Custom JS VMs, opcode analysis, risk-control engines",
+            "path": "Arsenal/reverse-engineering/dsl-vm-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "binary-diff",
+            "title": "Binary Diffing",
+            "focus": "Cross-version symbol migration, missing PDB inference",
+            "path": "Arsenal/reverse-engineering/binary-diff/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "patch-diff-exploit",
+            "title": "Patch Diff to Exploit",
+            "focus": "Vendor patch analysis, vulnerability location, PoC development",
+            "path": "Arsenal/reverse-engineering/patch-diff-exploit/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "protocol-reverse",
+            "title": "Protocol Reverse Engineering",
+            "focus": "Custom binary protocols, Protobuf/gRPC, PCAP layouts",
+            "path": "Arsenal/reverse-engineering/protocol-reverse/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "anti-analysis-techniques",
+            "title": "Anti-Analysis Techniques",
+            "focus": "Debugger/VM detection, packing, obfuscation countermeasures",
+            "path": "Arsenal/reverse-engineering/anti-analysis-techniques/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "malware",
+        "title": "Malware Analysis",
+        "skills": [
+          {
+            "slug": "malware-analysis",
+            "title": "Malware Analysis",
+            "focus": "Six-stage analysis, sandbox orchestration, anti-analysis",
+            "path": "Arsenal/malware/malware-analysis/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "malware-detection-content",
+            "title": "Malware Detection Content",
+            "focus": "YARA/Sigma authoring, detection validation",
+            "path": "Arsenal/malware/malware-detection-content/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "security-operations",
+        "title": "Security Operations (SOC)",
+        "skills": [
+          {
+            "slug": "soc-alert-triage",
+            "title": "SOC Alert Triage & Escalation",
+            "focus": "Alert fidelity, severity judgement, case handling, escalation, FP tuning",
+            "path": "Arsenal/security-operations/soc-alert-triage/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "siem-log-analysis",
+            "title": "SIEM & Log Analysis",
+            "focus": "SPL, KQL, and Elastic queries, log sources, triage patterns, hunting pivots",
+            "path": "Arsenal/security-operations/siem-log-analysis/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "network-security-monitoring",
+            "title": "Network Security Monitoring",
+            "focus": "Zeek logs, Suricata alerts, flow analysis, beaconing and C2 detection",
+            "path": "Arsenal/security-operations/network-security-monitoring/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "edr-xdr-operations",
+            "title": "EDR/XDR Operations",
+            "focus": "Endpoint telemetry, Sysmon analysis, alert investigation, host containment, exclusion tuning",
+            "path": "Arsenal/security-operations/edr-xdr-operations/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "soar-automation",
+            "title": "SOAR & SOC Automation",
+            "focus": "Playbook design, enrichment and triage automation, human-in-the-loop gates, guardrails",
+            "path": "Arsenal/security-operations/soar-automation/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "forensics",
+        "title": "Digital Forensics & IR",
+        "skills": [
+          {
+            "slug": "digital-forensics",
+            "title": "Digital Forensics",
+            "focus": "Disk/memory timelines, PCAP analysis, IR preservation",
+            "path": "Arsenal/forensics/digital-forensics/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "memory-forensics",
+            "title": "Memory Forensics",
+            "focus": "RAM acquisition and analysis, artefact recovery",
+            "path": "Arsenal/forensics/memory-forensics/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "incident-response",
+            "title": "Incident Response",
+            "focus": "Triage, containment, eradication, lessons learned",
+            "path": "Arsenal/forensics/incident-response/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "threat",
+        "title": "Threat Hunting & Intelligence",
+        "skills": [
+          {
+            "slug": "threat-hunting",
+            "title": "Threat Hunting",
+            "focus": "Hypothesis-driven hunting, detection engineering validation",
+            "path": "Arsenal/threat/threat-hunting/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "threat-intelligence",
+            "title": "Threat Intelligence & OSINT",
+            "focus": "IOC enrichment, campaign correlation, independent verification",
+            "path": "Arsenal/threat/threat-intelligence/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "detection-engineering",
+            "title": "Detection Engineering",
+            "focus": "Sigma rules, detection-as-code, coverage mapping",
+            "path": "Arsenal/threat/detection-engineering/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "code-audit",
+        "title": "Code Audit",
+        "skills": [
+          {
+            "slug": "code-audit-sast",
+            "title": "Source Code Security Audit",
+            "focus": "Semgrep/CodeQL, dangerous APIs, auth review",
+            "path": "Arsenal/code-audit/code-audit-sast/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "secure-code-review",
+            "title": "Secure Code Review",
+            "focus": "Manual review methodology, ASVS mapping",
+            "path": "Arsenal/code-audit/secure-code-review/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "utility",
+        "title": "Utility & Reporting",
+        "skills": [
+          {
+            "slug": "security-reporting",
+            "title": "Security Reporting",
+            "focus": "Professional engagement reports, Evidence-Finding-Path",
+            "path": "Arsenal/utility/security-reporting/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "case-evidence-review",
+            "title": "Case & Evidence Review",
+            "focus": "Scope validation, evidence traceability, artefact hashing",
+            "path": "Arsenal/utility/case-evidence-review/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "rapid-triage-fast-checking",
+            "title": "Offensive Fast-Checking & Rapid Triage",
+            "focus": "Time-boxed quick-win checklists per surface, coverage honesty",
+            "path": "Arsenal/utility/rapid-triage-fast-checking/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "blockchain",
+        "title": "Blockchain & Smart Contracts",
+        "skills": [
+          {
+            "slug": "smart-contract-audit",
+            "title": "Smart Contract Audit",
+            "focus": "EVM contract flaws, reentrancy, access control",
+            "path": "Arsenal/blockchain/smart-contract-audit/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "defi-protocol-attacks",
+            "title": "DeFi Protocol Attacks",
+            "focus": "Oracle manipulation, flash loans, MEV surfaces",
+            "path": "Arsenal/blockchain/defi-protocol-attacks/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "wallet-signing-security",
+            "title": "Wallet & Signing Security",
+            "focus": "Key management, signing UX attacks, approval abuse",
+            "path": "Arsenal/blockchain/wallet-signing-security/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "physical",
+        "title": "Physical Security",
+        "skills": [
+          {
+            "slug": "badge-rfid-access",
+            "title": "Badge, RFID & Access Control",
+            "focus": "Card cloning, reader attacks, access control flaws",
+            "path": "Arsenal/physical/badge-rfid-access/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "physical-entry",
+            "title": "Physical Entry & On-Site Social Engineering",
+            "focus": "Tailgating, pretexting, on-site assessment",
+            "path": "Arsenal/physical/physical-entry/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "automotive",
+        "title": "Automotive Security",
+        "skills": [
+          {
+            "slug": "vehicle-can-ecu",
+            "title": "Vehicle CAN Bus & ECU",
+            "focus": "CAN analysis, ECU interfaces, diagnostic abuse",
+            "path": "Arsenal/automotive/vehicle-can-ecu/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "keyfob-telematics",
+            "title": "Key Fob & Telematics",
+            "focus": "Relay attacks, telematics platforms, mobile pairing",
+            "path": "Arsenal/automotive/keyfob-telematics/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "telecom",
+        "title": "Telecom & 5G",
+        "skills": [
+          {
+            "slug": "telecom-5g-security",
+            "title": "Telecom & 5G Security",
+            "focus": "SS7/Diameter concepts, 5G core surfaces, SIM/eSIM",
+            "path": "Arsenal/telecom/telecom-5g-security/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "grc-privacy",
+        "title": "GRC, Compliance & Privacy",
+        "skills": [
+          {
+            "slug": "grc-risk-assessment",
+            "title": "GRC & Risk Assessment",
+            "focus": "Risk registers, control mapping, assessment methodology",
+            "path": "Arsenal/grc-privacy/grc-risk-assessment/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "privacy-engineering",
+            "title": "Privacy Engineering",
+            "focus": "Data flows, tracking surfaces, privacy-by-design review",
+            "path": "Arsenal/grc-privacy/privacy-engineering/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "threat-modeling",
+            "title": "Threat Modeling Methodology",
+            "focus": "STRIDE, PASTA, attack trees, LINDDUN",
+            "path": "Arsenal/grc-privacy/threat-modeling/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "appsec-program",
+            "title": "AppSec Program: Secure SDLC & Vulnerability Management",
+            "focus": "SSDF gates, SSVC triage, SLA design, SAMM maturity",
+            "path": "Arsenal/grc-privacy/appsec-program/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "game",
+        "title": "Game Security",
+        "skills": [
+          {
+            "slug": "game-security-anticheat",
+            "title": "Game Security & Anti-Cheat",
+            "focus": "Client trust flaws, memory manipulation, anti-cheat design",
+            "path": "Arsenal/game/game-security-anticheat/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      },
+      {
+        "category": "purple-team",
+        "title": "Purple Team",
+        "skills": [
+          {
+            "slug": "purple-team-operations",
+            "title": "Purple Team Operations",
+            "focus": "ATT&CK-mapped adversary emulation with defenders, detection feedback loops, exercise design, detection/response measurement, continuous validation",
+            "path": "Arsenal/purple-team/purple-team-operations/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "adversary-emulation-testing",
+            "title": "Adversary Emulation & Detection Testing",
+            "focus": "Atomic Red Team, MITRE CALDERA, emulation plans, atomic test coverage mapped to detections",
+            "path": "Arsenal/purple-team/adversary-emulation-testing/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "threat-informed-defense",
+            "title": "Threat-Informed Defense",
+            "focus": "ATT&CK-mapped defenses, coverage-gap analysis, control prioritisation by adversary behaviour",
+            "path": "Arsenal/purple-team/threat-informed-defense/SKILL.md",
+            "status": "validated"
+          },
+          {
+            "slug": "breach-attack-simulation",
+            "title": "Breach & Attack Simulation",
+            "focus": "BAS platforms, continuous control validation, simulation vs manual emulation, acting on results",
+            "path": "Arsenal/purple-team/breach-attack-simulation/SKILL.md",
+            "status": "validated"
+          }
+        ]
+      }
+    ]
+  },
+  "library": {
+    "wing": "Library",
+    "pairs": [
+      {
+        "path_en": "Library/00-about-this-library.md",
+        "path_id": "Library/00-about-this-library.id.md",
+        "title": "About This Library",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/01-foundations-how-the-web-works.md",
+        "path_id": "Library/01-foundations-how-the-web-works.id.md",
+        "title": "How the Web Works",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/02-foundations-networks-systems-and-identity.md",
+        "path_id": "Library/02-foundations-networks-systems-and-identity.id.md",
+        "title": "Networks, Systems, and Identity",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/03-foundations-how-security-work-is-framed.md",
+        "path_id": "Library/03-foundations-how-security-work-is-framed.id.md",
+        "title": "How Security Work Is Framed",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/04-foundations-how-code-runs.md",
+        "path_id": "Library/04-foundations-how-code-runs.id.md",
+        "title": "How Code Runs: Processes, Memory, and What a Program Really Is",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/05-foundations-reading-logs-and-packets.md",
+        "path_id": "Library/05-foundations-reading-logs-and-packets.id.md",
+        "title": "Reading Logs and Packets: The Field's Two Raw Materials",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/README.md",
+        "path_id": "Library/README.id.md",
+        "title": "The Library — Muse-Red for human readers",
+        "level": "",
+        "kind": "front-door"
+      },
+      {
+        "path_en": "Library/active-directory/README.md",
+        "path_id": "Library/active-directory/README.id.md",
+        "title": "Active Directory & Windows — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/active-directory/directory-foundations/README.md",
+        "path_id": "Library/active-directory/directory-foundations/README.id.md",
+        "title": "Directory Foundations — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/active-directory/directory-foundations/how-active-directory-works.md",
+        "path_id": "Library/active-directory/directory-foundations/how-active-directory-works.id.md",
+        "title": "How Active Directory Works: The Directory at the Heart of the Office",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/api/README.md",
+        "path_id": "Library/api/README.id.md",
+        "title": "API Security — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/api/discovery-and-design/README.md",
+        "path_id": "Library/api/discovery-and-design/README.id.md",
+        "title": "Discovery & Design — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/api/discovery-and-design/rest-explained.md",
+        "path_id": "Library/api/discovery-and-design/rest-explained.id.md",
+        "title": "REST, Explained: How APIs Talk, and Where the Talk Goes Wrong",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/auth/README.md",
+        "path_id": "Library/auth/README.id.md",
+        "title": "Auth & Identity — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/auth/tokens-and-sessions/README.md",
+        "path_id": "Library/auth/tokens-and-sessions/README.id.md",
+        "title": "Tokens & Sessions — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/auth/tokens-and-sessions/jwt-walkthrough.md",
+        "path_id": "Library/auth/tokens-and-sessions/jwt-walkthrough.id.md",
+        "title": "JWTs, Step by Step: Understanding and Testing JSON Web Tokens",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/cloud/README.md",
+        "path_id": "Library/cloud/README.id.md",
+        "title": "Cloud & Kubernetes — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/cloud/cloud-foundations/README.md",
+        "path_id": "Library/cloud/cloud-foundations/README.id.md",
+        "title": "Cloud Foundations — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/cloud/cloud-foundations/how-cloud-identity-works.md",
+        "path_id": "Library/cloud/cloud-foundations/how-cloud-identity-works.id.md",
+        "title": "How Cloud Identity Works: Who You Are When Nothing Is Yours",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/concepts/README.md",
+        "path_id": "Library/concepts/README.id.md",
+        "title": "Concepts — the tree's dictionary shelf",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/concepts/glossary.md",
+        "path_id": "Library/concepts/glossary.id.md",
+        "title": "Glossary",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/cryptography/README.md",
+        "path_id": "Library/cryptography/README.id.md",
+        "title": "Cryptography — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/cryptography/applied-crypto/README.md",
+        "path_id": "Library/cryptography/applied-crypto/README.id.md",
+        "title": "Applied Crypto — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/cryptography/applied-crypto/tls-explained.md",
+        "path_id": "Library/cryptography/applied-crypto/tls-explained.id.md",
+        "title": "TLS, Explained: The Handshake Behind the Padlock",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/exploit-dev/README.md",
+        "path_id": "Library/exploit-dev/README.id.md",
+        "title": "Exploit Development & Pwn — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/exploit-dev/memory-corruption/README.md",
+        "path_id": "Library/exploit-dev/memory-corruption/README.id.md",
+        "title": "Memory Corruption — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/exploit-dev/memory-corruption/what-a-crash-really-is.md",
+        "path_id": "Library/exploit-dev/memory-corruption/what-a-crash-really-is.id.md",
+        "title": "What a Crash Really Is: Memory, Faults, and the Honest Road to \"Exploitable\"",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/fuzzing/README.md",
+        "path_id": "Library/fuzzing/README.id.md",
+        "title": "Fuzzing & Vulnerability Research — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/fuzzing/fuzzing-craft/README.md",
+        "path_id": "Library/fuzzing/fuzzing-craft/README.id.md",
+        "title": "Fuzzing Craft — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/fuzzing/fuzzing-craft/fuzzing-explained.md",
+        "path_id": "Library/fuzzing/fuzzing-craft/fuzzing-explained.id.md",
+        "title": "Fuzzing, Explained: Breaking Programs by Feeding Them Nonsense",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/history/README.md",
+        "path_id": "Library/history/README.id.md",
+        "title": "History — wing index",
+        "level": "Start here",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/history/how-the-professions-split.md",
+        "path_id": "Library/history/how-the-professions-split.id.md",
+        "title": "How the Professions Split: From Phreaks and Hobbyists to Red, Blue, and Purple Teams",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/history/how-the-web-got-its-attack-surface.md",
+        "path_id": "Library/history/how-the-web-got-its-attack-surface.id.md",
+        "title": "How the Web Got Its Attack Surface: Every Convenience Added a Door",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/history/landmark-incidents-explained.md",
+        "path_id": "Library/history/landmark-incidents-explained.id.md",
+        "title": "Landmark Incidents, Explained: The Breaches That Taught the Field",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/history/the-rise-of-the-soc.md",
+        "path_id": "Library/history/the-rise-of-the-soc.id.md",
+        "title": "The Rise of the SOC: How Defence Got an Operations Floor",
+        "level": "Start here",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/infrastructure/README.md",
+        "path_id": "Library/infrastructure/README.id.md",
+        "title": "Infrastructure & Red Team Ops — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/infrastructure/initial-access-and-ops/README.md",
+        "path_id": "Library/infrastructure/initial-access-and-ops/README.id.md",
+        "title": "Initial Access & Ops — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/infrastructure/initial-access-and-ops/initial-access-explained.md",
+        "path_id": "Library/infrastructure/initial-access-and-ops/initial-access-explained.id.md",
+        "title": "Initial Access, Explained: How Operations Begin",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/iot/README.md",
+        "path_id": "Library/iot/README.id.md",
+        "title": "IoT, Firmware & Hardware — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/iot/firmware/README.md",
+        "path_id": "Library/iot/firmware/README.id.md",
+        "title": "Firmware — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/iot/firmware/firmware-pentesting-explained.md",
+        "path_id": "Library/iot/firmware/firmware-pentesting-explained.id.md",
+        "title": "Firmware Testing, Explained: The Software Inside the Device",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/mindmap.md",
+        "path_id": "Library/mindmap.id.md",
+        "title": "Muse-Red Mind Map",
+        "level": "",
+        "kind": "mindmap"
+      },
+      {
+        "path_en": "Library/mobile/README.md",
+        "path_id": "Library/mobile/README.id.md",
+        "title": "Mobile Security — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/mobile/app-testing/README.md",
+        "path_id": "Library/mobile/app-testing/README.id.md",
+        "title": "App Testing — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/mobile/app-testing/mobile-app-pentesting-explained.md",
+        "path_id": "Library/mobile/app-testing/mobile-app-pentesting-explained.id.md",
+        "title": "Mobile App Testing, Explained: Inside the Apps in Your Pocket",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/network/README.md",
+        "path_id": "Library/network/README.id.md",
+        "title": "Network Attacks — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/network/local-network/README.md",
+        "path_id": "Library/network/local-network/README.id.md",
+        "title": "Local Network — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/network/local-network/layer-2-and-3-explained.md",
+        "path_id": "Library/network/local-network/layer-2-and-3-explained.id.md",
+        "title": "Layer 2 and Layer 3, Explained: How a Local Network Really Moves",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/recon/README.md",
+        "path_id": "Library/recon/README.id.md",
+        "title": "Reconnaissance — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/recon/osint/README.md",
+        "path_id": "Library/recon/osint/README.id.md",
+        "title": "OSINT — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/recon/osint/recon-workflow-walkthrough.md",
+        "path_id": "Library/recon/osint/recon-workflow-walkthrough.id.md",
+        "title": "Walking Through a Reconnaissance Workflow: From a Question to Evidence",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/reverse-engineering/README.md",
+        "path_id": "Library/reverse-engineering/README.id.md",
+        "title": "Reverse Engineering — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/reverse-engineering/first-steps/README.md",
+        "path_id": "Library/reverse-engineering/first-steps/README.id.md",
+        "title": "First Steps — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/reverse-engineering/first-steps/reading-a-binary.md",
+        "path_id": "Library/reverse-engineering/first-steps/reading-a-binary.id.md",
+        "title": "Reading a Binary",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/security-operations/README.md",
+        "path_id": "Library/security-operations/README.id.md",
+        "title": "Security Operations (SOC) — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/security-operations/alert-triage/README.md",
+        "path_id": "Library/security-operations/alert-triage/README.id.md",
+        "title": "Alert Triage — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/security-operations/alert-triage/soc-alert-triage-walkthrough.md",
+        "path_id": "Library/security-operations/alert-triage/soc-alert-triage-walkthrough.id.md",
+        "title": "Walking Through SOC Alert Triage: From a Noisy Queue to a Defensible Decision",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/web/README.md",
+        "path_id": "Library/web/README.id.md",
+        "title": "Web Application — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/web/injection/README.md",
+        "path_id": "Library/web/injection/README.id.md",
+        "title": "Injection — twig index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/web/injection/sql-injection-walkthrough.md",
+        "path_id": "Library/web/injection/sql-injection-walkthrough.id.md",
+        "title": "SQL Injection, Step by Step: One Bug, From First Suspicion to Proper Fix",
+        "level": "Going deeper",
+        "kind": "chapter"
+      },
+      {
+        "path_en": "Library/wireless/README.md",
+        "path_id": "Library/wireless/README.id.md",
+        "title": "Wireless & RF — branch index",
+        "level": "",
+        "kind": "index"
+      },
+      {
+        "path_en": "Library/wireless/radio-basics-explained.md",
+        "path_id": "Library/wireless/radio-basics-explained.id.md",
+        "title": "Radio Basics, Explained: The Physics Under Every Wireless Attack",
+        "level": "Going deeper",
+        "kind": "chapter"
+      }
+    ]
+  }
+}

@@ -26,7 +26,7 @@ graph TD
   — *Level: Going deeper.* One product-lookup bug followed end to
   end: discovery, blind and error-based reasoning, UNION extraction
   explained as an idea, the code-review view, and the proper fix.
-  Full reference: [offensive-sqli](../../../Skills/web/offensive-sqli/SKILL.md).
+  Full reference: [offensive-sqli](../../../Arsenal/web/offensive-sqli/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

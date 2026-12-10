@@ -42,7 +42,7 @@ petunjuk dan bukan piala.
 > [!CAUTION]
 > **Gerbangnya:** lakukan fuzzing pada kode dan sistem Anda sendiri; mengarahkan fuzzer ke layanan langsung milik orang lain adalah serangan, bukan riset.
 
-**Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — pemilihan mesin, teori cakupan secara mendalam, ilmu korpus, kamus, matriks sanitizer, fuzzing protokol dan stateful — adalah berkas skill: [Skills/fuzzing/offensive-fuzzing/SKILL.md](../../../Skills/fuzzing/offensive-fuzzing/SKILL.md). Ketika bab ini berjalan di satu jalur, skill itulah tempat seluruh petanya berada.
+**Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — pemilihan mesin, teori cakupan secara mendalam, ilmu korpus, kamus, matriks sanitizer, fuzzing protokol dan stateful — adalah berkas skill: [Arsenal/fuzzing/offensive-fuzzing/SKILL.md](../../../Arsenal/fuzzing/offensive-fuzzing/SKILL.md). Ketika bab ini berjalan di satu jalur, skill itulah tempat seluruh petanya berada.
 
 ## Pertama, gerbang izin — dengan kata-kata sederhana
 
@@ -782,7 +782,7 @@ harness, benih, orakel, triase — adalah kerajinannya, dan ia kini milik Anda.
 Referensi lengkap untuk semua isi bab ini — pemilihan mesin secara mendalam, teori yang dipandu cakupan,
 ilmu korpus, konstruksi kamus, matriks integrasi sanitizer, fuzzing protokol dan stateful, serta alur
 kerja kampanye lengkap — adalah berkas skill yang ditautkan di bagian atas:
-[Skills/fuzzing/offensive-fuzzing/SKILL.md](../../../Skills/fuzzing/offensive-fuzzing/SKILL.md).
+[Arsenal/fuzzing/offensive-fuzzing/SKILL.md](../../../Arsenal/fuzzing/offensive-fuzzing/SKILL.md).
 
 --- *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026
 adip, licensed under the Muse-Red License (MRL) v1.0.*

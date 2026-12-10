@@ -15,7 +15,7 @@ Anda sudah mengenal jaringan: kabel, switch, alamat, paket. Nirkabel tampak sepe
 
 **Sebelum mulai:** fondasi batang dulu — [bab Library 01–03](../README.id.md) membahas cara Muse-Red berpikir tentang sistem, jaringan, dan bukti. Anda sebaiknya sudah tahu, dalam bahasa sehari-hari, apa itu alamat IP, alamat MAC, dan paket. Anda **tidak** memerlukan latar belakang radio apa pun. Anda tidak memerlukan matematika di luar kali dan bagi. Setiap angka di bab ini entah dihitung di depan Anda atau diberi label sebagai penyederhanaan yang jujur dan dibulatkan.
 
-**Referensi lengkap:** bab ini adalah pintu depan yang ramah. Referensi kerja yang disiapkan oleh bab ini adalah [skill Wi-Fi Security Overview](../../Skills/wireless/offensive-wifi/SKILL.md), dengan pendampingnya [skill Wi-Fi Reconnaissance](../../Skills/wireless/offensive-wifi-recon/SKILL.md). Kedua file itu mengasumsikan gambaran yang dibangun di sini dan membahasnya jauh lebih dalam.
+**Referensi lengkap:** bab ini adalah pintu depan yang ramah. Referensi kerja yang disiapkan oleh bab ini adalah [skill Wi-Fi Security Overview](../../Arsenal/wireless/offensive-wifi/SKILL.md), dengan pendampingnya [skill Wi-Fi Reconnaissance](../../Arsenal/wireless/offensive-wifi-recon/SKILL.md). Kedua file itu mengasumsikan gambaran yang dibangun di sini dan membahasnya jauh lebih dalam.
 
 ---
 
@@ -581,9 +581,9 @@ Anda kini memegang gambaran yang diasumsikan setiap skill nirkabel:
 
 Dari pintu depan ini, cabang membuka berurutan:
 
-1. **Reconnaissance dulu.** [Skill Wi-Fi Reconnaissance](../../Skills/wireless/offensive-wifi-recon/SKILL.md) mengubah Bagian 8 menjadi metode: pembuktian adaptor, rencana kanal, disiplin diam, inventaris.
-2. **Peta keamanan Wi-Fi.** [Skill Wi-Fi Security Overview](../../Skills/wireless/offensive-wifi/SKILL.md) mengklasifikasikan apa yang ditemukan inventaris Anda dan mengarahkan setiap jaringan ke cabang spesialisnya.
-3. **Cabang-cabang spesialis**, masing-masing satu skill: WPA2-PSK dan masalah tebakan offline; WPA3-SAE dan penurunan mode transisi; WPA-Enterprise dan validasi sertifikat; pendaftaran WPS; dan kerja evil-twin — semuanya di bawah [Skills/wireless/](../../Skills/wireless/).
+1. **Reconnaissance dulu.** [Skill Wi-Fi Reconnaissance](../../Arsenal/wireless/offensive-wifi-recon/SKILL.md) mengubah Bagian 8 menjadi metode: pembuktian adaptor, rencana kanal, disiplin diam, inventaris.
+2. **Peta keamanan Wi-Fi.** [Skill Wi-Fi Security Overview](../../Arsenal/wireless/offensive-wifi/SKILL.md) mengklasifikasikan apa yang ditemukan inventaris Anda dan mengarahkan setiap jaringan ke cabang spesialisnya.
+3. **Cabang-cabang spesialis**, masing-masing satu skill: WPA2-PSK dan masalah tebakan offline; WPA3-SAE dan penurunan mode transisi; WPA-Enterprise dan validasi sertifikat; pendaftaran WPS; dan kerja evil-twin — semuanya di bawah [Arsenal/wireless/](../../Arsenal/wireless/).
 4. **Keluarga lain**, saat target Anda berbicara dengan mereka: skill Bluetooth, Zigbee/Z-Wave, LoRaWAN & SDR, dan GNSS di direktori yang sama — masing-masing kini bisa dibaca sebagai variasi bab ini.
 
 Kerjakan berurutan, di lab atau pada jaringan yang Anda miliki atau yang secara eksplisit Anda diizinkan menilai. Pasif sebelum aktif, bukti sebelum klaim, dan fisika — seperti kini bisa Anda lihat sendiri — di bawah segalanya.

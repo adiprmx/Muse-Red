@@ -8,7 +8,7 @@
 > Wired networks have walls; wireless networks have weather. This
 > branch teaches security for a medium anyone in range can listen
 > to — the human companion to the 11 skills under
-> `Skills/wireless/`. Its first leaf sits at the branch root because
+> `Arsenal/wireless/`. Its first leaf sits at the branch root because
 > it is the ground every twig stands on: the physics.
 
 ```mermaid
@@ -30,7 +30,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/wireless](../../Skills/wireless).
+[Arsenal/wireless](../../Arsenal/wireless).
 
 ## Grown leaves (branch root)
 
@@ -39,7 +39,7 @@ The full operator reference for this branch lives in
   channels in plain language with exact numbers; how Wi-Fi's
   association conversation works; why a shared, observable medium
   changes every security assumption. Full reference:
-  [offensive-wifi](../../Skills/wireless/offensive-wifi/SKILL.md).
+  [offensive-wifi](../../Arsenal/wireless/offensive-wifi/SKILL.md).
 
 ## Twigs (planned)
 

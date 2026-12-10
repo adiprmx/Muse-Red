@@ -10,7 +10,7 @@
 > bidang ini memperoleh bentuk, kata-kata, dan profesinya,
 > disampaikan sebagai sejarah yang bertanggal dan dapat diperiksa.
 > Berbeda dengan cabang-cabang, sayap ini tidak punya padanan di
-> `Skills/` — tidak ada referensi operator untuk dituruni, karena
+> `Arsenal/` — tidak ada referensi operator untuk dituruni, karena
 > sejarah adalah konteks, bukan prosedur. Setiap klaim di sayap
 > ini bertanggal dan bersumber: setiap bab mencantumkan sumber
 > tempat tanggal-tanggalnya berpijak, dan di tempat sebuah tanggal
@@ -26,7 +26,7 @@ graph TD
     H --> S["● the-rise-of-the-soc - sudah tumbuh"]
 ```
 
-Tidak ada folder `Skills/` untuk sayap ini. Bab-babnya justru
+Tidak ada folder `Arsenal/` untuk sayap ini. Bab-babnya justru
 menunjuk ke samping: ke bab-bab batang tempat ia berdiri, dan ke
 cabang-cabang yang hidup — terutama
 [Operasi Keamanan](../security-operations/README.id.md) — tempat

@@ -9,7 +9,7 @@
 > branch teaches the looking: how a public footprint is mapped, how
 > each discovery sharpens the next question, and where the line sits
 > between watching from the street and touching the door handle. It
-> is the human companion to the 5 skills under `Skills/recon/`.
+> is the human companion to the 5 skills under `Arsenal/recon/`.
 
 ```mermaid
 graph TD
@@ -23,7 +23,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/recon](../../Skills/recon).
+[Arsenal/recon](../../Arsenal/recon).
 
 ## Twigs
 

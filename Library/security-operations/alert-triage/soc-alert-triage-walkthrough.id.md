@@ -34,7 +34,7 @@ seorang analis, seperti operator recon, bekerja di dalam <mark>mandat</mark> yan
 kerjakan dan tindakan mana yang butuh persetujuan orang lain. Jika log dan <mark>mandat</mark> terasa asing, baca ulang
 fondasinya sebelum melanjutkan. **Referensi lengkapnya:** Bab ini adalah penelusuran terpandunya. Referensi lengkap
 — setiap daftar periksa, tabel, dan periksa diri selengkapnya — adalah [skill triase alert
-SOC](../../../Skills/security-operations/soc-alert-triage/SKILL.md).
+SOC](../../../Arsenal/security-operations/soc-alert-triage/SKILL.md).
 > [!NOTE]
 > **Sekilas:** Triase adalah penilaian terstruktur pertama atas sebuah alert, dan sebuah <mark>alert</mark> adalah klaim, bukan vonis.
 > Analis memeriksa <mark>fidelitas</mark>, merakit konteks, menilai keparahan dari faktor-faktor, dan menguji cerita jinak dan cerita jahat terhadap seluruh bukti.
@@ -869,7 +869,7 @@ vendor, termasuk konvensi bidang falsepositives yang mendokumentasikan pemicu ji
 pembahasan bias kognitif di balik bagian moda kegagalan.
 
 **Referensi lengkapnya:** Segala sesuatu dalam penelusuran ini diambil dari, dan diperiksa terhadap, [skill triase
-alert SOC](../../../Skills/security-operations/soc-alert-triage/SKILL.md) — referensi lengkap untuk mandat analis,
+alert SOC](../../../Arsenal/security-operations/soc-alert-triage/SKILL.md) — referensi lengkap untuk mandat analis,
 keenam daftar periksa pertanyaan pertama dalam bentuk tabel utuh, kriteria keparahan dan eskalasi, lingkaran
 penalaan, definisi metrik, dan periksa diri penutup yang harus dijalankan sebelum pekerjaan sif triase mana pun
 disebut selesai.

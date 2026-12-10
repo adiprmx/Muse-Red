@@ -10,7 +10,7 @@
 > rak lain. Sayap ini adalah rak itu. Ia menjelaskan konsep dan kata
 > yang dipakai seluruh pohon, dalam bahasa sederhana, sedalam apa
 > pun konsep itu secara jujur membutuhkannya. Ia tidak punya padanan
-> di `Skills/`; ia ada karena para pembaca membutuhkannya.
+> di `Arsenal/`; ia ada karena para pembaca membutuhkannya.
 
 ```mermaid
 flowchart TD

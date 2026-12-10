@@ -17,7 +17,7 @@ Someone hands you a file. It is a program — that much you know — but there i
 
 **Before you start:** you need a file of your own to practise on (any small program you have the right to examine — one you compiled yourself is ideal), a Linux terminal, and the trunk foundations: what a process is, what the stack and heap are, and how to read hexadecimal. No target files are shipped with this chapter; the reader always works on their own files.
 
-**The full reference:** this chapter is the companion explainer to [General Reverse Engineering](../../../Skills/reverse-engineering/reverse-engineering-general/SKILL.md), the skill that carries the complete workflow, the decision tables, and the reporting standard. Everything here is consistent with it; where this chapter simplifies for teaching, the skill is the authority.
+**The full reference:** this chapter is the companion explainer to [General Reverse Engineering](../../../Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md), the skill that carries the complete workflow, the decision tables, and the reporting standard. Everything here is consistent with it; where this chapter simplifies for teaching, the skill is the authority.
 
 > [!NOTE]
 > **At a glance:**
@@ -588,7 +588,7 @@ If everything else fades, keep this:
 > **The big idea:** Primary documents and the companion skill are the authority wherever this chapter simplifies for teaching.
 
 
-- *General Reverse Engineering* — the companion skill in this library: [Skills/reverse-engineering/reverse-engineering-general/SKILL.md](../../../Skills/reverse-engineering/reverse-engineering-general/SKILL.md). The complete workflow, decision tables, and reporting standard this chapter teaches from.
+- *General Reverse Engineering* — the companion skill in this library: [Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md](../../../Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md). The complete workflow, decision tables, and reporting standard this chapter teaches from.
 - The ELF specification (Tool Interface Standard / System V ABI) and Microsoft's PE/COFF specification — the primary documents for the format structures described in §2.
 - Apple, *Mach-O File Format Reference* — load commands, segments, and universal binaries.
 - Ghidra project documentation (ghidra-sre.org) — disassembly, decompilation, and the analysis workflow of the default free platform.

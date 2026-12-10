@@ -7,6 +7,39 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.13] — 2026-12-10
+
+### Changed — two-wing identity: Arsenal + Library, one tree index
+
+The repository's architecture is now its face. Muse-Red is one library
+in two wings — `Arsenal/` for agents, `Library/` for humans — held
+together by the root router (`SKILL.md`) and one machine-readable
+index (`tree.json`). No skill or chapter content changed: all 155
+skill files moved byte-identical (git renames, history preserved),
+and every count on the README is the same measurement as before.
+
+Path changes (for anyone linking in from outside):
+
+- `Skills/<category>/<skill>/SKILL.md` → `Arsenal/<category>/<skill>/SKILL.md`
+  (the word "skill" stays — 155 skills, same files, new wing name)
+- `catalogue.json` + `muse-skills.json` → merged into **`tree.json`**,
+  covering both wings: every Arsenal category/skill and every
+  bilingual Library pair (paths, title, level)
+- `MINDMAP.md` → `Library/mindmap.md`, now with a full Indonesian
+  twin at `Library/mindmap.id.md` (Library pairing: 62/62)
+
+Tooling follows the tree: `install.sh` installs from `Arsenal/`
+(`--with-library` also copies the human wing; pre-1.0.13 clones are
+still accepted as a source), `tools/validate-skills.py` and
+`tools/regen-index.py` read and refresh `tree.json`, and CI fails on
+index drift exactly as before. The README first screen now leads
+with the two wings; the scoreboard keeps its numbers, further down.
+
+Verified mechanically: 958 internal links, 0 missing; validator
+155/155 on the new layout and on a fresh installed copy; index
+regeneration zero-diff; Library pairing 62/62 with byte-identical
+code blocks between twins.
+
 ## [1.0.12] — 2026-12-10
 
 ### Added — Library growth wave 2: the trunk completes, the History wing opens, nine branches get their first leaves

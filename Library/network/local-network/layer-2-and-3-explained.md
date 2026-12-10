@@ -59,7 +59,7 @@ what a dishonest participant can do.
 **The full reference:** this chapter is the guided walk; the
 complete, dense reference it is drawn from — every Layer 2 and
 Layer 3 attack family in depth, and the countermeasure checks —
-is the skill file: [Skills/network/offensive-network-attacks/SKILL.md](../../../Skills/network/offensive-network-attacks/SKILL.md).
+is the skill file: [Arsenal/network/offensive-network-attacks/SKILL.md](../../../Arsenal/network/offensive-network-attacks/SKILL.md).
 When this chapter walks one path, the skill holds the whole map.
 
 ## First, the permission gate — in plain words
@@ -793,7 +793,7 @@ asking of every entry *who told you that, and how do you know?*
 
 The full reference for everything in this chapter — the ARP,
 DHCP, and VLAN families in depth — is the skill file linked at
-the top: [Skills/network/offensive-network-attacks/SKILL.md](../../../Skills/network/offensive-network-attacks/SKILL.md).
+the top: [Arsenal/network/offensive-network-attacks/SKILL.md](../../../Arsenal/network/offensive-network-attacks/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

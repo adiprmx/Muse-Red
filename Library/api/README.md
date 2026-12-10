@@ -10,7 +10,7 @@
 > behind the scenes. Attackers skip the screen and talk to the doorway
 > directly. This branch teaches how that doorway is designed, how it
 > is found, and how it fails. It is the human companion to the 4
-> skills under `Skills/api/`; climb the trunk first (foundations
+> skills under `Arsenal/api/`; climb the trunk first (foundations
 > chapter 01 covers the request and the response this branch builds
 > on).
 
@@ -27,7 +27,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/api](../../Skills/api).
+[Arsenal/api](../../Arsenal/api).
 
 ## Twigs
 

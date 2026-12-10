@@ -65,7 +65,7 @@ orang lain bukan, dan gerbang di bawah menggambar garis itu dulu.
 lengkap dan padat yang menjadi sumbernya — pengujian penurunan
 protokol, katalog cacat sertifikat, pengujian validasi klien, dan
 serangan historis bernama secara mendalam — adalah berkas skill:
-[Skills/cryptography/tls-ssl-attacks/SKILL.md](../../../Skills/cryptography/tls-ssl-attacks/SKILL.md).
+[Arsenal/cryptography/tls-ssl-attacks/SKILL.md](../../../Arsenal/cryptography/tls-ssl-attacks/SKILL.md).
 
 ## Pertama, gerbang izin — dengan kata-kata sederhana
 
@@ -794,7 +794,7 @@ kunci sementara — dan gembok menjadi ringkasan yang dapat diperiksa.
 Referensi lengkap untuk segala sesuatu dalam bab ini — tabel teknik
 penurunan, katalog cacat sertifikat dan validasi klien, dan setiap
 serangan bernama beserta prasyaratnya — adalah berkas skill yang
-ditautkan di bagian atas: [Skills/cryptography/tls-ssl-attacks/SKILL.md](../../../Skills/cryptography/tls-ssl-attacks/SKILL.md).
+ditautkan di bagian atas: [Arsenal/cryptography/tls-ssl-attacks/SKILL.md](../../../Arsenal/cryptography/tls-ssl-attacks/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

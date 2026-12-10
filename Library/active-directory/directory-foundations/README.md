@@ -27,7 +27,7 @@ graph TD
   of objects, domains inside trees inside forests, domain
   controllers, LDAP, DNS, Group Policy, trusts, and a first
   story-level meeting with Kerberos. Full reference:
-  [offensive-active-directory](../../../Skills/active-directory/offensive-active-directory/SKILL.md).
+  [offensive-active-directory](../../../Arsenal/active-directory/offensive-active-directory/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

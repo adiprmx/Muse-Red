@@ -165,9 +165,9 @@ this chapter, and this whole tree of chapters, exists.
 The repository has two halves, built for two different readers, and
 they only make sense together. Neither is a summary of the other.
 
-**The first half is `Skills/` — the workbench.** This is the original
+**The first half is `Arsenal/` — the workbench.** This is the original
 library: 155 skill files, each a complete operator reference for one
-topic, stored in `Skills/` under its category. A skill file is named
+topic, stored in `Arsenal/` under its category. A skill file is named
 `SKILL.md` — <mark>Markdown</mark>, the plain-text formatting system this whole
 repository is written in. Each skill follows the same strict build:
 
@@ -240,7 +240,7 @@ flowchart TD
     D --> E
 ```
 
-| | `Skills/` — the workbench | `Library/` — the teacher |
+| | `Arsenal/` — the workbench | `Library/` — the teacher |
 |---|---|---|
 | Written for | AI agents first, primarily Muse | Human readers, from zero |
 | Its voice | "Do these steps, in this order" | "Here is the problem, and why people solved it this way" |
@@ -339,31 +339,32 @@ Three rules govern the tree's growth:
 
 ```mermaid
 flowchart LR
-    A["Catalogue: the master list"]
+    A["Tree index: tree.json"]
     B["Router: the root SKILL.md"]
     C["Validator: the inspector"]
     D["CI: the inspector on duty"]
-    E["Published index: muse-skills.json"]
+    E["Arsenal + Library, one map"]
     A --> B
     B --> C
     C --> D
     D --> E
 ```
 
-## The machinery underneath: catalogue, router, validator, CI
+## The machinery underneath: tree index, router, validator, CI
 
 > **The big idea:** The published numbers stay honest because drift fails a machine check, not because everyone promises to be careful.
 
 A library of 155 files only stays trustworthy if machines check the
 boring promises automatically. Four pieces of machinery do that here.
 
-**The <mark>catalogue</mark> (`catalogue.json`) is the master list.** It is a
+**The <mark>tree index</mark> (`tree.json`) is the master list.** It is a
 single file, written in JSON — a plain-text format for structured
-lists that computers read easily — recording every category and
-skill: its short name (called a <mark>slug</mark>), its title, its focus in one
-line, and its status. If a skill is not in the catalogue, it is not
-part of the library. The catalogue is the single source of truth the
-other machinery reads.
+lists that computers read easily — recording both wings: every
+Arsenal category and skill (its short name, called a <mark>slug</mark>, its
+title, its focus in one line, and its status) and every Library
+pair (its two paths, title, and level). If a skill is not in the
+tree index, it is not part of the library. The tree index is the
+single source of truth the other machinery reads.
 
 **The root `SKILL.md` is the <mark>router</mark>.** It maps the whole library in
 one file: every category, every skill, a one-line description of
@@ -397,8 +398,8 @@ file and the reason.
 > every time the repository changes. Here it lives in
 > `.github/workflows/validate.yml` and runs on every push (every
 > upload of changes) and every proposed change. It runs the validator,
-> plus one check with real teeth: it regenerates the index file
-> (`muse-skills.json`, produced from the catalogue by
+> plus one check with real teeth: it regenerates the tree index
+> (`tree.json`, refreshed from the files on disk by
 > `tools/regen-index.py`) and fails if the result differs from the
 > committed file. In plain words, if someone adds a skill but forgets
 > the index, or edits the index to claim something the files do not
@@ -625,7 +626,7 @@ here is the measured census or a fact from the repository's own
 governing files, and unverified things were flagged, not smoothed
 over. If the Library and the repository ever disagree, believe the
 governing files — SECURITY.md on use, LICENSE on rights, the
-catalogue on membership — and treat the disagreement as a defect
+tree index on membership — and treat the disagreement as a defect
 worth reporting. A library that teaches evidence discipline expects
 to be held to it, and this one asks to be.
 
@@ -635,7 +636,7 @@ to be held to it, and this one asks to be.
 
 - adip (adiprmx), *Muse-Red repository* — the canonical original,
   including README.md, SECURITY.md, SKILL.md (master router),
-  catalogue.json, LICENSE, NOTICE.md, CONTRIBUTING.md, TESTING.md,
+  tree.json, LICENSE, NOTICE.md, CONTRIBUTING.md, TESTING.md,
   and LEARNING-PATH.md: https://github.com/adiprmx/Muse-Red
 - MITRE, *MITRE ATT&CK®* — the public knowledge base of adversary
   behaviour this library grounds its technique surface in:
@@ -644,7 +645,7 @@ to be held to it, and this one asks to be.
   reference for how web security testing is framed and reported:
   https://owasp.org/www-project-web-security-testing-guide/
 - The Agent Skills format — the open, portable skill-file format the
-  `Skills/` half is written in: https://agentskills.io/
+  `Arsenal/` half is written in: https://agentskills.io/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

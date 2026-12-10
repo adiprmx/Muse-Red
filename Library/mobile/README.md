@@ -10,7 +10,7 @@
 > servers that cannot see who is really holding it. This branch
 > teaches how that software is taken apart and tested — honestly,
 > on devices and apps the tester owns. It is the human companion
-> to the 2 skills under `Skills/mobile/`; climb the trunk first
+> to the 2 skills under `Arsenal/mobile/`; climb the trunk first
 > (foundations chapter 01 covers the APIs every app talks to).
 
 ```mermaid
@@ -22,7 +22,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/mobile](../../Skills/mobile).
+[Arsenal/mobile](../../Arsenal/mobile).
 
 ## Twigs
 

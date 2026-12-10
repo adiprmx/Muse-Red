@@ -27,7 +27,7 @@ graph TD
   satu positif sejati sampai ke eskalasi, satu positif palsu
   sampai ke penutupan yang terdokumentasi dan dapat
   dipertahankan. Referensi lengkap:
-  [soc-alert-triage](../../../Skills/security-operations/soc-alert-triage/SKILL.md).
+  [soc-alert-triage](../../../Arsenal/security-operations/soc-alert-triage/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

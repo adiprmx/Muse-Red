@@ -26,7 +26,7 @@ graph TD
   tangan: apa sebenarnya ketiga bagiannya, bagaimana tanda tangan
   diperiksa, cara-cara klasik pemeriksaan itu bisa salah, dan
   bagaimana setiap kegagalan dicegah. Referensi lengkap:
-  [offensive-jwt](../../../Skills/auth/offensive-jwt/SKILL.md).
+  [offensive-jwt](../../../Arsenal/auth/offensive-jwt/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

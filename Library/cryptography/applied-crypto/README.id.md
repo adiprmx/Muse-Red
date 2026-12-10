@@ -25,7 +25,7 @@ graph TD
   — *Tingkat: Mendalami.* Jabat tangan TLS 1.3 diuraikan pesan demi
   pesan, rantai kepercayaan sertifikat, apa yang dijanjikan dan
   tidak dijanjikan gembok, dan cara memeriksa koneksi nyata.
-  Referensi lengkap: [tls-ssl-attacks](../../../Skills/cryptography/tls-ssl-attacks/SKILL.md).
+  Referensi lengkap: [tls-ssl-attacks](../../../Arsenal/cryptography/tls-ssl-attacks/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

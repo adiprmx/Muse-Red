@@ -59,7 +59,7 @@ for systems you own or are explicitly authorized to test.
 complete, dense reference it is drawn from — the full discovery
 workflow, specification recovery, method and version expansion,
 and the evidence discipline behind every claim here — is the
-skill file: [Skills/api/api-discovery-recon/SKILL.md](../../../Skills/api/api-discovery-recon/SKILL.md).
+skill file: [Arsenal/api/api-discovery-recon/SKILL.md](../../../Arsenal/api/api-discovery-recon/SKILL.md).
 When this chapter explains one idea, the skill is where the whole
 map of finding and mapping APIs lives.
 
@@ -790,10 +790,10 @@ method, slowed down for teaching:
   document: what an OpenAPI description may declare about paths,
   operations, parameters, responses, and security schemes.
 - **The full reference for this chapter:**
-  [Skills/api/api-discovery-recon/SKILL.md](../../../Skills/api/api-discovery-recon/SKILL.md)
+  [Arsenal/api/api-discovery-recon/SKILL.md](../../../Arsenal/api/api-discovery-recon/SKILL.md)
   — the discovery workflow, specification recovery, method and
   version expansion, and evidence discipline in operator depth.
-  Its sibling skills under `Skills/api/` own the deep treatment
+  Its sibling skills under `Arsenal/api/` own the deep treatment
   of the security turn's four failures.
 
 ---

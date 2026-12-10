@@ -22,4 +22,4 @@ jobs:
       - name: Check the generated index is not stale
         run: |
           python3 tools/regen-index.py
-          git diff --exit-code muse-skills.json
+          git diff --exit-code tree.json

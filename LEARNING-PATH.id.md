@@ -44,7 +44,7 @@ Anda pilih:
 - **Daun cabang baru (jalur mana pun):** [Cara Kerja Identitas Cloud](Library/cloud/cloud-foundations/how-cloud-identity-works.id.md), [Pengujian Aplikasi Seluler, Dijelaskan](Library/mobile/app-testing/mobile-app-pentesting-explained.id.md), dan [Pengujian Firmware, Dijelaskan](Library/iot/firmware/firmware-pentesting-explained.id.md) membuka cabang cloud, mobile, dan IoT — panjat mereka sebelum baris cloud, mobile, dan IoT di Blok 4.
 
 > [!NOTE]
-> Pintu depan Library sendiri — [Library/README.id.md](Library/README.id.md) — menggambar seluruh pohon dan menyebutkan nama setiap bab yang masih harus ditumbuhkan; ketika daun baru mendarat, mereka dijalin ke dalam jalur-jalur ini.
+> Pintu depan Library sendiri — [Library/README.id.md](Library/README.id.md) — menggambar seluruh pohon dan menyebutkan nama setiap bab yang masih harus ditumbuhkan; ketika daun baru mendarat, mereka dijalin ke dalam jalur-jalur ini. Seluruh kanopi Arsenal dalam satu halaman: [Library/mindmap.id.md](Library/mindmap.id.md).
 
 ## Blok 1 — Web, API & identitas
 

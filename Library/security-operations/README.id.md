@@ -9,7 +9,7 @@
 > tempat telemetri menjadi alert, alert menjadi keputusan, dan
 > keputusan menjadi catatan tertulis yang dipakai sebuah organisasi
 > untuk membela dirinya. Ia adalah pendamping manusiawi bagi 5
-> skill di bawah `Skills/security-operations/` — ditulis untuk
+> skill di bawah `Arsenal/security-operations/` — ditulis untuk
 > pembaca yang belum pernah melihat antrean alert, tanpa
 > mengorbankan apa pun yang dibutuhkan seorang analis yang bekerja.
 
@@ -27,7 +27,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/security-operations](../../Skills/security-operations).
+[Arsenal/security-operations](../../Arsenal/security-operations).
 
 ## Ranting
 

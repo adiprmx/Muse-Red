@@ -9,7 +9,7 @@
 > centre, where telemetry becomes alerts, alerts become decisions,
 > and decisions become the written record an organisation defends
 > itself with. It is the human companion to the 5 skills under
-> `Skills/security-operations/` — written for readers who have never
+> `Arsenal/security-operations/` — written for readers who have never
 > seen an alert queue, without surrendering anything a working
 > analyst needs.
 
@@ -27,7 +27,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/security-operations](../../Skills/security-operations).
+[Arsenal/security-operations](../../Arsenal/security-operations).
 
 ## Twigs
 

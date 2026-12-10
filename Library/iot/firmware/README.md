@@ -27,7 +27,7 @@ graph TD
   software without the device, the classic finds inside real
   firmware, and the defender's side of signing updates and
   shipping no secrets. Full reference:
-  [firmware-pentest](../../../Skills/iot/firmware-pentest/SKILL.md).
+  [firmware-pentest](../../../Arsenal/iot/firmware-pentest/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

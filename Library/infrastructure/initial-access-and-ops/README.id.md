@@ -29,7 +29,7 @@ graph TD
   lebih kecil — seperti apa wujud setiap keluarga, mengapa para
   pembela terobsesi pada tahap ini, dan bingkai ruang lingkup
   tertulis yang membuat latihannya menjadi pekerjaan yang sah.
-  Referensi lengkap: [offensive-initial-access](../../../Skills/infrastructure/offensive-initial-access/SKILL.md).
+  Referensi lengkap: [offensive-initial-access](../../../Arsenal/infrastructure/offensive-initial-access/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

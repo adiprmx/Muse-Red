@@ -15,8 +15,8 @@
 
 ## Adding a skill
 
-1. Add the entry to `catalogue.json` (slug, title, focus, status).
-2. Create `Skills/<category>/<skill>/SKILL.md` following the standard.
+1. Add the entry to `tree.json` under `arsenal.categories` (slug, title, focus).
+2. Create `Arsenal/<category>/<skill>/SKILL.md` following the standard.
 3. Run `python3 tools/validate-skills.py` — it must pass clean.
-4. Run `python3 tools/regen-index.py` to refresh `muse-skills.json` and the master index tables.
+4. Run `python3 tools/regen-index.py` to refresh `tree.json` (statuses, paths, Library pairs) and update the master index tables in `SKILL.md`.
 5. Update `CHANGELOG.md` under `[Unreleased]`.

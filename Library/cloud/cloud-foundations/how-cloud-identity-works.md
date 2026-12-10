@@ -64,7 +64,7 @@ for cloud accounts you own or are explicitly scoped into.
 complete, dense reference it is drawn from — the privilege
 escalation catalogue, metadata abuse variants, cross-account
 pivot map, and per-provider attack surfaces — is the skill file:
-[Skills/cloud/offensive-cloud/SKILL.md](../../../Skills/cloud/offensive-cloud/SKILL.md).
+[Arsenal/cloud/offensive-cloud/SKILL.md](../../../Arsenal/cloud/offensive-cloud/SKILL.md).
 When this chapter walks one path, the skill is where the whole
 map lives.
 
@@ -771,7 +771,7 @@ yours to secure.
 > to that provider's own documentation — start there, not with
 > retellings.
 
-- **The full reference for this branch:** [offensive-cloud](../../../Skills/cloud/offensive-cloud/SKILL.md)
+- **The full reference for this branch:** [offensive-cloud](../../../Arsenal/cloud/offensive-cloud/SKILL.md)
   — the operator skill this chapter is drawn from: escalation
   catalogue, metadata variants, cross-account pivot map, and
   per-provider attack surfaces.

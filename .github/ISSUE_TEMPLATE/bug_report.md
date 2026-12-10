@@ -5,7 +5,7 @@ labels: bug
 ---
 
 **Where is it?**
-Skill path or file (e.g. `Skills/web/xss/SKILL.md`), or the tool/installer involved.
+Skill path or file (e.g. `Arsenal/web/xss/SKILL.md`), or the tool/installer involved.
 
 **What is wrong?**
 The incorrect command, flag, claim, or behaviour — quote the line if you can.

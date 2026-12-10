@@ -188,9 +188,9 @@ Repositori ini memiliki dua bagian, dibangun untuk dua pembaca yang
 berbeda, dan keduanya hanya masuk akal bersama-sama. Tidak satu pun
 merupakan ringkasan dari yang lain.
 
-**Bagian pertama adalah `Skills/` — meja kerja.** Inilah library
+**Bagian pertama adalah `Arsenal/` — meja kerja.** Inilah library
 asalinya: 155 file skill, masing-masing satu referensi operator
-yang lengkap untuk satu topik, disimpan di `Skills/` di bawah
+yang lengkap untuk satu topik, disimpan di `Arsenal/` di bawah
 kategorinya. File skill bernama `SKILL.md` — <mark>Markdown</mark>, sistem
 pemformatan teks biasa yang digunakan untuk menulis seluruh
 repositori ini. Setiap skill mengikuti bangunan ketat yang sama:
@@ -277,7 +277,7 @@ flowchart TD
     D --> E
 ```
 
-| | `Skills/` — meja kerja | `Library/` — sang guru |
+| | `Arsenal/` — meja kerja | `Library/` — sang guru |
 |---|---|---|
 | Ditulis untuk | Agen AI terlebih dahulu, terutama Muse | Pembaca manusia, dari nol |
 | Suaranya | "Lakukan langkah-langkah ini, dalam urutan ini" | "Inilah masalahnya, dan inilah mengapa orang menyelesaikannya dengan cara ini" |
@@ -392,18 +392,18 @@ Tiga aturan mengatur pertumbuhan pohon ini:
 
 ```mermaid
 flowchart LR
-    A["Katalog: daftar utama"]
+    A["Indeks pohon: tree.json"]
     B["Router: SKILL.md akar"]
     C["Validator: pemeriksa"]
     D["CI: pemeriksa yang bertugas"]
-    E["Indeks terbitan: muse-skills.json"]
+    E["Arsenal + Library, satu peta"]
     A --> B
     B --> C
     C --> D
     D --> E
 ```
 
-## Mesin di baliknya: katalog, router, validator, CI
+## Mesin di baliknya: indeks pohon, router, validator, CI
 
 > **Ide besar:** Angka-angka yang diterbitkan tetap jujur karena pergeseran gagal dalam pemeriksaan mesin, bukan karena semua orang berjanji akan berhati-hati.
 
@@ -411,13 +411,15 @@ Library berisi 155 file hanya tetap dapat dipercaya jika mesin
 memeriksa janji-janji yang membosankan secara otomatis. Empat
 potong mesin melakukan hal itu di sini.
 
-**<mark>Katalog</mark> (`catalogue.json`) adalah daftar utamanya.** Ia adalah
+**<mark>Indeks pohon</mark> (`tree.json`) adalah daftar utamanya.** Ia adalah
 satu file, ditulis dalam JSON — format teks biasa untuk daftar
-terstruktur yang mudah dibaca komputer — yang mencatat setiap
-kategori dan skill: nama singkatnya (disebut <mark>slug</mark>), judulnya,
-fokusnya dalam satu baris, dan statusnya. Jika sebuah skill tidak
-ada di katalog, ia bukan bagian dari library. Katalog adalah satu
-sumber kebenaran yang dibaca oleh mesin lainnya.
+terstruktur yang mudah dibaca komputer — yang mencatat kedua
+sayap: setiap kategori dan skill Arsenal (nama singkatnya, disebut
+<mark>slug</mark>, judulnya, fokusnya dalam satu baris, dan statusnya) dan
+setiap pasangan Library (dua jalurnya, judulnya, dan tingkatnya).
+Jika sebuah skill tidak ada di indeks pohon, ia bukan bagian dari
+library. Indeks pohon adalah satu sumber kebenaran yang dibaca
+oleh mesin lainnya.
 
 **`SKILL.md` di akar adalah <mark>router</mark>-nya.** Ia memetakan seluruh
 library dalam satu file: setiap kategori, setiap skill, deskripsi
@@ -454,8 +456,8 @@ ia menyebutkan file dan alasannya.
 > `.github/workflows/validate.yml` dan berjalan pada setiap push
 > (setiap pengunggahan perubahan) dan setiap perubahan yang diusulkan.
 > Ia menjalankan validator, ditambah satu pemeriksaan yang benar-benar
-> bergigi: ia menghasilkan ulang file indeks (`muse-skills.json`,
-> yang dihasilkan dari katalog oleh `tools/regen-index.py`) dan gagal
+> bergigi: ia menghasilkan ulang indeks pohon (`tree.json`,
+> yang disegarkan dari file di disk oleh `tools/regen-index.py`) dan gagal
 > jika hasilnya berbeda dari file yang tersimpan. Dengan kata-kata
 > biasa, jika seseorang menambahkan skill tetapi lupa memperbarui
 > indeks, atau menyunting indeks untuk mengklaim sesuatu yang tidak
@@ -718,7 +720,7 @@ setiap angka di sini adalah sensus terukur atau fakta dari file
 pengatur repositori itu sendiri, dan hal-hal yang belum terverifikasi
 ditandai, bukan dihaluskan. Jika Library dan repositori suatu saat
 tidak sepakat, percayai file pengaturnya — SECURITY.md untuk
-penggunaan, LICENSE untuk hak, katalog untuk keanggotaan — dan
+penggunaan, LICENSE untuk hak, indeks pohon untuk keanggotaan — dan
 perlakukan ketidaksepakatan itu sebagai cacat yang layak dilaporkan.
 Library yang mengajarkan disiplin bukti harus mengharapkan dirinya
 dipegang pada disiplin itu, dan library ini memintanya.
@@ -729,7 +731,7 @@ dipegang pada disiplin itu, dan library ini memintanya.
 
 - adip (adiprmx), *Repositori Muse-Red* — yang asli dan kanonis,
   termasuk README.md, SECURITY.md, SKILL.md (router utama),
-  catalogue.json, LICENSE, NOTICE.md, CONTRIBUTING.md, TESTING.md,
+  tree.json, LICENSE, NOTICE.md, CONTRIBUTING.md, TESTING.md,
   dan LEARNING-PATH.md: https://github.com/adiprmx/Muse-Red
 - MITRE, *MITRE ATT&CK®* — basis pengetahuan publik tentang perilaku
   adversary yang menjadi landasan permukaan teknik library ini:
@@ -738,7 +740,7 @@ dipegang pada disiplin itu, dan library ini memintanya.
   publik tentang bagaimana pengujian keamanan web dibingkai dan
   dilaporkan: https://owasp.org/www-project-web-security-testing-guide/
 - Format Agent Skills — format file skill yang terbuka dan portabel
-  yang digunakan untuk menulis bagian `Skills/`: https://agentskills.io/
+  yang digunakan untuk menulis bagian `Arsenal/`: https://agentskills.io/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -26,7 +26,7 @@ graph TD
   two address systems, the switch's mailroom, ARP's shouted
   question, routers and subnets, DHCP and DNS, VLANs — and the
   trust assumption inside each one. Full reference:
-  [offensive-network-attacks](../../../Skills/network/offensive-network-attacks/SKILL.md).
+  [offensive-network-attacks](../../../Arsenal/network/offensive-network-attacks/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

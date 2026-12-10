@@ -8,7 +8,7 @@
 > Almost every system in the world eventually asks two questions: who
 > are you, and what are you allowed to do? This branch teaches how
 > those questions are asked — and how the asking goes wrong. It is the
-> human companion to the 5 skills under `Skills/auth/`; climb the
+> human companion to the 5 skills under `Arsenal/auth/`; climb the
 > trunk first (foundations chapter 02 covers identity from zero).
 
 ```mermaid
@@ -25,7 +25,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/auth](../../Skills/auth).
+[Arsenal/auth](../../Arsenal/auth).
 
 ## Twigs
 

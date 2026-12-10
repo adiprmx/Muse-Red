@@ -25,7 +25,7 @@ From the foundations you know the basic shape of the modern web: a browser or an
 > [!CAUTION]
 > **The gate:** Decoding a token you were given is one thing; forging one is another, and only the written scope makes the second one testing instead of trespassing.
 
-**The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — every attack family in depth, the lab scripts, the full key-management assessment — is the skill file: [Skills/auth/offensive-jwt/SKILL.md](../../../Skills/auth/offensive-jwt/SKILL.md). When this chapter walks one path, the skill is where the whole map lives.
+**The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — every attack family in depth, the lab scripts, the full key-management assessment — is the skill file: [Arsenal/auth/offensive-jwt/SKILL.md](../../../Arsenal/auth/offensive-jwt/SKILL.md). When this chapter walks one path, the skill is where the whole map lives.
 
 ## First, the permission gate — in plain words
 
@@ -620,7 +620,7 @@ Every failure in this chapter is a way a server accepted a token whose signature
 - hashcat — mode 16500 (JWT) documentation and example hashes, for the offline cracking workflow and benchmark figures. https://hashcat.net/wiki/doku.php?id=example_hashes
 - CVE-2022-21449 — Java ECDSA signature verification flaw (the "Psychic Signatures" issue), the mechanism reference for the all-zero ES256 signature test. https://nvd.nist.gov/vuln/detail/CVE-2022-21449
 
-The full reference for everything in this chapter — the algorithm confusion family in full depth, the signature-verification flaw catalogue, token structure attacks, the JWE survey, key management assessment, and the runnable lab scripts — is the skill file linked at the top: [Skills/auth/offensive-jwt/SKILL.md](../../../Skills/auth/offensive-jwt/SKILL.md).
+The full reference for everything in this chapter — the algorithm confusion family in full depth, the signature-verification flaw catalogue, token structure attacks, the JWE survey, key management assessment, and the runnable lab scripts — is the skill file linked at the top: [Arsenal/auth/offensive-jwt/SKILL.md](../../../Arsenal/auth/offensive-jwt/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

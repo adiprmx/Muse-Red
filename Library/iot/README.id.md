@@ -12,7 +12,7 @@
 > dengan aman di meja kerja, serta bagaimana pembukaan itu bisa
 > salah ketika pembuatnya mengirim rahasia atau pembaruan tanpa
 > tanda tangan. Ia adalah pendamping manusiawi bagi 6 skill di
-> bawah `Skills/iot/` (rencana pintu depan: iot — 6 skill);
+> bawah `Arsenal/iot/` (rencana pintu depan: iot — 6 skill);
 > panjatlah batang terlebih dahulu (bab fondasi 02 membahas
 > sistem dan identitas dari nol, dan bab 04 membahas bagaimana
 > kode berjalan).
@@ -31,7 +31,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/iot](../../Skills/iot).
+[Arsenal/iot](../../Arsenal/iot).
 
 ## Ranting
 

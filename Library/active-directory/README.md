@@ -9,7 +9,7 @@
 > works here, which machines are ours, and who may touch what.
 > This branch teaches how that book is built — and how its pages
 > get misread. It is the human companion to the 4 skills under
-> `Skills/active-directory/`; climb the trunk first (foundations
+> `Arsenal/active-directory/`; climb the trunk first (foundations
 > chapter 02 covers identity from zero).
 
 ```mermaid
@@ -24,7 +24,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/active-directory](../../Skills/active-directory).
+[Arsenal/active-directory](../../Arsenal/active-directory).
 
 ## Twigs
 

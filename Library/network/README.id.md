@@ -11,7 +11,7 @@
 > baru mempercayai orang asing yang menjawab lebih dulu. Cabang ini
 > mengajarkan bagaimana jaringan lokal benar-benar bergerak — dan
 > bagaimana pergerakan itu dialihkan. Ia adalah pendamping
-> manusiawi bagi 3 skill di bawah `Skills/network/`; panjatlah
+> manusiawi bagi 3 skill di bawah `Arsenal/network/`; panjatlah
 > batang terlebih dahulu (bab fondasi 02 membahas jaringan dari
 > nol).
 
@@ -26,7 +26,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/network](../../Skills/network).
+[Arsenal/network](../../Arsenal/network).
 
 ## Ranting
 

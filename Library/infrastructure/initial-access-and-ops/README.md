@@ -27,7 +27,7 @@ graph TD
   public-facing exploitation, and the smaller doors — what each
   family looks like, why defenders obsess over this stage, and the
   written-scope frame that makes rehearsing it legitimate work.
-  Full reference: [offensive-initial-access](../../../Skills/infrastructure/offensive-initial-access/SKILL.md).
+  Full reference: [offensive-initial-access](../../../Arsenal/infrastructure/offensive-initial-access/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

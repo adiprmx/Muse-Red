@@ -10,7 +10,7 @@
 > still keep secrets, prove identities, and notice tampering. This
 > branch teaches how that promise is actually kept — and how it
 > breaks. It is the human companion to the 2 skills under
-> `Skills/cryptography`; climb the trunk first (foundations chapter
+> `Arsenal/cryptography`; climb the trunk first (foundations chapter
 > 02 covers networks and identity from zero).
 
 ```mermaid
@@ -22,7 +22,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/cryptography](../../Skills/cryptography).
+[Arsenal/cryptography](../../Arsenal/cryptography).
 
 ## Twigs
 

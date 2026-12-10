@@ -16,7 +16,7 @@ This chapter explains what actually happens, step by step, in the few seconds be
 
 **Before you start:** Nothing. If you can use a computer and a web browser, you have everything you need. A few optional commands appear along the way; they are safe to run on your own machine and are explained before they appear.
 
-**Where this leads:** The next trunk chapter, [Networks, Systems, and Identity](02-foundations-networks-systems-and-identity.md), explains the ground this journey runs on. After that, the web branch of the Library builds directly on this chapter, and the hands-on web skills in [`Skills/web/`](../Skills/web/) assume you know everything taught here.
+**Where this leads:** The next trunk chapter, [Networks, Systems, and Identity](02-foundations-networks-systems-and-identity.md), explains the ground this journey runs on. After that, the web branch of the Library builds directly on this chapter, and the hands-on web skills in [`Arsenal/web/`](../Arsenal/web/) assume you know everything taught here.
 
 > [!NOTE]
 > **At a glance:** One press of Enter sets off a chain: DNS finds the computer, TCP opens the road, and HTTP carries the letter.
@@ -572,7 +572,7 @@ You now hold the map that the entire web branch of this Library is drawn on. Whe
 Concretely, this chapter unlocks:
 
 - The **web branch of the Library**, which walks the application layer in depth — how browsers enforce separation between sites, how servers build pages and questions, and how each class of application mistake arises from the mechanics you have just learned.
-- The **web skills** in [`Skills/web/`](../Skills/web/), which assume this chapter throughout: they speak of requests, headers, cookies, sessions, and status codes without stopping to define them, because you now know.
+- The **web skills** in [`Arsenal/web/`](../Arsenal/web/), which assume this chapter throughout: they speak of requests, headers, cookies, sessions, and status codes without stopping to define them, because you now know.
 - A durable habit: for any web behaviour, claim, or bug you meet from now on, ask *which hop, which machine, believing what?* That one question, applied patiently, is most of what this chapter was for.
 
 The next trunk chapter, [Networks, Systems, and Identity](02-foundations-networks-systems-and-identity.md), goes one level down and one level up at the same time: down to how networks and operating systems are put together, and up to how human identity is represented in machines — the two foundations this chapter deliberately used without explaining.

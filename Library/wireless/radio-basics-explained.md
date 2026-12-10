@@ -15,7 +15,7 @@ You already know networks: cables, switches, addresses, packets. Wireless looks 
 
 **Before you start:** the trunk foundations first — [Library chapters 01–03](../README.md) cover how Muse-Red thinks about systems, networks, and evidence. You should already know, in ordinary terms, what an IP address, a MAC address, and a packet are. You do **not** need any radio background. You do not need mathematics beyond multiplying and dividing. Every number in this chapter is either computed in front of you or labelled as a rounded, honest simplification.
 
-**The full reference:** this chapter is the friendly front door. The working reference it prepares you for is the [Wi-Fi Security Overview skill](../../Skills/wireless/offensive-wifi/SKILL.md), with its companion [Wi-Fi Reconnaissance skill](../../Skills/wireless/offensive-wifi-recon/SKILL.md). Those files assume the picture built here and go much deeper.
+**The full reference:** this chapter is the friendly front door. The working reference it prepares you for is the [Wi-Fi Security Overview skill](../../Arsenal/wireless/offensive-wifi/SKILL.md), with its companion [Wi-Fi Reconnaissance skill](../../Arsenal/wireless/offensive-wifi-recon/SKILL.md). Those files assume the picture built here and go much deeper.
 
 ---
 
@@ -581,9 +581,9 @@ You now hold the picture every wireless skill assumes:
 
 From this front door, the branch opens in order:
 
-1. **Reconnaissance first.** The [Wi-Fi Reconnaissance skill](../../Skills/wireless/offensive-wifi-recon/SKILL.md) turns Section 8 into a method: adapter proof, channel plans, dwell discipline, inventories.
-2. **The map of Wi-Fi security.** The [Wi-Fi Security Overview skill](../../Skills/wireless/offensive-wifi/SKILL.md) classifies what your inventory found and routes each network to its specialist branch.
-3. **The specialist branches**, each a skill: WPA2-PSK and the offline-guessing problem; WPA3-SAE and transition-mode downgrades; WPA-Enterprise and certificate validation; WPS enrolment; and evil-twin work — all under [Skills/wireless/](../../Skills/wireless/).
+1. **Reconnaissance first.** The [Wi-Fi Reconnaissance skill](../../Arsenal/wireless/offensive-wifi-recon/SKILL.md) turns Section 8 into a method: adapter proof, channel plans, dwell discipline, inventories.
+2. **The map of Wi-Fi security.** The [Wi-Fi Security Overview skill](../../Arsenal/wireless/offensive-wifi/SKILL.md) classifies what your inventory found and routes each network to its specialist branch.
+3. **The specialist branches**, each a skill: WPA2-PSK and the offline-guessing problem; WPA3-SAE and transition-mode downgrades; WPA-Enterprise and certificate validation; WPS enrolment; and evil-twin work — all under [Arsenal/wireless/](../../Arsenal/wireless/).
 4. **The other families**, when your target speaks them: the Bluetooth, Zigbee/Z-Wave, LoRaWAN & SDR, and GNSS skills in the same directory — each now readable as a variation on this chapter.
 
 Work them in that order, in a lab or on networks you own or are explicitly authorised to assess. Passive before active, evidence before claims, and the physics — as you can now see for yourself — underneath everything.

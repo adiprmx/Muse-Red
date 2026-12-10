@@ -32,7 +32,7 @@ ulang fondasinya. Semua yang berikut dibangun di atasnya.
 
 **Referensi lengkapnya:** Bab ini adalah penelusuran terpandunya. Referensi lengkap dengan semua daftar
 periksanya adalah pasangan skill asal bab ini — mulailah dari [skill metodologi
-OSINT](../../../Skills/recon/offensive-osint-methodology/SKILL.md) untuk metodenya sendiri, dan gunakan skill
+OSINT](../../../Arsenal/recon/offensive-osint-methodology/SKILL.md) untuk metodenya sendiri, dan gunakan skill
 perkakas pendampingnya untuk empat perkakas yang disebut di bawah.
 
 > [!NOTE]
@@ -763,7 +763,7 @@ dipakai untuk penemuan berbasis sertifikat.
 sah, prinsip privasi di balik aturan data orang dalam bab ini.
 
 **Referensi lengkapnya:** Segala sesuatu dalam penelusuran ini diambil dari, dan diperiksa terhadap, [skill
-metodologi OSINT](../../../Skills/recon/offensive-osint-methodology/SKILL.md) beserta skill perkakas
+metodologi OSINT](../../../Arsenal/recon/offensive-osint-methodology/SKILL.md) beserta skill perkakas
 pendampingnya — skill metodologi adalah referensi lengkap untuk kebutuhan, verifikasi, bahasa keyakinan, dan
 pelaporan, termasuk daftar periksa diri lengkap yang harus dijalankan sebelum pekerjaan OSINT metodologis mana
 pun ditutup.

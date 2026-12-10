@@ -25,7 +25,7 @@ Dari fondasi Anda mengetahui bentuk dasar web modern: peramban atau aplikasi men
 > [!CAUTION]
 > **Gerbangnya:** Mendekode token yang diberikan kepada Anda adalah satu hal; memalsukannya adalah hal lain, dan hanya ruang lingkup tertulis yang membuat yang kedua menjadi pengujian alih-alih pelanggaran.
 
-**Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — setiap keluarga serangan secara mendalam, skrip lab, penilaian manajemen kunci lengkap — adalah berkas skill: [Skills/auth/offensive-jwt/SKILL.md](../../../Skills/auth/offensive-jwt/SKILL.md). Ketika bab ini berjalan di satu jalur, skill itulah tempat seluruh petanya berada.
+**Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — setiap keluarga serangan secara mendalam, skrip lab, penilaian manajemen kunci lengkap — adalah berkas skill: [Arsenal/auth/offensive-jwt/SKILL.md](../../../Arsenal/auth/offensive-jwt/SKILL.md). Ketika bab ini berjalan di satu jalur, skill itulah tempat seluruh petanya berada.
 
 ## Pertama, gerbang izin — dengan kata-kata sederhana
 
@@ -620,7 +620,7 @@ Setiap kegagalan di bab ini adalah cara server menerima token yang tanda tangann
 - hashcat — mode 16500 (JWT) documentation and example hashes, for the offline cracking workflow and benchmark figures. https://hashcat.net/wiki/doku.php?id=example_hashes
 - CVE-2022-21449 — Java ECDSA signature verification flaw (the "Psychic Signatures" issue), the mechanism reference for the all-zero ES256 signature test. https://nvd.nist.gov/vuln/detail/CVE-2022-21449
 
-Referensi lengkap untuk semua isi bab ini — keluarga kebingungan algoritma secara mendalam penuh, katalog cacat verifikasi tanda tangan, serangan struktur token, survei JWE, penilaian manajemen kunci, dan skrip lab yang dapat dijalankan — adalah berkas skill yang ditautkan di bagian atas: [Skills/auth/offensive-jwt/SKILL.md](../../../Skills/auth/offensive-jwt/SKILL.md).
+Referensi lengkap untuk semua isi bab ini — keluarga kebingungan algoritma secara mendalam penuh, katalog cacat verifikasi tanda tangan, serangan struktur token, survei JWE, penilaian manajemen kunci, dan skrip lab yang dapat dijalankan — adalah berkas skill yang ditautkan di bagian atas: [Arsenal/auth/offensive-jwt/SKILL.md](../../../Arsenal/auth/offensive-jwt/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

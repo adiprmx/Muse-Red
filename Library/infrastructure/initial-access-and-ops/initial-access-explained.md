@@ -64,7 +64,7 @@ techniques — is explained in ordinary words at first use here.
 complete, dense reference it is drawn from — the authorization
 record in full, delivery design at proof-of-concept level, the
 evidence chain, and the complete ATT&CK mapping table — is the
-skill file: [Skills/infrastructure/offensive-initial-access/SKILL.md](../../../Skills/infrastructure/offensive-initial-access/SKILL.md).
+skill file: [Arsenal/infrastructure/offensive-initial-access/SKILL.md](../../../Arsenal/infrastructure/offensive-initial-access/SKILL.md).
 When this chapter walks the map, the skill is where the operator
 detail lives — behind the same gate.
 
@@ -793,7 +793,7 @@ The full reference for everything in this chapter — the complete
 authorization record, delivery design at proof-of-concept level,
 the evidence and reporting chain, defence notes by stage, and the
 full ATT&CK mapping table — is the skill file linked at the top:
-[Skills/infrastructure/offensive-initial-access/SKILL.md](../../../Skills/infrastructure/offensive-initial-access/SKILL.md).
+[Arsenal/infrastructure/offensive-initial-access/SKILL.md](../../../Arsenal/infrastructure/offensive-initial-access/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

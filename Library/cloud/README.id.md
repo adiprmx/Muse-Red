@@ -11,7 +11,7 @@
 > Anda kendalikan. Cabang ini mengajarkan bagaimana dunia sewaan
 > itu diorganisasikan, siapa yang boleh bertindak di dalamnya,
 > dan bagaimana izin-izin itu bisa salah. Ia adalah pendamping
-> manusiawi bagi 5 skill di bawah `Skills/cloud/`; panjatlah
+> manusiawi bagi 5 skill di bawah `Arsenal/cloud/`; panjatlah
 > batang terlebih dahulu (bab fondasi 02 membahas identitas
 > dari nol).
 
@@ -27,7 +27,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/cloud](../../Skills/cloud).
+[Arsenal/cloud](../../Arsenal/cloud).
 
 ## Ranting
 

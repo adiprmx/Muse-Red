@@ -25,7 +25,7 @@ graph TD
   imports and symbols as the program's own narration; and the
   analyst's loop — hypothesis, evidence, revised hypothesis.
   Full reference:
-  [reverse-engineering-general](../../../Skills/reverse-engineering/reverse-engineering-general/SKILL.md).
+  [reverse-engineering-general](../../../Arsenal/reverse-engineering/reverse-engineering-general/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

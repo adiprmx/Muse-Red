@@ -27,7 +27,7 @@ graph TD
   credentials versus long-lived keys, federation and SSO, the
   instance metadata service as the machine's own identity, and
   privilege escalation read as a walk across a permission graph.
-  Full reference: [offensive-cloud](../../../Skills/cloud/offensive-cloud/SKILL.md).
+  Full reference: [offensive-cloud](../../../Arsenal/cloud/offensive-cloud/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

@@ -305,7 +305,7 @@ Learning about a target before touching it in any way it could notice: what syst
 
 Intelligence assembled entirely from publicly available sources: public records, social media, published documents, photographs with location clues, code repositories, archived web pages. "Publicly available" is doing heavy lifting — OSINT is not "easy" or "superficial"; patient correlation of public facts routinely produces addresses, routines, relationships, and internal details their owners never thought of as published. The legal and ethical line in OSINT is about what you *do* with findings, not about cleverness in finding them; the sources are open, the consequences are real.
 
-*Where it matters:* the Library's recon branch, and the Skills under `Skills/recon/`.
+*Where it matters:* the Library's recon branch, and the Skills under `Arsenal/recon/`.
 
 ### <mark>Enumeration</mark>
 
@@ -448,7 +448,7 @@ The organised handling of an incident: prepare, detect, contain (stop it spreadi
 
 The careful recovery and examination of evidence from computers, phones, disks, and logs, done so the findings can bear weight — in court, in an investigation, or in an incident report that must survive hostile reading. Forensics is defined by its discipline: work on copies, hash everything, document every step, change nothing you cannot account for. Its question is retrospective — what happened here, in what order, done by whom or what — and its products are timelines and artefacts, each claim tied to evidence another examiner could reproduce.
 
-*Where it matters:* the Skills under `Skills/forensics/`, and the evidence discipline in [Reading a Binary](../reverse-engineering/first-steps/reading-a-binary.md), which borrows forensics' habits wholesale.
+*Where it matters:* the Skills under `Arsenal/forensics/`, and the evidence discipline in [Reading a Binary](../reverse-engineering/first-steps/reading-a-binary.md), which borrows forensics' habits wholesale.
 
 ### <mark>Indicator of compromise (IOC)</mark>
 

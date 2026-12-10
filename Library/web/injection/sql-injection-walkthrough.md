@@ -22,7 +22,7 @@ This chapter follows one small bug on one ordinary page, all the way from "somet
 
 **Before you start:** you need the trunk foundations first — [01 · How the web works](../../01-foundations-how-the-web-works.md) and chapters 02 and 03 in the same Library root folder, which cover how a browser request reaches a server and comes back as a response. If words like "request," "parameter," and "server" still feel shaky, climb the trunk first; this chapter builds on those ideas and explains everything newer as it arrives. You also need one thing that is not knowledge at all: permission. Everything in this chapter is written for systems you own or systems you are explicitly authorized to test, with the permission written down before the first probe is sent. That gate is not decoration, and the first section below explains exactly what it means.
 
-**The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — every engine, every channel, every edge case — is the skill file: [Skills/web/offensive-sqli/SKILL.md](../../../Skills/web/offensive-sqli/SKILL.md). When this chapter simplifies the route, the skill is where the full map lives.
+**The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — every engine, every channel, every edge case — is the skill file: [Arsenal/web/offensive-sqli/SKILL.md](../../../Arsenal/web/offensive-sqli/SKILL.md). When this chapter simplifies the route, the skill is where the full map lives.
 
 ## First, the permission gate — in plain words
 
@@ -833,7 +833,7 @@ That is the whole craft of this chapter: think like the database, measure like a
 - Prisma Documentation — Raw queries, `$queryRaw` vs `$queryRawUnsafe`, and `Prisma.raw`. https://www.prisma.io/docs/orm/prisma-client/queries/raw-sql
 - PHP Manual — PDO prepared statements, emulation, and connection charset handling. https://www.php.net/manual/en/pdo.prepared-statements.php
 
-The full reference for everything in this chapter — all five engines in depth, stacked queries, out-of-band design per engine, filter and tamper diagnosis, GraphQL and JSON/XML contexts, and the complete reporting format — is the skill file linked at the top: [Skills/web/offensive-sqli/SKILL.md](../../../Skills/web/offensive-sqli/SKILL.md).
+The full reference for everything in this chapter — all five engines in depth, stacked queries, out-of-band design per engine, filter and tamper diagnosis, GraphQL and JSON/XML contexts, and the complete reporting format — is the skill file linked at the top: [Arsenal/web/offensive-sqli/SKILL.md](../../../Arsenal/web/offensive-sqli/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

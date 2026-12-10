@@ -26,7 +26,7 @@ The five tracks below alternate Library chapters with the blocks they unlock. Cl
 - **New branch leaves (any track):** [How Cloud Identity Works](Library/cloud/cloud-foundations/how-cloud-identity-works.md), [Mobile App Testing, Explained](Library/mobile/app-testing/mobile-app-pentesting-explained.md), and [Firmware Testing, Explained](Library/iot/firmware/firmware-pentesting-explained.md) open the cloud, mobile, and IoT branches — climb them before Block 4's cloud, mobile, and IoT lines.
 
 > [!NOTE]
-> The Library's own front door — [Library/README.md](Library/README.md) — draws the whole tree and names every chapter still to be grown; as new leaves land, they are woven into these tracks.
+> The Library's own front door — [Library/README.md](Library/README.md) — draws the whole tree and names every chapter still to be grown; as new leaves land, they are woven into these tracks. The whole Arsenal canopy on one page: [Library/mindmap.md](Library/mindmap.md).
 
 ## Block 1 — Web, API & identity
 

@@ -22,7 +22,7 @@ Bab ini mengikuti satu bug kecil di satu halaman biasa, dari "ada yang aneh di s
 
 **Sebelum mulai:** Anda perlu fondasi batang terlebih dahulu — [01 · Cara kerja web](../../01-foundations-how-the-web-works.id.md) serta bab 02 dan 03 di folder akar Library yang sama, yang membahas bagaimana permintaan peramban mencapai server dan kembali sebagai respons. Jika kata-kata seperti "permintaan", "parameter", dan "server" masih terasa goyah, naiklah ke batang dulu; bab ini dibangun di atas ide-ide itu dan menjelaskan semua yang lebih baru saat istilah itu muncul. Anda juga memerlukan satu hal yang sama sekali bukan pengetahuan: izin. Semua isi bab ini ditulis untuk sistem yang Anda miliki sendiri atau sistem yang secara eksplisit Anda diizinkan untuk mengujinya, dengan izin yang dicatat tertulis sebelum penyelidikan pertama dikirim. Gerbang itu bukan hiasan, dan bagian pertama di bawah ini menjelaskan persis maksudnya.
 
-**Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — setiap mesin, setiap kanal, setiap kasus tepi — adalah berkas skill: [Skills/web/offensive-sqli/SKILL.md](../../../Skills/web/offensive-sqli/SKILL.md). Ketika bab ini menyederhanakan rute, skill itulah tempat peta lengkapnya berada.
+**Referensi lengkap:** bab ini adalah panduan berjalan; referensi lengkap dan padat yang menjadi sumbernya — setiap mesin, setiap kanal, setiap kasus tepi — adalah berkas skill: [Arsenal/web/offensive-sqli/SKILL.md](../../../Arsenal/web/offensive-sqli/SKILL.md). Ketika bab ini menyederhanakan rute, skill itulah tempat peta lengkapnya berada.
 
 ## Pertama, gerbang izin — dengan kata-kata sederhana
 
@@ -831,7 +831,7 @@ Itulah keseluruhan kerajinan bab ini: berpikirlah seperti basis data, ukurlah se
 - Prisma Documentation — Raw queries, `$queryRaw` vs `$queryRawUnsafe`, and `Prisma.raw`. https://www.prisma.io/docs/orm/prisma-client/queries/raw-sql
 - PHP Manual — PDO prepared statements, emulation, and connection charset handling. https://www.php.net/manual/en/pdo.prepared-statements.php
 
-Referensi lengkap untuk semua isi bab ini — kelima mesin secara mendalam, kueri bertumpuk, desain out-of-band per mesin, diagnosis filter dan tamper, konteks GraphQL dan JSON/XML, serta format pelaporan lengkap — adalah berkas skill yang ditautkan di bagian atas: [Skills/web/offensive-sqli/SKILL.md](../../../Skills/web/offensive-sqli/SKILL.md).
+Referensi lengkap untuk semua isi bab ini — kelima mesin secara mendalam, kueri bertumpuk, desain out-of-band per mesin, diagnosis filter dan tamper, konteks GraphQL dan JSON/XML, serta format pelaporan lengkap — adalah berkas skill yang ditautkan di bagian atas: [Arsenal/web/offensive-sqli/SKILL.md](../../../Arsenal/web/offensive-sqli/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

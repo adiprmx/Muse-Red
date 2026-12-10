@@ -10,7 +10,7 @@
 > fuzzers feed programs mutated nonsense, watch where the program
 > goes, and keep whatever makes it stumble — and how the stumbles
 > are then read, honestly, as bugs. It is the human companion to
-> the 4 skills under `Skills/fuzzing/`; climb the trunk first
+> the 4 skills under `Arsenal/fuzzing/`; climb the trunk first
 > (foundations chapter 04 covers how code runs, processes, and
 > memory).
 
@@ -26,7 +26,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/fuzzing](../../Skills/fuzzing).
+[Arsenal/fuzzing](../../Arsenal/fuzzing).
 
 ## Twigs
 

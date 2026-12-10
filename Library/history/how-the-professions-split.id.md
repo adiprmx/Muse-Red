@@ -742,7 +742,7 @@ berada diputuskan sepenuhnya oleh sisi garis mana tempat izin
 menempatkan mereka. Warna-warnanya baru. Garisnya adalah hal
 tertua di bidang ini.
 
-**Referensi lengkapnya:** Sejarah tidak memiliki padanan `Skills/`, jadi
+**Referensi lengkapnya:** Sejarah tidak memiliki padanan `Arsenal/`, jadi
 "referensi lengkap" bab ini adalah keturunan hidupnya. Rumah modern profesi
 biru adalah [indeks cabang Operasi
 Keamanan](../security-operations/README.id.md); cabang terencana profesi

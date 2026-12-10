@@ -11,7 +11,7 @@
 > membuktikan identitas, dan menyadari pengutak-atikan. Cabang ini
 > mengajarkan bagaimana janji itu sebenarnya ditepati — dan
 > bagaimana ia patah. Ia adalah pendamping manusiawi bagi 2 skill
-> di bawah `Skills/cryptography`; panjatlah batang terlebih dahulu
+> di bawah `Arsenal/cryptography`; panjatlah batang terlebih dahulu
 > (bab fondasi 02 membahas jaringan dan identitas dari nol).
 
 ```mermaid
@@ -23,7 +23,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/cryptography](../../Skills/cryptography).
+[Arsenal/cryptography](../../Arsenal/cryptography).
 
 ## Ranting
 

@@ -38,7 +38,7 @@ adalah sikap itu, diajarkan secara utuh.
 **Ke mana arah selanjutnya:** Kembali ke [Tentang Library Ini](00-about-this-library.id.md)
 untuk peta seluruh repositori. Referensi operator lengkap untuk
 subjek bab ini adalah
-[skill pelaporan keamanan](../Skills/utility/security-reporting/SKILL.md);
+[skill pelaporan keamanan](../Arsenal/utility/security-reporting/SKILL.md);
 pernyataan penggunaan terotorisasi yang mengikat adalah
 [SECURITY.md](../SECURITY.md). Bab-bab berikutnya mengasumsikan
 bingkai ini di mana-mana: ketika bab teknik berkata "dengan izin,"

@@ -11,7 +11,7 @@
 > rute pengiriman, kanal perintah, kerajinan yang senyap — pada
 > tingkat peta dan pembela, bukan resep operator. Ia adalah
 > pendamping manusiawi bagi 7 skill di bawah
-> `Skills/infrastructure/`; panjatlah batang terlebih dahulu
+> `Arsenal/infrastructure/`; panjatlah batang terlebih dahulu
 > (bab fondasi 03 membahas bagaimana pekerjaan keamanan dibingkai,
 > diizinkan, dan diberi ruang lingkup).
 
@@ -30,7 +30,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/infrastructure](../../Skills/infrastructure).
+[Arsenal/infrastructure](../../Arsenal/infrastructure).
 
 ## Ranting
 

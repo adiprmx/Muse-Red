@@ -25,7 +25,7 @@ graph TD
   — *Level: Going deeper.* The TLS 1.3 handshake walked message by
   message, the certificate chain of trust, what the padlock does
   and does not promise, and how to inspect a real connection.
-  Full reference: [tls-ssl-attacks](../../../Skills/cryptography/tls-ssl-attacks/SKILL.md).
+  Full reference: [tls-ssl-attacks](../../../Arsenal/cryptography/tls-ssl-attacks/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

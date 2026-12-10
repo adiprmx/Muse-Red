@@ -6,7 +6,7 @@
 
 > [!NOTE]
 > The web branch is the human companion to the largest shelf in the
-> skills library: 24 skills under `Skills/web/`. It teaches the same
+> skills library: 24 skills under `Arsenal/web/`. It teaches the same
 > ground as teaching, not as operator reference — start on the trunk
 > (foundations chapters 01–03 at the Library root), then climb here.
 
@@ -21,7 +21,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/web](../../Skills/web).
+[Arsenal/web](../../Arsenal/web).
 
 ## Twigs
 

@@ -10,7 +10,7 @@
 > newcomer believed the stranger who answered first. This branch
 > teaches how a local network really moves — and how that movement
 > is redirected. It is the human companion to the 3 skills under
-> `Skills/network/`; climb the trunk first (foundations chapter 02
+> `Arsenal/network/`; climb the trunk first (foundations chapter 02
 > covers networks from zero).
 
 ```mermaid
@@ -24,7 +24,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/network](../../Skills/network).
+[Arsenal/network](../../Arsenal/network).
 
 ## Twigs
 

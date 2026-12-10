@@ -701,10 +701,10 @@ disposition, exactly as the modern craft does it.
 - Muse-Red, *SOC Alert Triage & Escalation* skill — the modern
   vocabulary of this chapter (alert, fidelity, disposition,
   escalation) in its operational form:
-  `Skills/security-operations/soc-alert-triage/SKILL.md`
+  `Arsenal/security-operations/soc-alert-triage/SKILL.md`
 - Muse-Red, *SIEM & Log Analysis* skill — the present-day craft of
   querying the SIEM's memory:
-  `Skills/security-operations/siem-log-analysis/SKILL.md`
+  `Arsenal/security-operations/siem-log-analysis/SKILL.md`
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

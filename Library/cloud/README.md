@@ -10,7 +10,7 @@
 > there happens under an identity you control. This branch teaches
 > how that rented world is organised, who is allowed to act in it,
 > and how those permissions go wrong. It is the human companion to
-> the 5 skills under `Skills/cloud/`; climb the trunk first
+> the 5 skills under `Arsenal/cloud/`; climb the trunk first
 > (foundations chapter 02 covers identity from zero).
 
 ```mermaid
@@ -25,7 +25,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/cloud](../../Skills/cloud).
+[Arsenal/cloud](../../Arsenal/cloud).
 
 ## Twigs
 

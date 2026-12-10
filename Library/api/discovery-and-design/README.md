@@ -28,7 +28,7 @@ graph TD
   versioning, and OpenAPI — then the turn, where the same design's
   classic failures live: object-level authorization, excessive data
   exposure, missing rate limits, and per-request authentication.
-  Full reference: [api-discovery-recon](../../../Skills/api/api-discovery-recon/SKILL.md).
+  Full reference: [api-discovery-recon](../../../Arsenal/api/api-discovery-recon/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

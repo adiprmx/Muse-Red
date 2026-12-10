@@ -27,7 +27,7 @@ graph TD
   objek, domain di dalam tree di dalam forest, domain
   controller, LDAP, DNS, Group Policy, trust, dan perjumpaan
   pertama tingkat kisah dengan Kerberos. Referensi lengkap:
-  [offensive-active-directory](../../../Skills/active-directory/offensive-active-directory/SKILL.md).
+  [offensive-active-directory](../../../Arsenal/active-directory/offensive-active-directory/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

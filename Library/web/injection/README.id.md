@@ -28,7 +28,7 @@ graph TD
   ujung ke ujung: penemuan, penalaran buta dan berbasis kesalahan,
   ekstraksi UNION yang dijelaskan sebagai ide, sudut pandang
   tinjauan kode, dan perbaikan yang benar. Referensi lengkap:
-  [offensive-sqli](../../../Skills/web/offensive-sqli/SKILL.md).
+  [offensive-sqli](../../../Arsenal/web/offensive-sqli/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

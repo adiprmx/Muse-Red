@@ -11,7 +11,7 @@
 > that world is opened, read, and run safely on a bench, and how
 > the opening goes wrong when a maker ships secrets or unsigned
 > updates. It is the human companion to the 6 skills under
-> `Skills/iot/` (the front-door plan: iot — 6 skills); climb the
+> `Arsenal/iot/` (the front-door plan: iot — 6 skills); climb the
 > trunk first (foundations chapter 02 covers systems and identity
 > from zero, and chapter 04 covers how code runs).
 
@@ -29,7 +29,7 @@ graph TD
 ```
 
 The full operator reference for this branch lives in
-[Skills/iot](../../Skills/iot).
+[Arsenal/iot](../../Arsenal/iot).
 
 ## Twigs
 

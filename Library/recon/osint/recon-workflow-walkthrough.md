@@ -30,7 +30,7 @@ limits. If those two ideas feel shaky, pause here and re-read the foundations. E
 them.
 
 **The full reference:** This chapter is the guided walk. The complete, checklisted reference is the pair of
-skills it teaches from — start with [the OSINT methodology skill](../../../Skills/recon/offensive-osint-methodology/SKILL.md) for the method itself, and use the companion tooling skill for the four tools named
+skills it teaches from — start with [the OSINT methodology skill](../../../Arsenal/recon/offensive-osint-methodology/SKILL.md) for the method itself, and use the companion tooling skill for the four tools named
 below.
 
 > [!NOTE]
@@ -828,7 +828,7 @@ cheap.
   the people-data rules in this chapter.
 
 **The full reference:** Everything in this walkthrough is drawn from, and checked against, [the OSINT
-methodology skill](../../../Skills/recon/offensive-osint-methodology/SKILL.md) and its companion tooling skill
+methodology skill](../../../Arsenal/recon/offensive-osint-methodology/SKILL.md) and its companion tooling skill
 — the methodology skill is the full reference for requirements, verification, confidence language, and
 reporting, including the complete self-check list to run before any methodological OSINT work is closed.
 

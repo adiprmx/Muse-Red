@@ -8,7 +8,7 @@
 > This wing is the Library's memory. It holds background and
 > landmark explainers: how the field got its shapes, its words, and
 > its professions, told as dated, checkable history. Unlike the
-> branches, this wing has no counterpart in `Skills/` — there is no
+> branches, this wing has no counterpart in `Arsenal/` — there is no
 > operator reference to climb down to, because history is context,
 > not procedure. Every claim in this wing is dated and sourced:
 > each chapter lists the sources its dates rest on, and where a
@@ -24,7 +24,7 @@ graph TD
     H --> S["● the-rise-of-the-soc - grown"]
 ```
 
-There is no `Skills/` folder for this wing. Its chapters point
+There is no `Arsenal/` folder for this wing. Its chapters point
 sideways instead: to the trunk chapters they stand on, and to the
 living branches — above all
 [Security Operations](../security-operations/README.md) — where

@@ -26,7 +26,7 @@ graph TD
   followed in order: scope, question, collection plan, the
   passive/active line, verification, and the hand-off of findings
   as evidence. Full reference:
-  [offensive-osint-methodology](../../../Skills/recon/offensive-osint-methodology/SKILL.md).
+  [offensive-osint-methodology](../../../Arsenal/recon/offensive-osint-methodology/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

@@ -5,7 +5,7 @@
 This folder is the **teacher and library for everyone**.
 
 > [!TIP]
-> The other half of this repository, `Skills/`, is a workbench: 155
+> The other half of this repository, `Arsenal/`, is a workbench: 155
 > operator references written for AI agents and working professionals,
 > each one dense, gated, and complete. This folder is the opposite
 > posture toward the same knowledge. It assumes nothing. It starts
@@ -37,11 +37,16 @@ a summary and never the lesser version. This file has its twin at
 [README.id.md](README.id.md), and so does every branch and twig
 index. A wave ships pairs, or it does not ship.
 
+The whole `Arsenal/` canopy on one page — every category and skill
+as a single diagram — lives beside the trunk at
+[mindmap.md](mindmap.md) (Indonesian twin:
+[mindmap.id.md](mindmap.id.md)).
+
 ## How the tree is shaped
 
 - **Trunk** — this folder's root. The front door (this file), the
   about chapter, and the foundations every reader starts from.
-- **Branches** — one per major domain, mirroring the `Skills/`
+- **Branches** — one per major domain, mirroring the `Arsenal/`
   category map as the starting canopy. Each branch is a folder with
   its own index (`README.md`) that links up to the trunk and down
   to its twigs and leaves.
@@ -56,7 +61,7 @@ index. A wave ships pairs, or it does not ship.
 
 Cross-cutting wings stand beside the branches: **Concepts** (the
 tree's dictionary shelf) and **History** (background and landmark
-explainers with no `Skills/` counterpart). Guided tracks — ordered
+explainers with no `Arsenal/` counterpart). Guided tracks — ordered
 routes through many branches — live in
 [LEARNING-PATH.md](../LEARNING-PATH.md), because a track is a path
 through the tree, not another shelf.
@@ -71,7 +76,7 @@ through the tree, not another shelf.
    planned leaf cluster named — so "complete" is a checkable
    state, not a feeling. Waves check leaves off against it.
 2. **Free expansion.** The tree is not caged by the current
-   `Skills/` map. New branches sprout wherever the knowledge
+   `Arsenal/` map. New branches sprout wherever the knowledge
    genuinely leads — new domains, hybrid branches that span
    categories, background wings with no skills counterpart. The
    map below is a living map: it is extended as the tree grows,
@@ -104,7 +109,7 @@ through the tree, not another shelf.
   branch that matches your curiosity and follow its index down.
 - **Already knowledgeable?** Skip the trunk, read the level
   markers, and go straight to the twig you need — or cross to the
-  matching `Skills/` file for the full operator reference.
+  matching `Arsenal/` file for the full operator reference.
 - **Following a goal?** [LEARNING-PATH.md](../LEARNING-PATH.md)
   lays out per-track routes (foundations → offensive → defensive
   → purple → reverse engineering) that alternate Library chapters
@@ -508,15 +513,15 @@ entry: ○ physical-entry-explained
 
 ## How the Library connects to the rest of the repository
 
-- **Skills/** is the workbench this tree teaches toward. Every
-  branch here mirrors a `Skills/` category, and grown leaves link
+- **Arsenal/** is the workbench this tree teaches toward. Every
+  branch here mirrors a `Arsenal/` category, and grown leaves link
   into their matching `SKILL.md` as the full reference.
 - **LEARNING-PATH.md** is the route map: it sequences Library
   chapters and skills into tracks, so a reader always knows what
   to climb next.
-- **The root SKILL.md** is the agents' router into `Skills/`; it
+- **The root SKILL.md** is the agents' router into `Arsenal/`; it
   does not route the Library — this file does.
-- The validator and CI guard `Skills/`; the Library is guarded by
+- The validator and CI guard `Arsenal/`; the Library is guarded by
   the pairing rule and the laws above, checked at every release.
 
 ---

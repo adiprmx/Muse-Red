@@ -12,7 +12,7 @@
 > mana program berjalan, dan menyimpan apa pun yang membuatnya
 > tersandung — dan bagaimana tersandung itu kemudian dibaca,
 > dengan jujur, sebagai bug. Ia adalah pendamping manusiawi bagi
-> 4 skill di bawah `Skills/fuzzing/`; panjatlah batang terlebih
+> 4 skill di bawah `Arsenal/fuzzing/`; panjatlah batang terlebih
 > dahulu (bab fondasi 04 membahas cara kode berjalan, proses, dan
 > memori).
 
@@ -28,7 +28,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/fuzzing](../../Skills/fuzzing).
+[Arsenal/fuzzing](../../Arsenal/fuzzing).
 
 ## Ranting
 

@@ -8,7 +8,7 @@
 > Jaringan berkabel punya dinding; jaringan nirkabel punya cuaca.
 > Cabang ini mengajarkan keamanan untuk medium yang bisa didengar
 > siapa pun yang berada dalam jangkauan — pendamping manusiawi bagi
-> 11 skill di bawah `Skills/wireless/`. Daun pertamanya berada di
+> 11 skill di bawah `Arsenal/wireless/`. Daun pertamanya berada di
 > akar cabang karena ia adalah tanah tempat setiap ranting berdiri:
 > fisikanya.
 
@@ -31,7 +31,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/wireless](../../Skills/wireless).
+[Arsenal/wireless](../../Arsenal/wireless).
 
 ## Daun yang sudah tumbuh (akar cabang)
 
@@ -41,7 +41,7 @@ Referensi operator lengkap untuk cabang ini berada di
   percakapan asosiasi Wi-Fi bekerja; mengapa medium yang dipakai
   bersama dan dapat diamati mengubah setiap asumsi keamanan.
   Referensi lengkap:
-  [offensive-wifi](../../Skills/wireless/offensive-wifi/SKILL.md).
+  [offensive-wifi](../../Arsenal/wireless/offensive-wifi/SKILL.md).
 
 ## Ranting (terencana)
 

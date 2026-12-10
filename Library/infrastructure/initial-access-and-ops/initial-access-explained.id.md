@@ -65,7 +65,7 @@ kata-kata biasa saat pertama kali dipakai.
 lengkap dan padat yang menjadi sumbernya — catatan otorisasi secara penuh,
 rancangan pengiriman pada tingkat bukti konsep, rantai bukti, dan tabel
 pemetaan ATT&CK lengkap — adalah berkas skill:
-[Skills/infrastructure/offensive-initial-access/SKILL.md](../../../Skills/infrastructure/offensive-initial-access/SKILL.md).
+[Arsenal/infrastructure/offensive-initial-access/SKILL.md](../../../Arsenal/infrastructure/offensive-initial-access/SKILL.md).
 Ketika bab ini berjalan di peta, skill itulah tempat rincian operator
 berada — di balik gerbang yang sama.
 
@@ -794,7 +794,7 @@ Referensi lengkap untuk semua isi bab ini — catatan otorisasi lengkap,
 rancangan pengiriman pada tingkat bukti konsep, rantai bukti dan
 pelaporan, catatan pertahanan per tahap, dan tabel pemetaan ATT&CK lengkap
 — adalah berkas skill yang ditautkan di atas:
-[Skills/infrastructure/offensive-initial-access/SKILL.md](../../../Skills/infrastructure/offensive-initial-access/SKILL.md).
+[Arsenal/infrastructure/offensive-initial-access/SKILL.md](../../../Arsenal/infrastructure/offensive-initial-access/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -10,7 +10,7 @@
 > boleh menyentuh apa. Cabang ini mengajarkan bagaimana buku itu
 > dibangun — dan bagaimana halamannya bisa salah dibaca. Ia
 > adalah pendamping manusiawi bagi 4 skill di bawah
-> `Skills/active-directory/`; panjatlah batang terlebih dahulu
+> `Arsenal/active-directory/`; panjatlah batang terlebih dahulu
 > (bab fondasi 02 membahas identitas dari nol).
 
 ```mermaid
@@ -25,7 +25,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/active-directory](../../Skills/active-directory).
+[Arsenal/active-directory](../../Arsenal/active-directory).
 
 ## Ranting
 

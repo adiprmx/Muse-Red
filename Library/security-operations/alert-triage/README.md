@@ -25,7 +25,7 @@ graph TD
   untangled from first principles, then two alerts walked in full:
   one true positive to escalation, one false positive to a
   documented, defensible closure. Full reference:
-  [soc-alert-triage](../../../Skills/security-operations/soc-alert-triage/SKILL.md).
+  [soc-alert-triage](../../../Arsenal/security-operations/soc-alert-triage/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

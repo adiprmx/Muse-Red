@@ -771,10 +771,10 @@ melakukannya.
   https://csrc.nist.gov/pubs/sp/800/61/r2/upd1
 - Muse-Red, skill *SOC Alert Triage & Escalation* — kosakata modern
   bab ini (alert, fidelitas, disposisi, eskalasi) dalam bentuk
-  operasionalnya: `Skills/security-operations/soc-alert-triage/SKILL.md`
+  operasionalnya: `Arsenal/security-operations/soc-alert-triage/SKILL.md`
 - Muse-Red, skill *SIEM & Log Analysis* — keahlian masa kini dalam
   menanyai ingatan SIEM:
-  `Skills/security-operations/siem-log-analysis/SKILL.md`
+  `Arsenal/security-operations/siem-log-analysis/SKILL.md`
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

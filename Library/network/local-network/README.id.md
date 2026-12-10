@@ -27,7 +27,7 @@ graph TD
   bab batang 02: dua sistem alamat, ruang surat switch, pertanyaan
   teriakan ARP, router dan subnet, DHCP dan DNS, VLAN — dan
   asumsi kepercayaan di dalam masing-masing. Referensi lengkap:
-  [offensive-network-attacks](../../../Skills/network/offensive-network-attacks/SKILL.md).
+  [offensive-network-attacks](../../../Arsenal/network/offensive-network-attacks/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

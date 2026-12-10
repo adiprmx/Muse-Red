@@ -11,7 +11,7 @@
 > layar. Penyerang melewatkan layar dan berbicara langsung ke pintu
 > itu. Cabang ini mengajarkan bagaimana pintu itu dirancang,
 > bagaimana ia ditemukan, dan bagaimana ia gagal. Ia adalah
-> pendamping manusiawi bagi 4 skill di bawah `Skills/api/`; panjatlah
+> pendamping manusiawi bagi 4 skill di bawah `Arsenal/api/`; panjatlah
 > batang terlebih dahulu (bab fondasi 01 membahas permintaan dan
 > respons yang menjadi pijakan cabang ini).
 
@@ -28,7 +28,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/api](../../Skills/api).
+[Arsenal/api](../../Arsenal/api).
 
 ## Ranting
 

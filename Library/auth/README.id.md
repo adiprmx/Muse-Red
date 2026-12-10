@@ -9,7 +9,7 @@
 > pertanyaan: siapa Anda, dan apa yang boleh Anda lakukan? Cabang
 > ini mengajarkan bagaimana pertanyaan-pertanyaan itu diajukan —
 > dan bagaimana pengajuannya bisa salah. Ia adalah pendamping
-> manusiawi bagi 5 skill di bawah `Skills/auth/`; panjatlah batang
+> manusiawi bagi 5 skill di bawah `Arsenal/auth/`; panjatlah batang
 > terlebih dahulu (bab fondasi 02 membahas identitas dari nol).
 
 ```mermaid
@@ -26,7 +26,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/auth](../../Skills/auth).
+[Arsenal/auth](../../Arsenal/auth).
 
 ## Ranting
 

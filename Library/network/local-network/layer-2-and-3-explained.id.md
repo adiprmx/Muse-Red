@@ -59,7 +59,7 @@ tentang apa yang dapat dilakukan peserta yang tidak jujur.
 **Referensi lengkap:** bab ini adalah panduan berjalan; referensi
 lengkap dan padat yang menjadi sumbernya — setiap keluarga
 serangan Layer 2 dan Layer 3 secara mendalam — adalah berkas
-skill: [Skills/network/offensive-network-attacks/SKILL.md](../../../Skills/network/offensive-network-attacks/SKILL.md).
+skill: [Arsenal/network/offensive-network-attacks/SKILL.md](../../../Arsenal/network/offensive-network-attacks/SKILL.md).
 Ketika bab ini berjalan di satu jalur, skill memegang seluruh
 petanya.
 
@@ -792,7 +792,7 @@ cabang ini dalam satu kebiasaan berpikir.
 
 Referensi lengkap untuk semua isi bab ini — keluarga ARP, DHCP,
 dan VLAN secara mendalam — adalah berkas skill yang ditautkan di
-bagian atas: [Skills/network/offensive-network-attacks/SKILL.md](../../../Skills/network/offensive-network-attacks/SKILL.md).
+bagian atas: [Arsenal/network/offensive-network-attacks/SKILL.md](../../../Arsenal/network/offensive-network-attacks/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

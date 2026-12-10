@@ -22,7 +22,7 @@ The previous chapter followed a request across the web. This one steps back and 
 
 **Before you start:** Chapter 01, [How the Web Works](01-foundations-how-the-web-works.md). This chapter uses its vocabulary — packets, IP addresses, ports, requests — without re-teaching it. Nothing else is assumed; in particular, no mathematics and no prior computing beyond ordinary use.
 
-**Where this leads:** The network branch of the Library and the skills in [`Skills/network/`](../Skills/network/) build on the first half; the identity branch and [`Skills/auth/`](../Skills/auth/) build on the last third; and the picture of an organisation assembled at the end is the stage on which the Active Directory chapters and [`Skills/active-directory/`](../Skills/active-directory/) are set.
+**Where this leads:** The network branch of the Library and the skills in [`Arsenal/network/`](../Arsenal/network/) build on the first half; the identity branch and [`Arsenal/auth/`](../Arsenal/auth/) build on the last third; and the picture of an organisation assembled at the end is the stage on which the Active Directory chapters and [`Arsenal/active-directory/`](../Arsenal/active-directory/) are set.
 
 > [!NOTE]
 > **At a glance:** Three foundations carry nearly every security topic in this Library:
@@ -573,9 +573,9 @@ Every real incident report, read carefully, answers these questions in some orde
 
 This chapter is the second half of the Library's foundation, and it unlocks the branches that chapter 01 could not:
 
-- The **network branch** and [`Skills/network/`](../Skills/network/) assume you can picture LANs, borders, and segments, and that you know NAT is not a firewall.
-- The **system-facing chapters** — and later, the Windows and Active Directory material in [`Skills/active-directory/`](../Skills/active-directory/) — assume processes, permissions, and the meaning of an administrator account.
-- The **identity branch** and [`Skills/auth/`](../Skills/auth/) begin exactly where Part Three ends: with tokens, federation, and the AuthN/AuthZ line, examined at working depth.
+- The **network branch** and [`Arsenal/network/`](../Arsenal/network/) assume you can picture LANs, borders, and segments, and that you know NAT is not a firewall.
+- The **system-facing chapters** — and later, the Windows and Active Directory material in [`Arsenal/active-directory/`](../Arsenal/active-directory/) — assume processes, permissions, and the meaning of an administrator account.
+- The **identity branch** and [`Arsenal/auth/`](../Arsenal/auth/) begin exactly where Part Three ends: with tokens, federation, and the AuthN/AuthZ line, examined at working depth.
 - Above all, the composed picture — one organisation, three layers, trust at the seams — is the mental stage on which the Library's larger scenarios are set. When a later chapter says "the attacker moved from the workstation to the server," you will see the segments crossed, the account abused, and the permissions that allowed it.
 
 You are also, as of this chapter, equipped with the Library's two master questions, one from each trunk chapter:

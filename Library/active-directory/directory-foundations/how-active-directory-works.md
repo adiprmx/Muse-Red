@@ -24,7 +24,7 @@ From the foundations you know the basic shape of identity at work: a person sits
 > [!CAUTION]
 > **The gate:** Querying someone else's directory is an act on their system, not a look from outside it. Reading the book, changing a page, and following a path through it are all work done *inside* somebody's office — and only the written scope, agreed before the first query, makes that work testing instead of trespassing.
 
-**The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — the graph-first assessment methodology, every abuse family in depth, the proof discipline — is the skill file: [Skills/active-directory/offensive-active-directory/SKILL.md](../../../Skills/active-directory/offensive-active-directory/SKILL.md). When this chapter walks the map, the skill is where the whole territory lives.
+**The full reference:** this chapter is the guided walk; the complete, dense reference it is drawn from — the graph-first assessment methodology, every abuse family in depth, the proof discipline — is the skill file: [Arsenal/active-directory/offensive-active-directory/SKILL.md](../../../Arsenal/active-directory/offensive-active-directory/SKILL.md). When this chapter walks the map, the skill is where the whole territory lives.
 
 ## First, the permission gate — in plain words
 
@@ -594,7 +594,7 @@ Read back over the chapter, one habit is worth keeping above all the facts: when
 - RFC 4120 — The Kerberos Network Authentication Service (V5). The standard behind the KDC, the ticket-granting ticket, and service tickets. https://www.rfc-editor.org/rfc/rfc4120
 - RFC 2782 — A DNS RR for specifying the location of services (DNS SRV). The standard behind the SRV records through which clients locate domain controllers and KDCs. https://www.rfc-editor.org/rfc/rfc2782
 
-The full reference for everything in this chapter — the graph-first methodology, the enumeration and path families in depth, delegation, certificate services, relay, hybrid paths, and the complete authorization gate — is the skill file linked at the top: [Skills/active-directory/offensive-active-directory/SKILL.md](../../../Skills/active-directory/offensive-active-directory/SKILL.md).
+The full reference for everything in this chapter — the graph-first methodology, the enumeration and path families in depth, delegation, certificate services, relay, hybrid paths, and the complete authorization gate — is the skill file linked at the top: [Arsenal/active-directory/offensive-active-directory/SKILL.md](../../../Arsenal/active-directory/offensive-active-directory/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

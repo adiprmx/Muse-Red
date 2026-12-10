@@ -27,7 +27,7 @@ graph TD
   smart fuzzing, coverage as the fuzzer's sense of smell, the
   harness, one real C target with a real bug you build and run
   yourself, corpora and mutation, and honest triage. Full
-  reference: [offensive-fuzzing](../../../Skills/fuzzing/offensive-fuzzing/SKILL.md).
+  reference: [offensive-fuzzing](../../../Arsenal/fuzzing/offensive-fuzzing/SKILL.md).
 
 ## Planned leaves (on the map, not yet grown)
 

@@ -10,7 +10,7 @@
 > dipetakan, bagaimana setiap penemuan menajamkan pertanyaan
 > berikutnya, dan di mana letak garis antara mengawasi dari jalan
 > dan menyentuh gagang pintu. Ia adalah pendamping manusiawi bagi
-> 5 skill di bawah `Skills/recon/`.
+> 5 skill di bawah `Arsenal/recon/`.
 
 ```mermaid
 graph TD
@@ -24,7 +24,7 @@ graph TD
 ```
 
 Referensi operator lengkap untuk cabang ini berada di
-[Skills/recon](../../Skills/recon).
+[Arsenal/recon](../../Arsenal/recon).
 
 ## Ranting
 

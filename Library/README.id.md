@@ -5,7 +5,7 @@
 Folder ini adalah **guru dan perpustakaan untuk semua orang**.
 
 > [!TIP]
-> Separuh lain repositori ini, `Skills/`, adalah meja kerja: 155
+> Separuh lain repositori ini, `Arsenal/`, adalah meja kerja: 155
 > referensi operator yang ditulis untuk agen AI dan profesional yang
 > bekerja, masing-masing padat, berpagar, dan lengkap. Folder ini
 > adalah sikap yang berlawanan terhadap pengetahuan yang sama. Ia
@@ -45,12 +45,17 @@ adalah kembaran dari [README.md](README.md), dan begitu pula
 setiap indeks cabang dan ranting. Sebuah gelombang mengirim
 pasangan, atau ia tidak mengirim sama sekali.
 
+Seluruh kanopi `Arsenal/` dalam satu halaman — setiap kategori dan
+skill sebagai satu diagram — tinggal di samping batang di
+[mindmap.id.md](mindmap.id.md) (kembaran Inggris:
+[mindmap.md](mindmap.md)).
+
 ## Bagaimana pohon ini dibentuk
 
 - **Batang** — akar folder ini. Pintu depan (berkas ini), bab
   tentang, dan fondasi tempat setiap pembaca memulai.
 - **Cabang** — satu untuk setiap domain besar, mencerminkan peta
-  kategori `Skills/` sebagai kanopi awal. Setiap cabang adalah
+  kategori `Arsenal/` sebagai kanopi awal. Setiap cabang adalah
   folder dengan indeksnya sendiri (`README.md`) yang bertaut naik
   ke batang dan turun ke ranting dan daunnya.
 - **Ranting** — gugus topik di dalam sebuah cabang, sebagai
@@ -65,7 +70,7 @@ pasangan, atau ia tidak mengirim sama sekali.
 
 Sayap lintas-bidang berdiri di samping cabang-cabang: **Konsep**
 (rak kamus pohon ini) dan **Sejarah** (penjelas latar belakang
-dan tonggak tanpa padanan `Skills/`). Jalur terpandu — rute
+dan tonggak tanpa padanan `Arsenal/`). Jalur terpandu — rute
 terurut yang melintasi banyak cabang — berada di
 [LEARNING-PATH.id.md](../LEARNING-PATH.id.md), karena sebuah jalur
 adalah jalan yang melintasi pohon, bukan rak lain.
@@ -82,7 +87,7 @@ adalah jalan yang melintasi pohon, bukan rak lain.
    adalah keadaan yang bisa diperiksa, bukan perasaan.
    Gelombang-gelombang mencentang daun berdasarkan rencana itu.
 2. **Perluasan bebas.** Pohon ini tidak dikurung oleh peta
-   `Skills/` saat ini. Cabang baru bertunas di mana pun
+   `Arsenal/` saat ini. Cabang baru bertunas di mana pun
    pengetahuan benar-benar menuntun — domain baru, cabang hibrida
    yang merentang lintas kategori, sayap latar belakang tanpa
    padanan skill. Peta di bawah ini adalah peta yang hidup: ia
@@ -120,7 +125,7 @@ adalah jalan yang melintasi pohon, bukan rak lain.
   ikuti indeksnya ke bawah.
 - **Sudah berpengetahuan?** Lewati batang, baca penanda
   tingkatnya, dan langsung menuju ranting yang Anda butuhkan —
-  atau menyeberang ke berkas `Skills/` yang cocok untuk referensi
+  atau menyeberang ke berkas `Arsenal/` yang cocok untuk referensi
   operator lengkapnya.
 - **Mengikuti sebuah tujuan?** [LEARNING-PATH.id.md](../LEARNING-PATH.id.md)
   menyusun rute per jalur (fondasi → ofensif → defensif → ungu →
@@ -528,16 +533,16 @@ entry: ○ physical-entry-explained
 
 ## Bagaimana Library terhubung dengan bagian lain repositori ini
 
-- **Skills/** adalah meja kerja yang menjadi tujuan pengajaran
+- **Arsenal/** adalah meja kerja yang menjadi tujuan pengajaran
   pohon ini. Setiap cabang di sini mencerminkan sebuah kategori
-  `Skills/`, dan daun yang sudah tumbuh bertaut ke `SKILL.md`
+  `Arsenal/`, dan daun yang sudah tumbuh bertaut ke `SKILL.md`
   pasangannya sebagai referensi lengkap.
 - **LEARNING-PATH.md** adalah peta rutenya: ia mengurutkan bab
   Library dan skill menjadi jalur-jalur, sehingga pembaca selalu
   tahu apa yang harus dipanjat berikutnya.
-- **SKILL.md di akar** adalah router para agen menuju `Skills/`;
+- **SKILL.md di akar** adalah router para agen menuju `Arsenal/`;
   ia tidak merutekan Library — berkas inilah yang melakukannya.
-- Validator dan CI menjaga `Skills/`; Library dijaga oleh aturan
+- Validator dan CI menjaga `Arsenal/`; Library dijaga oleh aturan
   pasangan dan hukum-hukum di atas, yang diperiksa pada setiap
   rilis.
 

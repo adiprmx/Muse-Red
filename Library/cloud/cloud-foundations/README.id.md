@@ -30,7 +30,7 @@ graph TD
   federasi dan SSO, layanan metadata instans sebagai identitas
   mesin itu sendiri, dan eskalasi privilese yang dibaca sebagai
   perjalanan melintasi graf izin. Referensi lengkap:
-  [offensive-cloud](../../../Skills/cloud/offensive-cloud/SKILL.md).
+  [offensive-cloud](../../../Arsenal/cloud/offensive-cloud/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

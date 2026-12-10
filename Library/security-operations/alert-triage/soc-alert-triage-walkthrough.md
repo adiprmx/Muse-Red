@@ -33,7 +33,7 @@ recon operator, works inside a <mark>mandate</mark> that says which queues they 
 else's approval. If logs and <mark>mandate</mark>s feel unfamiliar, re-read the foundations before continuing.
 
 **The full reference:** This chapter is the guided walk. The complete reference — every checklist, table, and
-self-check in full — is [the SOC alert triage skill](../../../Skills/security-operations/soc-alert-triage/SKILL.md).
+self-check in full — is [the SOC alert triage skill](../../../Arsenal/security-operations/soc-alert-triage/SKILL.md).
 > [!NOTE]
 > **At a glance:** Triage is the first structured judgement on an alert, and an <mark>alert</mark> is a claim, not a verdict.
 > The analyst checks <mark>fidelity</mark>, assembles context, scores severity from factors, and tests the benign and malicious stories against all of the evidence.
@@ -867,7 +867,7 @@ per rule.
 techniques and the cognitive-bias treatment behind the failure-modes section.
 
 **The full reference:** Everything in this walkthrough is drawn from, and checked against, [the SOC alert
-triage skill](../../../Skills/security-operations/soc-alert-triage/SKILL.md) — the full reference for the
+triage skill](../../../Arsenal/security-operations/soc-alert-triage/SKILL.md) — the full reference for the
 analyst mandate, all six first-questions checklists in complete table form, the severity and escalation
 criteria, the tuning loop, the metric definitions, and the closing self-check to run before any triage shift's
 work is called done.

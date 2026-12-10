@@ -29,7 +29,7 @@ graph TD
   penyimpanan lokal yang lemah, pinning, deep link — dan buku
   aturan OWASP MASVS/MASTG yang menjadi acuan pengujian para
   pembela. Referensi lengkap:
-  [offensive-mobile](../../../Skills/mobile/offensive-mobile/SKILL.md).
+  [offensive-mobile](../../../Arsenal/mobile/offensive-mobile/SKILL.md).
 
 ## Daun terencana (sudah di peta, belum tumbuh)
 

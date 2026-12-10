@@ -305,7 +305,7 @@ Mempelajari target sebelum menyentuhnya dengan cara apa pun yang dapat disadarin
 
 Intelijen yang disusun sepenuhnya dari sumber yang tersedia publik: catatan publik, media sosial, dokumen terbitan, foto dengan petunjuk lokasi, repositori kode, halaman web terarsip. "Tersedia publik" memikul beban berat — OSINT bukanlah "mudah" atau "dangkal"; korelasi sabar atas fakta publik secara rutin menghasilkan alamat, rutinitas, hubungan, dan detail internal yang tidak pernah dianggap pemiliknya sebagai terbitan. Garis hukum dan etika dalam OSINT adalah tentang apa yang Anda *lakukan* dengan temuan, bukan tentang kepintaran menemukannya; sumbernya terbuka, konsekuensinya nyata.
 
-*Di mana ini penting:* cabang recon Library, dan Skills di bawah `Skills/recon/`.
+*Di mana ini penting:* cabang recon Library, dan Skills di bawah `Arsenal/recon/`.
 
 ### <mark>Enumeration</mark>
 
@@ -448,7 +448,7 @@ Penanganan insiden yang terorganisasi: persiapan, deteksi, kurung (hentikan peny
 
 Pemulihan dan pemeriksaan bukti dari komputer, ponsel, disk, dan log secara hati-hati, dilakukan agar temuan dapat memikul bobot — di pengadilan, dalam investigasi, atau dalam laporan insiden yang harus bertahan dari pembacaan yang bermusuhan. Forensik didefinisikan oleh disiplinnya: bekerja pada salinan, hash semuanya, dokumentasikan setiap langkah, jangan ubah apa pun yang tidak dapat Anda pertanggungjawabkan. Pertanyaannya retrospektif — apa yang terjadi di sini, dalam urutan apa, dilakukan oleh siapa atau apa — dan produknya adalah linimasa dan artefak, setiap klaim terikat pada bukti yang dapat direproduksi pemeriksa lain.
 
-*Di mana ini penting:* Skills di bawah `Skills/forensics/`, dan disiplin bukti dalam [Membaca Biner](../reverse-engineering/first-steps/reading-a-binary.id.md), yang meminjam kebiasaan forensik secara utuh.
+*Di mana ini penting:* Skills di bawah `Arsenal/forensics/`, dan disiplin bukti dalam [Membaca Biner](../reverse-engineering/first-steps/reading-a-binary.id.md), yang meminjam kebiasaan forensik secara utuh.
 
 ### <mark>Indicator of compromise (IOC)</mark>
 

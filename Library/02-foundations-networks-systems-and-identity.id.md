@@ -22,7 +22,7 @@ Bab sebelumnya mengikuti sebuah permintaan melintasi web. Bab ini mundur selangk
 
 **Sebelum mulai:** Bab 01, [Cara Kerja Web](01-foundations-how-the-web-works.id.md). Bab ini memakai kosakatanya — paket, alamat IP, port, permintaan — tanpa mengajarkannya ulang. Tidak ada hal lain yang diasumsikan; khususnya, tanpa matematika dan tanpa pengetahuan komputasi sebelumnya di luar pemakaian biasa.
 
-**Ke mana arah bab ini:** Cabang jaringan Library ini dan skill-skill di [`Skills/network/`](../Skills/network/) dibangun di atas separuh pertama; cabang identitas dan [`Skills/auth/`](../Skills/auth/) dibangun di atas sepertiga terakhir; dan gambaran organisasi yang dirakit di akhir adalah panggung tempat bab-bab Active Directory dan [`Skills/active-directory/`](../Skills/active-directory/) berlatar.
+**Ke mana arah bab ini:** Cabang jaringan Library ini dan skill-skill di [`Arsenal/network/`](../Arsenal/network/) dibangun di atas separuh pertama; cabang identitas dan [`Arsenal/auth/`](../Arsenal/auth/) dibangun di atas sepertiga terakhir; dan gambaran organisasi yang dirakit di akhir adalah panggung tempat bab-bab Active Directory dan [`Arsenal/active-directory/`](../Arsenal/active-directory/) berlatar.
 
 > [!NOTE]
 > **Sekilas:** Tiga fondasi memikul hampir setiap topik keamanan di Library ini:
@@ -574,9 +574,9 @@ Setiap laporan insiden nyata, dibaca dengan saksama, menjawab pertanyaan-pertany
 
 Bab ini adalah separuh kedua fondasi Library, dan ia membuka cabang-cabang yang tidak bisa dibuka bab 01:
 
-- **Cabang jaringan** dan [`Skills/network/`](../Skills/network/) mengasumsikan kamu bisa membayangkan LAN, perbatasan, dan segmen, dan bahwa kamu tahu NAT bukanlah firewall.
-- **Bab-bab yang berhadapan dengan sistem** — dan nanti, materi Windows dan Active Directory di [`Skills/active-directory/`](../Skills/active-directory/) — mengasumsikan proses, izin, dan makna akun administrator.
-- **Cabang identitas** dan [`Skills/auth/`](../Skills/auth/) dimulai persis di tempat Bagian Tiga berakhir: dengan token, federasi, dan garis AuthN/AuthZ, diperiksa pada kedalaman kerja.
+- **Cabang jaringan** dan [`Arsenal/network/`](../Arsenal/network/) mengasumsikan kamu bisa membayangkan LAN, perbatasan, dan segmen, dan bahwa kamu tahu NAT bukanlah firewall.
+- **Bab-bab yang berhadapan dengan sistem** — dan nanti, materi Windows dan Active Directory di [`Arsenal/active-directory/`](../Arsenal/active-directory/) — mengasumsikan proses, izin, dan makna akun administrator.
+- **Cabang identitas** dan [`Arsenal/auth/`](../Arsenal/auth/) dimulai persis di tempat Bagian Tiga berakhir: dengan token, federasi, dan garis AuthN/AuthZ, diperiksa pada kedalaman kerja.
 - Di atas segalanya, gambaran tersusun — satu organisasi, tiga lapisan, kepercayaan di jahitannya — adalah panggung mental tempat skenario-skenario Library yang lebih besar berlatar. Ketika bab berikutnya berkata "penyerang berpindah dari workstation ke server," kamu akan melihat segmen yang dilintasi, akun yang disalahgunakan, dan izin yang mengizinkannya.
 
 Kamu juga, sejak bab ini, dibekali dua pertanyaan master Library, satu dari setiap bab batang:

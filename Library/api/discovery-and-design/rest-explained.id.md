@@ -61,7 +61,7 @@ secara eksplisit Anda diizinkan mengujinya.
 padat yang menjadi sumbernya — alur penemuan penuh, pemulihan spesifikasi,
 perluasan metode dan versi, serta disiplin bukti di balik setiap klaim di sini
 — adalah berkas skill:
-[Skills/api/api-discovery-recon/SKILL.md](../../../Skills/api/api-discovery-recon/SKILL.md).
+[Arsenal/api/api-discovery-recon/SKILL.md](../../../Arsenal/api/api-discovery-recon/SKILL.md).
 Ketika bab ini menjelaskan satu ide, skill itulah tempat seluruh peta
 menemukan dan memetakan API berada.
 
@@ -789,10 +789,10 @@ untuk pengajaran:
   kontrak: apa yang boleh dinyatakan deskripsi OpenAPI tentang
   jalur, operasi, parameter, respons, dan skema keamanan.
 - **Referensi lengkap untuk bab ini:**
-  [Skills/api/api-discovery-recon/SKILL.md](../../../Skills/api/api-discovery-recon/SKILL.md)
+  [Arsenal/api/api-discovery-recon/SKILL.md](../../../Arsenal/api/api-discovery-recon/SKILL.md)
   — alur penemuan, pemulihan spesifikasi, perluasan metode dan
   versi, dan disiplin bukti dalam kedalaman operator. Skill
-  saudaranya di bawah `Skills/api/` memiliki pembahasan mendalam
+  saudaranya di bawah `Arsenal/api/` memiliki pembahasan mendalam
   tentang keempat kegagalan belokan keamanan.
 
 ---

@@ -64,7 +64,7 @@ traffic is not, and the gate below draws that line first.
 complete, dense reference it is drawn from — protocol downgrade
 testing, the certificate flaw catalogue, client validation testing,
 and the named historical attacks in full depth — is the skill
-file: [Skills/cryptography/tls-ssl-attacks/SKILL.md](../../../Skills/cryptography/tls-ssl-attacks/SKILL.md).
+file: [Arsenal/cryptography/tls-ssl-attacks/SKILL.md](../../../Arsenal/cryptography/tls-ssl-attacks/SKILL.md).
 When this chapter walks one path, the skill is where the whole map
 lives.
 
@@ -794,7 +794,7 @@ The full reference for everything in this chapter — the downgrade
 technique tables, the certificate and client-validation flaw
 catalogues, the configuration flaw catalogue, and every named
 attack with its preconditions — is the skill file linked at the
-top: [Skills/cryptography/tls-ssl-attacks/SKILL.md](../../../Skills/cryptography/tls-ssl-attacks/SKILL.md).
+top: [Arsenal/cryptography/tls-ssl-attacks/SKILL.md](../../../Arsenal/cryptography/tls-ssl-attacks/SKILL.md).
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
