@@ -99,7 +99,7 @@ through the tree, not another shelf.
 ## How to read
 
 - **Brand new?** Climb the trunk in order: chapter 00 (what this
-  library is), then 01, 02, 03. Keep the
+  library is), then 01, 02, 03, 04, and 05. Keep the
   [Glossary](concepts/glossary.md) open beside you. Then pick the
   branch that matches your curiosity and follow its index down.
 - **Already knowledgeable?** Skip the trunk, read the level
@@ -120,7 +120,7 @@ graph TD
     L["Library - the trunk and canopy"]
     L --> T["Trunk - foundations, chapters 00 to 05"]
     L --> C["concepts - wing, the dictionary shelf"]
-    L --> H["○ history - wing, background and landmarks"]
+    L --> H["● history - wing, background and landmarks"]
     L --> G1["Branches - web and api"]
     L --> G2["Branches - auth, active-directory and recon"]
     L --> G3["Branches - network, wireless, cloud and mobile"]
@@ -141,8 +141,8 @@ graph TD
     L --> B["● 01-foundations-how-the-web-works.md - Start here, the web from zero"]
     L --> C["● 02-foundations-networks-systems-and-identity.md - Start here, networks, systems, identity"]
     L --> D["● 03-foundations-how-security-work-is-framed.md - Start here, authorization, scope, evidence, reporting"]
-    L --> E["○ 04-foundations-how-code-runs.md - planned, processes, memory, and code from zero"]
-    L --> G["○ 05-foundations-reading-logs-and-packets.md - planned, reading the two raw materials of the field"]
+    L --> E["● 04-foundations-how-code-runs.md - Start here, processes, memory, and code from zero"]
+    L --> G["● 05-foundations-reading-logs-and-packets.md - Start here, reading the two raw materials of the field"]
 ```
 
 ```mermaid
@@ -154,11 +154,11 @@ graph TD
     C --> P2["○ hashing-explained"]
     C --> P3["○ trust-and-identity"]
     C --> P4["○ the-language-of-risk"]
-    L --> H["○ history - wing, background and landmarks"]
-    H --> H1["○ how-the-professions-split"]
-    H --> H2["○ landmark-incidents-explained"]
-    H --> H3["○ how-the-web-got-its-attack-surface"]
-    H --> H4["○ the-rise-of-the-soc"]
+    L --> H["● history - wing, background and landmarks"]
+    H --> H1["● how-the-professions-split"]
+    H --> H2["● landmark-incidents-explained"]
+    H --> H3["● how-the-web-got-its-attack-surface"]
+    H --> H4["● the-rise-of-the-soc"]
 ```
 
 ```mermaid
@@ -170,8 +170,9 @@ graph TD
     W --> WB["○ browser-side"]
     W --> WV["○ server-side"]
     W --> WA["○ application-logic"]
-    L --> A["○ api - 4 skills, branch"]
-    A --> AD["○ discovery-and-design"]
+    L --> A["● api - 4 skills, branch grown"]
+    A --> AD["● discovery-and-design - twig grown"]
+    AD --> AR["● rest-explained"]
     A --> AA["○ auth-on-apis"]
 ```
 
@@ -183,8 +184,9 @@ graph TD
     AT --> AJ["● jwt-walkthrough.md"]
     AU --> AF["○ federation"]
     AU --> AP["○ passwords-and-recovery"]
-    L --> AD["○ active-directory - 4 skills, branch"]
-    AD --> ADF["○ directory-foundations"]
+    L --> AD["● active-directory - 4 skills, branch grown"]
+    AD --> ADF["● directory-foundations - twig grown"]
+    ADF --> ADH["● how-active-directory-works"]
     AD --> ADA["○ abuse-paths"]
     L --> R["● recon - 5 skills, branch grown"]
     R --> RO["● osint - twig grown"]
@@ -196,46 +198,53 @@ graph TD
 ```mermaid
 graph TD
     L["Library"]
-    L --> N["○ network - 3 skills, branch"]
-    N --> NL["○ local-network"]
+    L --> N["● network - 3 skills, branch grown"]
+    N --> NL["● local-network - twig grown"]
+    NL --> NL2["● layer-2-and-3-explained"]
     N --> NE["○ edge-devices"]
     L --> WI["● wireless - 11 skills, branch grown"]
     WI --> WR["● radio-basics-explained.md - branch-root leaf, the physics"]
     WI --> WW["○ wifi"]
     WI --> WS["○ short-range"]
     WI --> WD["○ wide-area-and-sdr"]
-    L --> C["○ cloud - 5 skills, branch"]
-    C --> CF["○ cloud-foundations"]
+    L --> C["● cloud - 5 skills, branch grown"]
+    C --> CF["● cloud-foundations - twig grown"]
+    CF --> CI["● how-cloud-identity-works"]
     C --> CS["○ saas-suites"]
-    L --> M["○ mobile - 2 skills, branch"]
-    M --> MA["○ app-testing"]
+    L --> M["● mobile - 2 skills, branch grown"]
+    M --> MA["● app-testing - twig grown"]
+    MA --> MP["● mobile-app-pentesting-explained"]
 ```
 
 ```mermaid
 graph TD
     L["Library"]
-    L --> I["○ iot - 6 skills, branch"]
-    I --> IF["○ firmware"]
+    L --> I["● iot - 6 skills, branch grown"]
+    I --> IF["● firmware - twig grown"]
+    IF --> IFW["● firmware-pentesting-explained"]
     I --> IH["○ hardware"]
     I --> IA["○ advanced-techniques"]
-    L --> IN["○ infrastructure - 7 skills, branch"]
-    IN --> II["○ initial-access-and-ops"]
+    L --> IN["● infrastructure - 7 skills, branch grown"]
+    IN --> II["● initial-access-and-ops - twig grown"]
+    II --> IIA["● initial-access-explained"]
     IN --> IC["○ command-and-control"]
     IN --> IE["○ evasion-and-opsec"]
     L --> E["● exploit-dev - 5 skills, branch grown"]
     E --> EM["● memory-corruption - twig grown"]
     EM --> EW["● what-a-crash-really-is.md"]
     E --> ET["○ mitigations"]
-    L --> F["○ fuzzing - 4 skills, branch"]
-    F --> FC["○ fuzzing-craft"]
+    L --> F["● fuzzing - 4 skills, branch grown"]
+    F --> FC["● fuzzing-craft - twig grown"]
+    FC --> FF["● fuzzing-explained"]
     F --> FV["○ vulnerability-research"]
 ```
 
 ```mermaid
 graph TD
     L["Library"]
-    L --> C["○ cryptography - 2 skills, branch"]
-    C --> CA["○ applied-crypto"]
+    L --> C["● cryptography - 2 skills, branch grown"]
+    C --> CA["● applied-crypto - twig grown"]
+    CA --> CT["● tls-explained"]
     L --> P["○ privilege-escalation - 2 skills, branch"]
     P --> PL["○ linux"]
     P --> PW["○ windows"]
@@ -338,14 +347,14 @@ check them off; the list itself grows when the tree sprouts
 somewhere new (law 2). Grown leaves are marked ●.
 
 **Trunk.** ● 00-about · ● 01-web · ● 02-networks-systems-identity ·
-● 03-framing · ○ 04-how-code-runs · ○ 05-reading-logs-and-packets
+● 03-framing · ● 04-how-code-runs · ● 05-reading-logs-and-packets
 
 **Concepts wing.** ● glossary · ○ encryption-explained ·
 ○ hashing-explained · ○ trust-and-identity · ○ the-language-of-risk
 
-**History wing.** ○ how-the-professions-split ·
-○ landmark-incidents-explained · ○ how-the-web-got-its-attack-surface ·
-○ the-rise-of-the-soc
+**History wing.** ● how-the-professions-split ·
+● landmark-incidents-explained · ● how-the-web-got-its-attack-surface ·
+● the-rise-of-the-soc
 
 **web** — injection: ● sql-injection-walkthrough ·
 ○ xss-explained · ○ nosql-and-ldap-injection-explained ·
@@ -360,7 +369,7 @@ application-logic: ○ idor-and-access-control-explained ·
 ○ waf-bypass-and-rce-chains
 
 **api** — discovery-and-design: ○ how-apis-are-found ·
-○ rest-explained · auth-on-apis: ○ api-keys-tokens-and-authorization ·
+● rest-explained · auth-on-apis: ○ api-keys-tokens-and-authorization ·
 ○ grpc-explained · ○ rate-limits-and-abuse
 
 **auth** — tokens-and-sessions: ● jwt-walkthrough ·
@@ -370,7 +379,7 @@ federation: ○ saml-and-sso-explained ·
 ○ passwords-and-mfa-explained · ○ account-recovery-explained
 
 **active-directory** — directory-foundations:
-○ how-active-directory-works · ○ kerberos-explained · abuse-paths:
+● how-active-directory-works · ○ kerberos-explained · abuse-paths:
 ○ ad-cs-explained · ○ windows-internals-tour
 
 **recon** — osint: ● recon-workflow-walkthrough ·
@@ -378,7 +387,7 @@ federation: ○ saml-and-sso-explained ·
 dns-and-domains: ○ dns-attacks-explained · personas:
 ○ persona-development-explained
 
-**network** — local-network: ○ layer-2-and-3-explained ·
+**network** — local-network: ● layer-2-and-3-explained ·
 ○ mitm-explained · edge-devices: ○ edge-device-exploitation-explained
 
 **wireless** — branch root: ● radio-basics-explained · wifi:
@@ -388,19 +397,19 @@ dns-and-domains: ○ dns-attacks-explained · personas:
 wide-area-and-sdr: ○ lorawan-explained · ○ sdr-first-steps ·
 ○ gps-and-gnss-spoofing-explained
 
-**cloud** — cloud-foundations: ○ how-cloud-identity-works ·
+**cloud** — cloud-foundations: ● how-cloud-identity-works ·
 ○ containers-and-kubernetes-explained · saas-suites:
 ○ m365-explained · ○ google-workspace-explained
 
-**mobile** — app-testing: ○ mobile-app-pentesting-explained ·
+**mobile** — app-testing: ● mobile-app-pentesting-explained ·
 ○ runtime-instrumentation-explained
 
-**iot** — firmware: ○ firmware-pentesting-explained · hardware:
+**iot** — firmware: ● firmware-pentesting-explained · hardware:
 ○ hardware-interfaces-explained · ○ embedded-protocols-explained ·
 advanced-techniques: ○ fault-injection-explained · ○ rtos-explained
 
 **infrastructure** — initial-access-and-ops:
-○ initial-access-explained · ○ advanced-operations-tour ·
+● initial-access-explained · ○ advanced-operations-tour ·
 command-and-control: ○ c2-infrastructure-explained ·
 evasion-and-opsec: ○ edr-evasion-explained · ○ opsec-explained ·
 ○ shellcode-and-keyloggers-explained
@@ -409,12 +418,12 @@ evasion-and-opsec: ○ edr-evasion-explained · ○ opsec-explained ·
 ○ basic-exploitation-explained · mitigations:
 ○ mitigations-explained · ○ from-crash-to-chain
 
-**fuzzing** — fuzzing-craft: ○ fuzzing-explained ·
+**fuzzing** — fuzzing-craft: ● fuzzing-explained ·
 ○ harness-engineering-explained · vulnerability-research:
 ○ bug-identification-explained · ○ vulnerability-classes-tour
 
 **cryptography** — applied-crypto:
-○ crypto-implementation-attacks-explained · ○ tls-explained
+○ crypto-implementation-attacks-explained · ● tls-explained
 
 **privilege-escalation** — linux: ○ linux-privesc-explained ·
 windows: ○ windows-privesc-explained

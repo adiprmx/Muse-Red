@@ -7,6 +7,47 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.12] — 2026-12-10
+
+### Added — Library growth wave 2: the trunk completes, the History wing opens, nine branches get their first leaves
+
+The Library's enumerated build-out plan grows its second tranche —
+15 new chapters, each an English + Indonesian pair at the full
+standard (teacher voice, honest level markers, ≥12% visual lines by
+the strict method, real working code only). The Library goes from
+54 to 122 files and 19,549 to 43,996 lines; grown chapters go from
+12 to 27 of the 161 the plan enumerates. Pairing verified
+mechanically: 61/61 pairs with identical alert/diagram/diff counts
+and byte-identical code blocks; the whole-tree link check is clean.
+
+- **Trunk complete:** `04-foundations-how-code-runs` (processes,
+  memory, and what a program really is, with a C demo that was
+  compiled and run before it was printed) and
+  `05-foundations-reading-logs-and-packets` (the field's two raw
+  materials — syslog, auth and access logs, captures — with the
+  authorization gate for reading other people's traffic stated
+  plainly).
+- **History wing opened** — all four enumerated chapters:
+  `how-the-professions-split` (phreaks to red/blue/purple),
+  `landmark-incidents-explained` (Morris to Log4Shell, attribution
+  always stated as attributed-by-whom, contested figures flagged),
+  `how-the-web-got-its-attack-surface` (era by era, each
+  convenience and the door it opened), and `the-rise-of-the-soc`
+  (CERT/CC to detection engineering).
+- **First leaves on nine branches**, each with its branch and twig
+  indexes: `rest-explained` (api), `how-cloud-identity-works`
+  (cloud), `how-active-directory-works` (active-directory),
+  `layer-2-and-3-explained` (network),
+  `mobile-app-pentesting-explained` (mobile),
+  `firmware-pentesting-explained` (iot), `initial-access-explained`
+  (infrastructure — the ATT&CK TA0001 map and the defender's view),
+  `fuzzing-explained` (fuzzing), and `tls-explained`
+  (cryptography).
+- The front-door tree map flips all fifteen from ○ to ● in both
+  languages, and LEARNING-PATH (both languages) routes the new
+  trunk chapters and weaves the new leaves into the tracks,
+  including a History detour.
+
 ## [1.0.11] — 2026-12-09
 
 ### Changed — the Library visual-density wave: the human wing becomes a visual book
