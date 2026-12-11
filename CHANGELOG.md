@@ -7,6 +7,45 @@ Semantic Versioning. First public release: **v1.0.0, 2026-12-08**.
 
 Nothing yet.
 
+## [1.0.14] — 2026-12-11
+
+### Changed — Arsenal depth wave: no skill under 900 lines, Sources and walkthroughs everywhere
+
+The skills themselves got the wave this time. Measured before: 155 skills,
+197,703 lines, median 902, minimum 466, 32 files under 700 lines, Sources
+sections on 122/155, worked-walkthrough headings on 57/155. Measured after:
+**224,863 lines, median 1,022, minimum 900, zero files under 900, 90 files
+at 1,000+ lines, Sources & references on 155/155, and a worked
+walkthrough/example on 155/155.** The bottom tranche was deepened with
+genuine technique surface (detection, evidence, protocol anatomy, failure
+modes), thin Sources sections were strengthened with verified primary entry
+points, and missing walkthroughs were written as concrete end-to-end worked
+examples with complete, functional code. Validator: 155/155.
+
+### Added — copy-paste install and self-activation
+
+A clone now activates itself. `AGENTS.md` at the root is the cold-agent
+front door: it routes by intent in general — offensive testing, code audit,
+malware/binary analysis, incident response, SOC/detection, cloud/AD,
+learning (to the Library), install-only, or anything unlisted — because
+ideas and creativity are limitless and users arrive with intents nobody
+enumerated. `llms.txt` is the machine-readable map (install one-liner,
+router, index, Library door, all 36 categories with exact counts).
+
+The installer now lands skills at discoverable depth
+(`custom-skills/muse-red-<skill>/SKILL.md`, router in `custom-skills/muse-red/`)
+instead of nesting them under a category tree, never prompts, and prints a
+clear success line with the count and destination. The README leads with
+copy-paste paths: a paste-ready prompt for Muse users and a true one-liner
+for terminal users, mirrored in Indonesian in `README.id.md`.
+
+TESTING.md gains the standing fresh-session self-activation test script: a
+set of representative user sentences across the arrival spectrum (a sample
+of an unbounded space), each with expected checkpoints. Honest status: the
+mechanical install/layout/validator part is executed and recorded; the
+recorded fresh-instance conversational run is still pending and is labelled
+as such — no transcript is claimed.
+
 ## [1.0.13] — 2026-12-10
 
 ### Changed — two-wing identity: Arsenal + Library, one tree index

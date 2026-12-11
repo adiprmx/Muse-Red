@@ -26,7 +26,7 @@
 > **Authorized use only.** Everything in this library is built for systems you own or are explicitly authorized to test. Every skill opens with an authorization gate, and that gate is not decoration. Read [SECURITY.md](SECURITY.md) before you run anything.
 
 > [!IMPORTANT]
-> **Status: PUBLIC — v1.0.13.** Two-wing identity release: the agent wing is `Arsenal/`, the human wing is `Library/`, one index (`tree.json`) maps both. This repository is the canonical original.
+> **Status: PUBLIC — v1.0.14.** Arsenal depth + self-activation release: every skill is at least 900 lines, every skill carries Sources and a worked walkthrough/example, and a cold clone activates itself through `AGENTS.md` + `llms.txt`. This repository is the canonical original.
 
 ## Two wings, one library
 
@@ -37,7 +37,7 @@ Most AI security packs hand you a handful of shallow checklists and call it cove
 | | <kbd>Arsenal/</kbd> — for agents | <kbd>Library/</kbd> — for humans |
 |---|---|---|
 | **Reader** | Muse first; any AI agent second | Real humans, from absolute zero to professional depth |
-| **Form** | **155 `SKILL.md` files** across **36 categories**, **197,703 lines** of methodology | **124 files**, **44,403 lines**, written as a teacher: plain language first, every term explained |
+| **Form** | **155 `SKILL.md` files** across **36 categories**, **224,863 lines** of methodology | **124 files**, **44,403 lines**, written as a teacher: plain language first, every term explained |
 | **Language** | Agent-facing Markdown, standard `name`/`description` frontmatter | **Bilingual** — every chapter in English **and** Indonesian |
 | **How it is used** | Loaded on demand: the agent opens exactly the one specialist skill the task needs | Read in order like a textbook, chapter by chapter |
 | **Start here** | Root [`SKILL.md`](SKILL.md) — the router | [`Library/README.md`](Library/README.md) — the front door |
@@ -49,9 +49,11 @@ Two files hold the wings together:
 
 ```text
 Muse-Red/
+├── AGENTS.md     ← cold-agent front door: activate, route by intent
+├── llms.txt      ← machine-readable map of the whole pack
 ├── SKILL.md      ← router: agents enter here, humans get pointed onward
 ├── tree.json     ← machine-readable index of the whole tree
-├── Arsenal/      ← 155 skills · 36 categories · 197,703 lines · for agents
+├── Arsenal/      ← 155 skills · 36 categories · 224,863 lines · for agents
 └── Library/      ← 124 files · 44,403 lines · English + Indonesian · for humans
 ```
 
@@ -81,9 +83,9 @@ Head-to-head vs. **the incumbent in red** (full census, Dec 2026):
 |---|---:|---:|
 | Skills | **155** | 79 |
 | Categories | **36** | 23 |
-| Total methodology lines | **197,703** | 95,808 |
-| Median skill depth | **902 lines** | 519 lines |
-| Files at 1,000+ lines | **61** | 11 |
+| Total methodology lines | **224,863** | 95,808 |
+| Median skill depth | **1,022 lines** | 519 lines |
+| Files at 1,000+ lines | **90** | 11 |
 | Files below the 350-line depth floor | **0** | 19 |
 
 ```diff
@@ -104,24 +106,32 @@ Muse-Red teaches the **black-hat technique surface**: how real adversaries actua
 
 **Use cases:** authorized red team engagements, bug bounty triage, security research, CTF preparation, operator training, and methodical attack-surface exploration.
 
-## Quickstart
+## Quickstart — copy, paste, active
 
-### In Muse.ai (recommended)
+### For Muse users (zero terminal)
 
-Ask your Muse to install the pack from this repository, then state your authorized target and scope. Muse pulls the skills it needs; the master router handles the rest.
+Paste this to your Muse, exactly as-is:
 
-### Local / VM install
-
-```bash
-git clone https://github.com/adiprmx/Muse-Red ~/workspace/custom-skills/muse-red
+```text
+Please install and activate Muse-Red from https://github.com/adiprmx/Muse-Red — clone it, run its installer into my custom-skills location, read the root SKILL.md router, and confirm how many skills landed and where. Then ask me for my authorized target and scope before any active security work.
 ```
 
-### Install script
+Your Muse should land the router at `~/workspace/custom-skills/muse-red/SKILL.md` and the specialists at `~/workspace/custom-skills/muse-red-<skill>/SKILL.md` — the depth Muse discovers, prefixed so your existing skills are never overwritten.
 
-Press <kbd>./install.sh</kbd> and pick your mode:
+### For terminal users (one line)
 
 ```bash
-./install.sh                            # interactive, full install
+tmp=$(mktemp -d) && git clone --depth 1 https://github.com/adiprmx/Muse-Red.git "$tmp/muse-red" && "$tmp/muse-red/install.sh" --target "$HOME/workspace/custom-skills"
+```
+
+That clones and installs non-interactively, then prints a `SUCCESS:` line stating how many skills landed and where. No prompts, no second step.
+
+### More install modes
+
+From a clone you already have:
+
+```bash
+./install.sh                            # full install, default target, never prompts
 ./install.sh --target ~/workspace/custom-skills
 ./install.sh --category web             # one category only
 ./install.sh --dry-run                  # show what would land, write nothing
@@ -190,7 +200,7 @@ One standard, no exceptions (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 ✓ Sources & references anchoring every specific claim
 ✓ Closing self-check, including one line that matters: *every named technique in this file is real and sourceable; nothing is invented for length*
 
-Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 10,043 to 16,017 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **155/155 passing, zero below the floor**.
+Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagships run book-length — currently 10,168 to 16,031 lines — sized by the topic's real technique surface, never by padding. A validator enforces the standard on every push (CI included); the current census is **155/155 passing, minimum skill depth 900 lines, median 1,022**.
 
 ## Roadmap
 
@@ -201,6 +211,7 @@ Depth floor: **350 substantive lines per single-topic file, no ceiling.** Flagsh
 5. ✓ Public release: **v1.0.0, 2026-12-08**
 6. ✓ Library wing grown: bilingual human tree beside the Arsenal
 7. ✓ Two-wing identity: `Arsenal/` + `Library/`, one `tree.json` index (**v1.0.13**)
+8. ✓ Arsenal depth floor 900 + copy-paste self-activation (**v1.0.14**)
 
 ## License
 

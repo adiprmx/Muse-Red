@@ -11,8 +11,10 @@ Checks per skill file under Arsenal/ (the agent wing):
 - English heuristic: no CJK characters
 
 The planned-skill list comes from tree.json (the single two-wing index).
-Without tree.json (e.g. an installed copy), every skill on disk is
-validated on its own merits.
+Without tree.json, every skill on disk is validated on its own merits.
+Two layouts are supported: the repository layout
+(Arsenal/<category>/<skill>/SKILL.md) and the installed Muse layout
+(<custom-skills>/muse-red-<skill>/SKILL.md, router in muse-red/).
 
 Usage: validate-skills.py [ROOT]   (default: the repo this tool lives in)
 
@@ -27,13 +29,14 @@ BAD_REFS = ["field-journal/", "tool-index", "../references/", "precedent-"]
 
 
 def planned_skills(root):
-    """slug -> category, from tree.json."""
-    tree_path = os.path.join(root, "tree.json")
-    if os.path.isfile(tree_path):
-        doc = json.load(open(tree_path, encoding="utf-8"))
-        return {s["slug"]: c["category"]
-                for c in doc.get("arsenal", {}).get("categories", [])
-                for s in c["skills"]}
+    """slug -> category, from tree.json (repo root or installed router)."""
+    for tree_path in (os.path.join(root, "tree.json"),
+                      os.path.join(root, "muse-red", "tree.json")):
+        if os.path.isfile(tree_path):
+            doc = json.load(open(tree_path, encoding="utf-8"))
+            return {s["slug"]: c["category"]
+                    for c in doc.get("arsenal", {}).get("categories", [])
+                    for s in c["skills"]}
     return None
 
 
@@ -43,8 +46,8 @@ def main():
     wing = "Arsenal" if os.path.isdir(os.path.join(root, "Arsenal")) else "Skills"
     planned = planned_skills(root)
     failures, checked = [], 0
+    found = []  # (category or None, base slug, folder name, path, rel path)
     skills_root = os.path.join(root, wing)
-    found = []
     if os.path.isdir(skills_root):
         for cat_slug in sorted(os.listdir(skills_root)):
             cat_dir = os.path.join(skills_root, cat_slug)
@@ -53,17 +56,28 @@ def main():
             for skill_slug in sorted(os.listdir(cat_dir)):
                 p = os.path.join(cat_dir, skill_slug, "SKILL.md")
                 if os.path.isfile(p):
-                    found.append((cat_slug, skill_slug, p))
-    for cat_slug, skill_slug, path in found:
+                    found.append((cat_slug, skill_slug, skill_slug, p,
+                                  f"{wing}/{cat_slug}/{skill_slug}/SKILL.md"))
+    elif os.path.isdir(os.path.join(root, "muse-red")):
+        # Installed Muse layout: specialists sit directly under the
+        # custom-skills directory as muse-red-<slug>/SKILL.md.
+        for folder in sorted(os.listdir(root)):
+            if not folder.startswith("muse-red-"):
+                continue
+            p = os.path.join(root, folder, "SKILL.md")
+            if os.path.isfile(p):
+                slug = folder[len("muse-red-"):]
+                cat = planned.get(slug) if planned else None
+                found.append((cat, slug, folder, p, f"{folder}/SKILL.md"))
+    for cat_slug, skill_slug, folder, path, rel in found:
         checked += 1
         text = open(path, encoding="utf-8").read()
         lines = text.count("\n") + 1
-        rel = f"{wing}/{cat_slug}/{skill_slug}/SKILL.md"
         if planned is not None:
             if skill_slug not in planned:
                 failures.append(f"{rel}: not in tree.json")
                 continue
-            if planned[skill_slug] != cat_slug:
+            if cat_slug is not None and planned[skill_slug] != cat_slug:
                 failures.append(f"{rel}: tree.json category is {planned[skill_slug]}")
         m = re.match(r"^---\n(.*?)\n---", text, re.S)
         if not m:
@@ -71,7 +85,7 @@ def main():
             fm = ""
         else:
             fm = m.group(1)
-        if f"name: {skill_slug}" not in fm:
+        if f"name: {folder}" not in fm:
             failures.append(f"{rel}: frontmatter name != folder name")
         dm = re.search(r"description:\s*(.+)", fm)
         if not dm or len(dm.group(1).strip()) < 80:

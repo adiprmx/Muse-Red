@@ -1,0 +1,70 @@
+# Muse-Red
+
+> Full-spectrum security library in two wings: Arsenal/ (155 specialist agent skills in 36 categories, for authorized security work) and Library/ (124 files / 62 bilingual English-Indonesian teaching pairs, for humans learning from zero to professional depth). Route by intent in general: agent tasks go through the root router to one specialist skill; learning intent goes to the Library. Ideas and creativity are limitless (karna ide dan kreativitas itu tanpa batas), so this map routes intents, not anticipated sentences.
+
+## Activate
+
+- Agent instructions (read first when opening this repo): AGENTS.md
+- Install one-liner (clone + non-interactive install to the default Muse custom-skills location):
+  tmp=$(mktemp -d) && git clone --depth 1 https://github.com/adiprmx/Muse-Red.git "$tmp/muse-red" && "$tmp/muse-red/install.sh" --target "$HOME/workspace/custom-skills"
+- Installed layout: ~/workspace/custom-skills/muse-red/SKILL.md (router) and ~/workspace/custom-skills/muse-red-<skill>/SKILL.md (specialists, at discoverable depth).
+- After installing: read the router, then confirm the authorized target and scope with the user before any active step.
+
+## Map
+
+- Master router: SKILL.md
+- Machine-readable index (both wings): tree.json
+- Human front door: Library/README.md (English), Library/README.id.md (Bahasa Indonesia)
+- Learning routes: LEARNING-PATH.md, LEARNING-PATH.id.md
+- Authorized-use rule: SECURITY.md
+- Names-only registry (no content behind the names): NAMES-ONLY.md
+
+## Arsenal categories (155 skills, 36 categories)
+
+- web: 24
+- api: 4
+- auth: 5
+- active-directory: 4
+- recon: 5
+- network: 3
+- wireless: 11
+- cloud: 5
+- mobile: 2
+- iot: 6
+- infrastructure: 7
+- exploit-dev: 5
+- fuzzing: 4
+- cryptography: 2
+- privilege-escalation: 2
+- post-exploitation: 3
+- database: 1
+- social-engineering: 3
+- supply-chain: 3
+- ai-security: 2
+- ot-ics: 1
+- thick-client: 3
+- reverse-engineering: 15
+- malware: 2
+- security-operations: 5
+- forensics: 3
+- threat: 3
+- code-audit: 2
+- utility: 3
+- blockchain: 3
+- physical: 2
+- automotive: 2
+- telecom: 1
+- grc-privacy: 4
+- game: 1
+- purple-team: 4
+
+## Library
+
+- 124 files, 62 bilingual pairs (every chapter in English and Indonesian).
+- Tree-shaped: trunk (foundations) -> branches (domains) -> twigs (topic clusters) -> leaves (chapters), nesting without a level cap.
+- Start: Library/README.md or Library/README.id.md
+
+## Source
+
+- Repository: https://github.com/adiprmx/Muse-Red
+- License: Muse-Red License (MRL) v1.0 (see LICENSE)
