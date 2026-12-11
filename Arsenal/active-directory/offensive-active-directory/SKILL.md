@@ -1115,5 +1115,18 @@ Contradictions and currency notes resolved during research:
 - "Shadow trust": the term has no Microsoft definition as a trust type. This file defines its two practitioner meanings explicitly (PAM shadow principals; undocumented trusts) rather than treating it as a protocol feature.
 - Timeroasting value: some summaries imply any machine account can be cracked this way. The primary Secura research and follow-on detection work are clear that default random machine passwords are not crackable; the technique's value is against human-set, pre-staged, pre-Windows-2000, and trust-account passwords. This file states that limit wherever the technique appears.
 
+Verified entry points:
+
+- [BloodHound (SpecterOps)](https://github.com/SpecterOps/BloodHound)
+- [SharpHound (BloodHoundAD)](https://github.com/BloodHoundAD/SharpHound)
+- [T1003 OS Credential Dumping (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1003/)
+- [T1550 Use Alternate Authentication Material (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1550/)
+- [T1003.006 OS Credential Dumping: DCSync (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1003/006/)
+- [T1558 Steal or Forge Kerberos Tickets (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1558/)
+- [Windows LAPS overview (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview)
+- [Kerberos authentication overview in Windows Server (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview)
+- [KB5014754: Certificate-based authentication changes on Windows domain controllers (Microsoft)](https://support.microsoft.com/help/5014754)
+- [Certified Pre-Owned: Abusing Active Directory Certificate Services (SpecterOps)](https://specterops.io/assets/resources/Certified_Pre-Owned.pdf)
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

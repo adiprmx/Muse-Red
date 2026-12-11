@@ -631,6 +631,113 @@ fields. PTES's two-layer split plus NIST SP 800-115's audit-trail expectation
 together imply this order; it prevents the most common integrity failure in
 reports, an executive layer that promises more than the technical layer proves.
 
+### Report QA: mechanical consistency checks before human review
+
+Human review catches weak reasoning; it is bad at catching arithmetic. The
+checks below are mechanical, so run them mechanically — against the findings
+register, before the report is rendered — and treat every failure as a
+defect in the deliverable, not a formatting preference.
+
+| Check | Failure it catches |
+|---|---|
+| Finding IDs unique, sequential, never reused after deletion | Cross-references and retest records pointing at the wrong finding |
+| Summary-table severity counts equal register counts | The executive layer promising a different risk picture than the findings prove |
+| Every finding has severity, affected asset, evidence reference, remediation, and status | Findings that cannot be ticketed, retested, or closed |
+| Every Critical/High finding appears in the executive layer | A headline summary that understates the report's own contents |
+| Roadmap items map 1:1 to finding IDs | Remediation advice floating free of the finding that justified it |
+| Retest section covers exactly the findings in scope for retest | Silent scope shrinkage between report versions |
+| Version, date, and classification marking consistent on every page/section | A draft escaping as a final, or a marked report losing its marking |
+| No placeholder text, TODO markers, or unresolved cross-references | Draft artefacts reaching the client |
+
+The register is the input, so keep it machine-readable (CSV/JSON export from
+whatever tracker holds it) and validate that export. This validator is
+complete and dependency-free; it checks the register-level invariants above
+and exits non-zero on any failure, so it can gate a delivery checklist.
+
+```python
+#!/usr/bin/env python3
+"""Validate a findings register (JSON list) before report delivery.
+
+Each finding: {"id", "title", "severity", "asset", "evidence",
+"remediation", "status", "in_executive_summary" (bool)}.
+Usage: validate_register.py register.json [summary_counts.json]
+summary_counts.json, if given: {"Critical": n, "High": n, ...} as printed
+in the report's summary table. Exit 1 if any check fails.
+"""
+import json
+import sys
+from collections import Counter
+
+SEVERITIES = {"Critical", "High", "Medium", "Low", "Informational"}
+REQUIRED = ("id", "title", "severity", "asset", "evidence",
+            "remediation", "status")
+OPEN_STATUSES = {"open", "retest-pending"}
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) not in (2, 3):
+        print(__doc__)
+        return 2
+    with open(argv[1], encoding="utf-8") as fh:
+        findings = json.load(fh)
+    errors: list[str] = []
+
+    ids = [f.get("id", "") for f in findings]
+    for fid, count in Counter(ids).items():
+        if count > 1:
+            errors.append(f"duplicate finding id: {fid} (x{count})")
+
+    for f in findings:
+        label = f.get("id") or "<no id>"
+        for field in REQUIRED:
+            if not str(f.get(field, "")).strip():
+                errors.append(f"{label}: missing/empty field '{field}'")
+        if f.get("severity") not in SEVERITIES:
+            errors.append(f"{label}: unknown severity {f.get('severity')!r}")
+        if f.get("severity") in ("Critical", "High") and \
+                not f.get("in_executive_summary"):
+            errors.append(f"{label}: {f['severity']} finding absent from "
+                          "executive summary")
+        text = " ".join(str(f.get(k, "")) for k in REQUIRED)
+        for marker in ("TODO", "TBD", "XXX", "Lorem"):
+            if marker in text:
+                errors.append(f"{label}: placeholder marker {marker!r} present")
+
+    counts = Counter(f["severity"] for f in findings
+                     if f.get("severity") in SEVERITIES)
+    if len(argv) == 3:
+        with open(argv[2], encoding="utf-8") as fh:
+            printed = json.load(fh)
+        for severity in sorted(SEVERITIES):
+            if printed.get(severity, 0) != counts.get(severity, 0):
+                errors.append(
+                    f"summary count mismatch for {severity}: report prints "
+                    f"{printed.get(severity, 0)}, register holds "
+                    f"{counts.get(severity, 0)}")
+
+    open_count = sum(1 for f in findings
+                     if f.get("status") in OPEN_STATUSES)
+    print(f"findings={len(findings)} open={open_count} "
+          f"counts={dict(sorted(counts.items()))}")
+    if errors:
+        print("FAIL")
+        for error in errors:
+            print(f"  - {error}")
+        return 1
+    print("PASS: register is internally consistent")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
+```
+
+What the validator cannot do matters as much: it proves the report agrees
+with itself, not that a severity is right, evidence is sufficient, or a
+remediation would work. Those remain human judgements, made in the quality
+review phase. Record the validator output (or its failure list and the
+fixes) in document control, so "checked" is an artefact, not an assertion.
+
 ## Tooling
 
 > [!TIP]
@@ -755,6 +862,57 @@ Common report-driven defence failures to warn clients about:
 | Inventing a composite severity score | A made-up number has no standard behind it and will not survive review | Present CVSS, threat signals, and recommended action side by side, unmerged |
 | Losing the policy snapshot in a disclosure | The program's current page may not match the rules you tested under | Save a dated copy of scope and rules at test time |
 
+
+## Worked walkthrough: one finding, from raw note to report-ready
+
+> [!TIP]
+> Structure is a quality gate, not formatting. If a finding cannot
+> fill every field below, the testing is not finished or the claim is
+> too big; shrink the claim or go back and prove the missing field.
+
+Start from the raw tester note: "token file readable by everyone on
+the shared workstation, replayed it from the second profile, worked."
+That note contains a finding but not yet a report. Force it through
+the anatomy with a generator that refuses incomplete input. Save as
+`report_gen.py`:
+
+```python
+#!/usr/bin/env python3
+"""Generate one finding in Evidence -> Finding -> Path form from JSON."""
+import json, sys
+finding = json.loads(sys.argv[1])
+required = ["title","severity","evidence","finding","path","remediation","retest"]
+missing = [k for k in required if not finding.get(k)]
+if missing: raise SystemExit(f"missing fields: {missing}")
+print(f"### {finding['title']} [{finding['severity']}]\n")
+for key in required[2:]:
+    print(f"**{key.capitalize()}:** {finding[key]}\n")
+```
+
+```bash
+python3 report_gen.py '{
+  "title": "Session token readable by all local users",
+  "severity": "High (shared-workstation context)",
+  "evidence": "Test VM, build 4.2.1: token store ACL grants read to all local users; token replayed from a second profile returned the test account session.",
+  "finding": "Session credentials are stored without OS protection, so any local user or process can impersonate the signed-in user.",
+  "path": "Standard user on a shared workstation reads the token file, replays it from another machine, operates the session until expiry; no password or second factor required.",
+  "remediation": "Store tokens in the OS credential manager scoped per user; shorten refresh-token lifetime; bind sessions to a per-install device key.",
+  "retest": "Clean VM, fixed build: second-profile read fails, replay of a pre-fix token is rejected server-side."
+}'
+```
+
+Then apply the editorial pass the generator cannot: severity states
+its context instead of hiding behind a bare label; evidence names
+the build and the exact proof; the path starts from an attacker's
+real position; remediation fixes the root cause and names the
+mechanism; retest replays the original proof rather than checking a
+version number. Finally reconcile: the executive summary may say
+"one high finding affecting shared-workstation deployments" only
+because the technical layer proves exactly that, no wider. Counts,
+severities, and scope statements must match across both layers
+before delivery, and the independent reviewer checks the match, not
+just the prose.
+
 ## Self-check
 
 Before any report or disclosure leaves your hands, confirm every line:
@@ -807,6 +965,29 @@ policy names, and positions are stated as published by their owners.
 | CVE Program (CVE.org) and CNA Rules | CVE IDs are requested from and assigned by CVE Numbering Authorities, not self-assigned by researchers |
 | Dradis, "Penetration Testing Report: What Goes In, How to Write It" (practitioner guide comparing published reports against PTES, NIST SP 800-115, OWASP, and PCI guidance) | Cross-check that the report sections used here match what published engagement reports actually contain |
 | SWGDE published best-practice documents (referenced for evidence-handling overlap) | Corroboration that dated, attributed, integrity-protected evidence underpins defensible findings |
+
+
+Verified entry points for the load-bearing references in the table
+above, so severity and disclosure claims can be traced to their
+publishers:
+
+- FIRST — CVSS v4.0 User Guide. Severity-not-risk position, metric
+  groups, and CVSS-B / -BT / -BE / -BTE nomenclature.
+  https://www.first.org/cvss/user-guide.html
+- FIRST — Exploit Prediction Scoring System (EPSS). Thirty-day
+  exploitation-probability model and daily scores.
+  https://www.first.org/epss/
+- CISA — Known Exploited Vulnerabilities Catalog. Confirmed
+  exploited-in-the-wild listings used as an escalation signal.
+  https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+- RFC 9116 — A File Format to Aid in Security Vulnerability
+  Disclosure. The `security.txt` format and its required fields.
+  https://www.rfc-editor.org/rfc/rfc9116
+- NIST SP 800-115 — Technical Guide to Information Security Testing
+  and Assessment. Assessment reporting expectations.
+  https://csrc.nist.gov/pubs/sp/800/115/final
+- OWASP — Web Security Testing Guide. Finding categories and
+  reporting guidance. https://owasp.org/www-project-web-security-testing-guide/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

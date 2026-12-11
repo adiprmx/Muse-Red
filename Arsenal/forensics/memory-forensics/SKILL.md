@@ -526,6 +526,129 @@ window (capture start to end), not a history: its timestamps describe
 the state at that slice, and events are ordered against disk/log
 evidence, not against the capture time itself.
 
+### Pool scanning, unallocated objects, and cross-view reconciliation
+
+List-walking plugins answer "what does the kernel currently link
+together". Pool scanning answers the harder question: "what objects
+exist or recently existed in kernel pool memory, linked or not".
+Windows kernel objects (`_EPROCESS`, `_FILE_OBJECT`, driver objects,
+network endpoints, registry keys) are allocated from tagged pools;
+scanning plugins search for the pool tag and validate the candidate
+structure, which is how `windows.psscan`, `windows.filescan`,
+`windows.driverscan`, and `windows.netscan` find hidden and exited
+objects. `windows.poolscanner` is the generic form of the same
+mechanism, and `windows.bigpools` lists large pool allocations —
+useful when hunting a driver or implant that allocated a big
+non-paged buffer no process owns.
+
+Reading scan output with discipline:
+
+| Observation | Innocent explanation to eliminate first | What makes it a finding |
+|---|---|---|
+| Process in psscan, absent from pslist | It exited and its `_EPROCESS` has not been reused yet; check exit time and thread count | No exit time, live threads, and open handles/network endpoints: the DKOM signature |
+| File object in filescan with no matching disk file | Deleted-but-open file, or a file on a since-unmounted volume | Path, timestamps, and a dumping result (`windows.dumpfiles`) whose content is executable or configuration for a suspect process |
+| Driver object in driverscan absent from `windows.modules` | Unloaded driver whose object lingers in pool | Load-time evidence plus callback/SSDT references pointing into its address range |
+| Duplicate objects for one PID/address | Pool reuse left a stale copy beside the live one; smear during capture duplicated a page | Field-level comparison (create time, handle table pointer, thread list) showing which copy is internally consistent; report the inconsistency, do not average the two |
+| Scan finds nothing where a list walk finds objects | Wrong symbols/ISF, or the image is a partial/kernel-only dump | This is a tooling failure, not a clean system: stop and fix symbols before reporting absence |
+
+Cross-view reconciliation is the general method, and it extends
+beyond processes. For each object class, obtain at least two views
+built on different mechanisms and explain every delta:
+
+| Object class | View A (walk/list) | View B (scan/alternate) |
+|---|---|---|
+| Processes | windows.pslist / pstree | windows.psscan |
+| Modules/drivers | windows.modules | windows.driverscan, windows.modscan-style scans where the build provides them |
+| Network endpoints | windows.netstat | windows.netscan |
+| Services | Registry service keys in memory | windows.svcscan (service records scanned from memory) |
+| Kernel callbacks | — | windows.callbacks (registered notify routines: process/thread/image-load callbacks pointing outside known drivers are a rootkit/EDR-tampering lead) |
+| Privileges | Token contents per process | windows.privileges (enabled privileges such as SeDebugPrivilege in processes that should not hold them) |
+
+A delta with no innocent explanation is a lead; a delta plus
+corroborating content (dumped code, a network endpoint, a handle) is
+a finding. Record both views' raw outputs in the evidence set —
+"psscan showed a hidden process" is not reproducible evidence without
+the pslist it was compared against.
+
+### Anti-forensics, wiping, and absence analysis
+
+Sophisticated implants and hands-on-keyboard intruders clean up:
+zeroing injected regions after use, unlinking objects, clearing
+event-log buffers in memory, timestomping structures, or running
+entirely from a region that is freed before capture. Memory
+forensics must therefore analyse absence as carefully as presence,
+without over-claiming:
+
+| Absence pattern | Possible causes | Discriminating check |
+|---|---|---|
+| Process with network endpoints but no executable region found | Paged out; region freed after injection; capture smear; wrong symbols | Supply pagefile, re-run malfind/VAD walk for the PID, check endpoint create times against process create time |
+| No LSASS-access artefacts on a host with confirmed credential theft | Credential Guard/RunAsPPL blocked it; theft used another route (DCSync, ticket theft, keylogging); artefacts aged out | Check the protective configuration itself and report it; absence plus a control that explains it is a positive finding about the control |
+| Registry hive in memory missing keys present on disk (or the reverse) | Unflushed writes, deleted keys, hive was loaded after the disk state was written | Compare last-write times; memory ahead of disk is expected, memory behind disk needs an explanation |
+| Strings/YARA find nothing in a suspect process dump | Packed/encrypted payload, payload already wiped, dump truncated by paging | Check dump completeness (VAD coverage vs dumped bytes) before concluding; entropy-scan the regions that are present |
+| Kernel structures internally inconsistent (lists loop, pointers into freed pool) | Smear on a busy system; rootkit DKOM; wrong ISF | Reproduce with a second tool/lens (e.g. MemProcFS) and check whether inconsistencies cluster on one object class (tampering) or scatter randomly (smear) |
+
+Rules for absence claims in reports:
+
+1. Never write "no evidence of X" without naming the artefact class
+   searched, the plugin/method, and the capture's known holes
+   (pagefile missing, kernel-only dump, smear window).
+2. Distinguish "searched and absent", "not searchable in this
+   image", and "searched with a method this implant class is known
+   to defeat". Only the first supports a negative conclusion.
+3. Treat a too-clean image as data: a long-uptime server whose
+   memory shows no exited processes, no stale pool objects, and no
+   unflushed registry state has been cleaned, rebooted, or captured
+   wrong — each explanation is reportable.
+
+### Baseline diffing and application/container memory
+
+Single-image analysis finds anomalies against the analyst's mental
+model. Baseline diffing replaces the mental model with a measured
+one: capture a known-good image of the same build/role (golden VM,
+sibling server, pre-incident snapshot) and diff the artefact sets.
+
+| Diff target | Method | Signal |
+|---|---|---|
+| Process/service/driver sets | Same plugin set on both images, set difference on (name, path, parent, signer where available) | Anything present only on the suspect host is a triage queue, ordered by the injection/rootkit signatures above |
+| Loaded modules per system process | windows.dlllist per PID, both images | A DLL in `lsass.exe`/`svchost.exe` on one host only outranks almost any other lead |
+| Kernel callbacks and SSDT/IDT state | windows.callbacks and equivalents, both images | Callback targets outside the baseline driver set |
+| Network listening endpoints | netscan both images | New listeners with owning-process attribution |
+| Registry autostart surface | In-memory hives, both images | Persistence that exists in memory before it is flushed to disk |
+
+Baseline caveats, stated in the report: build/patch drift between
+images manufactures false deltas, so record exact builds; a baseline
+captured after compromise poisons every diff; and diffing finds
+*difference*, not malice — each delta still needs the corroboration
+chain before it is a finding.
+
+Application and container memory, where the OS-level view is not the
+whole story:
+
+- **Browsers and Electron apps** hold decrypted content, session
+  tokens, and downloaded payloads in process heaps long after files
+  are deleted. Per-process dumps plus strings/YARA, attributed to the
+  tab/profile only where structures support it; do not attribute a
+  heap string to a user action without a structure that ties them.
+- **Containers** share the host kernel: a host memory image contains
+  container processes as ordinary processes, distinguishable by
+  namespace/cgroup context rather than by a separate image. Capture
+  the host, then attribute processes to containers from the runtime's
+  records correlated by PID and create time; a container that was
+  deleted before capture may survive only as exited-process pool
+  objects and pagefile content — say so explicitly.
+- **Databases and in-memory caches** (Redis-class, JVM heaps) keep
+  the data itself in RAM: the memory image may be the only copy of
+  records that were never written to disk. This raises the image's
+  sensitivity classification and the authorisation question (data
+  content vs system artefacts) before analysis, not after.
+- **JVM/.NET runtimes** legitimately hold large RWX or executable
+  regions (JIT) and reflective-loading artefacts. Name the runtime
+  and its expected regions in the baseline before calling a region
+  injected; the malfind conjunction (private + executable + unbacked
+  + PE/shellcode content) still applies, but JIT code fails the
+  content leg of it.
+
+
 ## Tooling
 
 Acquisition tooling (documented behaviour summarised under Techniques;
@@ -665,6 +788,95 @@ its whole retained life.
 | Reporting an address/PID as if it were a durable identifier | Both are per-boot, per-capture values | Quote them as observed in the named image only. |
 | Promising cold-boot or DMA recovery on modern hardware | Memory scrambling, soldered RAM, IOMMU and DMA protection have largely closed both paths | Describe them as specialist/historical options with their mitigations, never as the plan. |
 
+## Worked walkthrough
+
+Scenario: a tester-owned Windows lab VM is snapshotted
+while a benign marker process (`lab-marker.exe`, a signed
+in-house test binary that sleeps and holds one TCP
+connection to a lab server) is running. The task: prove
+from the memory image alone that the marker ran, what
+started it, and where it connected.
+
+**Step 1 — capture record and hash.** The hypervisor
+snapshot files are copied to evidence storage and hashed
+before analysis; the hash proves integrity since capture,
+not atomicity.
+
+```bash
+sha256sum lab-vm-memory.vmem | tee capture-record.txt
+ls -l lab-vm-memory.vmem >> capture-record.txt
+vol --help | head -5        # record framework version in notes
+```
+
+**Step 2 — identify the image, then build the model.**
+Plugin names are verified against the installed build
+(`vol --help`); in current Volatility 3 releases the
+injection scanner sits under `windows.malware.malfind`.
+
+```bash
+vol -f lab-vm-memory.vmem windows.info
+vol -f lab-vm-memory.vmem windows.pslist  > pslist.txt
+vol -f lab-vm-memory.vmem windows.psscan  > psscan.txt
+vol -f lab-vm-memory.vmem windows.pstree  > pstree.txt
+vol -f lab-vm-memory.vmem windows.cmdline > cmdline.txt
+grep -i lab-marker pslist.txt psscan.txt pstree.txt cmdline.txt
+```
+
+Expected: the marker appears in both list and scan views
+with the same PID, its parent is the lab launcher, and the
+command line matches the test plan. A process in scan but
+not list would be resolved as exited, smear, or unlinked —
+in that order — before any rootkit language is used.
+
+**Step 3 — network binding.** The connection-to-process
+pair is the finding, exported together:
+
+```bash
+vol -f lab-vm-memory.vmem windows.netstat > netstat.txt
+vol -f lab-vm-memory.vmem windows.netscan > netscan.txt
+grep -i lab-marker netstat.txt netscan.txt
+```
+
+**Step 4 — injection cross-check.** The marker is benign,
+so the expected result is a clean scan; the step exists to
+prove the negative was actually checked:
+
+```bash
+vol -f lab-vm-memory.vmem windows.malware.malfind > malfind.txt
+grep -ci lab-marker malfind.txt || echo "no malfind hit for marker (expected)"
+```
+
+**Step 5 — reconcile programmatically.** List-versus-scan
+PID sets are compared by script so the delta is a number
+in the notes, not an impression:
+
+```python
+#!/usr/bin/env python3
+"""Compare PID sets from pslist/psscan text output (lab images)."""
+import re, sys
+
+def pids(path: str) -> set[int]:
+    found = set()
+    for line in open(path, encoding="utf-8", errors="replace"):
+        m = re.search(r"\b(\d{2,6})\b", line)
+        if m and ("lab-marker" in line or ".exe" in line.lower()):
+            found.add(int(m.group(1)))
+    return found
+
+listed, scanned = pids(sys.argv[1]), pids(sys.argv[2])
+print("listed:", sorted(listed))
+print("scan-only (resolve: exited / smear / unlinked):",
+      sorted(scanned - listed))
+```
+
+**Step 6 — report.** Evidence: image hash, plugin names
+and framework version, the `_EPROCESS` row, endpoint row.
+Finding: marker process ran under the lab launcher and
+held the expected lab connection at capture time. Path:
+list/scan reconciliation, parent and command-line check,
+netstat/netscan agreement, malfind negative — with capture
+method and smear limits stated.
+
 ## Self-check
 
 - [ ] Authorisation gate recorded before capture: target, permitted actions, credential-extraction scope, exclusions, permission evidence.
@@ -710,6 +922,33 @@ Framework and tool documentation (behaviour cited from the projects):
 - Community ISF collection: volatility3-symbols project (GitHub) — pre-built Linux symbol tables, used with independent banner verification.
 - SANS DFIR FOR508 memory-forensics material and GCFA study literature — pslist-versus-psscan reconciliation, DKOM, LSASS artefact classes, and the exited-process caveat on scan-only processes, as reflected in SANS course posters and practitioner write-ups.
 - Michael Hale Ligh, Andrew Case, Jamie Levy, AAron Walters, *The Art of Memory Forensics*, Wiley, 2014 — the foundational text for _EPROCESS/VAD/pool-tag analysis and injection/hollowing detection underlying the Volatility plugin model.
+
+
+Verified primary links for the sources above:
+
+- Kent, K., Chevalier, S., Grance, T., and Dang, H.,
+  *Guide to Integrating Forensic Techniques into Incident
+  Response*, NIST SP 800-86, 2006.
+  https://doi.org/10.6028/NIST.SP.800-86
+- Brezinski, D., and Killalea, T., "Guidelines for Evidence
+  Collection and Archiving", RFC 3227, IETF BCP 55, 2002 —
+  order of volatility. https://www.rfc-editor.org/info/rfc3227
+- Volatility Foundation, *Volatility 3 documentation* —
+  plugin reference, ISF symbol tables, windows.malware.*
+  grouping. https://volatility3.readthedocs.io/
+- Volatility Foundation, *dwarf2json* repository —
+  DWARF-to-ISF conversion for Linux/macOS.
+  https://github.com/volatilityfoundation/dwarf2json
+- Velocidex, *WinPmem* repository — Windows acquisition,
+  raw and AFF4 output. https://github.com/Velocidex/WinPmem
+- Microsoft, *AVML* repository — Linux acquisition without
+  on-target module builds. https://github.com/microsoft/avml
+- 504ensicsLabs, *LiME* repository — loadable-kernel-module
+  acquisition for Linux/Android.
+  https://github.com/504ensicsLabs/LiME
+- Halderman, J. A., et al., "Lest We Remember: Cold-Boot
+  Attacks on Encryption Keys", USENIX Security, 2008.
+  https://www.usenix.org/conference/usenix-security-08
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

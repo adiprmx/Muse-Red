@@ -640,6 +640,131 @@ Reading proof results honestly:
 - A rejected promise (`TypeError: Failed to fetch` in Chromium-family browsers) means the browser withheld the response — for CORS reasons, a preflight failure, or a network failure. Distinguish them in the browser's developer console, which names CORS blocks explicitly, before writing any conclusion.
 - An opaque response (`response.type === 'opaque'` under `no-cors` mode) is not a read and proves nothing about readability; `no-cors` proofs are a common self-deception and are not accepted as evidence under this skill.
 
+## Deep dive: Private Network Access preflights
+
+The internal-services section above has a second gate in Chromium-family
+browsers: Private Network Access (PNA). Where CORS decides whether a
+cross-origin response may be *read*, PNA additionally restricts requests
+from a less-private address space to a more-private one — public page to
+RFC1918 host, or public/private page to loopback. The browser sends a
+preflight carrying `Access-Control-Request-Private-Network: true` ahead of
+such a request, and the target must answer with
+`Access-Control-Allow-Private-Network: true` alongside the usual CORS
+grant, or the request is not delivered at all. Enforcement has rolled out
+in phases and differs by browser and version, which is exactly why the
+browser name and version belong in the evidence: a proof that fails only
+because PNA intervened is a different result from one that fails on the
+origin check, and a service that opts in with the PNA header has made a
+deliberate, reviewable decision to be reachable from less-private origins.
+
+Tester procedure, against an in-scope internal or lab service only:
+
+```bash
+# 1. Does the service opt in to private-network access from a foreign origin?
+curl -s -i -X OPTIONS "http://192.168.1.50:8080/status" \
+  -H "Origin: https://attacker.example" \
+  -H "Access-Control-Request-Method: GET" \
+  -H "Access-Control-Request-Private-Network: true" \
+  | grep -i "access-control"
+
+# 2. Control: the same preflight without the PNA request header.
+#    A grant in (1) but not (2) — or vice versa — shows the PNA path is
+#    handled by different code than the ordinary CORS path.
+curl -s -i -X OPTIONS "http://192.168.1.50:8080/status" \
+  -H "Origin: https://attacker.example" \
+  -H "Access-Control-Request-Method: GET" \
+  | grep -i "access-control"
+
+# 3. Trusted-origin control: is the PNA opt-in scoped to a real allowlist,
+#    or granted to whoever asks?
+curl -s -i -X OPTIONS "http://192.168.1.50:8080/status" \
+  -H "Origin: https://app.example.com" \
+  -H "Access-Control-Request-Method: GET" \
+  -H "Access-Control-Request-Private-Network: true" \
+  | grep -i "access-control"
+```
+
+Reading the results:
+
+| Observation | Meaning |
+|---|---|
+| `Allow-Private-Network: true` + reflected foreign origin | The service has opted in to public-origin reachability; combine with the credential analysis before rating |
+| PNA grant present, origin grant absent | Request may be delivered but response unreadable cross-origin; still relevant to CSRF-style impact on the internal service |
+| No PNA grant | Chromium-family browsers block delivery from less-private origins; other browsers and non-browser clients are unaffected — do not report this as "protected" without the browser qualifier |
+| PNA grant only for the trusted origin | The intended shape; verify the trusted origin itself is not attacker-controllable (subdomain takeover, shared hosting) |
+
+Two cautions. First, `curl` proves what the service *says*; only a browser
+on a machine in the relevant network position proves what is delivered and
+readable, as with every proof in this skill. Second, never probe real
+third-party private addresses from a victim-position browser outside the
+authorised scope — the internal target list comes from the scope record or
+the lab, not from scanning the test network.
+
+## Deep dive: Exposed headers and wildcard lists under credentials
+
+Passing the origin check does not make every response header readable.
+Script on a cross-origin page sees only the CORS-safelisted response
+headers — `Cache-Control`, `Content-Language`, `Content-Length`,
+`Content-Type`, `Expires`, `Last-Modified`, `Pragma` — plus whatever the
+actual response names in `Access-Control-Expose-Headers`. `Set-Cookie` is
+never readable. This cuts both ways for the tester:
+
+- **Impact measurement.** If a credentialed read succeeds but the sensitive
+  values live in headers (tokens, internal IDs, pagination or rate-limit
+  state that reveals account standing), check whether those headers are
+  exposed; an over-broad expose list is part of the finding's impact, and a
+  narrow one bounds it honestly.
+- **False negatives.** A proof that reads the body but not the header it
+  went looking for has not failed — it has hit the exposure filter. Check
+  the raw response in the network panel before concluding anything.
+
+The wildcard behaves differently across the credential boundary, and this
+is where configurations copied from tutorials break or over-grant. For
+requests *without* credentials, `*` in `Access-Control-Allow-Methods`,
+`Access-Control-Allow-Headers`, and `Access-Control-Expose-Headers` acts
+as a wildcard. For credentialed requests (`credentials: 'include'`), the
+Fetch standard treats `*` in those lists as a literal name — a method,
+header, or exposed header literally called `*` — so it grants nothing.
+Consequences worth probing explicitly:
+
+| Configuration seen | Credentialed reality | Tester move |
+|---|---|---|
+| Reflected origin + credentials + `Allow-Headers: *` | Preflight fails for non-safelisted headers such as `Authorization` | Record as a broken-but-not-exploitable configuration; do not claim the header path works |
+| Reflected origin + credentials + enumerated `Allow-Headers` echoing the request | Any header the attacker names is permitted | Name a sensitive header in the preflight probe and record the echo |
+| `Expose-Headers: *` with credentials | Nothing extra exposed | Bound the impact statement to body + safelisted headers |
+| `Expose-Headers` enumerating sensitive headers | Those headers are readable by the granted origin | Include a header-read in the browser proof, not only a body-read |
+
+Probe the preflight echo directly, then confirm in the browser:
+
+```bash
+# Does the preflight enumerate, echo, or wildcard the requested headers?
+curl -s -i -X OPTIONS "https://api.example.com/v1/account" \
+  -H "Origin: https://attacker.example" \
+  -H "Access-Control-Request-Method: PUT" \
+  -H "Access-Control-Request-Headers: authorization, x-probe-header" \
+  | grep -i "access-control"
+```
+
+```html
+<!-- Header-read proof: run from the tester origin, test account session.
+     Lists exactly which response headers script can see. -->
+<script>
+  fetch('https://api.example.com/v1/account', { credentials: 'include' })
+    .then(r => {
+      const visible = [...r.headers.keys()].sort();
+      document.body.textContent =
+        'status ' + r.status + '\nheaders visible to script:\n' +
+        visible.join('\n');
+    })
+    .catch(e => { document.body.textContent = 'blocked: ' + e; });
+</script>
+```
+
+Compare the script-visible list against the raw response headers in the
+network panel. The difference is the exposure filter doing its job; any
+sensitive header present in *both* lists, readable from a foreign origin
+with credentials, belongs in the finding with the header name quoted.
+
 ## Tooling
 
 > [!TIP]
@@ -729,6 +854,71 @@ For developers and for validating fixes:
 - Assuming a framework default is safe without probing it; defaults differ across versions and across development/production modes, and development-mode origin reflection ships to production regularly.
 - Retesting a fix with only the originally reported origin value, while the flawed matcher still accepts five other attack shapes.
 - Probing internal or localhost services from the tester's own external machine and reporting the inevitable non-result as "not vulnerable" — the test is only meaningful from a browser inside the network.
+
+
+## Worked walkthrough: reflection vs allowlist in a tester-owned lab
+
+> [!NOTE]
+> The lab below is the whole proof discipline in miniature: a benign
+> marker response, a foreign test origin, and header evidence. In a
+> real engagement the same matrix runs against the scoped target with
+> test accounts, and the browser read is demonstrated from a
+> tester-controlled origin before anything is called exploitable.
+
+Save as `cors_lab.py` and run it on the test machine. `/vuln`
+reflects any `Origin` with credentials allowed; `/fixed` answers
+only the exact allow-listed origin. Both send `Vary: Origin`.
+
+```python
+#!/usr/bin/env python3
+"""Tester-owned CORS lab: allowlist vs reflection, header evidence only."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
+ALLOWED = {"https://app.lab.example"}
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        origin = self.headers.get("Origin", "")
+        body = b'{"account":"lab-test-user","marker":"MUSE-RED-LAB"}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Vary", "Origin")
+        if self.path == "/vuln" and origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+        elif self.path == "/fixed" and origin in ALLOWED:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+        self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a): pass
+if __name__ == "__main__":
+    HTTPServer(("127.0.0.1", 18081), H).serve_forever()
+```
+
+```bash
+python3 cors_lab.py &
+# Foreign origin against the reflecting endpoint: reflection + credentials
+curl -si -H "Origin: https://attacker.lab.example" \
+  http://127.0.0.1:18081/vuln | grep -iE "^HTTP|access-control|vary"
+# Same origin against the fixed endpoint: no CORS grant at all
+curl -si -H "Origin: https://attacker.lab.example" \
+  http://127.0.0.1:18081/fixed | grep -iE "^HTTP|access-control|vary"
+# Legitimate origin against the fixed endpoint: exact grant, credentials on
+curl -si -H "Origin: https://app.lab.example" \
+  http://127.0.0.1:18081/fixed | grep -iE "^HTTP|access-control|vary"
+kill %1
+```
+
+Expected results, verified against this exact code: the first
+response carries `Access-Control-Allow-Origin:
+https://attacker.lab.example` with `Access-Control-Allow-Credentials:
+true` (the critical pattern); the second carries no
+`Access-Control-Allow-Origin` header (the browser will block the
+read); the third grants only `https://app.lab.example`. Then run the
+full origin matrix from the Techniques section against the real
+target — `null`, suffix, prefix, substring, unescaped-dot, scheme,
+and port variants — because a matcher can pass this walkthrough's
+three rows and still fail five others. Record every row's headers;
+the matrix, not a single reflected header, is the evidence.
 
 ## Self-check
 

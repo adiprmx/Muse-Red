@@ -1750,5 +1750,26 @@ Before calling a campaign or a finding done, confirm each item:
 - [ ] Disclosure followed the terms in the authorization record.
 - [ ] Nothing outside the recorded scope was fuzzed or pursued.
 
+
+## Sources & references
+
+Primary tool and project documentation for the engines, sanitizers, and
+continuous-fuzzing systems named in this skill; consult the current version
+of each, as flags and harness contracts change between releases.
+
+Verified entry points for the primary sources named above
+(added so every load-bearing claim can be traced to its publisher):
+
+- LLVM — libFuzzer: a library for coverage-guided fuzz testing. Harness contract, flags, corpus, and dictionary handling. https://llvm.org/docs/LibFuzzer.html
+- AFLplusplus — American Fuzzy Lop plus plus. Coverage-guided engine, modes, and instrumentation options. https://github.com/AFLplusplus/AFLplusplus
+- Google — OSS-Fuzz documentation. Continuous fuzzing integration and sanitizer builds. https://google.github.io/oss-fuzz/
+- Google — ClusterFuzzLite documentation. CI-shaped fuzzing for pull requests and batches. https://google.github.io/clusterfuzzlite/
+- Google — ClusterFuzz: libFuzzer and AFL. Job setup, corpus pruning, and dictionary use at scale. https://google.github.io/clusterfuzz/setting-up-fuzzing/libfuzzer-and-afl/
+- LLVM — AddressSanitizer documentation. Memory-error detection and report format. https://clang.llvm.org/docs/AddressSanitizer.html
+- LLVM — UndefinedBehaviorSanitizer documentation. UB checks and recover/no-recover modes. https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html
+- Google — Honggfuzz. Feedback-driven fuzzer and hardware-feedback modes. https://github.com/google/honggfuzz
+- Rust Fuzz Book — cargo-fuzz. libFuzzer-backed Rust harness workflow. https://rust-fuzz.github.io/book/cargo-fuzz.html
+- Go — Fuzzing (go.dev documentation). Native go test fuzzing, seed corpus, and minimization. https://go.dev/doc/security/fuzz/
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

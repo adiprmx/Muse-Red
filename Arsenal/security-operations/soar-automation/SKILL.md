@@ -1016,6 +1016,82 @@ privilege by design.
   the playbook wrote; the evidence is the run record and the target systems'
   own logs.
 
+## Worked walkthrough
+
+End-to-end lab example: run a synthetic alert through an enrichment
+and human-gate playbook simulation. Nothing connects to a real SOC
+tool, no account is disabled, and the only action taken is printing
+the decision the playbook would request.
+
+> [!CAUTION]
+> Simulation only. Documentation-range addresses and lab IDs are
+> used throughout; a real playbook earns action authority from
+> incident-response governance, never from a template gallery.
+
+### Step 1 — Record the playbook contract
+
+| Field | Lab value |
+|---|---|
+| Trigger | Synthetic high-severity alert `LAB-1` |
+| Enrichment | Asset criticality and user risk from lab tables |
+| Action tier | Human approval required before any containment |
+| Blast radius | Zero: print-only simulation |
+| Rollback | Not applicable; no state changed |
+
+### Step 2 — Simulate enrichment and the gate
+
+Save as `playbook_lab.py`:
+
+```python
+#!/usr/bin/env python3
+"""Print-only SOAR playbook simulation with a human approval gate."""
+ALERT = {"id": "LAB-1", "src": "203.0.113.10", "user": "lab-user",
+         "severity": "high"}
+ASSETS = {"203.0.113.10": "lab-workstation (documentation range)"}
+USER_RISK = {"lab-user": "elevated (synthetic)"}
+
+def run(alert):
+    print(f"alert {alert['id']}: severity={alert['severity']}")
+    print("enrichment asset:", ASSETS.get(alert["src"], "unknown"))
+    print("enrichment user risk:", USER_RISK.get(alert["user"], "unknown"))
+    if alert["severity"] == "high":
+        print("decision: human-approval gate before containment")
+        print("proposed action (not executed): isolate lab-workstation")
+    else:
+        print("decision: auto-enrich and queue for analyst review")
+    print("state changed: none (simulation)")
+
+if __name__ == "__main__":
+    run(ALERT)
+```
+
+```bash
+python3 -m py_compile playbook_lab.py
+python3 playbook_lab.py
+```
+
+Expected output:
+
+```text
+alert LAB-1: severity=high
+enrichment asset: lab-workstation (documentation range)
+enrichment user risk: elevated (synthetic)
+decision: human-approval gate before containment
+proposed action (not executed): isolate lab-workstation
+state changed: none (simulation)
+```
+
+### Step 3 — Findings and closure
+
+| Evidence | Finding | Path |
+|---|---|---|
+| Enrichment completed before any decision was printed | Analysts receive context, not a bare alert | Keep enrichment structured; mark unavailable data as unavailable |
+| High severity stopped at a human gate | Automation proposed, a human would dispose | Action tiers recorded in the automation register with owner and review date |
+
+Log the simulation run with playbook version, and promote to real
+tooling only through the register: owner, action tier, guardrails,
+rollback and review date recorded before the first live action.
+
 ## Self-check
 
 - [ ] Every playbook in scope has a named owner, an action tier, and a
@@ -1092,5 +1168,29 @@ privilege by design.
   responding to.
   https://attack.mitre.org/
 
+
+### Source-to-decision map
+
+Strengthening note: SP 800-61 Rev. 3 (final, 3 April 2025) supersedes
+Rev. 2 and reframes incident response as a CSF 2.0 community profile —
+preparation lives in Govern, Identify and Protect; response itself is
+Detect, Respond and Recover, with Improvement feeding all Functions.
+Playbooks written against the Rev. 2 four-phase lifecycle should be
+re-mapped, not merely re-cited.
+
+| Decision in this skill | Governing source | URL |
+|---|---|---|
+| Which lifecycle a playbook claims to implement | NIST SP 800-61 Rev. 3 announcement and supersession of Rev. 2 | https://CSRC.NIST.gov/News/2025/nist-revises-sp-800-61 |
+| Where automation sits in risk governance | NIST CSF 2.0, six Functions including Govern | https://www.nist.gov/cyberframework/faqs |
+| What behaviour a playbook is responding to | MITRE ATT&CK technique pages, e.g. Phishing T1566 | https://attack.mitre.org/versions/v8/techniques/T1566/ |
+| Whether a vulnerability-driven playbook fires | CISA Known Exploited Vulnerabilities Catalog | https://www.cisa.gov/known-exploited-vulnerabilities-catalog |
+| How staff reporting feeds automation intake | CISA, *Teach Employees to Avoid Phishing* | https://www.cisa.gov/secure-our-world/teach-employees-avoid-phishing |
+
+> [!WARNING]
+> A vendor playbook gallery proves a workflow can be built. It does
+> not prove the workflow should act without a human gate in your
+> environment. Authority for action tiers comes from your incident
+> response governance (SP 800-61 Rev. 3 / CSF 2.0 Govern), never from
+> a marketplace template.
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

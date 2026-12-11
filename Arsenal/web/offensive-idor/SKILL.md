@@ -872,6 +872,149 @@ The fix is complete only when the per-object check is present on
 every operation and representation, the existence oracle is closed,
 and the full testing matrices above pass on retest.
 
+## Worked walkthrough
+
+Local lab with two tester-owned accounts and one object each. The server
+below is complete and runnable with the Python standard library only; it
+ships in a deliberately vulnerable mode and a fixed mode so the same
+requests prove the flaw and then prove the repair.
+
+> [!CAUTION]
+> Run this only on your own machine or an authorised test environment
+> with test accounts. The request pattern is the finding; never replay
+> it against objects belonging to real users.
+
+### Step 1 - Start the lab server
+
+```python
+#!/usr/bin/env python3
+"""IDOR lab: MODE=vuln skips the ownership check, MODE=fixed enforces it."""
+import json
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+MODE = os.environ.get("MODE", "vuln")
+# Two tester-owned users, one invoice each. Tokens are lab constants.
+USERS = {"token-alice": "alice", "token-bob": "bob"}
+INVOICES = {1001: {"owner": "alice", "total": 42, "marker": "ALICE-LAB"},
+            1002: {"owner": "bob", "total": 77, "marker": "BOB-LAB"}}
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        user = USERS.get(self.headers.get("Authorization", "").removeprefix("Bearer "))
+        if user is None:
+            return self.reply(401, {"error": "unauthenticated"})
+        if not self.path.startswith("/invoices/"):
+            return self.reply(404, {"error": "not found"})
+        try:
+            invoice_id = int(self.path.rsplit("/", 1)[1])
+        except ValueError:
+            return self.reply(400, {"error": "bad id"})
+        invoice = INVOICES.get(invoice_id)
+        if invoice is None:
+            return self.reply(404, {"error": "not found"})
+        # The whole vulnerability is the absence of this check in vuln mode.
+        if MODE == "fixed" and invoice["owner"] != user:
+            return self.reply(404, {"error": "not found"})
+        return self.reply(200, {"id": invoice_id, **invoice})
+
+    def reply(self, status, body):
+        payload = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *args):
+        pass
+
+if __name__ == "__main__":
+    print(f"IDOR lab on http://127.0.0.1:8791 mode={MODE}")
+    HTTPServer(("127.0.0.1", 8791), Handler).serve_forever()
+```
+
+```bash
+MODE=vuln python3 idor_lab.py &
+```
+
+### Step 2 - Baseline, then the swap
+
+```bash
+# Baseline: Alice reads her own invoice. Expect 200 and ALICE-LAB.
+curl -s -H "Authorization: Bearer token-alice" http://127.0.0.1:8791/invoices/1001
+# The test: Alice requests Bob's invoice id. In vuln mode expect 200 and
+# BOB-LAB, which is the IDOR. Record status and body verbatim.
+curl -s -w "\n%{http_code}\n" -H "Authorization: Bearer token-alice" \
+  http://127.0.0.1:8791/invoices/1002
+# Controls: unauthenticated, and a non-existent id.
+curl -s -w "\n%{http_code}\n" http://127.0.0.1:8791/invoices/1002
+curl -s -w "\n%{http_code}\n" -H "Authorization: Bearer token-alice" \
+  http://127.0.0.1:8791/invoices/9999
+```
+
+### Step 3 - Prove the fix with the identical requests
+
+```bash
+kill %1
+MODE=fixed python3 idor_lab.py &
+curl -s -H "Authorization: Bearer token-alice" http://127.0.0.1:8791/invoices/1001
+curl -s -w "\n%{http_code}\n" -H "Authorization: Bearer token-alice" \
+  http://127.0.0.1:8791/invoices/1002
+kill %1
+```
+
+Fixed mode returns Alice's invoice normally and 404 for Bob's — the same
+response as a non-existent id, so existence is not leaked. That pair of
+transcripts is the complete finding and retest evidence.
+
+### Step 4 - Generalise to the matrix
+
+For a real application, repeat the swap for every object type and verb:
+read, update, delete, export, share. Add a second tenant and a
+lower-privileged role, swap identifiers in path, query, body, and
+headers independently, and record the matrix cell by cell. One green
+cell proves nothing about its neighbours.
+
+| Request | Vuln mode | Fixed mode | Meaning |
+|---|---|---|---|
+| Alice -> invoice 1001 (own) | 200 ALICE-LAB | 200 ALICE-LAB | Baseline works |
+| Alice -> invoice 1002 (Bob's) | 200 BOB-LAB | 404 | The IDOR, then its repair |
+| No token -> invoice 1002 | 401 | 401 | Authentication still enforced |
+| Alice -> invoice 9999 | 404 | 404 | No existence oracle in fixed mode |
+
+
+## Sources & references
+
+- OWASP Cheat Sheet Series, "Insecure Direct Object Reference
+  Prevention":
+  https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
+  — three ingredients, scoped-query fixes, identifier complexity as
+  defence in depth only.
+- OWASP API Security Top 10, "API1:2023 Broken Object Level
+  Authorization":
+  https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/
+  — BOLA framing, exploitability, and API prevention.
+- OWASP API Security Top 10, "API3:2023 Broken Object Property Level
+  Authorization":
+  https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/
+  — property-level sibling: excessive exposure and mass assignment.
+- OWASP Web Security Testing Guide, "Testing for Insecure Direct Object
+  References" (WSTG-ATHZ-04):
+  https://wstg.owasp.org/latest/09-Authorization/04-Insecure_Direct_Object_References/
+  — test objectives and multi-user method.
+- OWASP Cheat Sheet Series, "GraphQL":
+  https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html
+  — node and edge authorization, IDOR through global object IDs.
+- OWASP Cheat Sheet Series, "Multi-Tenant Application Security":
+  https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html
+  — tenant context, composite scoping, 404-versus-403 choices.
+- OWASP Cheat Sheet Series, "Authorization Regression Testing":
+  https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Regression_Testing_Cheat_Sheet.html
+  — multi-user replay matrices for CI.
+- MITRE CWE-639 Authorization Bypass Through User-Controlled Key — the
+  weakness classification for IDOR and BOLA in reports.
+
 ## Self-check
 
 - [ ] Target, scope, permission, test identities, test objects, data

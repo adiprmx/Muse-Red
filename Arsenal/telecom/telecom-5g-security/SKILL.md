@@ -1227,6 +1227,96 @@ Private-network defence notes:
 | Forgetting the orchestration layer | Whoever can redeploy NFs owns the core, whatever the SBI controls say | Include MANO / Kubernetes access in every core review |
 | Leaving lab interconnects or test trust in place after testing | Test GTs, realms and certificates become production attack surface | Close-out purge verified and evidenced |
 
+## Worked walkthrough
+
+One complete lab assessment loop: state the deployment model, check
+each TS 33.501 property against its activating configuration, and
+classify the gaps. The configuration under test is synthetic and
+tester-owned, so the loop runs anywhere with Python 3; in a real
+lab or private-network engagement the same checks read the actual
+core configuration (Open5GS, free5GC, or vendor), the USIM profile
+provisioning, and a test-UE registration capture -- and never a
+live carrier network.
+
+**Step 1 -- deployment model first.** The synthetic core claims
+standalone (SA), so SUCI concealment, SBA authorisation, and SEPP
+roaming protection are all *available*. The walkthrough's question
+is whether they are *active*. That distinction -- supported versus
+switched on -- is where most 5G findings live.
+
+**Step 2 -- property-activation audit.** Save as `telecom_lab.py`
+and run `python3 telecom_lab.py`:
+
+```python
+#!/usr/bin/env python3
+"""Audit a synthetic lab 5G core config for TS 33.501 activation."""
+config = {
+  "deployment": "SA", "core": "lab-core 0.0-test",
+  "suci_protection_scheme": 0,          # 0 = null, 1/2 = ECIES profiles
+  "sba_tls": False, "nrf_oauth_required": False,
+  "sepp_present": True, "n32_mode": "tls-only",
+  "legacy_interworking": ["diameter-s6a"],
+}
+checks = [
+ ("SUCI concealment active (non-null scheme)",
+  config["suci_protection_scheme"] in (1, 2)),
+ ("SBA mutual TLS enabled", config["sba_tls"]),
+ ("NRF OAuth token required by producers",
+  config["nrf_oauth_required"]),
+ ("SEPP on roaming border", config["sepp_present"]),
+ ("N32 PRINS (not TLS-only)", config["n32_mode"] == "prins"),
+ ("No legacy interworking bypass",
+  not config["legacy_interworking"]),
+]
+for name, ok in checks:
+    print(("PASS " if ok else "FAIL ") + name)
+fails = [n for n, ok in checks if not ok]
+print(f"\n{len(fails)} gap(s) in {config['core']} "
+      f"({config['deployment']}): supported-but-off properties "
+      "are findings, not 5G failures.")
+```
+
+Expected output:
+
+```text
+FAIL SUCI concealment active (non-null scheme)
+FAIL SBA mutual TLS enabled
+FAIL NRF OAuth token required by producers
+PASS SEPP on roaming border
+FAIL N32 PRINS (not TLS-only)
+FAIL No legacy interworking bypass
+
+5 gap(s) in lab-core 0.0-test (SA): supported-but-off properties are findings, not 5G failures.
+```
+
+**Step 3 -- read the gaps as paths, not as a score.** Each FAIL is
+classified design / configuration / implementation and chained:
+null-scheme SUCI plus retained Diameter interworking is path T-1
+(permanent-identity exposure despite SA branding); SBA without TLS
+or NRF token validation is the NF-impersonation path; SEPP present
+but TLS-only N32 leaves roaming-message integrity resting on
+intermediary trust. The single PASS matters too: it proves the
+border element exists, so the N32 finding is about mode, not
+absence -- a cheaper fix with a precise retest criterion.
+
+**Step 4 -- corroborate in the lab, then report.** Configuration
+evidence is paired with observed behaviour before any finding is
+called confirmed: a test UE with a non-null SUCI profile registers
+and the capture shows a concealed identifier, not the SUPI; an SBI
+request without a valid NRF token is rejected by the producer NF;
+the SEPP logs show which roaming relationships actually traverse
+it. Retest criteria are configuration values plus these observed
+results. The report's first paragraph states SA deployment, core
+implementation and version, and lab scope -- and every claim stays
+bound to that build.
+
+> [!NOTE]
+> Nothing in this loop generates signalling toward any real
+> network, uses a real subscriber identity, or needs spectrum.
+> That is deliberate: property-activation assessment is
+> configuration and lab-observation work, and the authorization
+> boundary is enforced by having no route out of the lab.
+
 ## Self-check
 
 - [ ] Authorization, spectrum basis and lab isolation are recorded before any active step.
@@ -1304,6 +1394,35 @@ Material describing GSM-only or SS7-only risk as the complete telecom
 threat picture is flagged as outdated wherever it would otherwise mislead
 a 5G assessment. Post-quantum migration of SUCI (ECIES) and N32 (TLS) is
 recorded as a GSMA-tracked planning surface, not as a present break.
+
+Verified locators for the primary entries above (3GPP spec pages
+are release-versioned; open the release the engagement implements):
+
+- 3GPP specification series index (33-series, security):
+  https://www.3gpp.org/dynareport?code=33-series
+- 3GPP TS 33.501, Security architecture and procedures for 5G
+  System: http://www.3gpp.org/DynaReport/33501.htm
+- 3GPP TS 23.501, System architecture for the 5G System:
+  http://www.3gpp.org/DynaReport/23501.htm
+- IETF RFC 6733, Diameter Base Protocol:
+  https://www.rfc-editor.org/rfc/rfc6733
+- IETF RFC 8446, The Transport Layer Security (TLS) Protocol
+  Version 1.3 (SBA and N32 transport): https://www.rfc-editor.org/rfc/rfc8446
+- IETF RFC 9113, HTTP/2 (SBA transport):
+  https://www.rfc-editor.org/rfc/rfc9113
+- NIST SP 800-63B, Digital Identity Guidelines: Authentication
+  and Lifecycle Management (PSTN out-of-band restriction):
+  https://csrc.nist.gov/pubs/sp/800/63/b/upd2/final
+- GSMA security resources (FS-series public summaries and
+  document catalogue; full texts member-licensed):
+  https://www.gsma.com/solutions-and-impact/technologies/security/
+- ENISA, Signalling Security in Telecom (SS7/Diameter/5G)
+  study: https://www.enisa.europa.eu/publications/signalling-security-in-telecom-ss7-diameter-5g
+- Open5GS documentation: https://open5gs.org/open5gs/docs/
+- free5GC documentation: https://free5gc.org/guide/
+- srsRAN documentation: https://docs.srsran.com/
+- Wireshark display-filter reference (Diameter, GTP, NGAP, NAS
+  dissectors): https://www.wireshark.org/docs/dfref/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

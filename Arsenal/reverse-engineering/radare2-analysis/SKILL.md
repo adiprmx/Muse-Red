@@ -838,6 +838,79 @@ Defensive takeaways for builders:
 | Saving a project against the wrong hash | State silently mismatches the binary | Verify hash on load before trusting state |
 | Reporting commands from memory | Sessions cannot be replayed | Report from the transcript, not recollection |
 
+
+## Worked walkthrough
+
+End to end on a binary you built yourself: compile a benign
+marker program, triage it with `rabin2`, then drive radare2
+non-interactively so the whole analysis is reproducible from a
+script instead of a scrollback buffer.
+
+1. Build the lab target. It contains one named function and one
+   searchable string, which is all the walkthrough needs:
+
+```c
+/* lab_marker.c - benign analysis target, built by the tester */
+#include <stdio.h>
+#include <string.h>
+
+static int check_marker(const char *s) {
+    return strcmp(s, "LAB-MARKER-7f3a") == 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && check_marker(argv[1])) {
+        puts("marker accepted");
+        return 0;
+    }
+    puts("usage: lab_marker <marker>");
+    return 1;
+}
+```
+
+```bash
+gcc -O0 -g -o lab_marker lab_marker.c
+./lab_marker LAB-MARKER-7f3a        # prints: marker accepted
+```
+
+2. Triage before opening the disassembler. `rabin2 -I` reports
+   architecture, bits, and mitigations; `-z` lists strings from
+   data sections:
+
+```bash
+rabin2 -I ./lab_marker
+rabin2 -z ./lab_marker | grep LAB-MARKER
+```
+
+3. Scripted radare2 session. `-q` quits after the `-c` command
+   string; `aaa` runs the standard analysis passes, `afl` lists
+   functions, `izz~LAB` greps all strings for the marker, and
+   `pdf @ main` disassembles `main`:
+
+```bash
+r2 -q -c 'aaa; afl; izz~LAB-MARKER; pdf @ main' ./lab_marker
+```
+
+4. Follow the cross-reference from the string to the comparison,
+   still scripted so the evidence is repeatable. `axt` lists
+   xrefs to an address; take the marker string's address from
+   the `izz` output above and substitute it:
+
+```bash
+# Replace 0xADDR with the marker string address from step 3:
+r2 -q -c 'aaa; axt 0xADDR; pdf @ sym.check_marker' ./lab_marker
+```
+
+Reading the result: `afl` should name `main` and
+`sym.check_marker` (symbols survive because the lab build kept
+them — on a stripped sample, expect `fcn.` names and lean on
+strings and xrefs instead). `pdf @ sym.check_marker` shows the
+`strcmp` call against the marker string, which is the finding:
+a hard-coded comparison value, recovered without running the
+binary under a debugger. Record the string address, the xref,
+and the function name as the evidence triple; that is the same
+shape a real hard-coded-credential finding takes, at lab scale.
+
 ## Self-check
 Before reporting any radare2 analysis as complete, confirm:
 
@@ -892,6 +965,35 @@ and add false positives) — the disagreement is recorded in the
 relevant section and the primary source decided. Details that vary by
 build, such as the exact IO plug-in list or remote-debug backends, are
 scoped to confirmation on the installed build rather than asserted.
+
+### Verified primary links
+
+> [!TIP]
+> The book and the installed build's own `?` help outrank cheat
+> sheets. Where they disagree, believe the help on your build and
+> record the disagreement.
+
+- *The Official Radare2 Book* — command grammar, analysis, ESIL,
+  visual mode, projects, and toolchain chapters.
+  https://book.rada.re
+- Radare2 Book, *Commandline* — startup flags including `-q`, `-c`,
+  `-e`, `-i`, and write/raw modes.
+  https://book.rada.re/first_steps/commandline_flags.html
+- Radare2 Book, *Command Syntax* — the one-line command grammar:
+  repeat, suffix, filter, seek, and pipe operators.
+  https://book.rada.re/first_steps/syntax.html
+- Radare2 Book, *Reference Card* — core movement, analysis, and
+  disassembly commands. https://book.rada.re/refcard/intro.html
+- radare2 source repository — releases, issue history, and the
+  canonical build. https://github.com/radareorg/radare2
+- iaito — the current radare2 GUI, successor in that role to the
+  pre-fork Cutter. https://github.com/radareorg/iaito
+- r2pipe — scripting interface for driving radare2 from other
+  languages. https://github.com/radareorg/radare2-r2pipe
+- Rizin — the 2020 fork project; its own account resolves Cutter's
+  backend history. https://rizin.re
+- MITRE ATT&CK — adversary technique framing for analysis findings.
+  https://attack.mitre.org
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

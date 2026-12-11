@@ -379,6 +379,104 @@ Cadence and lifecycle placement:
 | Event-driven | Incident, near miss, new threat intelligence affecting the system's surfaces, or supplier change reopens the relevant slice |
 | Programme level | How modeling cadence, gates, and staffing are governed across an organisation belongs to the AppSec programme layer; this skill supplies the per-system method that such a programme schedules |
 
+### Delta modeling: keeping the model alive between workshops
+
+Full re-modeling on every change guarantees modeling stops. Delta
+modeling reopens only the affected slice, triggered by change class:
+
+| Change class | Delta required |
+|---|---|
+| New trust-boundary crossing, integration, or supplier | Enumerate the new crossing per interaction; update assumptions log |
+| New data class, purpose, or retention period | Re-run asset classification and the LINDDUN pass for affected flows |
+| Identity, privilege, or tenancy model change | Re-run Spoofing and Elevation rows for every affected element |
+| Deployment or network topology change | Re-validate boundaries against the new topology; check admin paths |
+| Incident, near miss, or relevant threat intelligence | Add the observed path as a register row; ask which rows it invalidates |
+| Mitigation removed, weakened, or replaced | Reopen every threat that mitigation dispositioned |
+| Acceptance expiry reached | Re-decide with current exposure; silent renewal is prohibited |
+
+Delta procedure: mark changed elements on the DFD, re-run enumeration
+only there, diff the register (new, changed, retired rows), and record
+the delta as a dated entry so the model's history stays auditable.
+
+### Assumptions log and validation
+
+Every model rests on assumptions; unrecorded ones become false
+assurance. Keep them as first-class rows:
+
+| Field | Content |
+|---|---|
+| Assumption | Stated so it can be false: "the identity provider enforces MFA for administrators" |
+| Relied on by | Register rows whose rating depends on it |
+| Evidence | Configuration, contract clause, or test result, with date |
+| Owner | Who re-verifies it |
+| Expiry or trigger | When it must be checked again |
+
+An assumption with no evidence and no expiry is a hope. Phase 8 turns
+each load-bearing assumption into a validation task; Phase 9 sign-off
+lists assumptions still unverified as part of residual risk.
+
+### Detection and response mapping
+
+Mitigations prevent; detection bounds the damage when prevention
+fails. For each high-priority threat, record the detection that would
+reveal it, mapped where useful to MITRE ATT&CK technique names so the
+security operations team can build or confirm coverage:
+
+| Register field | Content |
+|---|---|
+| Observable | The log, metric, or event the attack would produce |
+| Source | Which component emits it, and whether the attacker can suppress it |
+| Alert or hunt | Who is notified, or which hunt query covers it |
+| Response | The first containment action and its owner |
+
+A threat with prevention but no observable is accepted blindness;
+record it as such rather than implying coverage. Conversely, a
+detection with no response owner is telemetry, not a control.
+
+### Register quality gate (scriptable)
+
+The register is data; check it mechanically before sign-off. The
+validator below is complete and runnable as-is against rows exported
+as dictionaries:
+
+```python
+def validate_register(rows):
+    """Return a list of register defects; empty means the gate passes.
+
+    Each row needs id, element, scenario, owner, disposition and
+    verification. Accepted risks additionally need an expiry, so no
+    acceptance can silently become permanent.
+    """
+    errors = []
+    for row in rows:
+        for field in ("id", "element", "scenario", "owner",
+                      "disposition", "verification"):
+            if not row.get(field):
+                errors.append(f"{row.get('id', '?')}: missing {field}")
+        if row.get("disposition") == "accept" and not row.get("expiry"):
+            errors.append(f"{row.get('id', '?')}: accept without expiry")
+    return errors
+```
+
+Run it in the same pipeline that versions the model; a failing gate
+blocks sign-off the way a failing test blocks a release. The gate
+checks form, never truth: a complete row can still be wrong, which is
+what Phase 8 validation exists to catch.
+
+### Model quality metrics that do not lie
+
+| Metric | Honest reading |
+|---|---|
+| Register rows by disposition and age | Aging mitigations and expiring acceptances are the actionable signal |
+| Threats found after release that the model missed | Each one is a model defect; trend it, do not hide it |
+| Mitigations verified with evidence versus closed on ticket state | The gap is unproven assurance |
+| Delta models per boundary-changing release | Coverage of change, not workshop count |
+| Assumptions past expiry | Direct measure of decaying assurance |
+
+Avoid counting workshops held, diagrams drawn, or threats listed as
+success; all three rise when modeling gets worse as easily as when it
+gets better.
+
 ## Deep dive: STRIDE
 STRIDE is Microsoft's threat-classification mnemonic, developed in the late 1990s (associated with Loren Kohnfelder and Praerit Garg) and documented in Microsoft's threat modeling guidance. It classifies threats by the security property they violate, which is what makes per-element enumeration systematic instead of imaginative.
 

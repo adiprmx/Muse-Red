@@ -909,5 +909,21 @@ Every named technique in this file is real and sourceable; nothing is invented f
 - Google Play Integrity API documentation (developer.android.com): server-assisted integrity verdicts replacing legacy SafetyNet Attestation.
 
 
+
+Primary entry points (verified):
+
+- [AOSP, App signing](https://source.android.com/security/apksigning) — APK signing schemes overview.
+- [AOSP, APK Signature Scheme v2](https://source.android.com/security/apksigning/v2) — whole-file v2 verification and signing block format.
+- [AOSP, Dalvik executable format](https://source.android.com/docs/core/runtime/dex-format) — DEX header, ID pools and container format.
+- [Android Developers, Sign your app](https://developer.android.com/studio/publish/app-signing) — signing workflow and Play App Signing.
+- [Android Developers, apksigner](https://developer.android.com/tools/apksigner) — sign/verify/rotate command reference.
+- [Android Developers, Android App Bundle](https://developer.android.com/guide/app-bundle) — bundle modules and delivery modes.
+- [Android Developers, Network security configuration](https://developer.android.com/privacy-and-security/security-config) — pin-set syntax and trust anchors.
+- [Android Developers, Shrink, obfuscate, and optimize your app (R8)](https://developer.android.com/build/shrink-code) — R8 shrinking, obfuscation and mapping.txt.
+- [Android Developers, Play Integrity API](https://developer.android.com/google/play/integrity) — server-assisted integrity verdicts.
+- [jadx (skylot/jadx)](https://github.com/skylot/jadx) — DEX-to-Java decompiler documentation and releases.
+- [Apktool (iBotPeaches/Apktool)](https://github.com/iBotPeaches/Apktool) — resource/smali decode and rebuild tooling.
+- [Frida documentation](https://frida.re/docs/home/) — spawn/attach, Java bridge and Interceptor.
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

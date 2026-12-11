@@ -1376,6 +1376,64 @@ For the remediation conversation, the durable fixes are:
 - Assuming a big-name IdP means the SP integration is sound;
   nearly every flaw in this skill lives on the consuming side.
 
+## Worked walkthrough
+
+Authorized lab example: a tester-owned IdP tenant and SP, test
+accounts only. The walkthrough validates one good assertion, then
+proves the SP rejects three tampered variants — the minimum negative
+test set for any federation review.
+
+1. **Capture a valid flow.** Sign in to the lab SP with a test
+   account through the lab IdP; save the `SAMLResponse` (POST binding)
+   from the browser or proxy. Decode it offline:
+
+```bash
+# POST binding: base64 only. Redirect binding adds raw DEFLATE.
+python3 - <<'PY'
+import base64, pathlib, sys
+raw = pathlib.Path("samlresponse.b64").read_text().strip()
+xml = base64.b64decode(raw).decode()
+pathlib.Path("assertion.xml").write_text(xml)
+for field in ("Issuer", "NameID", "Audience", "NotOnOrAfter",
+              "Recipient", "InResponseTo"):
+    print(field, "present:", field in xml)
+print("Signature elements:", xml.count("Signature"))
+PY
+```
+
+2. **Baseline acceptance.** Replay is expected to fail (replay
+   protection); a fresh valid login succeeds. Record both: an SP
+   that accepts the replay has a finding before tampering starts.
+3. **Negative tests** (fresh login each time, one change per test):
+   - Remove the `Signature` element: SP must reject.
+   - Change `NameID` to another test account, signature untouched:
+     SP must reject (digest mismatch).
+   - Re-sign with a freshly generated lab key the IdP never issued:
+     SP must reject (untrusted key; `KeyInfo` in the message must
+     not become the trust anchor).
+
+```bash
+# Generate the clearly-labelled lab-only key for the re-sign test.
+openssl req -x509 -newkey rsa:2048 -nodes \
+  -keyout lab-untrusted.key -out lab-untrusted.crt \
+  -days 1 -subj "/CN=lab-untrusted-signer"
+```
+
+4. **OIDC parallel checks** on the same tenant: fetch discovery and
+   JWKS, confirm the ID token's `iss`, `aud`, `exp`, and `nonce`
+   are validated by tampering one claim at a time in the lab client
+   and observing rejection.
+
+```bash
+curl -s https://idp.lab.example/.well-known/openid-configuration \
+  | python3 -m json.tool | grep -E 'issuer|jwks_uri|authorization_endpoint'
+```
+
+5. **Report.** One row per test: change made, SP response, expected
+   response, verdict. Acceptance of any tampered variant is the
+   finding; rejection of all three plus replay is the pass evidence.
+   Delete captured assertions and lab keys after reporting.
+
 ## Self-check
 Before closing any federation engagement, confirm each item:
 - [ ] Target, scope, permission, parties, and tenants were
@@ -1461,6 +1519,27 @@ summary, before relying on any protocol detail in a report.
   brokering, first broker login, and protocol mappers.
   https://www.keycloak.org/docs/latest/
   server_admin/
+
+Additional verified references:
+
+- IETF RFC 9700, *Best Current Practice for OAuth 2.0 Security* —
+  exact redirect URI matching, PKCE, and open-redirector bans that
+  current federation reviews are measured against.
+  https://www.rfc-editor.org/rfc/rfc9700
+- IETF RFC 7636, *Proof Key for Code Exchange by OAuth Public
+  Clients* — code-verifier/challenge binding for authorization-code
+  interception defence. https://www.rfc-editor.org/rfc/rfc7636
+- OWASP Cheat Sheet Series, *SAML Security Cheat Sheet* — signature
+  validation, KeyInfo distrust, schema validation, and
+  signature-wrapping countermeasures.
+  https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html
+- OWASP Web Security Testing Guide, *SAML Authentication*
+  (WSTG-ATHN-12) — SP-side signature, wrapping, and protocol-rule
+  tests with tester accounts.
+  https://owasp.github.io/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/04-Authentication/12-SAML_Authentication
+- W3C, *XML Signature Syntax and Processing (Second Edition)* —
+  Reference/transform/digest processing behind wrapping analysis.
+  https://www.w3.org/TR/xmldsig-core/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

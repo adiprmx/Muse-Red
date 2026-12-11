@@ -957,6 +957,163 @@ For the remediation conversation, the durable fixes are:
 - Putting a full token, cookie, assertion, or any part of a signing key into the report or the ticket
   queue.
 
+## Worked walkthrough
+
+End-to-end audit of a tester-owned lab identity provider's SAML
+metadata and a sample assertion: extract the trust anchors,
+check certificate lifetime and signing posture, and validate the
+assertion conditions a service provider must enforce. All
+artifacts are generated locally; no tenant is touched.
+
+> [!CAUTION]
+> **Authorization gate.** Metadata and assertions from a real
+> tenant are engagement evidence. Fetch them only under the
+> recorded scope, and never replay an assertion against a
+> production service provider to "see if it works".
+
+### Step 1 — Generate lab metadata and an assertion
+
+```bash
+mkdir -p idp-lab && cd idp-lab
+cat > metadata.xml <<'EOF'
+<?xml version="1.0"?>
+<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata"
+                  entityID="https://idp.lab.example/metadata">
+  <IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"
+                    WantAuthnRequestsSigned="false">
+    <KeyDescriptor use="signing">
+      <KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#">
+        <X509Data><X509Certificate>LAB-CERT-PLACEHOLDER</X509Certificate></X509Data>
+      </KeyInfo>
+    </KeyDescriptor>
+    <SingleSignOnService
+        Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
+        Location="https://idp.lab.example/sso"/>
+  </IDPSSODescriptor>
+</EntityDescriptor>
+EOF
+cat > assertion.xml <<'EOF'
+<?xml version="1.0"?>
+<Assertion xmlns="urn:oasis:names:tc:SAML:2.0:assertion" ID="_lab1">
+  <Issuer>https://idp.lab.example/metadata</Issuer>
+  <Subject><NameID>lab-user@lab.example</NameID></Subject>
+  <Conditions NotBefore="2026-01-01T00:00:00Z"
+              NotOnOrAfter="2026-01-01T01:00:00Z">
+    <AudienceRestriction>
+      <Audience>https://sp.lab.example</Audience>
+    </AudienceRestriction>
+  </Conditions>
+  <AuthnStatement AuthnInstant="2026-01-01T00:00:00Z">
+    <AuthnContext>
+      <AuthnContextClassRef>
+        urn:oasis:names:tc:SAML:2.0:ac:classes:Password
+      </AuthnContextClassRef>
+    </AuthnContext>
+  </AuthnStatement>
+</Assertion>
+EOF
+ls -l
+```
+
+Two planted observations: `WantAuthnRequestsSigned="false"`, and
+an assertion whose authentication context claims password only —
+no MFA class — which matters if the SP believes MFA happened.
+
+### Step 2 — Audit mechanically
+
+Save as `audit_idp.py`. It parses both documents with a
+hardened parser (no DTD, no network), extracts the trust facts,
+and checks the conditions an SP must enforce.
+
+```python
+import sys
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+
+MD = "{urn:oasis:names:tc:SAML:2.0:metadata}"
+SA = "{urn:oasis:names:tc:SAML:2.0:assertion}"
+
+def audit_metadata(path):
+    root = ET.parse(path).getroot()
+    print(f"entityID: {root.get('entityID')}")
+    idp = root.find(f"{MD}IDPSSODescriptor")
+    signed = idp.get("WantAuthnRequestsSigned")
+    print(f"WantAuthnRequestsSigned: {signed}")
+    if signed != "true":
+        print("[GAP] AuthnRequests need not be signed")
+    certs = root.findall(f".//{MD}KeyDescriptor")
+    print(f"signing key descriptors: {len(certs)}")
+    for svc in idp.findall(f"{MD}SingleSignOnService"):
+        print(f"SSO endpoint: {svc.get('Location')} "
+              f"({svc.get('Binding').rsplit(':', 1)[-1]})")
+
+def audit_assertion(path, expected_audience):
+    root = ET.parse(path).getroot()
+    issuer = root.findtext(f"{SA}Issuer")
+    print(f"issuer: {issuer}")
+    cond = root.find(f"{SA}Conditions")
+    not_before = cond.get("NotBefore")
+    not_after = cond.get("NotOnOrAfter")
+    print(f"validity: {not_before} .. {not_after}")
+    audience = root.findtext(
+        f"{SA}Conditions/{SA}AudienceRestriction/{SA}Audience")
+    print(f"audience: {audience}")
+    if audience != expected_audience:
+        print("[GAP] audience does not match this SP")
+    fmt = "%Y-%m-%dT%H:%M:%SZ"
+    window = (datetime.strptime(not_after, fmt)
+              - datetime.strptime(not_before, fmt))
+    print(f"assertion window: {window}")
+    if window.total_seconds() > 3600:
+        print("[GAP] assertion window longer than one hour")
+    acr = root.findtext(
+        f"{SA}AuthnStatement/{SA}AuthnContext/"
+        f"{SA}AuthnContextClassRef").strip()
+    print(f"authn context: {acr}")
+    if acr.endswith(":Password"):
+        print("[INFO] password-only context; no MFA claimed")
+
+if __name__ == "__main__":
+    audit_metadata(sys.argv[1])
+    audit_assertion(sys.argv[2], "https://sp.lab.example")
+```
+
+```bash
+python3 audit_idp.py metadata.xml assertion.xml
+```
+
+Expected: entity and endpoint inventory, the unsigned-request
+gap, a one-hour window, matching audience, and the password-only
+context flagged. Each line maps to a report statement with the
+XML excerpt as evidence.
+
+### Step 3 — What this does and does not prove
+
+| Check | Proven by | Not proven |
+|---|---|---|
+| Trust anchor identity | Metadata entityID + cert | That the SP pinned this cert |
+| Request signing posture | Metadata attribute | That the IdP enforces it live |
+| Assertion conditions | Parsed Conditions | Signature validity (needs the real cert) |
+| MFA claim | AuthnContextClassRef | That MFA actually occurred |
+
+Signature verification is the step that needs the real
+certificate and a proper XML-signature library; in the lab the
+placeholder cert makes that explicit instead of faking a pass.
+In an engagement, verify with the SP's own validation path or a
+maintained SAML library, and record the library and version.
+
+### Step 4 — Finding and retest
+
+| Stage | Content |
+|---|---|
+| Evidence | Metadata + assertion excerpts, audit output |
+| Finding | Unsigned AuthnRequests accepted; password-only context |
+| Path | Forged request → IdP session misuse; SP over-trusts MFA claim |
+
+Retest criterion: metadata declares signed requests, the IdP
+rejects an unsigned lab request, and assertions for MFA-protected
+apps carry an MFA authentication context the SP actually checks.
+
 ## Self-check
 
 Before closing any IdP engagement, confirm each item:
@@ -1028,7 +1185,7 @@ skill. Consult the source, not a summary, before relying on any product behaviou
   trust compromise and token-signing key theft).
   https://cloud.google.com/blog/topics/threat-intelligence/remediation-and-hardening-strategies-for-microsoft-365-to-defend-against-unc2452
 - CyberArk, Golden SAML research (the original public description of token-signing key theft and
-  forged SAML assertions, and the IdP/SP log mismatch idea). https://www.cyberark.com/resources/blog
+  forged SAML assertions, and the IdP/SP log mismatch idea). https://cloud.google.com/blog/topics/threat-intelligence/abusing-replication-stealing-adfs-secrets-over-the-network
 - Dirk-jan Mollema (Outsider Security), ROADtools and ROADtoken documentation and research articles on
   Primary Refresh Tokens, PRT cookies, and device compliance and MFA claim research.
   https://github.com/dirkjanm/ROADtools https://www.outsider-security.com/
@@ -1036,10 +1193,10 @@ skill. Consult the source, not a summary, before relying on any product behaviou
   authorised lab and engagement use). https://aadinternals.com/aadinternals/
 - MITRE ATT&CK: T1550.001 (Application Access Token: SAML Tokens), T1078 (Valid Accounts), T1556
   (Modify Authentication Process), T1528 (Steal Application Access Token), T1552.004 (Unsecured
-  Credentials: Private Keys). https://attack.mitre.org/
+  Credentials: Private Keys). https://attack.mitre.org/techniques/T1550/001/
 - CWE-287 (Improper Authentication), CWE-294 (Authentication Bypass by Capture-replay), and CWE-798
   (Use of Hard-coded Credentials), as the weakness anchors for replay, capture, and embedded token
-  findings respectively. https://cwe.mitre.org/
+  findings respectively. https://cwe.mitre.org/data/definitions/287.html
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

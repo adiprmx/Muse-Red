@@ -562,6 +562,173 @@ prioritisation, Diamond pivoting, ATT&CK mapping, and STIX/MISP packaging.
 | Bounded | Actor, time window and estate segment are stated |
 | Graded | The hypothesis carries the Admiralty grade and confidence of its source intelligence |
 
+### Feed evaluation: run a trial, do not buy a count
+
+A feed's marketing number — indicators per day — measures volume, not value.
+Evaluate a candidate feed the way a detection is evaluated: on a fixed trial
+window, against your own telemetry, with the decision criteria written down
+before the trial starts. A feed that cannot be trialled in monitor-only mode
+has already told you something about its operational maturity.
+
+| Trial design element | How to run it |
+|---|---|
+| Monitor-only first | Load the feed into detection/hunting in alert-only mode; nothing blocks during the trial, whatever the vendor recommends |
+| Fixed window, fixed estate | Same log sources and same asset scope for the whole trial, so week-to-week numbers are comparable |
+| Overlap measurement | Record what fraction of the feed duplicates indicators you already hold from other sources; high overlap means you are buying the same sightings twice |
+| Novelty measurement | Record indicators that are both new to you and sighted in your telemetry — that intersection is the feed's marginal value |
+| False-positive adjudication | Every trial alert gets a disposition (true sighting, benign infrastructure, sinkhole/researcher, stale) by an analyst, not by the feed's own label |
+| Staleness sampling | Sample indicators and check first-seen/last-seen against independent records; a feed recycling old infrastructure fails here |
+| Handling check | Confirm the licence and TLP terms permit the sharing your dissemination plan assumes, before the feed is wired into shared platforms |
+| Exit criteria | Pre-agree the numbers that end the trial early: false-positive rate, duplicate rate, or a single warninglist-grade blocking candidate |
+
+| Trial metric | What it actually tells you |
+|---|---|
+| Sighted-and-new count | Marginal detections the feed bought you |
+| Alert precision after adjudication | Analyst hours the feed will cost per true sighting |
+| Median indicator age at delivery | Whether the feed is early warning or a history book |
+| Warninglist / shared-infrastructure hit rate | Outage risk if the feed were ever wired to automated blocking |
+| Expiry behaviour | Whether indicators retire themselves or accumulate forever |
+
+### Detection feedback: closing the loop with evidence
+
+Intelligence that never learns whether it matched is publishing, not a
+capability. Every disseminated indicator and hunt hypothesis needs a return
+path, and the return data needs the same provenance discipline as collection.
+
+| Feedback signal | Record it as | It should change |
+|---|---|---|
+| True sighting in telemetry | Sighting with sensor, timestamp, asset, and what the match does and does not prove | Indicator score up; validity window extended deliberately, not by default |
+| Benign match (shared infrastructure, popular service) | False-positive sighting with the reason | Indicator held from automated use; warninglist candidate raised |
+| Hunt ran, nothing matched, coverage was real | Negative result with data sources and window searched | Confidence in the cluster's local relevance down — explicitly, in the record |
+| Hunt could not run (missing log source) | Coverage gap, not a negative | A detection-engineering requirement, not an intelligence conclusion |
+| Indicator expired unused | Expiry event | Feed and source grading: unused volume is a cost signal |
+| Consumer acted (blocked, hunted, patched) | Outcome record linked to the product ID | The requirement itself: answered, partially answered, or still open |
+
+Two failure modes hide in this loop. The first is counting alerts as value:
+a noisy feed generates work that looks like impact in a dashboard. The
+second is silent non-use: products nobody opens still consume collection
+and analyst time. Review both on the same cadence as source re-grading, and
+retire products whose feedback shows no consumer and no sightings.
+
+### Indicator triage before operational use (worked logic)
+
+The checks in the validation table above reduce to a small, auditable
+decision. Encoding them as code — rather than analyst memory — is what makes
+the decision reproducible when a block is questioned later. The script
+below is complete and dependency-free: it classifies an indicator,
+normalises defanged forms, applies warninglist and expiry rules, and emits
+a decision with reasons. It deliberately never outputs "block": the
+strongest output is eligibility for operational use, which a human or a
+separately governed automation still has to approve.
+
+```python
+#!/usr/bin/env python3
+"""Triage one indicator for operational use. Stdlib only.
+
+Usage: triage.py <value> <first_seen_iso> <ttl_days> [warninglist_file]
+Decisions: HOLD (do not operationalise), REVIEW (analyst decision),
+ELIGIBLE (passed automated checks; approval still required).
+"""
+import ipaddress
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
+
+HASH_LENGTHS = {32: "md5", 40: "sha1", 64: "sha256", 128: "sha512"}
+DOMAIN_RE = re.compile(
+    r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def refang(value: str) -> str:
+    return (value.strip().lower()
+            .replace("[.]", ".").replace("(.)", ".")
+            .replace("hxxps://", "https://").replace("hxxp://", "http://"))
+
+
+def classify(value: str) -> str:
+    if re.fullmatch(r"[0-9a-f]+", value) and len(value) in HASH_LENGTHS:
+        return f"hash:{HASH_LENGTHS[len(value)]}"
+    try:
+        ip = ipaddress.ip_address(value)
+        return "ipv6" if ip.version == 6 else "ipv4"
+    except ValueError:
+        pass
+    if value.startswith(("http://", "https://")):
+        host = urlparse(value).hostname or ""
+        return "url" if DOMAIN_RE.match(host) or _is_ip(host) else "invalid"
+    return "domain" if DOMAIN_RE.match(value) else "invalid"
+
+
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def host_of(value: str, kind: str) -> str:
+    return (urlparse(value).hostname or "") if kind == "url" else value
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) not in (4, 5):
+        print(__doc__)
+        return 2
+    value, first_seen_raw, ttl_days = refang(argv[1]), argv[2], int(argv[3])
+    warninglist = set()
+    if len(argv) == 5:
+        with open(argv[4], encoding="utf-8") as fh:
+            warninglist = {refang(line) for line in fh if line.strip()}
+
+    kind = classify(value)
+    reasons: list[str] = []
+    if kind == "invalid":
+        reasons.append("value does not parse as a known indicator type")
+        print(f"HOLD {value} type=invalid reasons={reasons}")
+        return 0
+
+    host = host_of(value, kind)
+    if host in warninglist or any(
+            host.endswith("." + entry) for entry in warninglist):
+        reasons.append("host matches warninglist (known-benign/infrastructure)")
+
+    first_seen = datetime.fromisoformat(first_seen_raw)
+    if first_seen.tzinfo is None:
+        first_seen = first_seen.replace(tzinfo=timezone.utc)
+    expires = first_seen + timedelta(days=ttl_days)
+    now = datetime.now(timezone.utc)
+    if now > expires:
+        reasons.append(f"expired {expires.date()} (ttl {ttl_days}d)")
+
+    if kind in ("ipv4", "ipv6"):
+        ip = ipaddress.ip_address(value)
+        if ip.is_private or ip.is_loopback or ip.is_reserved:
+            reasons.append("non-public address: check allocation/sinkhole role")
+        decision = "REVIEW"  # addresses reassign fastest; never auto-eligible
+    elif kind.startswith("hash:"):
+        decision = "ELIGIBLE"  # hashes do not reassign; still needs approval
+    else:
+        decision = "REVIEW"  # domains/URLs need shared-infrastructure checks
+
+    if reasons:
+        decision = "HOLD"
+    print(f"{decision} {value} type={kind} expires={expires.date()} "
+          f"reasons={reasons or ['automated checks passed']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
+```
+
+Reading the output honestly: `ELIGIBLE` means the automated checks found no
+reason to stop — it is not corroboration, not attribution, and not approval
+to block. `REVIEW` is the normal state for network indicators, because the
+decisive checks (shared hosting, sinkhole status, current registration) need
+live records, not string logic. `HOLD` reasons are recorded verbatim in the
+indicator's record so the next analyst does not re-litigate them.
 
 ## Tooling
 
@@ -678,6 +845,129 @@ Use the Evidence -> Finding -> Path structure for every product.
 | Publishing exact victim detail in a shared product | Harm to victims and loss of sharing trust | Minimise; separate internal and shared events |
 | Claiming "no evidence exists" from a failed search | A false absence claim | State the bounded negative: sources, queries and window searched |
 
+## Worked walkthrough
+
+From raw sighting to a disseminated, expiring indicator, using a
+synthetic lab observation. The domain is fictional
+(`phish-lab.example`), the marker is `LAB-MARKER-TI-01`, and no real
+infrastructure is named. The discipline being practised: grade the
+source, bound the claim, encode it in STIX, expire it on schedule.
+
+> [!NOTE]
+> In production the same steps run inside the handling label the
+> source imposed. TLP is a sharing instruction, not a classification
+> of how dangerous the indicator is.
+
+### Step 1 — State the requirement before collecting
+
+Requirement: "Which newly registered domains are impersonating our
+sign-in page this week, so detection can alert on visits before
+credentials are submitted?" Decision supported: deploy a detection
+rule and a blocklist entry. Consumer: detection engineering.
+Deadline: same day. That sentence decides what counts as relevant
+and what is noise.
+
+### Step 2 — Record the sighting with provenance
+
+A sandbox detonation of a reported message (see the email-analysis
+skill) resolves a credential-harvest page at
+`login.phish-lab.example`. Record: first seen, resolver answer,
+certificate issuer and dates, page title hash, the report that led
+there, and the analyst. Grade it Admiralty-style: source reliability
+B (internal sandbox, usually reliable), information credibility 2
+(probably true — observed directly, single vantage point).
+
+### Step 3 — Bound the claim
+
+What is known: the domain served a harvest page at observation time.
+What is not known: the operator, whether it is one of many, whether
+credentials were captured. Attribution is explicitly out of the
+product. The Pyramid-of-Pain position is low (a domain is cheap to
+replace), so the product pairs the indicator with the behaviour:
+newly registered lookalike domain, harvest page, valid certificate —
+mapped to MITRE ATT&CK T1566.002 (Spearphishing Link) and T1583.001
+(Acquire Infrastructure: Domains) as the adversary's preparation.
+
+### Step 4 — Encode as STIX 2.1 with expiry
+
+```python
+#!/usr/bin/env python3
+"""Build a minimal STIX 2.1 bundle for one lab indicator."""
+import json
+import uuid
+
+indicator_id = f"indicator--{uuid.uuid4()}"
+bundle = {
+    "type": "bundle",
+    "id": f"bundle--{uuid.uuid4()}",
+    "objects": [
+        {
+            "type": "indicator",
+            "spec_version": "2.1",
+            "id": indicator_id,
+            "created": "2026-12-01T09:00:00.000Z",
+            "modified": "2026-12-01T09:00:00.000Z",
+            "name": "LAB-MARKER-TI-01 lookalike sign-in domain",
+            "description": "Served credential-harvest page at observation time.",
+            "indicator_types": ["malicious-activity"],
+            "pattern": "[domain-name:value = 'login.phish-lab.example']",
+            "pattern_type": "stix",
+            "valid_from": "2026-12-01T09:00:00.000Z",
+            "valid_until": "2026-12-31T09:00:00.000Z",
+            "confidence": 70,
+            "labels": ["phishing", "credential-harvest"],
+        },
+        {
+            "type": "attack-pattern",
+            "spec_version": "2.1",
+            "id": f"attack-pattern--{uuid.uuid4()}",
+            "created": "2026-12-01T09:00:00.000Z",
+            "modified": "2026-12-01T09:00:00.000Z",
+            "name": "Spearphishing Link",
+            "external_references": [
+                {
+                    "source_name": "mitre-attack",
+                    "external_id": "T1566.002",
+                    "url": "https://attack.mitre.org/techniques/T1566/002/",
+                }
+            ],
+        },
+    ],
+}
+print(json.dumps(bundle, indent=2))
+assert bundle["objects"][0]["valid_until"] > bundle["objects"][0]["valid_from"]
+print("bundle ok:", indicator_id)
+```
+
+```bash
+python3 lab-ti/build_bundle.py > lab-ti/bundle.json
+python3 -m json.tool lab-ti/bundle.json > /dev/null && echo "valid JSON"
+```
+
+Thirty days of validity is a judgement, stated in the product:
+lookalike phishing domains churn fast, and an expired indicator
+must leave the blocklist on schedule rather than fossilise into a
+false-positive trap for whoever registers the name next.
+
+### Step 5 — Disseminate, measure, expire
+
+1. Publish to the internal TAXII collection / MISP event at
+   TLP:GREEN (community sharing permitted, no public posting),
+   because the sighting came from our own sandbox.
+2. Detection confirms the rule fires on the lab domain in a test
+   lookup and records the rule ID against the indicator.
+3. Feedback loop: after seven days, ask detection whether the
+   indicator fired on real traffic. No hits is a result, not a
+   failure — it bounds the campaign's reach.
+4. At `valid_until`, the indicator is revoked in the platform and
+   removed from enforcement; the analytic note (behaviour, not
+   domain) stays, because the pattern outlives the indicator.
+
+The product a consumer received was never "a bad domain". It was a
+graded, bounded, expiring claim tied to a decision — which is the
+difference between intelligence and a feed.
+
+
 ## Self-check
 
 - [ ] Is the PIR written as a falsifiable question with a named consumer and deadline?
@@ -702,10 +992,10 @@ Use the Evidence -> Finding -> Path structure for every product.
 
 | Source | What it anchors |
 |---|---|
-| OASIS CTI Technical Committee, STIX 2.1 specification and Introduction to STIX (oasis-open.github.io/cti-documentation) | 18 SDOs, SCOs, Relationship and Sighting SROs, patterning, confidence, versioning, Bundle versus Grouping |
-| OASIS CTI Technical Committee, TAXII 2.1 specification | Discovery, API roots, Collections, manifest, status, media type, filtering; Channels reserved, not defined |
-| FIRST, Traffic Light Protocol Standards Definitions and Usage Guidance, Version 2.0 (first.org/tlp) | Four TLP labels, TLP:AMBER+STRICT variant, TLP:CLEAR replacing TLP:WHITE, sharing duties |
-| MITRE ATT&CK knowledge base and ATT&CK TAXII service documentation (attack.mitre.org) | Technique and sub-technique IDs, tactics, group and software objects, public TAXII access pattern |
+| OASIS CTI Technical Committee, STIX 2.1 specification (OASIS Standard, 10 June 2021) https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html | 18 SDOs, SCOs, Relationship and Sighting SROs, patterning, confidence, versioning, Bundle versus Grouping |
+| OASIS CTI Technical Committee, TAXII 2.1 specification (OASIS Standard, 10 June 2021) https://docs.oasis-open.org/cti/taxii/v2.1/os/taxii-v2.1-os.html | Discovery, API roots, Collections, manifest, status, media type, filtering; Channels reserved, not defined |
+| FIRST, Traffic Light Protocol Standards Definitions and Usage Guidance, Version 2.0 https://www.first.org/tlp/ | Four TLP labels, TLP:AMBER+STRICT variant, TLP:CLEAR replacing TLP:WHITE, sharing duties |
+| MITRE ATT&CK knowledge base and ATT&CK TAXII service documentation https://attack.mitre.org/ | Technique and sub-technique IDs, tactics, group and software objects, public TAXII access pattern |
 | MITRE CTI repositories (mitre/cti for STIX 2.0 data; mitre-attack/attack-stix-data for STIX 2.1 collections) | How ATT&CK data is published and queried; version pinning. Repository material used as a learning index only |
 | MISP Project documentation and misp-book; MISP standard format documents (misp-standard.org) | Events, attributes, objects, `to_ids`, distribution levels 0-4, sharing groups, sync, feeds, sightings |
 | MISP repositories: misp-galaxy, misp-taxonomies, misp-warninglists, misp-objects, PyMISP (github.com/MISP) | Galaxy clusters and synonyms, Admiralty and TLP taxonomies, warninglist behaviour. MISP core licence AGPL-3.0; used as learning indexes only |
@@ -714,9 +1004,9 @@ Use the Evidence -> Finding -> Path structure for every product.
 | David J. Bianco, The Pyramid of Pain (2013, updated 2014) | The six indicator levels ranked by adversary cost to change |
 | US Intelligence Community Directive 203, Analytic Standards | Estimative language probability ranges and the separation of likelihood from confidence |
 | NATO / Admiralty grading as expressed in the MISP admiralty-scale taxonomy (citing FM 2-22.3 tradition) | Source reliability A-F and information credibility 1-6 definitions |
-| CISA, Known Exploited Vulnerabilities Catalog | Authoritative known-exploited status, date added and ransomware campaign use fields |
+| CISA, Known Exploited Vulnerabilities Catalog https://www.cisa.gov/known-exploited-vulnerabilities-catalog | Authoritative known-exploited status, date added and ransomware campaign use fields |
 | NIST National Vulnerability Database | CVE record enrichment, CVSS and CWE cross-checks |
-| FIRST, Exploit Prediction Scoring System (EPSS) documentation | Probability-of-exploitation scoring as a prioritisation input |
+| FIRST, Exploit Prediction Scoring System (EPSS) https://www.first.org/epss/ | Probability-of-exploitation scoring as a prioritisation input |
 | abuse.ch (URLhaus, ThreatFox, MalwareBazaar, Feodo Tracker) service documentation | Community technical indicator sources and their data types |
 | OpenCTI connector documentation (OpenCTI-Platform connectors) | STIX-native aggregation and documented feed connectors for MITRE, CISA KEV and abuse.ch sources |
 | SigmaHQ Detection Rule License 1.1 | Attribution duties when community detection content is referenced as intelligence output |

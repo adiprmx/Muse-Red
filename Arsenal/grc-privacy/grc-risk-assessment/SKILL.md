@@ -532,6 +532,153 @@ Honesty requirements:
 | Treatment slippage shown | Overdue actions listed with age and interim exposure |
 | Comparison to prior period | Movement explained by real change vs. method change, labelled as such |
 
+### Bow-tie barrier analysis for top scenarios
+
+A register row scores a scenario; it does not show *what stands between
+the threat and the harm*. For the handful of scenarios that drive
+appetite decisions, draw the bow-tie (the barrier model set out in
+IEC 31010 technique guidance and the CCPS / Energy Institute bow-tie
+concept book): threats on the left, consequences on the right, and the
+**top event** — the moment control is lost, not the final harm — in the
+centre. Preventive barriers sit between each threat and the top event;
+mitigative (recovery) barriers sit between the top event and each
+consequence.
+
+| Element | Information-security translation | Writing rule |
+| --- | --- | --- |
+| Hazard | The thing whose uncontrolled release harms: privileged identity plane, bulk personal data, payment authority | Name the asset and its operating state, not a department |
+| Top event | Loss of control: attacker holds a valid privileged session; ransomware encryption begins on the file estate | One event, observable in principle, neither threat nor consequence |
+| Threat | A credible initiating mechanism that could produce the top event on its own: credential phishing, exploited edge appliance, malicious insider action | Each threat must be independently capable; vague threats hide missing barriers |
+| Preventive barrier | Phishing-resistant authentication, patching SLA on edge devices, privileged-access workstation policy | Must interrupt that specific threat path, not merely exist nearby |
+| Consequence | Bounded end state: reportable breach, core service down beyond recovery objective, fraudulent payment released | State the loss form the impact scale will price |
+| Mitigative barrier | Session revocation and hunt, immutable backups with tested restore, payment recall procedure | Must act after the top event; a preventive control relabelled is a modelling error |
+| Escalation factor | The condition that degrades a named barrier: break-glass account exempt from MFA, backup job silently failing, approver on leave with delegation to the requester | Attach to one barrier; generic "human error" explains nothing |
+| Escalation control | The safeguard that protects the barrier itself: exemption expiry with alerting, restore-test evidence reviewed monthly | Owned and dated like any treatment |
+
+Barrier quality test — a control counts as a barrier only if it is:
+
+| Test | Question | Failure example |
+| --- | --- | --- |
+| Effective | Can it perform under the demand the scenario places on it, at the required speed? | Detection rule exists but alert queue is reviewed weekly |
+| Independent | Does its failure share a cause with the threat or with neighbouring barriers? | MFA, conditional access and session revocation all depend on the same identity provider that the scenario compromises |
+| Auditable | Is there an owner, a performance standard and evidence it operated? | "Staff are vigilant" with no test, metric or owner |
+
+Worked reading: if three preventive barriers on one threat path all
+depend on the identity provider, the bow-tie has one barrier drawn
+three times. Record that common-cause dependency on the register row;
+it changes residual likelihood more than any single barrier's rating.
+Re-draw the bow-tie when a barrier's escalation factor materialises —
+the diagram is a statement about barrier health on a date, and a stale
+bow-tie is evidence of the workshop, not of the control.
+
+### Assurance mapping and the Three Lines roles
+
+Control ownership and control assurance are different jobs. The IIA's
+Three Lines Model (2020 update of the Three Lines of Defense) assigns
+them as roles, not departments: first-line management owns risk and
+operates controls; second-line risk and compliance functions provide
+expertise, monitoring and challenge while remaining part of management;
+third-line internal audit provides independent assurance to the
+governing body. External assurance providers (ISO certification bodies,
+SOC 2 auditors) sit outside the lines and report under their own
+mandates.
+
+| Role | Owns | Must never do in an assessment |
+| --- | --- | --- |
+| Governing body | Appetite, oversight, acceptance of the largest residual risks | Delegate acceptance authority without recorded limits |
+| First line | The risk, the control design and its daily operation, corrective action | Mark its own homework as independent assurance |
+| Second line | Criteria, challenge, portfolio view, monitoring of first-line evidence | Quietly absorb first-line ownership when a control fails |
+| Third line | Independent opinion on governance, risk management and control adequacy | Design or operate the controls it will later audit |
+| External assurance | Opinion within its standard and scope (certificate, SOC 2 report) | Be cited outside that scope, period or entity boundary |
+
+Build an **assurance map** for material risks so coverage gaps and
+duplicated testing are both visible:
+
+| Column | Content rule |
+| --- | --- |
+| Risk / control | Register ID and control ID, one row per control |
+| First-line evidence | Self-assessment, control operation records, date produced |
+| Second-line activity | Monitoring, challenge or testing performed, with date and result |
+| Third-line / external coverage | Audit or attestation reference, period covered, opinion or exceptions |
+| Reliance decision | Whether the assessor relies on that work, and the basis: competence, objectivity, scope match, recency |
+| Gap flag | Material control with no assurance activity in the period, or three parties testing the same control while a neighbour is untested |
+
+Reliance is a decision with criteria, not a courtesy: prior work is
+reusable only when its scope matches the scenario, its period is
+current, its method is inspectable and its provider is sufficiently
+objective for the claim being made. Record non-reliance reasons too;
+"we re-tested because the SOC 2 period ended nine months ago" is an
+audit trail, whereas silent re-testing looks like distrust and silent
+reliance looks like negligence.
+
+### Key risk indicators, appetite thresholds and escalation
+
+Appetite that cannot be observed cannot be enforced. For each material
+risk family, define key risk indicators (KRIs) that move *before* the
+loss event (leading) and confirm exposure after it (lagging), each with
+a threshold tied to the acceptance tiers from Phase 2.
+
+| KRI design element | Rule |
+| --- | --- |
+| Linkage | Every KRI names the register scenarios it informs; an indicator without a scenario is a vanity metric |
+| Leading vs lagging | Prefer leading indicators for escalation (privileged accounts without phishing-resistant authentication; overdue critical patches on edge assets); lagging indicators (incidents, losses) validate that the leading ones predict anything |
+| Threshold bands | Green / amber / red bands set in advance from appetite, with the action each band triggers and the role notified |
+| Data source and owner | System-generated where possible; a named owner accountable for the feed, not just the number |
+| Frequency and lag | Measurement cadence matched to how fast the risk moves; state the data lag so a green reading is not mistaken for current safety |
+| Anti-gaming check | Ask how the metric improves while risk worsens (closing tickets without fixing, reclassifying severity) and pair it with a counter-metric |
+
+Escalation discipline:
+
+| Band breach | Required response |
+| --- | --- |
+| Amber once | Owner explains cause and expected return to green at next governance review |
+| Amber repeated or red once | Treatment plan or acceptance decision escalated to the tier that owns that appetite line |
+| Red with expired acceptance | Risk is operating unaccepted; record it as such until a decision is signed |
+| KRI feed broken | Treat as amber by default — absence of measurement is not evidence of safety |
+
+Review KRIs themselves annually: an indicator that never moves, or
+moves without any relationship to incidents and near misses, is retired
+and replaced, with the change logged so trend breaks are explainable.
+
+### Aggregation, correlation and concentration
+
+Phase 7 clusters moderate risks; this is the method behind that step.
+Individual rows understate enterprise exposure when scenarios share a
+cause, a dependency or a consequence.
+
+| Aggregation pattern | Detection question | Example shape |
+| --- | --- | --- |
+| Common cause | Would one failure raise likelihood across many rows at once? | Single identity provider compromise enabling mailbox, VPN and cloud-admin scenarios simultaneously |
+| Common dependency | Do many services rely on one supplier, region, library or person? | One managed service provider holding admin access to most of the estate |
+| Consequence stacking | Do separate scenarios land on the same balance sheet, service or regulator in the same period? | Breach notification, contractual credits and customer churn from one event priced in three rows as if independent |
+| Control concentration | Does one control carry the residual rating of many rows? | EDR coverage assumed in twelve scenarios; its outage re-rates all twelve |
+| Temporal correlation | Do risks peak together (year-end processing, major release, supplier renewal)? | Change freeze exceptions clustering in the highest-revenue week |
+
+Method:
+
+1. Tag each register row with its key dependencies (identity, supplier,
+   platform, control, location) from the Phase 3 inventory.
+2. Group rows by shared tag and re-read the cluster as one scenario:
+   what single event activates the group, and what is the combined
+   credible consequence?
+3. For qualitative registers, record the cluster as its own row with
+   its own owner; do not sum ordinal levels.
+4. For FAIR-quantified clusters, model the shared driver explicitly —
+   sampling each scenario independently understates the tail, because
+   in reality the losses arrive together. State the correlation
+   assumption in the model notes even if it is a simple shared-driver
+   scenario rather than a correlation coefficient.
+5. Run one stress scenario per material cluster: the dependency fails
+   during the organisation's worst plausible week. If the combined
+   consequence breaches appetite, treatment targets the dependency
+   (diversification, exit plan, compensating control), not each row.
+6. Supply-chain concentration follows the same logic at programme
+   level: NIST SP 800-161 Rev. 1 integrates cybersecurity supply chain
+   risk management into enterprise risk management across organisational
+   levels, which is the frame for deciding which suppliers warrant
+   deep assessment, contractual flow-down and joint incident planning
+   versus light-touch review. Criticality, not spend, sets the depth.
+
 ## Tooling
 > [!TIP]
 > Realistic tooling for a Muse-assisted engagement. All tooling is generic; adapt to the organisation's approved stack.
@@ -649,6 +796,80 @@ Defence notes for the assessment process itself:
 | Assessing everything at equal depth | Effort spent where decisions do not need it | Tier depth: triage all, quantify few |
 | Ignoring aggregation of moderate risks | Shared root cause creates enterprise exposure | Cluster review in Phase 7 |
 
+## Worked walkthrough
+
+End-to-end lab example: build a two-scenario risk register for a
+fictional service, score one scenario qualitatively and one with a
+FAIR-style loss-event calculation, and compare both against a stated
+appetite. All organisations, figures and owners below are invented
+for the exercise.
+
+> [!NOTE]
+> The numbers teach method, not truth. In a real assessment every
+> input carries a source, a range and an owner; a point estimate
+> without its rationale is an opinion wearing a spreadsheet.
+
+### Step 1 — Record scope and criteria first
+
+| Field | Lab value |
+|---|---|
+| Sponsor | Fictional service owner |
+| Scope | One fictional customer portal and its identity store |
+| Appetite | Expected annual loss above 25,000 currency units needs treatment or signed acceptance |
+| Method | Qualitative triage for all scenarios; FAIR-style quantification for the top scenario |
+
+### Step 2 — Score with a small, auditable script
+
+Save as `register.py`:
+
+```python
+#!/usr/bin/env python3
+"""Score lab risk scenarios: qualitative band plus FAIR-style ALE."""
+APPETITE = 25_000
+
+scenarios = [
+    {"id": "R-1", "name": "Credential phishing against portal admins",
+     "tef": 2.0, "vuln": 0.30, "loss": 50_000, "owner": "lab-owner-a"},
+    {"id": "R-2", "name": "Dormant supplier account misuse",
+     "tef": 0.5, "vuln": 0.20, "loss": 40_000, "owner": "lab-owner-b"},
+]
+
+for s in scenarios:
+    lef = s["tef"] * s["vuln"]          # loss event frequency / year
+    ale = lef * s["loss"]               # annualised loss expectancy
+    band = "above appetite" if ale > APPETITE else "within appetite"
+    print(f"{s['id']} {s['name']}")
+    print(f"  LEF={lef:.2f}/yr  ALE={ale:,.0f}  {band}  owner={s['owner']}")
+```
+
+```bash
+python3 -m py_compile register.py
+python3 register.py
+```
+
+Expected output:
+
+```text
+R-1 Credential phishing against portal admins
+  LEF=0.60/yr  ALE=30,000  above appetite  owner=lab-owner-a
+R-2 Dormant supplier account misuse
+  LEF=0.10/yr  ALE=4,000  within appetite  owner=lab-owner-b
+```
+
+### Step 3 — Treatment decision in Evidence -> Finding -> Path form
+
+| Evidence | Finding | Path |
+|---|---|---|
+| R-1 ALE 30,000 exceeds the 25,000 appetite at stated inputs | Phishing-resistant authentication for admins is the treatment that moves vulnerability, not just awareness | Owner lab-owner-a; implement, then re-score with the same inputs and record the delta |
+| R-2 ALE 4,000 sits within appetite | Dormant-account risk is accepted at current inputs, with monitoring | Quarterly account review; re-open if threat frequency changes |
+
+### Step 4 — Closure
+
+Version the criteria, inputs and script together; record who
+approved the appetite; and set the review date. An assessment that
+cannot be re-run from its recorded inputs is a presentation, not a
+register.
+
 ## Self-check
 Complete before delivering any assessment pack:
 
@@ -685,6 +906,9 @@ Primary standards and official guidance:
 | The Open Group, Open FAIR: O-RA (Risk Analysis) and O-RT (Risk Taxonomy) standards; FAIR Institute materials | FAIR decomposition, calibrated estimation, loss forms |
 | Carnegie Mellon SEI, OCTAVE and OCTAVE Allegro method materials | Asset-based threat profiles, Allegro worksheets and impact areas |
 | MITRE ATT&CK knowledge base | Adversary behaviour detail for scenario precision |
+| IEC 31010 (risk assessment techniques) and CCPS / Energy Institute bow-tie concept book | Bow-tie barrier model: top event, preventive and mitigative barriers, escalation factors |
+| The IIA, The Three Lines Model (2020 update of the Three Lines of Defense) | First/second/third-line roles, governing-body oversight, assurance mapping |
+| NIST SP 800-161 Rev. 1 (2022, updated 2024), Cybersecurity Supply Chain Risk Management Practices | C-SCRM integration into enterprise risk management; supplier criticality and concentration |
 
 Practitioner and secondary sources consulted for conventions and critiques:
 
@@ -717,5 +941,24 @@ Outdated guidance flagged:
 
 Synthesis added (cross-source, no new primitives): the tiered-depth model — qualitative triage for the full portfolio, FAIR quantification reserved for top scenarios and control-investment decisions, OCTAVE Allegro workshops as the scenario-elicitation front end, and a single own-worded control library mapped outward to ISO 27001, CSF 2.0 and SOC 2 with relationship labels — combines the four source families without inventing any framework element.
 
+
+### Verified primary-source anchors (URLs)
+
+The table above names the standards; the anchors below pin the
+load-bearing ones to the publisher's own page so an auditor can
+re-check edition and status without trusting this skill.
+
+| Anchor | Publisher page | What to re-verify there |
+|---|---|---|
+| NIST SP 800-30 Rev. 1, *Guide for Conducting Risk Assessments* | https://csrc.nist.gov/pubs/sp/800/30/r1/final | Final status, September 2012 publication, and that it amplifies SP 800-39 rather than replacing enterprise risk framing |
+| NIST Cybersecurity Framework 2.0 (CSF 2.0) | https://www.nist.gov/cyberframework/faqs | Six Functions including Govern; how CSF 1.1 elements moved, so old crosswalks are re-based rather than copied |
+| ISO/IEC 27005:2022, *Guidance on managing information security risks* | https://www.iso.org/standard/80585.html?ref=blog.ecotrust.io | Edition 4 (2022-10), published status, and its stated role supporting an ISO/IEC 27001 ISMS aligned with ISO 31000 |
+| MITRE ATT&CK, *Phishing* (T1566) as a scenario-precision example | https://attack.mitre.org/versions/v8/techniques/T1566/ | Technique identity and sub-techniques when a register scenario needs adversary-behaviour precision instead of a generic "phishing" label |
+
+> [!NOTE]
+> A publisher page proves a standard exists and which edition is
+> current. It does not prove an organisation implemented it. Keep
+> "standard cited", "control designed" and "control operating" as
+> three separate evidence claims in every register row.
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

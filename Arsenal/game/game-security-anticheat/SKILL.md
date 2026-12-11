@@ -553,6 +553,292 @@ No row is optional for a high-stakes competitive title, and no row substitutes f
 | Testing anti-cheat only against public cheats | Public cheats are the weakest tier; private and hardware classes define the real risk | Test by class (external, internal, kernel, DMA, behavioural) using lab simulations per class |
 | Letting the anti-cheat fail open silently | A disabled or crashed anti-cheat becomes free cheating time | Protected-session heartbeat; no heartbeat, no competitive match; log the gap |
 
+## Deep dive: server validation budgets, stated as arithmetic
+
+"Validate movement on the server" is a slogan until it is a budget.
+Every consequential claim a client makes should reduce to an
+inequality the server can check from its own clock and its own state:
+
+| Claim | Server-side budget | Inputs the server must own |
+|---|---|---|
+| Position after elapsed time | distance ≤ max speed × elapsed server time + bounded tolerance | Last authoritative position, server timestamps, movement-mode speed caps (walk, sprint, vehicle, knockback) |
+| Acceleration and turning | velocity change ≤ max acceleration × elapsed time; turn rate within input-device plausibility | Previous velocity vector, tick rate, physics constants versioned with the build |
+| Fire events | shots in window ≤ weapon fire rate × window; reload and swap times enforced | Weapon state machine, ammunition ledger, server receipt times |
+| Hit registration | target within range, line of sight at the rewound tick, angle between view direction and hit point within weapon spread | Rewound positions, occlusion geometry, lag-compensation window cap |
+| Ability and item use | cooldown expiry, resource balance, and ownership checked at use time | Cooldown ledger, inventory ledger, match phase |
+| Economy mutation | balance never negative; creation equals documented sources; destruction equals documented sinks | Transactional ledger, idempotency keys, reconciliation totals |
+| Reward claim | one consumption per entitlement or transaction identifier | Claim registry with unique constraint, not application-level check-then-act |
+
+Tolerance is where budgets go to die. A movement tolerance sized for
+the worst legitimate connection also sizes the cheat's headroom, so
+record the tolerance, the population it was tuned for, and the
+telemetry that would show it being consumed systematically: the
+fraction of ticks at the tolerance ceiling, per account, is itself a
+detection signal. Corrections should be logged, not silent: a server
+that rubber-bands a client a thousand times a match without counting
+has thrown away its cheapest cheat telemetry.
+
+> [!NOTE]
+> Budgets fail open when the server trusts client timestamps. Elapsed
+> time in every inequality above is server receipt time minus server
+> receipt time. A client-supplied timestamp is a claim, not a clock.
+
+### Replication and visibility: the wallhack data diet
+
+A wallhack cannot draw what the client never received. Audit
+replication as a data-minimisation problem with three questions per
+entity type: does this client need the entity now, how precise must
+the data be, and how stale may it be before gameplay suffers?
+
+| Data | Full replication risk | Minimised form |
+|---|---|---|
+| Enemy position through walls | ESP and radar read it directly | Send only entities within visibility or audible range; delay or quantise beyond it |
+| Health, armour, loadout of unseen enemies | Target selection optimised by cheat logic | Replicate on damage events and visibility, not continuously |
+| Loot and resource locations | Automated farming routes to exact spawns | Interest-managed replication by distance and line of sight |
+| Spectator and replay feeds | Stream-sniping and delayed-information abuse | Broadcast delay, restricted spectator data, delayed public APIs |
+| Matchmaking and lobby data | Queue manipulation, opponent profiling | Reveal only what the lobby UI legitimately shows |
+
+Measure the diet, do not assert it: on the test server, join as a
+test client, capture replication traffic while stationary, and list
+which entities arrive before any line of sight exists. That list is
+the wallhack's maximum possible picture, and it belongs in the report
+verbatim.
+
+## Deep dive: telemetry schema and detection evaluation
+
+Behavioural detection stands or falls on schema decisions made before
+any model exists. Minimum viable schema per consequential action:
+
+| Field group | Examples | Why it must be server-recorded |
+|---|---|---|
+| Identity and context | account, match, tick, map, mode, patch/build version | Cohort baselines break silently across patches without version fields |
+| Input facts | view angles per tick around actions, input device class, fire/ability events | Aim statistics need the sequence, not a summary the client computed |
+| Server state at action | positions of actor and target, visibility, range, weapon, cooldown state | Separates impossible actions from merely skilled ones |
+| Outcome | hit/miss, damage applied, economy delta, correction applied | Labels and impact measurement |
+| Integrity context | anti-cheat heartbeat state, platform trust signals, session age | Lets analysts separate integrity failures from behaviour outliers |
+
+Evaluate detectors the way production will experience them:
+
+1. **Base rate first.** In a population where cheating is rare, even
+   a detector with high sensitivity and specificity produces mostly
+   false alarms. Report precision at the operating threshold on a
+   representative population, not accuracy on a balanced test set.
+2. **Cohort, not global.** Compare within rank, input device,
+   platform, region, and patch cohorts. A global baseline flags
+   high-skill and accessibility-device players first.
+3. **Latency budget.** State how many matches of evidence a decision
+   needs and what mitigations protect honest players meanwhile
+   (limited matchmaking, in-match cancellation, rollback).
+4. **Label provenance.** Human-review verdicts, confirmed cheat-tool
+   detections, and appeal outcomes are different label qualities.
+   Training on enforcement outcomes alone teaches the model to repeat
+   past enforcement, including its mistakes.
+5. **Drift monitoring.** New maps, weapons, movement tech, and aim
+   assist changes shift distributions. Valve's CS2 relabelling effort
+   after VACnet's CS:GO era is the public proof that a model without
+   a retraining pipeline has an expiry date.
+6. **Adversarial margin.** Humanized cheats optimise against the
+   detector's visible behaviour. Keep some signals and thresholds
+   unpublished, rotate review sampling, and measure how much
+   performance a cheat must surrender to stay under the line: that
+   surrendered performance is a defensive win worth reporting.
+
+> **The metric that matters:** not detections per day, but the
+> expected profitable lifetime of a cheat subscription: matches played
+> before enforcement, multiplied by value extracted per match, minus
+> account and hardware replacement cost. Every layer in this skill
+> exists to shrink that number.
+
+## Deep dive: kernel anti-cheat governance
+
+A kernel driver is the most privileged third-party code on the
+player's machine. Assessing the cheat protection without assessing
+the protector is half an engagement.
+
+| Governance question | Evidence to request or observe |
+|---|---|
+| Signing and attestation | Driver signed under current Microsoft attestation requirements; signing certificate custody described |
+| Load timing and lifetime | Boot-start vs demand-start vs session-scoped, stated plainly to players; driver unloads or persists as documented |
+| Update channel | Driver updates signed, staged, and rollback-capable; a bad update cannot brick the fleet silently |
+| Vulnerability response | Public disclosure channel, patch cadence for driver flaws, blocklist participation for its own old versions |
+| Data collection | Exactly which identifiers and telemetry leave the machine, retention period, and player-facing disclosure that matches reality |
+| Uninstall cleanliness | Driver, service, and callbacks removed on uninstall; leftover kernel components after removal are a finding |
+| Compatibility process | HVCI, Secure Boot, TPM, and IOMMU requirements tested against the actual player hardware population, with failure messaging players can act on |
+| Failure behaviour | Fail-closed for competitive integrity vs fail-open for availability, chosen deliberately per mode, never by accident |
+
+The BYOVD lesson generalises: any signed driver with an over-exposed
+interface is a future kernel-access primitive, including the
+anti-cheat's own older versions. Microsoft's vulnerable driver
+blocklist exists because legitimately signed drivers kept becoming
+the attack path; an anti-cheat vendor that does not blocklist its own
+superseded drivers is leaving its own BYOVD behind.
+
+## Deep dive: DMA and hardware-cheat assessment checklist
+
+For a studio that suspects hardware cheating, assess in this order;
+each step is cheaper than the next and the early steps often explain
+the reports without any hardware conclusion.
+
+1. **Behavioural triage.** Are the reported accounts statistically
+   anomalous (pre-aim at occluded targets, tracking through
+   occlusion, reaction distributions), or merely strong? Hardware
+   conclusions from anecdote waste the whole investigation.
+2. **Replication audit.** Confirm the wallhack data diet above; a
+   DMA card reading a client that receives every entity is a
+   replication failure wearing a hardware costume.
+3. **Platform posture.** What fraction of the competitive population
+   runs Secure Boot, TPM 2.0, HVCI, and IOMMU enabled? FACEIT and
+   Riot publish IOMMU requirements precisely because posture, not
+   signature matching, is the structural DMA control.
+4. **Device enumeration reality.** PCIe configuration-space checks
+   catch naive FPGA cards (stock vendor IDs are widely blocklisted)
+   and miss well-emulated ones. Report enumeration as a filter, not
+   a proof of absence.
+5. **Tournament controls.** For high-stakes play: provided hardware,
+   IOMMU enforced, port and device inspection, and delayed spectator
+   data. Online ladder controls and LAN controls are different
+   budgets; do not let one masquerade as the other.
+6. **Enforcement honesty.** Hardware bans against DMA users attach to
+   identifiers the cheat setup can rotate. Measure repeat-offence
+   rates rather than announcing ban counts.
+
+## Deep dive: economy integrity invariants
+
+Write the invariants down and test each one on the test environment
+with concurrent test clients, because economy bugs live in races:
+
+| Invariant | Test |
+|---|---|
+| Conservation: total currency change equals sources minus sinks per period | Reconciliation job output reviewed; divergence alert fires on an injected test discrepancy |
+| Atomicity: trade either completes both sides or neither | Kill a test client mid-trade; disconnect during craft, purchase, and mail claim |
+| Idempotency: replaying a claim grants once | Resend captured claim, purchase, and reward requests verbatim and with altered identifiers |
+| Uniqueness: one item instance exists once | Duplicate-claim races from two sessions of the same test account |
+| Price authority: server config sets prices | Tamper client-side price, quantity, and currency-type fields in purchase requests |
+| Receipt single-use: store transaction consumed once | Replay a test-store receipt across accounts and across reinstalls |
+| Velocity bounds: earning and trading rates are capped | Scripted legitimate-rate play compared against cap thresholds and alert behaviour |
+
+## Worked walkthrough: one title, end to end
+
+A compact example of how the phases compose. The title is fictional;
+the structure is the deliverable shape.
+
+| Stage | Observation on the test environment | Verdict |
+|---|---|---|
+| Architecture | Dedicated authoritative server; movement simulated from inputs; enemy replication is area-of-interest but includes through-wall positions inside the radius | Movement sound; replication diet too generous |
+| Client trust | Build ships a debug console command disabled by a client flag; server accepts the command's effect message from any client | Client-asserted control; server must gate the message by role |
+| Memory surface | Kernel anti-cheat with handle stripping; no IOMMU requirement for ranked | External/internal classes controlled; DMA residual risk stated, not hidden |
+| Input automation | View-angle telemetry recorded per shot; no cohort baselining; review queue unlabelled | Detection data exists; evaluation pipeline does not |
+| Network | Authenticated encrypted transport; lag-compensation rewind capped and logged; correction counts not alerted | Sound, with a telemetry gap |
+| Economy | Trades transactional; reward claims check-then-act without unique constraint | Race-condition duplication risk proven with parallel test claims |
+| Enforcement | Delayed bans with wave enforcement; appeals reviewed by detection team; no rank rollback | A/B-oracle protection good; appeal independence and victim repair missing |
+
+
+The movement row was verified with the budget arithmetic from the
+deep dive, reduced to a checker the studio can run against recorded
+test inputs. Save as `game_budget.py`:
+
+```python
+#!/usr/bin/env python3
+"""Server movement-budget checker on synthetic test inputs."""
+import math
+MAX_SPEED = 7.0      # metres per second, sprint cap for the lab build
+TOLERANCE = 0.5      # metres, tuned for tick jitter; record it, do not hide it
+def verdict(prev, claimed, elapsed_s):
+    dist = math.dist(prev, claimed)
+    budget = MAX_SPEED * elapsed_s + TOLERANCE
+    return dist, budget, dist <= budget
+cases = [("legit sprint", (0,0,0), (6.8,0,0), 1.0),
+         ("teleport claim", (0,0,0), (60,0,0), 1.0),
+         ("lag burst, honest", (0,0,0), (13.5,0,0), 2.0)]
+for name, prev, claimed, dt in cases:
+    dist, budget, ok = verdict(prev, claimed, dt)
+    print(f"{name}: distance={dist:.1f} budget={budget:.1f} accept={ok}")
+```
+
+```bash
+python3 game_budget.py
+```
+
+Verified output: the legitimate sprint and the honest lag burst are
+accepted inside budget; the sixty-metre teleport claim is rejected
+against a 7.5-metre budget. The tolerance is a named constant in the
+code, not a hidden fudge factor, so the report can state exactly how
+much headroom the cheat population is given and telemetry can count
+how often real accounts consume it.
+
+Roadmap order follows attacker cost per engineering cost: gate the
+debug message server-side and add the claim uniqueness constraint
+(days), tighten replication and alert on correction counts (weeks),
+build cohort baselining and independent appeals (a quarter), then
+decide the IOMMU requirement with population posture data in hand.
+
+## Deep dive: appeals, evidence standards, and victim repair
+
+Enforcement quality is measured at the appeal desk, not the ban
+announcement. Design the evidence package before the first wave:
+
+| Element | Standard |
+|---|---|
+| Detection record | Which signal fired, its version, threshold, and the account's measured values, retained for the appeal window |
+| Independent review | Reviewer was not the detection author and does not report to the team measured on ban counts |
+| Player communication | Category of violation and appeal route stated; detection specifics withheld where disclosure would train evasion |
+| Restoration on overturn | Account, rank, items, currency, and tournament results restored as a defined bundle, not negotiated case by case |
+| Victim repair | Ranked rollback or equivalent for players who lost to a later-banned account, with match-to-ban linkage completeness stated |
+| Wave pre-flight | False-positive sampling of the wave population before enforcement; a bad detection found in sampling stops the wave |
+| Post-wave audit | Appeal overturn rate per detection, published internally; a detection with a rising overturn rate is suspended pending review |
+
+Valve's reversed 2010 false-ban incident and every studio's quieter
+equivalents teach the same lesson: the cost of a bad wave is paid in
+trust for years, while the cost of a delayed wave is paid in matches
+for days. When the two conflict, sample more and ship the wave later.
+
+## Deep dive: mobile, console, and cross-play trust
+
+| Platform | Trust properties | Assessment focus |
+|---|---|---|
+| Console | Closed OS, platform attestation, no user kernel access | Server validation still primary; input-device abuse (modified controllers, keyboard/mouse adapters in controller pools) and account/economy abuse dominate |
+| Mobile | App attestation services exist (Play Integrity, App Attest class), but rooted/jailbroken devices and emulators persist | Receipt verification server-side, attestation verdict handling that degrades gracefully, emulator and modified-client behavioural signals |
+| Cross-play pools | PC cheat population can reach console lobbies; input method becomes a fairness boundary | Pool separation policy, input-device detection honesty, per-pool enforcement statistics reported separately |
+| Cloud-streamed play | Client is a video stream; memory cheats have nothing to read | Input automation and account abuse remain; latency tolerance must not reopen movement budgets |
+
+Attestation verdicts are signals, not verdicts: a failed integrity
+check on a legitimate device with an unlocked bootloader, a custom
+ROM, or an accessibility tool installed is a support case before it
+is a ban case. Route attestation failures to limited matchmaking and
+review, and reserve permanent enforcement for corroborated behaviour.
+
+## Assessment deliverable checklist
+
+The report for a game-security assessment is complete when it
+contains, at minimum:
+
+- Threat model with attacker tiers, motives, and the profitable
+  lifetime estimate the programme is trying to shrink.
+- Architecture diagram marking every client-asserted value and its
+  server check, or its absence.
+- Replication inventory: what an idle test client receives before
+  line of sight exists.
+- Memory-class risk table with control and residual risk per class,
+  including DMA and hypervisor rows with reasons, never blanks.
+- Validation-budget table with tolerances and the telemetry that
+  shows tolerance consumption.
+- Telemetry schema inventory and detector evaluation at production
+  base rates, with cohort definitions and drift monitoring.
+- Economy invariant results, including concurrency and replay tests.
+- Enforcement matrix: confidence to penalty to timing to appeal
+  path, with wave pre-flight and victim-repair design.
+- Kernel-component governance review where a driver ships: signing,
+  lifetime, update, data collection, uninstall, failure behaviour.
+- Roadmap sequenced by attacker cost imposed per engineering cost,
+  with retest criteria per finding.
+
+> [!TIP]
+> If the roadmap's first item is a new client-side check while a
+> client-asserted value still reaches the server unchecked, the
+> sequencing is wrong. Server authority and data minimisation first,
+> detection second, client hardening third: that order is the whole
+> discipline in one line.
+
 ## Self-check
 
 Complete before delivering any assessment or design review under this skill.
@@ -624,6 +910,36 @@ Outdated material explicitly excluded or flagged:
 - User-mode-only anti-cheat designs presented as sufficient for competitive PC FPS titles: superseded by the kernel, BYOVD, hypervisor, and DMA progression documented above.
 - VACnet's 2018 performance figures presented as current CS2 performance: the architecture is the public reference, but Valve's own CS2 relabelling effort proves the original training distribution no longer applies.
 - Pre-IOMMU DMA guidance that treats configuration-space signatures as a complete DMA defence: superseded by 1:1 device emulation firmware and by the vendor shift to IOMMU enforcement in 2025-2026.
+
+
+Verified entry points for the first-party sources named above
+(added so every load-bearing claim can be traced to its publisher):
+
+- Valve — Anti-cheat and Game Bans, Steamworks Documentation.
+  Authoritative-server guidance, VAC, and game-ban scope.
+  https://partner.steamgames.com/doc/features/anticheat
+- Microsoft Learn — Microsoft recommended driver block rules. The
+  vulnerable driver blocklist, its HVCI relationship, and its stated
+  limits. https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/microsoft-recommended-driver-block-rules
+- MITRE ATT&CK — Exploitation for Privilege Escalation (T1068). The
+  technique framing used for BYOVD-assisted kernel access.
+  https://attack.mitre.org/techniques/T1068/
+- OWASP — Web Security Testing Guide. Methodology cross-reference for
+  the server-endpoint and economy-operation audits.
+  https://owasp.org/www-project-web-security-testing-guide/
+
+
+Verified entry points for the primary sources named above
+(added so every load-bearing claim can be traced to its publisher):
+
+- Epic Games — Easy Anti-Cheat: Anti-Cheat Services for Online Games. First-party service description as part of Epic Online Services. https://www.easyanticheat.net/
+- Microsoft Learn — Trusted Platform Module (TPM) overview. TPM 2.0 boot-integrity measurement and attestation behind platform gates. https://learn.microsoft.com/en-us/windows/security/hardware-security/tpm/trusted-platform-module-overview
+- MITRE ATT&CK — Process Injection (T1055). Technique framing for cheat injection into game processes. https://attack.mitre.org/techniques/T1055/
+- Microsoft Learn — Kernel direct memory access (DMA) protection. IOMMU-backed DMA defence requirements and status checks. https://learn.microsoft.com/en-us/windows/security/hardware-security/kernel-dma-protection-for-thunderbolt
+- Microsoft Learn — Enable memory integrity. Hypervisor-protected code integrity behaviour. https://learn.microsoft.com/en-us/windows/security/hardware-security/enable-virtualization-based-protection-of-code-integrity
+- MITRE ATT&CK — Steal Application Access Token (T1528). Token-theft framing for account-takeover sections. https://attack.mitre.org/techniques/T1528/
+- OWASP — Application Security Verification Standard (ASVS). Server-endpoint verification requirements cross-reference. https://asvs.owasp.org/
+- Valve — Steamworks Documentation: User Authentication and Ownership. Server-side ticket validation for economy operations. https://partner.steamgames.com/doc/features/auth
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

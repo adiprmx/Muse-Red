@@ -636,6 +636,130 @@ Tag every finding with exactly one primary layer so remediation lands with the r
 | "Can our app be fooled by a fake device?" | Rogue-peripheral clone test, including a reconnection cycle (BLESA lesson) | Phase 5 |
 | "Did the firmware update fix it?" | Handle-by-handle retest diff plus the full downgrade matrix, on the named new firmware | Phase 7 |
 
+### ATT wire forensics: opcodes and error semantics
+
+A GATT map built only from a phone UI hides which ATT operations the server actually honoured. Record the opcode-level transcript for every verdict-bearing probe; the opcode plus the error code is the smallest unit of reproducible evidence in this skill.
+
+| ATT PDU | Opcode | What it proves when it succeeds | Assessor trap |
+|---|---|---|---|
+| Exchange MTU Request / Response | `0x02` / `0x03` | Both sides agree an ATT_MTU; values longer than MTU-3 need blob/prepare procedures | A large negotiated MTU on the tester central does not mean the companion app negotiates it; test with the app's MTU too |
+| Find Information Request / Response | `0x04` / `0x05` | Handle-to-UUID mapping inside a range, including descriptors | Stopping at the first response page truncates the map; follow the handle range to `0xFFFF` |
+| Read By Type Request / Response | `0x08` / `0x09` | Characteristic declarations (type `0x2803`) and values by UUID | A UUID-filtered read can reach a value whose handle was never enumerated; absence from discovery is not absence from the server |
+| Read Request / Response | `0x0A` / `0x0B` | Plain handle read in the current security state | A truncated value at MTU-3 is not the whole value; follow with Read Blob before classifying sensitivity |
+| Read Blob Request / Response | `0x0C` / `0x0D` | Continuation of a long value at an offset | Offset handling is a classic boundary bug; record exact offsets used, stay inside the agreed robustness scope |
+| Read Multiple Request / Response | `0x0E` / `0x0F` | Several handle values in one exchange | Per-handle permission checks must still apply; a bundle that leaks one protected value beside public ones is a finding |
+| Read By Group Type Request / Response | `0x10` / `0x11` | Primary service ranges (type `0x2800`) | Secondary services (`0x2801`) and included services need their own pass or the map understates the surface |
+| Write Request / Response | `0x12` / `0x13` | Confirmed write; the response (or Error Response) is the verdict | The response confirms ATT acceptance, not application effect; read back or observe the physical/app effect |
+| Prepare Write / Execute Write | `0x16`/`0x17`, `0x18`/`0x19` | Queued long writes committed or cancelled atomically | A queue that survives disconnect, or executes after a security-state change, breaks the atomicity assumption; test commit-after-reconnect in scope |
+| Handle Value Notification | `0x1B` | Server pushes a value with no acknowledgement | Notifications flow only after the CCCD (`0x2902`) is set to `0x0001`; a server notifying without CCCD enablement is non-conformant and leaky |
+| Handle Value Indication / Confirmation | `0x1D` / `0x1E` | Acknowledged push; server must wait for confirmation before the next indication | Indication flooding or missing-confirmation handling is a robustness observation, not a security verdict by itself |
+| Write Command | `0x52` | Unacknowledged write; no Error Response is ever returned | Silence proves nothing: neither acceptance nor permission. Never rate a write-command probe without readback or observed effect |
+| Signed Write Command | `0xD2` | Write authenticated by a CSRK signature and sign counter, without link encryption | Replay protection rests on the counter; a server accepting a repeated counter value, or a signature from a deleted bond's CSRK, is a concrete finding |
+
+Error Response (`0x01`) carries the failing request opcode, the handle in error, and one error code. The codes that change a verdict:
+
+| Error code | Name | Correct interpretation |
+|---|---|---|
+| `0x02` / `0x03` | Read / Write Not Permitted | The attribute forbids the operation outright in every state; not a pairing problem |
+| `0x05` | Insufficient Authentication | Pairing (or a stronger association model) is required first; retry after pairing separates authentication from authorization |
+| `0x08` | Insufficient Authorization | The application layer refused this client even though the link state may be adequate; look for an app-level enrolment gate |
+| `0x0C` | Encryption Key Size Too Short | The link is encrypted but below the attribute's minimum key size; this is the KNOB-class negotiation surfacing at ATT level |
+| `0x0D` | Invalid Attribute Value Length | The length itself was rejected; useful format oracle when probing a command characteristic with benign values |
+| `0x0F` | Insufficient Encryption | Encryption must start (existing bond or new pairing) before access; distinct from `0x05`, which demands authentication strength |
+
+Two evidence rules follow. First, the same handle probed in three states — unauthenticated, encrypted-unauthenticated (Just Works), authenticated — with the three error codes recorded, is worth more than a paragraph claiming a characteristic is "protected". Second, a server that answers `0x05` before pairing and then serves the value after Just Works pairing has an authentication requirement satisfied by an unauthenticated model; name that precisely instead of calling the control absent or present.
+
+### SMP feature-exchange byte anatomy
+
+Pairing verdicts should quote the Pairing Request (`0x01`) and Pairing Response (`0x02`) fields, not a UI label. Each is seven octets: code, IO capability, OOB data flag, AuthReq, maximum encryption key size, initiator key distribution, responder key distribution.
+
+| Field | Values that matter | What the assessor reads from it |
+|---|---|---|
+| IO capability | `0x00` DisplayOnly, `0x01` DisplayYesNo, `0x02` KeyboardOnly, `0x03` NoInputNoOutput, `0x04` KeyboardDisplay | Together with the peer's capability and the MITM flag, this selects Just Works, Numeric Comparison, or Passkey Entry; a peripheral claiming `0x03` can never offer an authenticated model |
+| OOB data flag | `0x00` not present, `0x01` remote OOB data present | OOB claimed but never actually provisioned is a downgrade path: the flag steers model selection before any OOB secret is proven |
+| AuthReq bit 0–1 | Bonding flags: no bonding, bonding | Bonding requested by a stranger central should not silently create a durable bond on a sensitive peripheral |
+| AuthReq bit 2 | MITM protection required | Clear on both sides means Just Works is acceptable to both; set on one side forces an authenticated model or failure |
+| AuthReq bit 3 | LE Secure Connections (SC) | Clear means legacy pairing is on the table even between 4.2+ devices; this single bit is the downgrade matrix's first variable |
+| AuthReq bit 4 | Keypress notifications (Passkey Entry) | Presence/absence changes what a shoulder-surfing or relay observer learns during passkey entry |
+| AuthReq bit 5 | CT2 (cross-transport key derivation, H7 function) | Set means keys may be derived across BR/EDR and LE; the BLURtooth lesson is to record it, not assume it |
+| Max encryption key size | 7–16 octets (56–128 bits) | The negotiated size is the minimum of the two offers; a 7-octet offer from the target is a finding even if the tester central offered 16 |
+| Key distribution bits | bit 0 EncKey (LTK), bit 1 IdKey (IRK + identity address), bit 2 SignKey (CSRK), bit 3 LinkKey (BR/EDR) | What phase 3 will hand over; an IRK distributed to an unauthenticated bond defeats address privacy for that peer permanently |
+
+The rest of the SMP command set frames the transcript: Pairing Confirm (`0x03`) and Pairing Random (`0x04`) carry the legacy commitment exchange; Pairing Public Key (`0x0C`) and Pairing DHKey Check (`0x0D`) are the Secure Connections equivalents; Security Request (`0x0B`) is the peripheral asking the central to start security — a peripheral that never sends it and serves data anyway has told you its model. Pairing Failed (`0x05`) reason codes worth quoting verbatim: `0x03` Authentication Requirements (the peer's requirements cannot be met — often the downgrade refusal you want to prove), `0x04` Confirm Value Failed, `0x06` Encryption Key Size, `0x09` Repeated Attempts (rate limiting exists; record the lockout behaviour), `0x0B` DHKey Check Failed, `0x0C` Numeric Comparison Failed, `0x0E` Cross-transport Key Derivation Not Allowed. A refusal with a reason code is evidence a control fired; a silent disconnect is evidence only that something stopped.
+
+### Enterprise BLE detection telemetry
+
+Where the client operates BLE at scale (asset tags, locks, medical-adjacent fleets), the assessment should state what a defender could have seen. These signals are buildable from commodity scanning sensors and controller logs; none requires decrypting payloads.
+
+| Signal | Source | Detection logic | Known false positive |
+|---|---|---|---|
+| Unknown connectable advertiser | Fixed scanners, advertisement log | New identity address (or unresolvable RPA with a stable payload fingerprint) advertising connectably inside a controlled area for longer than the site threshold | Visitor wearables and phones; scope the rule to the client's service UUIDs or manufacturer ID |
+| Duplicate identity | Scanner mesh | Same identity address heard simultaneously at two sensors whose coverage does not overlap | Legitimate device moved quickly between scans; require overlapping timestamps, not sequential sightings |
+| RPA churn anomaly | Advertisement log | One payload fingerprint rotating addresses far faster or slower than the fleet baseline | Firmware update changing the rotation timer; baseline per firmware version |
+| Bond-state surprise | Peripheral or gateway logs | New bond created outside a maintenance window, or bond count at cap with evictions | Legitimate re-provisioning; join against change tickets before alerting |
+| GATT fingerprint drift | Periodic authorised enumeration | Service/characteristic UUID set hash changes without a firmware-version change | Vendor silently enabling a service by configuration; still worth a ticket, not an incident |
+| Connection-parameter outlier | Gateway/central logs | Connection interval, latency, or supervision timeout far outside the fleet profile for that device class | A different central (phone vs gateway) legitimately negotiates differently; segment by central type |
+| Pairing failure burst | SMP/host logs | Repeated Pairing Failed `0x09`/`0x04` against one peripheral in a short window | A misconfigured legitimate central retrying; identify the central before calling it probing |
+
+The reporting rule mirrors the rest of this skill: a detection claim names the sensor placement, the observation window, and the baseline it was compared against. "No rogue BLE was detected" from a single laptop scan in one room is a coverage statement, not a security verdict.
+
+### Offline evidence decoder: SMP pairing and ATT errors
+
+Run this against hex copied from a capture (tester-owned traffic) to produce the field-level record the sections above require. It parses only; it transmits nothing.
+
+```python
+#!/usr/bin/env python3
+"""Decode an SMP Pairing Request/Response or an ATT Error Response from hex."""
+import sys
+
+IO_CAPS = {0: "DisplayOnly", 1: "DisplayYesNo", 2: "KeyboardOnly",
+           3: "NoInputNoOutput", 4: "KeyboardDisplay"}
+ATT_ERRORS = {0x01: "Invalid Handle", 0x02: "Read Not Permitted",
+              0x03: "Write Not Permitted", 0x04: "Invalid PDU",
+              0x05: "Insufficient Authentication", 0x06: "Request Not Supported",
+              0x07: "Invalid Offset", 0x08: "Insufficient Authorization",
+              0x09: "Prepare Queue Full", 0x0A: "Attribute Not Found",
+              0x0B: "Attribute Not Long", 0x0C: "Encryption Key Size Too Short",
+              0x0D: "Invalid Attribute Value Length", 0x0E: "Unlikely Error",
+              0x0F: "Insufficient Encryption"}
+KEY_DIST = [(0, "EncKey/LTK"), (1, "IdKey/IRK"), (2, "SignKey/CSRK"),
+            (3, "LinkKey/BR-EDR")]
+
+def decode_smp_pairing(data: bytes) -> dict:
+    if len(data) != 7 or data[0] not in (0x01, 0x02):
+        raise ValueError("expected 7-octet SMP Pairing Request (01) or Response (02)")
+    auth = data[3]
+    return {
+        "message": "Pairing Request" if data[0] == 0x01 else "Pairing Response",
+        "io_capability": IO_CAPS.get(data[1], f"reserved 0x{data[1]:02x}"),
+        "oob_data_present": data[2] == 0x01,
+        "bonding": bool(auth & 0x03),
+        "mitm_required": bool(auth & 0x04),
+        "le_secure_connections": bool(auth & 0x08),
+        "keypress_notifications": bool(auth & 0x10),
+        "ct2_cross_transport": bool(auth & 0x20),
+        "max_key_size_octets": data[4],
+        "initiator_key_dist": [n for b, n in KEY_DIST if data[5] >> b & 1],
+        "responder_key_dist": [n for b, n in KEY_DIST if data[6] >> b & 1],
+    }
+
+def decode_att_error(data: bytes) -> dict:
+    if len(data) != 5 or data[0] != 0x01:
+        raise ValueError("expected 5-octet ATT Error Response (01 ...)")
+    return {
+        "failing_request_opcode": f"0x{data[1]:02x}",
+        "handle_in_error": f"0x{int.from_bytes(data[2:4], 'little'):04x}",
+        "error": ATT_ERRORS.get(data[4], f"application/profile code 0x{data[4]:02x}"),
+    }
+
+if __name__ == "__main__":
+    raw = bytes.fromhex(sys.argv[1].replace(":", "").replace(" ", ""))
+    # SMP pairing PDUs are 7 octets starting 01/02; ATT errors are 5 starting 01.
+    print(decode_smp_pairing(raw) if len(raw) == 7 else decode_att_error(raw))
+```
+
+Example: `01 01 00 2d 10 07 07` decodes as a Pairing Request from a DisplayYesNo central, no OOB data, bonding + MITM + Secure Connections + CT2 set, 16-octet maximum key size, distributing EncKey, IdKey, and SignKey in both directions — the authenticated profile a sensitive peripheral should demand. Contrast `01 03 00 01 07 01 01`: NoInputNoOutput, bonding only, no MITM, no Secure Connections, 7-octet key ceiling — legacy Just Works with the weakest negotiable key size, whatever the product page claims. Keep the decoder output beside the capture hash in the evidence pack so the pairing verdict is checkable without reopening the capture.
+
 ## Tooling
 > [!TIP]
 > Tooling is described by role and concept. Use maintained, well-known Bluetooth tooling from your platform; verify radio compatibility before the engagement, because chipset and firmware support decides what is possible far more than software choice does.
@@ -809,6 +933,17 @@ Credibility order used for this file: (1) Bluetooth SIG Core Specification and S
 - Bluetooth SIG, Core Specification Supplement and adopted GATT service specifications (Device Information, Battery, HID over GATT) — characteristic-level reference for enumeration verdicts.
 - NVD CVE records for every CVE ID cited in the case-study table — cross-check source for affected-version and scoring details.
 - Vendor stack documentation classes consulted: BlueZ (Linux), and major mobile OS Bluetooth release notes for the 2017–2025 patch history.
+
+- Verified entry points: Bluetooth SIG, Core Specification 6.0
+  https://www.bluetooth.com/specifications/specs/core-specification-6-0/ · USENIX Security 2019, The
+  KNOB is Broken https://www.usenix.org/conference/usenixsecurity19/presentation/antonioli · CERT/CC
+  VU#647177, Bluetooth BR/EDR impersonation (BIAS) https://www.kb.cert.org/vuls/id/647177 · CERT/CC
+  VU#589825, Bluetooth CTKD (BLURtooth) https://www.kb.cert.org/vuls/id/589825 · Armis, BlueBorne
+  https://www.armis.com/research/blueborne/ · ASSET Group, SweynTooth
+  https://asset-group.github.io/disclosures/sweyntooth/ · ASSET Group, BrakTooth
+  https://asset-group.github.io/disclosures/braktooth/ · NVD, CVE-2019-9506
+  https://nvd.nist.gov/vuln/detail/CVE-2019-9506 · BlueZ https://www.bluez.org/ · MITRE ATT&CK
+  T1011.001, Exfiltration Over Bluetooth https://attack.mitre.org/techniques/T1011/001/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

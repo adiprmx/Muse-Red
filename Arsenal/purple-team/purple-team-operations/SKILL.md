@@ -421,6 +421,162 @@ tactic, technique), adapted for internal exercise use:
 | Retest delta | Outcome change between first run and retest of the identical procedure | Tracking record history |
 | Threat-weighted coverage | Detected procedures divided by executed procedures in the threat-selected set | Exercise record; denominator always stated |
 
+### Emulation-plan construction from CTI
+
+Phase 2 selects procedures; this is how they become a plan that can be
+executed twice, by different operators, with comparable results. The
+MITRE Center for Threat-Informed Defense Adversary Emulation Library
+distinguishes **full emulation plans** — a specific adversary emulated
+from initial access toward objective across many tactics — from **micro
+emulation plans**, focused compound behaviours seen across adversaries
+(for example webshell handling). Choose deliberately: full plans test
+chain-level detection and response handoffs; micro plans are the
+regression unit that fits a monthly cycle.
+
+Plan anatomy — every plan, full or micro, carries:
+
+| Section | Content rule |
+|---|---|
+| Intelligence summary | Actor or behaviour, motivation, targeting, and the dated reports each procedure is sourced from; inferences marked as inferences where reporting is silent |
+| Scope and exclusions | Techniques deliberately not emulated (destructive, irrelevant to the estate, unsafe in production) with the reason, so absence is a decision rather than an oversight |
+| Operations flow | Procedures sequenced in the order the adversary performs them, grouped into phases with an objective per phase; sequence matters because defenders tune on chains, and a detection that only fires when two steps correlate is invisible to atomics run in isolation |
+| Procedure detail | Exact variant, tooling or commands, required privilege, target host class, prerequisites and dependencies |
+| Detection expectation | Per procedure: telemetry that should exist, analytic that should fire, and the console where blue will look — written before execution, as in Phase 4 |
+| Safety and cleanup | Reversal steps, artefacts created, accounts and infrastructure to retire, stop conditions specific to the procedure |
+| Variant queue | The second and third ways the same technique is performed in the wild, scheduled as separate test cases so tuning is not overfitted to one variant |
+
+Fidelity decisions to record, because each one changes what a result
+proves:
+
+| Decision | Options | What it changes |
+|---|---|---|
+| Tooling fidelity | Actor's actual tool family vs functional equivalent vs benign marker | Marker proves telemetry and logic paths; it does not prove prevention against the real tool |
+| Timing fidelity | Compressed into one session vs actor-realistic dwell and beacon intervals | Correlation windows and threshold analytics behave differently under compression; a miss under compression may be an artefact, and a detect under compression may not survive real pacing |
+| Environment fidelity | Production-representative host vs lab replica vs isolated range | Policy, agent version and log forwarding differences move results between environments; record the deltas |
+| Operator knowledge | Red follows the plan exactly vs red adapts when a step is blocked | Adaptation tests blue against an adversary; exact-following tests blue against a procedure. Both are valid, never blended in one measurement |
+
+Procedure sourcing discipline: a technique ID copied from a report's
+ATT&CK table is a lead, not a procedure. Extract the behaviour (what
+was done, to which component, with what observable side effects),
+discard vendor tool names where the behaviour is tool-independent, and
+where the report lacks the detail to execute, write the gap into the
+plan as an explicit assumption with a named variant to try if the first
+assumption produces no telemetry.
+
+### Identity and cloud procedure families
+
+The technique tables above are endpoint-heavy because most exercises
+start there. Modern intrusions are frequently identity-led, and the
+telemetry, gap classes and safety rules differ enough to need their
+own procedure set:
+
+| Technique | ID | Example procedure focus | Expected telemetry | Common gap |
+|---|---|---|---|---|
+| Valid Accounts: Cloud Accounts | T1078.004 | Exercise cloud account signs in from an unusual network or device posture | Identity provider sign-in logs, risk signals, conditional-access evaluation results | Successful sign-in not alerted because only failures are monitored |
+| Steal Application Access Token | T1528 | Exercise token replayed from a second host in a lab tenant | Token issuance and use records, session binding signals, sign-in logs with device identifiers | Token use indistinguishable from the original session in available logs |
+| Use Alternate Authentication Material: Application Access Token | T1550.001 | Stolen-token variant used against a mailbox or file API | API audit logs, mailbox access records, consent and permission grants | API activity logged in the SaaS console but never forwarded to the SIEM |
+| Account Manipulation | T1098 | Exercise account granted an additional role or credential added to a service principal | Directory audit log, role-assignment events, application credential changes | Role changes alerted only for a short list of privileged roles |
+| Create Account: Cloud Account | T1136.003 | New exercise account created outside the provisioning workflow | Directory audit log, provisioning system records for correlation | Creation seen, but no analytic compares it against the joiner process |
+| Cloud Service Discovery | T1526 | Enumeration of storage, compute and identity resources with exercise credentials | Cloud audit trail read events, API call volume per principal | Read-only discovery below every threshold and unaggregated per principal |
+| Transfer Data to Cloud Account | T1537 | Exercise data copied to an external exercise-controlled cloud account | Storage audit logs, sharing and replication configuration changes | Replication or sharing change treated as routine administration |
+| Exfiltration to Cloud Storage | T1567.002 | Exercise file uploaded to a controlled external storage service | Proxy and DNS logs, endpoint process and network telemetry, DLP where present | Destination is a reputable cloud domain, so domain-based controls stay silent |
+
+Safety differences from endpoint procedures: identity procedures touch
+shared control planes, so scope by tenant, subscription and exercise
+principal, and confirm that alerting and any automated response
+(account disablement, session revocation) will not lock out real users
+sharing the policy. Cleanup means revoking tokens and sessions,
+removing role assignments and deleting exercise principals, then
+verifying in the audit log that each reversal recorded — a deleted
+account with a live refresh token is not cleaned up. Cloud audit
+latency is part of the measurement: record event time, ingestion time
+and alert time separately, or time-to-detect silently includes the
+provider's pipeline delay and the tuning discussion fixes the wrong
+stage.
+
+### Measurement honesty with small samples
+
+A purple cycle executes tens of procedures, not thousands. Percentages
+from small denominators swing wildly, and reporting them without their
+uncertainty manufactures progress and decline alike.
+
+| Trap | Honest practice |
+|---|---|
+| "Detection improved from 60% to 80%" on ten procedures | Report counts with denominators (6/10 to 8/10) and note that two procedures changing state is within small-sample noise until the regression set repeats it |
+| Averaging time-to-detect over detected cases only | A miss is a censored observation, not a zero and not an exclusion: report median TTD for detected cases alongside the miss count, or the average improves precisely when detection gets worse |
+| Baseline and retest treated as independent samples | They are paired executions of the same procedure; the retest delta is the finding, not a second vote in a pooled rate |
+| Clock disagreement between red host, SIEM and coordinator | Synchronise to one time source before execution and record offsets; a 90-second skew invents or erases most TTD claims at atomic scale |
+| Ingestion latency folded into analyst performance | Decompose TTD into execution-to-telemetry, telemetry-to-alert and alert-to-acknowledgement; each segment has a different owner |
+| Cherry-picked denominator | Procedures not executed stay listed with reasons; quietly dropping failed-to-run cases inflates every rate |
+
+Where a rate must be communicated, attach a Wilson score interval,
+which behaves sensibly at small counts and at 0% or 100% where the
+normal approximation collapses:
+
+```python
+#!/usr/bin/env python3
+"""Wilson score interval for a detection rate from small samples."""
+import math
+
+def wilson(detected: int, executed: int, z: float = 1.96) -> tuple[float, float]:
+    if executed == 0:
+        raise ValueError("no executed procedures: a rate is undefined")
+    if not 0 <= detected <= executed:
+        raise ValueError("detected must lie between 0 and executed")
+    p = detected / executed
+    denom = 1 + z * z / executed
+    centre = (p + z * z / (2 * executed)) / denom
+    margin = z * math.sqrt(p * (1 - p) / executed
+                           + z * z / (4 * executed * executed)) / denom
+    return max(0.0, centre - margin), min(1.0, centre + margin)
+
+for detected, executed in [(6, 10), (8, 10), (40, 50), (0, 12), (12, 12)]:
+    low, high = wilson(detected, executed)
+    print(f"{detected}/{executed} = {detected / executed:.0%} "
+          f"(95% Wilson interval {low:.0%}-{high:.0%})")
+```
+
+Read the output as the discipline it teaches: 6/10 and 8/10 intervals
+overlap heavily, so one cycle does not prove improvement; 40/50 at the
+same headline rate is a far stronger claim. The interval never replaces
+the per-procedure record — it stops leadership arithmetic from
+outrunning the evidence.
+
+### Replay and closure purple teaming (TIBER-EU pattern)
+
+Purple work also has a regulated form. In the ECB's TIBER-EU framework
+(January 2025, aligned with threat-led penetration testing under DORA),
+a covert red team test against live production is followed by a closure
+phase containing replay and purple teaming, and the accompanying Purple
+Teaming Guidance distinguishes two variants that must never be confused:
+
+| Variant | When | Rules that protect the measurement |
+|---|---|---|
+| Limited purple teaming | During active testing, as a last resort when the test cannot otherwise continue safely or meaningfully, proposed by the control team and agreed with the test manager | Scope is narrow and specific; the blue team learns only what the unblocking requires, so the remaining covert measurement stays valid |
+| Closure purple teaming | After active testing, as a fixed element: red and blue reconstruct selected aspects together, theoretically or practically | Blue is fully aware and cooperates; the goal is learning and remediation design, not a second covert score |
+
+Replay protocol that transfers to any post-incident or post-red-team
+purple session:
+
+1. Red presents the chain step by step with timestamps and artefacts;
+   blue independently retrieves what their telemetry and tickets show
+   for each step before being told the outcome.
+2. Each step is classified with the Phase 7 gap taxonomy; steps blue
+   detected are recorded with the same care as misses, because they
+   identify which analytics to protect during tuning.
+3. Candidate fixes are drafted in-session but promoted through normal
+   change control; closure enthusiasm is not a deployment pipeline.
+4. Selected procedures are re-executed practically where safe, turning
+   replay findings into measured retests rather than workshop opinion.
+5. Root causes are recorded separately from gaps: "no analytic" is a
+   gap; "analytic backlog prioritised by rule count, not threat" is a
+   cause, and only causes have owners who can prevent recurrence.
+
+The contamination rule generalises beyond TIBER-EU: once blue has seen
+a procedure in replay, that procedure can never again measure covert
+detection for that team. It moves to the regression set, and covert
+measurement requires a new variant or a new chain.
+
 ## Tooling
 
 | Tool / platform | Documented role in purple operations | Notes |
@@ -574,6 +730,129 @@ Reporting honesty rules:
 | Event-driven | Procedures from a new incident, advisory, or red team replay | Close a known, current gap |
 | Change-driven | Retest of affected procedures after EDR, SIEM, identity, or logging change | Regression assurance |
 
+## Worked walkthrough
+
+One complete purple cycle on a single procedure, in a lab tenant with
+one Windows workstation, one SOC analyst watching the real SIEM/EDR
+consoles, and a coordinator holding the clock. The procedure is
+T1053.005 Scheduled Task: create a one-time task that writes a benign
+marker file, observe detection, tune, retest the identical procedure,
+then clean up. No persistence survives the exercise and no real user
+account is used; the exercise account is `LAB\purple.tester`.
+
+**Pre-commitment (before execution).** Blue records the expected
+telemetry: Security 4698 (scheduled task created) and/or Sysmon
+process creation for `schtasks.exe`, and the analytic expected to
+fire. Red records the exact command. The coordinator records the
+outcome taxonomy and the denominator: one procedure, executed twice
+(baseline and retest), reported separately.
+
+```powershell
+# --- Red: baseline execution (lab workstation, exercise account) ---
+$MarkerDir = 'C:\LabPurple'
+New-Item -ItemType Directory -Force -Path $MarkerDir | Out-Null
+schtasks.exe /Create /TN 'LabPurpleMarker' `
+  /TR 'cmd.exe /c echo purple-marker > C:\LabPurple\marker.txt' `
+  /SC ONCE /ST 23:59 /F
+schtasks.exe /Query /TN 'LabPurpleMarker' /V /FO LIST
+```
+
+The task is scheduled for 23:59 and is never run by the scheduler
+during the exercise; creation is the procedure under test, not
+execution of the payload. That keeps the proof at detection of task
+creation, which is the gap class being measured.
+
+**Blue observation.** The analyst searches the SIEM for the exercise
+window, in this order, and records the first hit at each level:
+telemetry present? alert fired? alert named the technique, the
+tactic, or only an anomaly? If 4698 is absent, the gap is telemetry
+or collection; if present with no alert, the gap is detection; if the
+alert fired into an unmonitored queue, the gap is visibility. The
+classification is written before any tuning is discussed.
+
+**In-session tuning.** Suppose the diagnosis is a detection gap:
+4698 events arrive, no analytic matches task creation by a standard
+user outside the approved software-deployment account. Detection
+engineering drafts the analytic in Sigma form so it is portable and
+reviewable, then implements it in the SIEM's native language:
+
+```yaml
+title: Scheduled Task Created By Non-Deployment Account (Lab Purple)
+id: 8f2c1a44-0000-4000-8000-000000000001
+status: test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4698
+  filter_deployment:
+    SubjectUserName: 'svc-software-deploy'
+  condition: selection and not filter_deployment
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1053.005
+```
+
+**Retest — identical procedure.** Red deletes the task, waits for the
+coordinator's timestamp, and re-runs the exact creation command.
+Nothing about the task name, account, or command line changes; a
+variant would be a new test case, not a retest.
+
+```powershell
+# --- Cleanup of baseline, then identical retest, then final cleanup ---
+schtasks.exe /Delete /TN 'LabPurpleMarker' /F
+schtasks.exe /Create /TN 'LabPurpleMarker' `
+  /TR 'cmd.exe /c echo purple-marker > C:\LabPurple\marker.txt' `
+  /SC ONCE /ST 23:59 /F
+schtasks.exe /Query /TN 'LabPurpleMarker' /V /FO LIST
+schtasks.exe /Delete /TN 'LabPurpleMarker' /F
+Remove-Item -Recurse -Force 'C:\LabPurple'
+```
+
+**Scoring.** The coordinator's timestamps are scored by a small
+script so time-to-detect is computed, not estimated. Feed it the
+recorded UTC times; it refuses to score a retest that overwrote the
+baseline because both runs are separate records:
+
+```python
+#!/usr/bin/env python3
+"""Score one purple test case from coordinator timestamps (UTC ISO)."""
+from datetime import datetime
+
+RUNS = [
+    # label, execution_start, first_telemetry, first_alert, outcome
+    ("baseline", "2026-12-11T10:00:00+00:00", "2026-12-11T10:00:41+00:00",
+     None, "telemetry-only"),
+    ("retest", "2026-12-11T10:25:00+00:00", "2026-12-11T10:25:38+00:00",
+     "2026-12-11T10:26:05+00:00", "detected-technique"),
+]
+
+def parse(ts):
+    return datetime.fromisoformat(ts) if ts else None
+
+for label, start, telemetry, alert, outcome in RUNS:
+    t0 = parse(start)
+    ttd = (parse(alert) - t0).total_seconds() if alert else None
+    lag = (parse(telemetry) - t0).total_seconds()
+    print(f"{label}: outcome={outcome} telemetry_lag={lag:.0f}s "
+          f"time_to_detect={ttd if ttd is None else f'{ttd:.0f}s'}")
+
+detected = sum(1 for r in RUNS if r[4].startswith("detected"))
+print(f"detected {detected}/{len(RUNS)} executions "
+      f"(baseline and retest reported separately, never averaged away)")
+```
+
+**Result written up.** Baseline: telemetry-only, gap class =
+detection. Fix: Sigma analytic above, implemented as SIEM rule with
+its ID recorded. Retest: detected-technique, time-to-detect 65 s.
+Cleanup verified: task absent, marker directory removed, exercise
+account disabled at exercise close. The procedure joins the monthly
+regression set; a second variant (task creation via the Task
+Scheduler COM API instead of `schtasks.exe`) is queued as a separate
+test case so the analytic is not overfitted to one binary name.
+
 ## Self-check
 
 - [ ] Authorization record is complete and signed off before any active step.
@@ -602,6 +881,7 @@ Reporting honesty rules:
 - MITRE CALDERA documentation — agents, abilities, adversaries, planners, and operations terminology (caldera.readthedocs.io).
 - Microsoft Sysinternals Sysmon documentation — event IDs for process creation, image load, process access, registry, and DNS telemetry.
 - Sigma project documentation — generic SIEM rule format for recording analytics created during exercises.
+- European Central Bank, TIBER-EU Framework (January 2025) and TIBER-EU Purple Teaming Guidance (January 2025) — limited purple teaming during testing versus closure-phase replay and purple teaming; DORA threat-led penetration testing alignment.
 
 Source credibility ranking used for this skill: official project and
 framework documentation (MITRE, CALDERA, Atomic Red Team, VECTR) first;
@@ -614,6 +894,26 @@ current ATT&CK sub-technique and detection-guidance structure; the phase
 model and exercise flow remain current in later SANS material, while
 technique references in those decks must be re-checked against the
 current ATT&CK release before use.
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| MITRE ATT&CK® — Enterprise Matrix | https://attack.mitre.org/matrices/enterprise/ | Technique/sub-technique IDs and tactic placement used for every test case |
+| MITRE ATT&CK® Navigator | https://mitre-attack.github.io/attack-navigator/ | Layer model for threat vs measured-coverage views; keep the two layers separate |
+| MITRE D3FEND™ | https://d3fend.mitre.org/ | Defensive countermeasure pairing for ATT&CK techniques in remediation discussion |
+| Purple Team Exercise Framework (PTEF) | https://github.com/scythe-io/purple-team-exercise-framework | Virtual-team definition, phases, exercise flow and maturity model |
+| VECTR Documentation | https://docs.vectr.io/ | Environment/Assessment Group/Campaign/Test Case data model and procedure-specific naming |
+| SecurityRiskAdvisors/VECTR | https://github.com/SecurityRiskAdvisors/VECTR | Open-source tracker implementation behind the documented data model |
+| MITRE Center for Threat-Informed Defense — Adversary Emulation Library | https://github.com/center-for-threat-informed-defense/adversary_emulation_library | Sourced full/micro emulation plans for Phase 2 procedure selection |
+| Red Canary — Atomic Red Team | https://github.com/redcanaryco/atomic-red-team | Atomic, ATT&CK-mapped test definitions; review YAML before any execution |
+| MITRE CALDERA documentation | https://caldera.readthedocs.io/en/latest/ | Agents, abilities, adversaries, planners and operations terminology |
+| Microsoft Sysinternals — Sysmon | https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon | Endpoint event IDs cited for process, image-load, process-access, registry and DNS telemetry |
+| SigmaHQ — Sigma | https://github.com/SigmaHQ/sigma | Vendor-neutral detection-rule format for recording analytics tuned in-session |
+| MITRE Engenuity — ATT&CK Evaluations | https://attackevals.mitre-engenuity.org/ | Detection-quality categorisation adapted in the outcome scale |
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

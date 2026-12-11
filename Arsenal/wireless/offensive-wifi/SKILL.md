@@ -927,5 +927,15 @@ Authoritative and primary sources the expanded content is anchored to:
 - Regulatory references: FCC Part 15 (including 47 CFR 15.407 for U-NII) and ETSI EN 300 328 / EN 301 893 families; 6 GHz LPI / standard-power AFC framework as described in FCC rules and vendor deployment guides.
 - Kismet documentation — passive detector and wireless IDS behaviour and alert classes.
 
+- Verified entry points: KRACK Attacks https://www.krackattacks.com/ · Dragonblood
+  https://dragonblood.mathyvanhoef.com/ · FragAttacks https://www.fragattacks.com/ · CERT/CC
+  VU#228519, WPA2 key reinstallation (KRACK) https://www.kb.cert.org/vuls/id/228519 · Wi-Fi
+  Alliance, Wi-Fi CERTIFIED WPA3 Technology Overview
+  https://www.wi-fi.org/system/files/Wi-Fi_CERTIFIED_WPA3_Technology_Overview_202101.pdf · RFC 8110:
+  Opportunistic Wireless Encryption https://www.rfc-editor.org/info/rfc8110/ · RFC 7664: Dragonfly
+  Key Exchange https://www.rfc-editor.org/info/rfc7664/ · hashcat https://hashcat.net/hashcat/ ·
+  hcxtools (ZerBea) https://github.com/ZerBea/hcxtools · Aircrack-ng https://www.aircrack-ng.org/ ·
+  hostapd (w1.fi) https://w1.fi/hostapd/
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

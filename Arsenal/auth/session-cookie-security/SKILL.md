@@ -1481,6 +1481,209 @@ For the report's remediation section and for retest criteria:
 - Leaving test sessions, remember-me tokens, and captured values
   alive and unrecorded after the work closes.
 
+## Worked walkthrough
+
+End-to-end on a tester-owned lab app bound to `127.0.0.1`: the same
+toy application in a flawed build (accepts a planted session ID,
+keeps it across login, sets no cookie flags, never invalidates at
+logout) and a hardened build (server-issued IDs only, rotation at
+login, `__Host-` + `Secure` + `HttpOnly` + `SameSite=Lax`,
+server-side destruction at logout). Attacker and victim are both
+the script; no real account or session is involved.
+
+> [!CAUTION]
+> **Authorization gate.** Against a real target, the hosts,
+> subdomains, test accounts, and permitted transitions come from
+> the scope record first, and fixation is proven only between two
+> profiles you control — never by planting an ID in a real user's
+> browser.
+
+### Step 1 — Run the lab
+
+Save as `session_lab.py` and run `python3 session_lab.py`.
+Standard library only; each build starts on an ephemeral loopback
+port and is shut down at the end.
+
+```python
+#!/usr/bin/env python3
+"""Session fixation + logout lab on 127.0.0.1, stdlib only.
+
+Two builds of the same toy app run in turn. The flawed build accepts a
+client-planted session ID, keeps it across login, sets no cookie
+flags, and never invalidates server-side at logout. The hardened
+build only accepts IDs it issued, rotates at login, sets
+__Host- + Secure + HttpOnly + SameSite=Lax, and destroys the server
+record at logout. Attacker and victim are both this script.
+"""
+import http.client
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
+
+USERS = {"victim": "lab-password-1"}
+
+
+def make_handler(hardened, sessions):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _cookie(self):
+            for part in self.headers.get("Cookie", "").split(";"):
+                name, _, value = part.strip().partition("=")
+                if name in ("session", "__Host-session"):
+                    return value
+            return None
+
+        def _send(self, code, body, set_cookie=None):
+            data = body.encode()
+            self.send_response(code)
+            if set_cookie:
+                self.send_header("Set-Cookie", set_cookie)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _issue(self, user):
+            sid = secrets.token_urlsafe(32)
+            sessions[sid] = user
+            if hardened:
+                return (f"__Host-session={sid}; Path=/; Secure; "
+                        f"HttpOnly; SameSite=Lax")
+            return f"session={sid}; Path=/"
+
+        def do_GET(self):
+            sid = self._cookie()
+            if self.path == "/":
+                if sid is None:
+                    self._send(200, "anon", self._issue(None))
+                else:
+                    sessions.setdefault(sid, None)
+                    self._send(200, "anon")
+            elif self.path == "/account":
+                user = sessions.get(sid)
+                if user:
+                    self._send(200, f"account:{user}")
+                else:
+                    self._send(401, "login required")
+            else:
+                self._send(404, "nope")
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            form = parse_qs(self.rfile.read(length).decode())
+            sid = self._cookie()
+            if self.path == "/login":
+                user = form.get("user", [""])[0]
+                if USERS.get(user) != form.get("password", [""])[0]:
+                    return self._send(401, "bad credentials")
+                if hardened:
+                    sessions.pop(sid, None)        # kill pre-auth ID
+                    return self._send(200, "ok", self._issue(user))
+                sessions[sid] = user               # upgrade in place
+                return self._send(200, "ok")
+            if self.path == "/logout":
+                if hardened:
+                    sessions.pop(sid, None)        # true invalidation
+                return self._send(200, "bye")      # flawed: record kept
+            self._send(404, "nope")
+
+    return Handler
+
+
+def call(port, method, path, cookie=None, body=None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    headers = {}
+    if cookie:
+        headers["Cookie"] = cookie
+    if body:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    conn.request(method, path, body=body, headers=headers)
+    resp = conn.getresponse()
+    result = resp.status, resp.read().decode(), resp.getheader("Set-Cookie")
+    conn.close()
+    return result
+
+
+def run(hardened):
+    sessions = {}
+    server = ThreadingHTTPServer(("127.0.0.1", 0),
+                                  make_handler(hardened, sessions))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    name = "__Host-session" if hardened else "session"
+    planted = "attacker-chosen-id-0001"
+    try:
+        # Victim arrives carrying the attacker's planted ID, logs in.
+        status, _, set_cookie = call(
+            port, "POST", "/login", f"{name}={planted}",
+            "user=victim&password=lab-password-1")
+        assert status == 200, status
+        victim_cookie = (set_cookie.split(";")[0] if set_cookie
+                         else f"{name}={planted}")
+        # Attacker replays the planted ID from a separate profile.
+        fix_status, fix_body, _ = call(port, "GET", "/account",
+                                       f"{name}={planted}")
+        # Victim logs out; the pre-logout value is replayed.
+        call(port, "POST", "/logout", victim_cookie)
+        out_status, _, _ = call(port, "GET", "/account", victim_cookie)
+        return set_cookie, fix_status, fix_body, out_status
+    finally:
+        server.shutdown()
+
+
+def main():
+    cookie, fix, body, out = run(hardened=False)
+    print(f"flawed:   login Set-Cookie={cookie!r} "
+          f"fixation replay={fix} {body!r} post-logout replay={out}")
+    assert fix == 200 and "victim" in body and out == 200
+    cookie, fix, body, out = run(hardened=True)
+    print(f"hardened: login Set-Cookie={cookie!r} "
+          f"fixation replay={fix} post-logout replay={out}")
+    assert fix == 401 and out == 401
+    assert cookie.startswith("__Host-session=") and "HttpOnly" in cookie
+    print("PROVEN: fixation + logout replay work only on the flawed build")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+### Step 2 — Read the proof
+
+Expected result (the hardened cookie value itself is random per
+run; everything else is fixed):
+
+```text
+flawed:   login Set-Cookie=None fixation replay=200 'account:victim' post-logout replay=200
+hardened: login Set-Cookie='__Host-session=...; Path=/; Secure; HttpOnly; SameSite=Lax' fixation replay=401 post-logout replay=401
+PROVEN: fixation + logout replay work only on the flawed build
+```
+
+Each line maps to a finding family in this skill:
+
+| Observation | Flaw proven | Baseline that makes it a finding |
+|---|---|---|
+| Planted ID `attacker-chosen-id-0001` reaches `/account` after the victim logs in | Session fixation: no rotation, arbitrary IDs accepted | The attacker profile never logged in, yet holds the victim's authenticated session |
+| Flawed login sends no `Set-Cookie` at all | The pre-auth ID was upgraded in place | Rotation must issue a new value *and* kill the old one server-side |
+| Pre-logout value still returns 200 after logout | Cosmetic logout; server record untouched | The same value must return the unauthenticated response after a real logout |
+| Hardened build returns 401 for both replays | Rotation + invalidation + prefix/flags working together | The victim's own fresh cookie still works until logout, so the 401s are enforcement, not breakage |
+
+### Step 3 — Carry it to a real target
+
+Repeat the identical sequence with two browser profiles or two
+`curl` cookie jars against the in-scope application: record the
+session value before login, after login, after elevation, and
+after password change; replay every retired value; and inventory
+the `Set-Cookie` attributes on *every* response that sets the
+cookie, not only the login response. Report as
+Evidence -> Finding -> Path with session values fingerprinted,
+then retest after the fix: the planted ID must die at login, the
+pre-logout value must die at logout, and the hardened cookie
+attributes must appear on refresh and social-login returns too.
+
 ## Self-check
 
 - [ ] Target, scope, permission, test identities, environment, data
@@ -1514,6 +1717,7 @@ For the report's remediation section and for retest criteria:
   `Cookie` syntax, `Domain`/`Path` matching, storage model, and
   the ordering of cookies by path length used in the parsing and
   tossing sections.
+  https://www.rfc-editor.org/rfc/inline-errata/rfc6265.html
 - RFC 6265bis (IETF HTTP Working Group draft, the revision of
   RFC 6265) — `__Host-` and `__Secure-` name prefixes, `SameSite`
   (`Lax`, `Strict`, `None`), schemeful same-site, and the
@@ -1522,6 +1726,7 @@ For the report's remediation section and for retest criteria:
   entropy guidance, rotation at login and privilege change,
   idle and absolute timeouts, cookie attribute recommendations,
   and remember-me token handling.
+  https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 - OWASP, "Testing Guide" (WSTG), session management tests:
   WSTG-SESS-01 (testing cookies attributes), WSTG-SESS-02
   (session fixation), WSTG-SESS-03 (exposed session variables),
@@ -1532,12 +1737,14 @@ For the report's remediation section and for retest criteria:
 - OWASP, "Cross-Site Request Forgery Prevention Cheat Sheet" —
   synchronizer and double-submit patterns and their interplay
   with `SameSite`.
-- MDN Web Docs, "Set-Cookie", "Cookie", and "HTTP cookies" —
-  browser behaviour for each attribute, prefix acceptance rules,
-  and cookie limits; WHATWG and browser vendor documentation for
-  implementation behaviour that differs from the RFCs, including
-  Chromium's time-limited Lax+POST (Lax-Allow-Unsafe) sending and
-  per-domain cookie caps.
+- MDN Web Docs, "Using HTTP cookies" and "Secure cookie
+  configuration" — browser behaviour for each attribute, prefix
+  acceptance rules, and cookie limits; WHATWG and browser vendor
+  documentation for implementation behaviour that differs from
+  the RFCs, including Chromium's time-limited Lax+POST
+  (Lax-Allow-Unsafe) sending and per-domain cookie caps.
+  https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies
+  https://developer.mozilla.org/en-US/docs/Web/Security/Practical_implementation_guides/Cookies
 - Zheng, X., Jiang, J., Liang, J., Duan, H., Chen, S., Wan, T.,
   and Weaver, N., "Cookies Lack Integrity: Real-World
   Implications", USENIX Security Symposium, 2015 — cookie
@@ -1552,6 +1759,19 @@ For the report's remediation section and for retest criteria:
   with a random token that rotates on each use, stored hashed,
   with presentation of a previously rotated token treated as
   theft and grounds to invalidate the whole series.
+
+Verified entry points:
+
+- [RFC 6265: HTTP State Management Mechanism](https://datatracker.ietf.org/doc/html/rfc6265)
+- [draft-ietf-httpbis-rfc6265bis: Cookies: HTTP State Management Mechanism](https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/)
+- [Cross-Site Request Forgery Prevention Cheat Sheet (OWASP)](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+- [Testing for Session Management Schema (OWASP WSTG)](https://wstg.owasp.org/v4.1/4-Web_Application_Security_Testing/06-Session_Management_Testing/01-Testing_for_Session_Management_Schema/)
+- [Session Timeout (OWASP WSTG)](https://wstg.owasp.org/latest/10-Session_Management/07-Session_Timeout/)
+- [Set-Cookie (MDN Web Docs)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie)
+- [CWE-384: Session Fixation](https://cwe.mitre.org/data/definitions/384.html)
+- [CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute](https://cwe.mitre.org/data/definitions/614.html)
+- [CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag](https://cwe.mitre.org/data/definitions/1004.html)
+- [NIST SP 800-63B: Authentication and Lifecycle Management](https://pages.nist.gov/800-63-3/sp800-63b.html)
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

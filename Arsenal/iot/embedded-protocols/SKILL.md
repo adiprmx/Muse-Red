@@ -493,6 +493,528 @@ Reporting mistakes:
 - Remediation that the installed firmware cannot implement.
 - No retest criterion, so the finding can never be closed cleanly.
 
+## Deep dive: Modbus frame anatomy and addressing traps
+
+Modbus is the reference case for the whole skill: a request/response
+protocol with a function code, a data model of four tables, and no
+authentication in its classic forms. Everything an assessor needs
+to prove about it can usually be read off one capture.
+
+### The four data tables
+
+| Table | Access | Typical meaning | Function codes (read) |
+|---|---|---|---|
+| Coils | Read/write bits | Outputs, run commands | 01 Read Coils |
+| Discrete inputs | Read-only bits | Switches, alarms | 02 Read Discrete Inputs |
+| Holding registers | Read/write words | Setpoints, configuration | 03 Read Holding Registers |
+| Input registers | Read-only words | Measurements | 04 Read Input Registers |
+
+Write functions mirror them: 05 Write Single Coil, 06 Write Single
+Register, 15 Write Multiple Coils, 16 Write Multiple Registers.
+Diagnostic and identification functions (08 Diagnostics,
+17 Report Slave ID on serial, 43/14 Read Device Identification)
+are reconnaissance gifts: they name the device without touching
+the process.
+
+### Addressing: the off-by-one that ruins findings
+
+Three numbering conventions collide in every Modbus engagement:
+
+| Convention | Example | Wire value |
+|---|---|---|
+| Protocol address (0-based) | Register 0 | `0x0000` in the frame |
+| Data-model reference | Holding register 40001 | Wire `0x0000`, table implied by function |
+| Vendor documentation | "Register 40108" | Usually wire 107 — verify, never assume |
+
+A finding that names the wrong register because the tester read
+40001 as wire address 40001 is worse than no finding: the owner
+checks the wrong point, sees nothing, and discounts the rest of
+the report. Always report both forms — wire address and the
+owner's documentation reference — and confirm the mapping against
+a value the operator can see on the HMI.
+
+### Serial framing and the CRC
+
+Modbus RTU frames are delimited by silent intervals, not by start
+or end bytes: address, function, data, then a CRC-16 (Modbus
+polynomial, reflected) transmitted low byte first. The CRC proves
+the frame survived the wire; it proves nothing about who sent it.
+Confusing the two is the single most common analysis error in
+this protocol family.
+
+```python
+def modbus_crc(data: bytes) -> int:
+    """CRC-16/MODBUS: poly 0xA001 (reflected 0x8005), init 0xFFFF."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            if crc & 0x0001:
+                crc = (crc >> 1) ^ 0xA001
+            else:
+                crc >>= 1
+    return crc
+
+def rtu_frame(address: int, function: int, payload: bytes) -> bytes:
+    body = bytes([address, function]) + payload
+    crc = modbus_crc(body)
+    return body + bytes([crc & 0xFF, crc >> 8])  # low byte first
+
+if __name__ == "__main__":
+    # Read holding registers: unit 1, FC03, start 0, quantity 2.
+    frame = rtu_frame(0x01, 0x03, bytes([0x00, 0x00, 0x00, 0x02]))
+    print(frame.hex(" "))          # 01 03 00 00 00 02 c4 0b
+    assert modbus_crc(frame) == 0  # whole frame incl. CRC checks to 0
+```
+
+The assertion is the useful part: any captured RTU frame whose
+CRC over the full frame does not resolve to zero was either
+captured with framing errors or is not Modbus RTU at all. Run it
+over a capture before building conclusions on dissector output.
+
+### Modbus/TCP differences that matter
+
+- The MBAP header adds a transaction identifier and length; there
+  is no CRC, because TCP provides integrity against line noise —
+  still not against an attacker.
+- The unit identifier byte often survives as a gateway routing
+  hint to serial segments behind the TCP endpoint. One TCP
+  listener can therefore front many serial devices; inventory the
+  unit ids that answer, in the lab or by passive observation.
+- Exception responses set the function code's high bit and return
+  an exception code (01 illegal function, 02 illegal data address,
+  03 illegal data value, 04 server failure). The distinction
+  between 01 and 02 maps the enabled function set and the address
+  space separately — valuable, and obtainable with read-shaped
+  probes in the lab.
+- Modbus/TCP Security (TLS, port 802) exists as a specification.
+  Its presence in a datasheet is not its presence on the wire;
+  the capture decides.
+
+> [!NOTE]
+> A gateway that translates Modbus/TCP to RTU re-originates every
+> request. The serial device sees the gateway as its only master,
+> so "the PLC only trusts one master" and "anyone who reaches the
+> gateway is that master" are the same statement.
+
+## Deep dive: CAN bus trust model
+
+Controller Area Network was designed so that any node can speak
+and every node hears everything. Those two properties are the
+assessment.
+
+### Frame anatomy
+
+| Field | Classic CAN | Assessment meaning |
+|---|---|---|
+| Identifier | 11-bit (2.0A) or 29-bit (2.0B) | Names the message, sets priority; not a source address |
+| RTR bit | Data vs remote frame | Remote frames request data from whoever owns the id |
+| DLC | 0–8 data bytes (classic) | Fixed layouts; length anomalies stand out |
+| Data | 0–8 bytes | Usually packed signals, no self-description |
+| CRC | 15-bit | Line integrity only, recomputed by any sender |
+| ACK slot | Any receiver pulls dominant | Proves someone heard it, not the intended someone |
+
+Because the identifier names the message rather than the sender,
+two nodes transmitting the same identifier with different data do
+not produce an authentication failure — they produce arbitration
+behaviour, error frames, or a receiver that believes whichever
+frame won. That is the finding, stated precisely.
+
+### Error states as an attack surface
+
+CAN controllers track transmit and receive error counters and move
+through error-active, error-passive, and bus-off states. A node
+driven to bus-off stops participating. In a lab this is a clean
+availability demonstration; on a live machine it is exactly the
+kind of test that stays in the lab. Record the counters' behaviour
+from the lab device, and report the mechanism, not a plant demo.
+
+### Reading a candump log mechanically
+
+```python
+import re
+import sys
+from collections import Counter, defaultdict
+
+# candump -l format: (timestamp) iface ID#DATA
+LINE = re.compile(r"\(([\d.]+)\)\s+(\S+)\s+([0-9A-Fa-f]+)#([0-9A-Fa-f]*)")
+
+def main(path):
+    counts = Counter()
+    payloads = defaultdict(set)
+    first, last = {}, {}
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            m = LINE.search(line)
+            if not m:
+                continue
+            ts, _iface, can_id, data = m.groups()
+            ts = float(ts)
+            counts[can_id.upper()] += 1
+            payloads[can_id.upper()].add(data.upper())
+            first.setdefault(can_id.upper(), ts)
+            last[can_id.upper()] = ts
+    for can_id, n in counts.most_common():
+        span = last[can_id] - first[can_id]
+        rate = n / span if span > 0 else float("inf")
+        print(f"{can_id:>8}  frames={n:<7} distinct_payloads="
+              f"{len(payloads[can_id]):<5} rate={rate:8.2f}/s")
+
+if __name__ == "__main__":
+    main(sys.argv[1])
+```
+
+What the summary tells an assessor:
+
+- **High rate, one payload:** a heartbeat or status frame; replay
+  and suppression effects are easy to reason about in the lab.
+- **High rate, many payloads:** a measurement stream; signal
+  packing can be reverse-engineered by correlating bytes with a
+  known physical change the owner performs.
+- **Low rate, event-shaped:** commands, mode changes, diagnostics.
+  These identifiers are the write surface; treat their payloads
+  as the crown jewels of the capture.
+- **An identifier that appears once:** commissioning, diagnostics,
+  or your own test tool announcing itself. Check the test log
+  before attributing it to the machine.
+
+### CANopen and higher layers
+
+CANopen layers object dictionaries, SDO (configuration) and PDO
+(process data) traffic, and network management states on top of
+raw CAN. The assessment split mirrors Modbus: PDOs are the cyclic
+process surface, SDO writes are the configuration surface, and
+NMT commands are the control surface. Inventory them separately;
+a device that ignores PDO injection in one NMT state may accept
+SDO writes in another.
+
+## Deep dive: board-level buses and debug interfaces
+
+Inside the enclosure, the trust model collapses to physical
+access. The assessor's job is to state exactly what that access
+buys, with the owner's permission, on a sacrificial unit where
+possible.
+
+| Interface | Wires | What access gives | Typical lock |
+|---|---|---|---|
+| UART | TX, RX, GND | Boot log, sometimes a shell or bootloader prompt | Disable console, require login |
+| I2C | SDA, SCL | EEPROM, sensors, secure elements on the bus | None at bus level |
+| SPI | MOSI, MISO, SCK, CS | Flash contents in transit, peripheral control | None at bus level |
+| JTAG | TCK, TMS, TDI, TDO, TRST | Halt CPU, read/write memory, flash | Fuse/lock bits, debug password |
+| SWD | SWCLK, SWDIO | Same class as JTAG on Cortex-M | Readout protection levels |
+| SDIO / eMMC | Clock, command, data | Storage contents | Encryption with device-bound keys |
+
+Assessment discipline for this layer:
+
+1. Photograph the board before touching it; test points and
+   unpopulated headers are evidence.
+2. Identify ground first, then measure idle voltages before
+   connecting any analyser. A 1.8 V bus and a 5 V tool do not mix.
+3. Listen before transmitting. A UART that only prints a boot log
+   is an information finding; interrupting a bootloader is an
+   active test needing explicit permission.
+4. Readout-protection claims are tested on the sacrificial unit,
+   never first on the only production spare.
+5. Report the physical precondition honestly: "with the cabinet
+   open and five minutes alone" is a different severity from
+   "from the plant network", and both can be true findings.
+
+> **The principle:** board-level access is not a protocol flaw.
+> It becomes a finding when the deployment assumes the enclosure
+> is a security boundary and the enclosure does not hold up its
+> side of that assumption.
+
+## Deep dive: building and utility protocol notes
+
+### BACnet
+
+BACnet's Who-Is / I-Am discovery is broadcast by design, and
+BBMD (BACnet Broadcast Management Device) tables decide where
+broadcasts are forwarded. Assessment points:
+
+- Which devices answer Who-Is from the assessor's segment, and
+  does the BBMD forward discovery beyond its intended scope?
+- Are WriteProperty requests to setpoint objects accepted from a
+  new peer, and at what priority array level? A write at a low
+  priority that the control logic overrides is a weaker finding
+  than one that sticks; record which.
+- DeviceCommunicationControl and ReinitializeDevice services are
+  control-class functions; their acceptance from an unauthenticated
+  peer in the lab is the headline, not a plant demonstration.
+- BACnet/SC (secure connect, WebSocket + TLS) is the modern
+  answer; check whether the installed base speaks it or only the
+  brochure does.
+
+### KNX
+
+Classic KNX telegrams are cleartext on a shared medium; KNX Secure
+adds authentication and encryption at the application layer.
+Programming mode — a physical button on many devices — is the
+enrolment gate. The finding pattern is a bus that accepts group
+address telegrams from any coupled interface, which is the design;
+severity comes from what the group addresses control and who can
+reach an interface.
+
+### OPC UA
+
+OPC UA is the counterexample that proves configuration is the
+battlefield: the protocol has certificates, security policies
+(None, Sign, SignAndEncrypt), and user tokens — and deployments
+routinely enable the None policy with anonymous tokens for
+commissioning and never turn them off.
+
+| Check | Weak state | Strong state |
+|---|---|---|
+| Security policy | None offered | SignAndEncrypt only |
+| User token | Anonymous accepted | Certificate or issued token |
+| Application certificates | Auto-accepted trust list | Managed trust list, revocation checked |
+| Discovery | LDS answers anyone | Discovery restricted to known clients |
+| Session limits | Unbounded | Bounded, timed out, audited |
+
+Enumerate endpoints and their offered policies from the discovery
+response; that list, captured, is the evidence. Do not need to
+open a session to prove a None endpoint exists.
+
+### MQTT in embedded roles
+
+The broker is the security boundary: authentication, topic ACLs,
+and TLS terminate there. Assessment points are anonymous connect,
+wildcard subscription (`#`) acceptance, retained-message contents,
+and whether device credentials are unique per device or shared
+across a fleet. A shared fleet credential found in one device's
+firmware is a fleet finding; say so, with the extraction evidence
+from the sacrificial unit.
+
+## Deep dive: serial links, timing, and shared media
+
+Legacy serial protocols (RS-232 point-to-point, RS-485 multidrop,
+PROFIBUS, HART on 4–20 mA loops) share three properties the
+assessor must handle explicitly:
+
+1. **No peer identity.** On an RS-485 bus, any transmitter is a
+   master if it speaks first and correctly. Address bytes select
+   the intended listener; they do not authenticate the speaker.
+2. **Timing is framing.** RTU-style silent intervals, inter-frame
+   gaps, and response timeouts are part of the protocol. A test
+   tool with wrong timing produces garbage that looks like device
+   misbehaviour. Record baud, parity, stop bits, and measured
+   gaps with every capture.
+3. **Electrical reality.** Termination, biasing, grounding, and
+   cable length decide whether a capture is even valid. A
+   capture full of CRC errors may be an unterminated bus, not a
+   finding. Fix the test setup before blaming the device.
+
+HART deserves one specific note: the protocol supports a primary
+and a secondary master, and handheld communicators connect as the
+secondary. Instrument configuration reachable from a secondary
+master connection point is a designed feature with security
+consequences; inventory where those connection points physically
+are.
+
+### Capture validity checklist
+
+- [ ] Baud, parity, stop bits recorded and matched to the device.
+- [ ] Analyser in passive/listen-only mode, confirmed before
+      connecting, not assumed from the menu label.
+- [ ] CRC or checksum validation run over the capture; error rate
+      stated in the notes.
+- [ ] Clock source and timezone recorded; capture start aligned
+      with the test log.
+- [ ] Known traffic decoded correctly (a value the operator can
+      confirm) before unknown traffic is interpreted.
+
+## Deep dive: gateway failure modes
+
+Gateways concentrate trust, so their failure behaviour is part of
+the assessment, tested in the lab or by configuration review:
+
+| Failure | Question | Bad answer |
+|---|---|---|
+| Power loss | Do outputs freeze, zero, or hold last? | Frozen at a running state |
+| Upstream loss | Does the field side keep last commands? | Indefinitely |
+| Malformed input | Drop, pass through, or fault? | Pass through untranslated |
+| Table overflow | New devices/points rejected or evicting? | Silent eviction of safety points |
+| Management access | Same interface as data path? | Yes, with default credentials |
+| Firmware update | Signed? Rollback possible? | Unsigned, no rollback |
+| Time sync loss | Timestamps degrade how? | Events misordered silently |
+
+Pair each answer with its evidence class: observed in lab,
+read from configuration, or vendor-documented. A gateway that
+fails open on the management plane while failing closed on the
+data plane is a common and reportable split.
+
+## Sources & references
+
+Primary specifications, standards, and project documentation
+behind this skill. Consult the revision in force for the device
+under test; embedded estates run old revisions for decades.
+
+- Modbus Organization, *MODBUS Application Protocol Specification
+  V1.1b3* — function codes, data model, exception responses.
+  https://www.modbus.org/file/secure/modbusprotocolspecification.pdf
+- Modbus Organization, *MODBUS Messaging on TCP/IP Implementation
+  Guide V1.0b* — MBAP header and transaction model.
+  https://www.modbus.org/file/secure/messagingimplementationguide.pdf
+- Modbus Organization, *MODBUS/TCP Security Protocol
+  Specification* — the TLS variant whose deployment must be
+  verified, not assumed.
+  https://www.modbus.org/file/secure/modbussecurityprotocol.pdf
+- NIST, *SP 800-82 Rev. 3: Guide to Operational Technology (OT)
+  Security* — segmentation, conduits, and OT risk framing.
+  https://csrc.nist.gov/pubs/sp/800/82/r3/final
+- MITRE, *ATT&CK for ICS: Techniques* — tactic and technique
+  names for mapping demonstrated protocol abuse.
+  https://attack.mitre.org/techniques/ics/
+- Wireshark project, *Display Filter Reference: Modbus* — field
+  names for capture analysis and evidence excerpts.
+  https://www.wireshark.org/docs/dfref/m/modbus.html
+- OASIS, *MQTT Version 5.0* (OASIS Standard) — publish/subscribe
+  model, security chapter, topic and wildcard semantics.
+  https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.pdf
+- OPC Foundation, *OPC Unified Architecture Part 2: Security
+  Model* — security profiles and policy concepts.
+  https://reference.opcfoundation.org/specs/OPC-10000-2/4.7
+- OPC Foundation, *OPC Unified Architecture Part 6: Mappings* —
+  SecureChannel handshake and the None/Sign/SignAndEncrypt modes.
+  https://reference.opcfoundation.org/specs/OPC-10000-6/6.1
+- Linux kernel documentation, *SocketCAN* — the `candump` log
+  format and CAN interface model used in lab analysis.
+  https://www.kernel.org/doc/html/latest/networking/can.html
+- CISA, *Industrial Control Systems Advisories* — vendor and
+  protocol advisories for the installed base under test.
+  https://www.cisa.gov/news-events/ics-advisories
+
+
+## Worked walkthrough
+
+End-to-end assessment of a tester-owned Modbus/TCP simulator on
+loopback: passive observation of the frame shape, an unauthenticated
+read, one controlled write to a lab register, read-back, and
+reversal. No plant, no process, nothing to endanger.
+
+> [!CAUTION]
+> **Authorization gate.** The target is a simulator you start
+> yourself. The same steps against a real controller require the
+> written record, process owner, and window from Authorization &
+> scope — and the write step stays in the lab unless that record
+> explicitly says otherwise.
+
+### Step 1 — Start the lab device
+
+Save as `lab_modbus.py`. It implements just enough Modbus/TCP:
+FC03 read holding registers, FC06 write single register, and an
+exception response for anything else. Register 0 holds a marker
+value; register 1 is the agreed writable point.
+
+```python
+import socket
+import struct
+import threading
+
+REGISTERS = [0x4C41, 0x0000, 0x0007, 0x0000]  # 0x4C41 = "LA" marker
+
+def handle(conn):
+    with conn:
+        while True:
+            header = conn.recv(7)
+            if len(header) < 7:
+                return
+            tid, _proto, length, unit = struct.unpack(">HHHB", header)
+            pdu = conn.recv(length - 1)
+            if not pdu:
+                return
+            function = pdu[0]
+            if function == 0x03:  # read holding registers
+                start, qty = struct.unpack(">HH", pdu[1:5])
+                values = REGISTERS[start:start + qty]
+                body = bytes([0x03, 2 * len(values)]) + b"".join(
+                    struct.pack(">H", v) for v in values)
+            elif function == 0x06:  # write single register
+                addr, value = struct.unpack(">HH", pdu[1:5])
+                REGISTERS[addr] = value
+                body = pdu[:5]  # echo, per specification
+            else:  # exception: illegal function
+                body = bytes([function | 0x80, 0x01])
+            resp = struct.pack(">HHHB", tid, 0, len(body) + 1, unit) + body
+            conn.sendall(resp)
+
+if __name__ == "__main__":
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 1502))
+    srv.listen(5)
+    print("lab modbus on 127.0.0.1:1502")
+    while True:
+        conn, _ = srv.accept()
+        threading.Thread(target=handle, args=(conn,), daemon=True).start()
+```
+
+```bash
+python3 lab_modbus.py &
+sleep 1
+```
+
+### Step 2 — Unauthenticated read, controlled write, reversal
+
+Save as `assess_modbus.py`. Note what is absent: no credential,
+no session, no token anywhere in the exchange.
+
+```python
+import socket
+import struct
+
+def transact(sock, tid, pdu):
+    frame = struct.pack(">HHHB", tid, 0, len(pdu) + 1, 1) + pdu
+    sock.sendall(frame)
+    header = sock.recv(7)
+    _tid, _proto, length, _unit = struct.unpack(">HHHB", header)
+    return sock.recv(length - 1)
+
+with socket.create_connection(("127.0.0.1", 1502), timeout=5) as sock:
+    # FC03: read 4 holding registers from wire address 0.
+    resp = transact(sock, 1, bytes([0x03]) + struct.pack(">HH", 0, 4))
+    values = struct.unpack(">4H", resp[2:10])
+    print("registers before:", [hex(v) for v in values])
+    assert values[0] == 0x4C41, "marker register not as expected"
+
+    # FC06: write the agreed lab point (register 1) to 0xBEEF.
+    resp = transact(sock, 2, bytes([0x06]) + struct.pack(">HH", 1, 0xBEEF))
+    print("write echo:", resp.hex(" "))
+
+    # Read back to prove the write landed, then revert it.
+    resp = transact(sock, 3, bytes([0x03]) + struct.pack(">HH", 0, 4))
+    values = struct.unpack(">4H", resp[2:10])
+    print("registers after write:", [hex(v) for v in values])
+    assert values[1] == 0xBEEF
+    transact(sock, 4, bytes([0x06]) + struct.pack(">HH", 1, 0x0000))
+    print("reverted register 1 to 0x0000")
+
+    # Function inventory: an unimplemented function must exception.
+    resp = transact(sock, 5, bytes([0x11]) + b"\x00\x00")
+    print("FC17 response (expect 91 01):", resp.hex(" "))
+```
+
+```bash
+python3 assess_modbus.py
+kill %1
+```
+
+### Step 3 — Write it up
+
+| Stage | Content |
+|---|---|
+| Evidence | Frame log above; marker `0x4C41`; write echo; read-back |
+| Finding | Unauthenticated peer can read and write holding registers |
+| Path | Reach TCP/1502 → speak FC03/FC06 → setpoint-class register changed and reverted |
+
+What was *not* demonstrated, and must be said: any effect on a
+physical process, any other unit id behind a gateway, and any
+function beyond FC03/FC06/FC17. Severity in a real engagement
+comes from what register 1 controls, which only the process owner
+can state. Retest criterion: the same script, run after
+segmentation or a protocol-aware gateway is in place, cannot
+complete the FC06 write from the assessor's segment.
+
 ## Self-check
 
 Before delivering work from this skill, confirm each line:

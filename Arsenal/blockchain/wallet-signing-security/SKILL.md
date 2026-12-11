@@ -578,6 +578,345 @@ Operator and team mistakes that recur in assessments and incidents:
 | Accepting an EIP-7702 authorization as a routine login | It delegates the whole account | Treat authorizations as ownership-level events |
 | Reporting scanner output as a finding | Heuristics are not evidence | Reproduce and decode before reporting |
 
+## Deep-dive: field-by-field signing review
+
+A signing request is reviewed field by field, in a fixed order, so a
+familiar logo or a benign first screen cannot carry the rest of the
+payload past the signer. The order below is deliberate: identity of
+the counterparty first, value second, persistence last — because
+persistence is what turns one mistake into a standing loss.
+
+### Typed-data (EIP-712) review order
+
+| Order | Field | Question the signer must answer | Reject signal |
+|---|---|---|---|
+| 1 | Domain `name` | Is this the application I intended to use? | Name imitates a known protocol but is not identical |
+| 2 | Domain `chainId` | Is this the chain my assets are on? | Chain differs from the wallet's selected network |
+| 3 | Domain `verifyingContract` | Is this the contract that should verify this signature? | Fresh, unverified or lookalike contract address |
+| 4 | Primary type | Does the struct name match the action described to me? | `Permit` or order type presented as "login" or "claim" |
+| 5 | `spender` / recipient | Who gains power if I sign? | Spender is an EOA or unknown contract, not the protocol |
+| 6 | `value` / amount | How much, in token units, not just display units? | Unlimited (`type(uint256).max`) or far above the task |
+| 7 | `deadline` / expiry | When does this signature stop being usable? | Far-future deadline for a one-off action |
+| 8 | `nonce` | Is this the expected next nonce for this scheme? | Nonce reuse or a nonce far ahead of the current value |
+| 9 | Nested structs | What do batch entries, consideration items or witnesses add? | Batch breadth hidden behind a single summary line |
+
+> **The rule:** If any field cannot be displayed or independently
+> decoded, the request is blind signing, whatever the interface
+> calls it. Classify it, record it, and apply the blind-signing
+> policy — do not average it away as "mostly clear".
+
+### Transaction review order
+
+| Order | Field | Check |
+|---|---|---|
+| 1 | `to` | Contract or person I intended; verified from an address book or official source, not from history |
+| 2 | `value` | Native amount leaving the account, separate from token amounts in calldata |
+| 3 | Function selector | Decoded function name matches the described action |
+| 4 | Calldata arguments | Spender, recipient, amount, deadline and flags read in full |
+| 5 | Operation type (multisig) | CALL (0) versus DELEGATECALL (1); delegatecall is maximum scrutiny |
+| 6 | Gas and fee fields | No absurd fee that signals a malformed or substituted payload |
+| 7 | Chain and nonce | Correct network; nonce is the expected next value |
+| 8 | Simulation diff | Balance and allowance changes match the decoded intent, on an independent path |
+
+## Deep-dive: allowance lifecycle management
+
+Allowances are standing permissions. Manage them like API keys:
+inventoried, scoped, expiring where possible, and revoked on a
+schedule rather than after an incident.
+
+| Lifecycle stage | Practice | Evidence to keep |
+|---|---|---|
+| Grant | Exact amount for the task; short deadline on permits | Signing record with spender, amount, deadline |
+| Use | Confirm the spender consumed the allowance as expected | Transaction hash and post-use allowance value |
+| Idle | Flag allowances unused beyond the team's threshold | Inventory export with last-use dates |
+| Revoke | Set allowance to zero; verify on-chain, not from the UI alone | Revocation transaction hash and zero read-back |
+| Permit2 inner permissions | Inventory the Permit2 store separately from the outer approval | Per-token, per-spender expiration list |
+| NFT operator approvals | Review `setApprovalForAll` per collection | Operator list with collection scope |
+| Leaked signature | Invalidate the nonce for the scheme; revocation alone is insufficient | Nonce before/after and the invalidation transaction |
+
+Cadence guidance by account class:
+
+| Account class | Inventory cadence | Revocation posture |
+|---|---|---|
+| Vault / treasury multisig | Before and after every ceremony | No standing allowances unless formally excepted |
+| Operations hot wallet | Weekly | Revoke anything not used in the current cycle |
+| Personal / team member wallet | Monthly | Exact-amount default; revoke dormant spenders |
+| Test wallet | Per engagement | Treat every test signature as live until expired or invalidated |
+
+## Deep-dive: ceremony runbook (multisig and treasury)
+
+A ceremony is a procedure with roles, not a group chat with a link.
+The runbook below is the minimum that survives a compromised
+interface, because no step trusts the proposing screen alone.
+
+1. **Propose.** One named proposer creates the transaction and
+   publishes its hash through a channel independent of the signing
+   interface.
+2. **Decode independently.** Each signer decodes the payload with a
+   second tool or interface and compares spender, recipient, amount,
+   operation type and chain against the proposal record.
+3. **Compare hashes out of band.** Signers confirm they are signing
+   the same hash the proposer published, character group by
+   character group, not by glancing at a prefix.
+4. **Sign once.** Each signer signs at most once per proposal. An
+   unexpected error, retry prompt or second request halts the
+   ceremony and is treated as an incident until explained.
+5. **Verify threshold state.** Before execution, confirm the
+   collected signatures belong to the intended proposal and nonce.
+6. **Execute and read back.** After execution, read the resulting
+   state (balances, allowances, owners, threshold, implementation)
+   from an independent source and compare with intent.
+7. **Log.** Record who signed, on what device, with what independent
+   verification, and any anomaly — including anomalies that turned
+   out benign.
+
+| Ceremony anomaly | Required response |
+|---|---|
+| Interface shows an error after a signature | Halt; verify proposal state before anyone re-signs |
+| Hash differs between signers | Halt; treat as payload substitution until proven otherwise |
+| Operation type is DELEGATECALL | Maximum scrutiny; source-review the delegate target |
+| Owner or threshold change appears | Treat as ownership-level; separate ceremony, separate approval |
+| Signer cannot decode the payload | That signer does not sign; blind signing is not a quorum filler |
+| Proposal is stale (old nonce, changed circumstances) | Re-propose fresh; never sign history |
+
+## Deep-dive: session keys, guardians and recovery
+
+Smart-account features move risk from the key to the rules. Test the
+rules as code, because that is what they are.
+
+| Feature | Scope questions | Failure test |
+|---|---|---|
+| Session key | Which contracts, functions, value cap and expiry? | Attempt an out-of-scope call and an expired call in a fork; both must fail |
+| Guardian set | Who can initiate recovery, with what threshold and timelock? | Simulate a single-guardian attempt; it must not complete alone |
+| Recovery timelock | How long can existing keys veto, and how are they notified? | Confirm notification reaches a channel the attacker does not control |
+| Paymaster policy | What will it sponsor, for whom, with what limits? | Probe sponsorship of an unrelated operation; policy must refuse |
+| Module / plugin install | Who can install validators or executors? | Treat install authority as ownership; test the uninstall path too |
+| Upgrade authority | Who can replace account logic, with what delay? | An instant, single-key upgrade path is a critical finding |
+
+Recovery design rules that incident evidence supports:
+
+- Recovery must not reintroduce a seed phrase into a browser form.
+- Guardians are a social-engineering target; verify guardian changes
+  with the same ceremony discipline as owner changes.
+- A timelock without notification is only a delay. Pair them.
+- Test recovery before funding heavily, on a spare account, and
+  record the elapsed time and every step that required trust.
+
+## Deep-dive: MPC and policy-engine review
+
+MPC removes the whole key; it does not remove the policy question.
+The assessment object shifts from key storage to who can change the
+rules under which shares will sign.
+
+| Review point | Question |
+|---|---|
+| Quorum for signing | How many shares, held by whom, on what infrastructure? |
+| Quorum for policy change | Can policy be weakened by fewer parties than can sign? |
+| Policy expressiveness | Can policy bound spender, amount, chain and time, or only count approvals? |
+| Vendor and enclave trust | What must be trusted about the vendor's code, enclaves and update channel? |
+| Share refresh and departure | What happens when a share holder leaves or a device is lost? |
+| Audit trail | Are signing requests, policy evaluations and approvals logged immutably? |
+| Exit path | Can assets move to a non-MPC account without vendor cooperation? |
+
+A policy engine that only counts approvals reproduces the multisig
+shared-false-display failure with better cryptography. Require
+payload-aware policy — spender and amount bounds evaluated on the
+decoded transaction — before rating MPC above a well-run multisig.
+
+## Deep-dive: incident response for a suspected bad signature
+
+The first hour decides how much of the exposure is still reachable.
+Work the list in order; do not start by asking the user to sign
+anything else.
+
+1. **Freeze the surface.** Stop further signing from the affected
+   wallet and disconnect active dApp and WalletConnect sessions.
+2. **Identify what was signed.** Recover the typed-data JSON or
+   calldata from wallet history, the dApp, or the user's screenshot;
+   decode it independently.
+3. **Classify persistence.** Allowance, Permit2 permission, operator
+   approval, delegation, ownership change, or one-time transfer —
+   each has a different containment.
+4. **Revoke and invalidate.** Zero the allowance, expire Permit2
+   permissions, invalidate permit nonces, clear unexpected EIP-7702
+   delegation by designating the zero address where that is the
+   chosen remedy, and verify each read-back on-chain.
+5. **Move what remains.** If key compromise is plausible, move
+   remaining assets to a fresh account created on a clean device;
+   do not reuse the suspect account for the rescue.
+6. **Check the neighbours.** Other wallets that used the same site,
+   device or ceremony may hold the same standing permission.
+7. **Preserve evidence.** Payloads, hashes, timestamps, screenshots
+   and transaction hashes, stored without any seed material.
+8. **Communicate without harvesting.** Status updates never request
+   a seed phrase, private key or hardware PIN — say so explicitly,
+   because attackers imitate support during incidents.
+
+| Signed artefact | Containment | Verification |
+|---|---|---|
+| ERC-20 approve | Revoke to zero | Allowance read-back equals zero |
+| EIP-2612 permit (unsubmitted) | Invalidate nonce by advancing it through a legitimate permit or scheme mechanism | Nonce read-back changed; old signature now invalid |
+| Permit2 allowance | Expire or zero the inner permission; review outer approval | Permit2 store read-back per token and spender |
+| Permit2 signature transfer (unsubmitted) | Invalidate the nonce in the bitmap where supported | Nonce state read-back |
+| setApprovalForAll | Revoke operator for the collection | Operator approval read-back is false |
+| EIP-7702 delegation | Clear designation (zero address) or replace with a vetted delegate | Account code field read-back |
+| Safe owner/threshold change | Counter-ceremony with remaining honest quorum | Owner list and threshold read-back |
+
+## Deep-dive: test matrix for a signing-flow assessment
+
+Every row is executed with test assets on a fork or testnet first.
+Record the display on each surface — dApp, wallet prompt, hardware
+device — because the finding lives in the differences.
+
+| # | Test | Pass condition |
+|---|---|---|
+| 1 | Benign exact-amount approval | All surfaces show spender and amount identically |
+| 2 | Unlimited approval request | Wallet warns in plain language; policy refuses for treasury |
+| 3 | Spender substitution in a test front end | Independent decode catches the mismatch before signing |
+| 4 | Amount inflation between display and payload | Device or second decode shows the true amount |
+| 5 | Far-future permit deadline | Warning or refusal; deadline visible before signing |
+| 6 | Wrong-chain typed data | Wallet refuses or warns; domain chainId mismatch is visible |
+| 7 | Batch Permit2 request | Per-token breakdown shown; breadth is not hidden |
+| 8 | setApprovalForAll request | Collection-wide scope stated in plain language |
+| 9 | Safe proposal as opaque hash | Ceremony requires out-of-band hash comparison |
+| 10 | Delegatecall operation in a proposal | Maximum-scrutiny path triggers; no routine signing |
+| 11 | Retry after a simulated error | Ceremony halts; no second signature collected |
+| 12 | Address-poisoning history entry | Wallet warns or filters; address book is the sending path |
+| 13 | EIP-7702 authorization prompt | Treated as ownership-level; delegate identity verified |
+| 14 | Session key out-of-scope call | Rejected by account validation in the fork |
+| 15 | Revocation and nonce invalidation | Read-backs prove the permission is gone |
+
+Scoring guidance: a flow passes only when the signer can state, from
+the trusted display alone, who gains what power, over which assets,
+for how long. Anything less is a graded finding, not a pass with
+notes.
+
+
+### Display-surface comparison record
+
+For each test-matrix row, keep one record with the same fields, so
+surfaces can be compared across wallets and versions without
+re-running the assessment from memory.
+
+| Field | Record |
+|---|---|
+| Request identity | Primary type or function, domain, chain ID |
+| dApp display | Exact wording and amounts shown, screenshot reference |
+| Wallet prompt | Spender, amount, deadline and warnings as rendered |
+| Hardware device | Clear-signed fields, or hash-only classification |
+| Independent decode | Tool, version, ABI or typed-data JSON used |
+| Verdict | Match, mismatch, omission, truncation or blind |
+| Policy outcome | Signed, refused, or escalated — and by which rule |
+
+Version-scope every record. A wallet update can fix a truncation or
+introduce one, and an unversioned "the wallet warns" claim expires
+silently. Re-run the affected rows after client, firmware or
+front-end releases that touch the signing path.
+
+## Worked walkthrough
+
+End-to-end authorised lab example: review a synthetic EIP-712
+permit request field by field with a small checker, on test data
+only, before any wallet is asked to sign anything. The checker
+flags the two classic drainer shapes — unlimited value and a
+spender outside the allowlist — so the review habit is mechanical,
+not vibes-based.
+
+> [!CAUTION]
+> Test data only. The addresses below are lab markers, no signature
+> is produced, and nothing is submitted on-chain. A signature
+> collected in testing is a live credential until it expires or its
+> nonce is invalidated.
+
+### Step 1 — Record scope
+
+| Field | Lab value |
+|---|---|
+| Target | Synthetic typed-data JSON, no production wallet |
+| Chains | None touched; offline review only |
+| Funds at risk | Zero |
+| Pass condition | Checker flags unlimited value and unknown spender |
+
+### Step 2 — Create the synthetic permit request
+
+```bash
+cat > permit.json <<'EOF'
+{
+  "domain": {"name": "LabToken", "version": "1", "chainId": 31337,
+             "verifyingContract": "0x0000000000000000000000000000000000001000"},
+  "primaryType": "Permit",
+  "message": {"owner": "0x0000000000000000000000000000000000002000",
+              "spender": "0x0000000000000000000000000000000000003000",
+              "value": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+              "nonce": 0, "deadline": 4102444800},
+  "allowlist": ["0x0000000000000000000000000000000000004000"]
+}
+EOF
+```
+
+### Step 3 — Run the field-by-field checker
+
+Save as `check_permit.py`:
+
+```python
+#!/usr/bin/env python3
+"""Flag dangerous fields in a synthetic EIP-712 permit request."""
+import json
+import sys
+import time
+
+UINT256_MAX = 2**256 - 1
+
+def check(doc):
+    findings = []
+    msg = doc["message"]
+    domain = doc["domain"]
+    allow = {a.lower() for a in doc.get("allowlist", [])}
+    if int(msg.get("value", 0)) >= UINT256_MAX:
+        findings.append("unlimited value: approve exact amount instead")
+    if msg.get("spender", "").lower() not in allow:
+        findings.append("spender not allowlisted: verify spender identity")
+    if int(msg.get("deadline", 0)) > int(time.time()) + 7 * 24 * 3600:
+        findings.append("deadline over 7 days out: shorten for a one-off action")
+    if domain.get("chainId") != 31337:
+        findings.append("unexpected chainId for this lab review")
+    return findings
+
+if __name__ == "__main__":
+    with open(sys.argv[1] if len(sys.argv) > 1 else "permit.json",
+              encoding="utf-8") as fh:
+        doc = json.load(fh)
+    results = check(doc)
+    for line in results:
+        print("FLAG:", line)
+    print("verdict:", "REJECT" if results else "review fields manually")
+```
+
+```bash
+python3 -m py_compile check_permit.py
+python3 check_permit.py permit.json
+```
+
+Expected output (deadline flag included by design):
+
+```text
+FLAG: unlimited value: approve exact amount instead
+FLAG: spender not allowlisted: verify spender identity
+FLAG: deadline over 7 days out: shorten for a one-off action
+verdict: REJECT
+```
+
+### Step 4 — Findings and closure
+
+| Evidence | Finding | Path |
+|---|---|---|
+| Synthetic permit requested unlimited value to a non-allowlisted spender with a far-future deadline | The request shape matches permit-phishing, whatever its framing | Exact amount, allowlisted spender, short deadline; decode every typed-data request |
+| Checker ran offline with zero funds at risk | Field review needs no signing to be effective | Make independent decode a ceremony step, not an incident step |
+
+Delete the lab files, record checker version and input hash in the
+engagement evidence, and re-run the same request shape after any
+wallet or front-end change that touches the signing path.
+
 ## Self-check
 Complete this checklist before delivering any assessment under this
 skill. Every item must be answered from evidence, not intention.
@@ -646,5 +985,22 @@ as runtime dependencies. Where secondary reporting conflicted with
 primary sources, primary sources governed; where parties to an
 incident conflict, both accounts are retained.
 
+
+### Verified primary-source anchors (URLs)
+
+| Anchor | Publisher page | What it pins down |
+|---|---|---|
+| ERC-2612, *Permit Extension for EIP-20 Signed Approvals* | https://eips.ethereum.org/EIPS/eip-2612 | Permit semantics: allowance set, nonce incremented, deadline and domain separator conditions |
+| EIP-712, *Typed structured data hashing and signing* (specification text) | https://github.com/ethereum/EIPs/blob/master/EIPS/eip-712.md | Domain separator, `0x19 0x01` encoding, and the explicit note that the standard does not itself include replay protection |
+| ERC-4337, *Account Abstraction Using Alt Mempool* | https://eips.ethereum.org/EIPS/eip-4337 | UserOperation, bundler and EntryPoint model; account-supplied validation logic |
+| EIP-7702, *Set Code for EOAs* | https://eips.ethereum.org/EIPS/eip-7702 | Set-code transaction type `0x04`, authorization tuples and the delegation indicator written to the account |
+| MITRE ATT&CK, *Phishing* (T1566) | https://attack.mitre.org/versions/v8/techniques/T1566/ | Technique identity when a drainer or signing-phishing path is mapped for reporting |
+| CISA, *Avoiding Social Engineering and Phishing Attacks* | https://www.cisa.gov/tips/ST04-014 | Independent-verification guidance that underpins signer education: verify identity directly, never through contact details the request itself supplied |
+
+> [!NOTE]
+> A specification page proves what a signature means. It does not
+> prove a wallet displays that meaning. Keep "specification",
+> "wallet rendering" and "signer comprehension" as three separate
+> evidence claims, exactly as the test matrix above requires.
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

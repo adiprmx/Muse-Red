@@ -986,5 +986,21 @@ flowchart TD
   treating legacy mangling as the only Rust scheme, are both
   outdated and are called out as such in the techniques above.
 
+
+Primary entry points (verified):
+
+- [Go Packages, debug/buildinfo](https://pkg.go.dev/debug/buildinfo) — embedded toolchain/module build information.
+- [Go Packages, debug/gosym](https://pkg.go.dev/debug/gosym) — pclntab/line-table parsing in the standard library.
+- [Go Packages, internal/abi](https://pkg.go.dev/internal/abi) — runtime ABI types behind symtab/pclntab layout.
+- [Go source, src/runtime/symtab.go](https://github.com/golang/go/blob/master/src/runtime/symtab.go) — moduledata and pclntab validation in runtime source.
+- [Mandiant GoReSym](https://github.com/mandiant/GoReSym) — symbol/type recovery from stripped Go binaries.
+- [garble (burrowers/garble)](https://github.com/burrowers/garble) — Go obfuscator whose output this skill analyses.
+- [Rust RFC 2603, Rust Symbol Name Mangling (v0)](https://rust-lang.github.io/rfcs/2603-rust-symbol-name-mangling-v0.html) — v0 mangling scheme origin.
+- [The rustc book, v0 Symbol Format](https://doc.rust-lang.org/rustc/symbol-mangling/v0.html) — current v0 grammar and demangling guidance.
+- [Rust Blog, Switching to Rust's own mangling scheme on nightly](https://blog.rust-lang.org/2025/11/20/switching-to-v0-mangling-on-nightly/) — v0-by-default switch and tooling readiness.
+- [rustc-demangle (rust-lang/rustc-demangle)](https://github.com/rust-lang/rustc-demangle) — reference demangler behaviour.
+- [NVD, CVE-2023-29402](https://nvd.nist.gov/vuln/detail/CVE-2023-29402) — Go cgo build-time code-generation flaw record.
+- [MITRE ATT&CK, Obfuscated Files or Information (T1027)](https://attack.mitre.org/techniques/T1027/) — adversary anchor for packed/obfuscated Go/Rust implants.
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

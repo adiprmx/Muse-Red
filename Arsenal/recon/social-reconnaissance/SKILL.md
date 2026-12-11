@@ -565,19 +565,333 @@ Counter-OSINT: help subjects shrink the surface this skill measures.
 - Writing a dossier that blends the subject's facts with the analyst's speculation.
 - Forgetting the researcher's own footprint: noisy viewing, liking, or following mid-case.
 
+
+## Deep dive: attribution scoring you can defend
+
+Enumeration produces candidates; attribution is a separate, slower act.
+Score each candidate account against independent markers before it enters
+a dossier as the subject's. The table is a starting rubric — adapt the
+weights at planning time, then apply them uniformly.
+
+| Marker | Points | Notes |
+|---|---:|---|
+| Subject's confirmed account or employer page links to it | 4 | Strongest single marker; capture the linking page |
+| Profile links back to subject's confirmed site or domain | 3 | Check the link target is really the subject's |
+| Work email domain in profile or commit metadata | 3 | Domain only; never harvest personal addresses |
+| Employer and rare role both match, dates overlap | 2 | Common roles score less; rarity is the value |
+| Same handle as a confirmed account | 1 | Collision is common; never sufficient alone |
+| Same city or region | 1 | Weak; populations are large |
+| Photo appears to match | 1 | Human judgement, error-prone; corroborate |
+| Conflicting employer at the same date | -4 | Negative evidence blocks attribution |
+| Account predates subject's plausible activity | -3 | Check creation-date claims against platform behaviour |
+| Content language or community wholly unrelated | -2 | Weak negative; people have hobbies |
+
+Thresholds used in this skill: 6 or more with no unresolved negative
+marker is attributed; 3 to 5 is probable and reported as such; below 3 is
+a lead. Any negative marker must be explained in writing before the score
+counts. The score is an audit aid, not a probability — the dossier still
+states the basis in words.
+
+```python
+#!/usr/bin/env python3
+"""Score candidate accounts for one authorised subject.
+
+Edit CANDIDATES with markers observed on preserved evidence only.
+Markers are booleans; the rubric above supplies the weights.
+"""
+WEIGHTS = {
+    "linked_from_confirmed": 4,
+    "links_to_subject_site": 3,
+    "work_domain_present": 3,
+    "employer_and_rare_role": 2,
+    "same_handle": 1,
+    "same_region": 1,
+    "photo_match": 1,
+    "conflicting_employer": -4,
+    "predates_activity": -3,
+    "unrelated_community": -2,
+}
+
+CANDIDATES = [
+    {"platform": "github", "handle": "lab-owner-example",
+     "markers": {"linked_from_confirmed": True, "work_domain_present": True,
+                 "same_handle": True}},
+    {"platform": "photo-site", "handle": "lab-owner-example",
+     "markers": {"same_handle": True, "same_region": True,
+                 "conflicting_employer": True}},
+]
+
+def verdict(score: int, markers: dict) -> str:
+    negatives = [m for m, v in markers.items()
+                 if v and WEIGHTS[m] < 0]
+    if negatives:
+        return f"blocked by {', '.join(negatives)} - explain before use"
+    if score >= 6:
+        return "attributed"
+    if score >= 3:
+        return "probable - report as probable"
+    return "lead only"
+
+for cand in CANDIDATES:
+    score = sum(WEIGHTS[m] for m, present in cand["markers"].items() if present)
+    print(cand["platform"], cand["handle"], score, verdict(score, cand["markers"]))
+```
+
+## Deep dive: platform evidence, what survives and what does not
+
+| Platform class | Durable public evidence | Volatile or misleading |
+|---|---|---|
+| Professional networks | Claimed employer, role, tenure, education | Endorsements, follower counts, "open to work" states |
+| Code hosts | Commit history, organisation membership, published docs | Contribution graphs, star counts, profile bios |
+| Microblogs | Timestamped public statements, linked accounts | Deleted posts, quote-post context loss |
+| Photo and video | Venue, event, companions in frame, signage | Upload date versus capture date, filters, reposts |
+| Forums | Long-lived handle history, technical interests | Shared or sold accounts, role-play communities |
+| Company and conference pages | Speaker bios, titles, affiliations at a date | Stale pages nobody updated after a job change |
+
+Capture rules that keep platform evidence usable:
+
+- Preserve the page, not only a screenshot: URL, timestamp with timezone,
+  collector, and a saved copy where terms allow.
+- Record whether you viewed logged-out or from a research account; the
+  two views can differ and the report must say which produced the claim.
+- Note platform timestamps as displayed and convert carefully; a post
+  shown in the viewer's timezone is a classic chronology error.
+- Deleted or edited content found in archives is cited with snapshot
+  dates and reported as historical, never as current presentation.
+
+## Deep dive: metadata and geolocation, graded honestly
+
+Metadata is evidence about a file, not automatically about a person.
+Social platforms commonly strip EXIF data on upload, so absence of GPS
+tags in a downloaded image proves only that the platform processed it.
+Originals obtained lawfully — a press kit, a document the client
+published — are where metadata work belongs.
+
+```bash
+# Read-only inspection of a preserved original you are authorised to hold.
+# -a shows duplicate tags, -G1 groups tags by family, -s uses short names.
+exiftool -a -G1 -s ./evidence/press-kit-photo.jpg
+exiftool -time:all -G1 ./evidence/press-kit-photo.jpg
+```
+
+Grade every location or time claim:
+
+| Claim type | Grade ceiling | Why |
+|---|---|---|
+| GPS tags in a preserved original, corroborated | High | Direct, but tags can be edited |
+| Named venue signage in frame, event dated independently | High for attendance, not for residence | Presence once is not a pattern |
+| Shadow and sun-angle consistency with claimed time | Medium | Supports a window, rarely a moment |
+| Background landmarks without date evidence | Medium for place, low for time | Place and time are separate claims |
+| Routine inferred from repeated posts | Assessment only | Patterns invite over-claiming; minimise people data |
+
+Never report a subject's home address, real-time whereabouts, or family
+movements from social material. Where a finding genuinely concerns
+physical safety, escalate through the engagement lead rather than
+publishing detail in a dossier.
+
+> [!IMPORTANT]
+> A location inference is a hypothesis with a grade, not a pin on a map.
+> Report the grade and the reasoning, or do not report the location.
+
+## Deep dive: exposure findings worth escalating
+
+Social reconnaissance earns its keep when it finds fixable exposure:
+
+- Internal hostnames, project codenames, or architecture detail in public
+  repositories, talks, or documents.
+- Advance travel or event attendance published before the fact for
+  executives with a stated threat model.
+- Impersonation accounts using the subject's name and photo, with
+  evidence packaged for platform reporting.
+- Work email patterns plus breach-notification presence, supporting a
+  reset and phishing-awareness recommendation — summaries only, never
+  credential material.
+- Staff profiles revealing security tooling, vendors, or team structure
+  that materially aids pretexting, reported at pattern level.
+- Personal accounts reused for work administration, blurring recovery
+  paths the organisation does not control.
+
+Each finding states the fix and its owner. A dossier that only describes
+a person, with no decision or remediation attached, should not have been
+collected.
+
+
+## Deep dive: dossier structure and minimisation
+
+A dossier is an evidence product, not a biography. Structure it so a
+reviewer can see the basis for every claim and a subject's irrelevant
+private life never enters the file:
+
+1. Authorisation summary: subject, purpose, platforms, dates, purge date.
+2. Attributed accounts table: platform, handle, URL, attribution basis,
+   score, capture date.
+3. Rejected and lead candidates, with reasons — proof the net was
+   checked, not just cast.
+4. Findings, each Evidence -> Finding -> Path with confidence and fix.
+5. Exposure patterns at organisation level, separated from the person.
+6. Gaps: private accounts not assessed, platforms excluded by terms,
+   questions open sources cannot answer.
+7. Handling record: who received it, retention, purge execution.
+
+Minimisation checks before delivery:
+
+- Remove family members, partners, and bystanders unless the authorisation
+  names them and a finding requires them.
+- Replace personal detail with role-level description wherever the
+  finding survives the replacement.
+- Strip precise locations and routines; report exposure patterns instead.
+- Confirm no credential material, breach dumps, or private communications
+  are attached, quoted, or paraphrased.
+- Re-read as the subject: anything that would read as surveillance rather
+  than an exposure review needs a purpose sentence or deletion.
+
+## Deep dive: impersonation and pretexting surface
+
+Two findings recur in executive and staff reviews and deserve method:
+
+**Impersonation.** Search the subject's name and photo across major
+platforms, including likely misspellings the client approves. For each
+candidate impostor, preserve the profile, its creation signals, follower
+and post patterns, and any solicitation content. Package for platform
+reporting with the canonical account reference; platforms act faster on
+well-evidenced reports. Never engage the impostor account, never warn it,
+and never test it with a message.
+
+**Pretexting surface.** Map what a social engineer could learn without
+any intrusion: reporting lines, project names, vendors, travel, internal
+jargon, help-desk procedures described in posts or talks. Report at
+pattern level with defensive fixes — staff guidance, talk review,
+profile hygiene — rather than narrating how an attack would run against
+a named person.
+
+| Signal | Risk it creates | Fix owner |
+|---|---|---|
+| Advance travel posts | Physical and phishing timing | Executive office |
+| Internal hostnames in repos | Targeting detail for intrusion | Engineering |
+| Org chart in profiles | Pretexting credibility | People team guidance |
+| Impostor account soliciting | Fraud against contacts | Comms plus platform report |
+| Personal account as recovery | Account takeover path | IT identity team |
+
+## Deep dive: consent-based staff reviews
+
+Where the subject is the client's own staff and consent is the basis,
+method changes in the subject's favour: tell participants what will be
+reviewed, let them see findings about themselves, and frame remediation
+as support. Consent-based reviews find more, because people disclose the
+accounts enumeration misses, and they create none of the harm that covert
+profiling of employees causes. Record consent scope as carefully as any
+other authorisation; consent to a work-profile review is not consent to
+family or private-life collection.
+
+
+## Worked walkthrough
+
+End-to-end lab example using only accounts the tester owns. Create two
+throwaway public profiles you control — for example a code-host account
+and a photo-site account under a handle such as `muse-red-lab-owner` —
+plus one same-handle account you also control but dress as a different
+person. The exercise proves the method, including the rejection path,
+without touching any real subject.
+
+> [!CAUTION]
+> Run this only against your own test accounts or a subject named in a
+> written authorisation. Enumeration output is a lead list, never an
+> attribution.
+
+### Step 1 - Record scope and seeds
+
+Write the authorisation line first: subject is the tester's own lab
+identity, purpose is method validation, platforms are public web only, no
+contact, no friending, purge date is the day the lab accounts are deleted.
+Seeds: the lab handle and the profile URL you created.
+
+### Step 2 - Enumerate the handle
+
+```bash
+# Sherlock: username search across its maintained site list.
+# --print-found limits output to hits, --csv writes a machine-readable
+# file, --timeout bounds each site check so one slow site cannot stall
+# the run. Record tool version and run date in the register.
+sherlock muse-red-lab-owner --print-found --csv --timeout 30
+```
+
+Cross-check the same handle in the WhatsMyName web checker, whose
+per-site detection strings differ from Sherlock's. Disagreement between
+the two lists is expected and instructive: open every candidate manually
+and record found, not-found, or ambiguous with the reason.
+
+### Step 3 - Resolve identity with markers
+
+For each candidate, fill the attribution rubric from the deep dive above
+using only what the preserved profile shows. The code-host account should
+score as attributed once it links to a page you control; the dressed-up
+same-handle account must come out blocked or lead-only. If your scoring
+attributes the decoy, the rubric or your marker reading is wrong — fix it
+here, in the lab, not on a client subject.
+
+### Step 4 - Metadata on your own file
+
+```bash
+# Export a photo from your own device, preserve the original, then read
+# its metadata. Compare with the platform-processed copy you uploaded:
+# the difference teaches exactly what upload stripping removes.
+exiftool -a -G1 -s ./evidence/lab-original.jpg
+exiftool -a -G1 -s ./evidence/lab-platform-copy.jpg
+```
+
+Record which tags survived, which vanished, and what claim each surviving
+tag could actually support. That table becomes your grading reference for
+real engagements.
+
+### Step 5 - Breach-notification check, summary only
+
+Check an address you own in Have I Been Pwned and record only the
+summary: breach names, dates, and data classes the service lists. Do not
+seek the underlying dump, do not test any credential, and note the
+finding form: exposure stated, remediation is reset plus awareness.
+
+### Step 6 - Assemble and purge
+
+Write the one-page dossier from your lab evidence: attributed accounts
+with basis, rejected candidate with reason, metadata table, breach
+summary, gaps. Then delete the lab accounts and working files on the
+recorded purge date, and log the deletion. The walkthrough is complete
+only when the purge is done — that is the habit the lab exists to build.
+
+| Lab artefact | Proves | Keep or purge |
+|---|---|---|
+| Enumeration CSV plus manual verdicts | Tool output treated as leads | Purge with lab data |
+| Scored candidate table incl. decoy | Attribution rubric rejects strangers | Keep the blank rubric |
+| Metadata comparison table | Upload stripping understood | Keep as reference |
+| One-page dossier | Reporting form works | Purge; keep the template |
+
+
 ## Sources & references
 
-- Sherlock project - open-source username search tool and its maintained site list.
-- WhatsMyName project - curated username-checking data with per-site detection strings.
-- Have I Been Pwned (Troy Hunt) - breach notification service and its published API.
-- ExifTool by Phil Harvey - metadata reading and writing tool documentation.
-- Platform terms and help centres: LinkedIn User Agreement, GitHub Terms of Service, X Terms of Service,
-  Meta Terms of Service for Instagram and Facebook, and TikTok Terms of Service - consult the current
-  version before collection.
-- Bellingcat's Online Investigation Toolkit - documented, source-linked investigation methods.
-- OSINT Framework - a public index of OSINT resource categories for source discovery.
-- Applicable privacy law for the engagement's jurisdictions, for example the GDPR in Europe or
-  Indonesia's Personal Data Protection Law (UU PDP), read with client legal guidance.
+- Sherlock project, username search tool and maintained site list:
+  https://github.com/sherlock-project/sherlock — enumeration method and
+  flags used in the walkthrough.
+- WhatsMyName project, curated username-checking data with per-site
+  detection strings: https://github.com/WebBreacher/WhatsMyName and the
+  web checker at https://whatsmyname.app — independent cross-check list.
+- Maigret project, username search with profile parsing:
+  https://github.com/soxoj/maigret — alternative enumerator; output still
+  treated as leads.
+- Have I Been Pwned, breach notification service:
+  https://haveibeenpwned.com — summary-only breach correlation.
+- ExifTool by Phil Harvey, metadata reading and writing:
+  https://exiftool.org — tag inspection commands and format coverage.
+- Bellingcat Online Investigation Toolkit:
+  https://www.bellingcat.com/resources/ — documented, source-linked
+  investigation methods and tool notes.
+- OSINT Framework: https://osintframework.com — categorised index of
+  open-source resources for source discovery, not an authority.
+- Platform terms and help centres for LinkedIn, GitHub, X, Instagram,
+  Facebook, and TikTok — consult the current version on each platform
+  before collection; terms govern what automation is allowed.
+- Applicable privacy law for the engagement's jurisdictions, read with
+  client legal guidance — lawful basis, minimisation, and retention
+  limits for people data.
 
 ## Self-check
 

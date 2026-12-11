@@ -1702,6 +1702,62 @@ binding table, so its absence usually explains several findings at once.
 - Writing findings without the position required, making a same-segment flaw
   sound remotely exploitable.
 
+
+## Worked walkthrough: neighbour-table triage on an isolated lab segment
+
+> [!CAUTION]
+> This walkthrough is observation only, on a lab segment the tester
+> owns: three lab hosts, no poisoning traffic, no production VLAN.
+> It teaches the evidence habit — baseline first, anomaly second,
+> conclusion last — that every active technique in this skill
+> depends on.
+
+**Setup.** Lab hosts `192.168.10.1` (gateway), `192.168.10.50`
+(victim), and `192.168.10.99` (tester) on an isolated segment.
+Record the baseline neighbour table on the tester and, with the
+owner's permission, on the victim:
+
+```bash
+ip neigh show dev eth0 | tee neigh-baseline.txt
+# Capture only ARP on the lab segment while the owner runs their test
+sudo tcpdump -i eth0 -nn -c 50 arp
+```
+
+**Triage.** Save this as `neigh_check.py`. It flags any MAC address
+claiming more than one IP in saved `ip neigh` output — the shape
+ARP poisoning leaves in a neighbour table, and also the shape a
+legitimate proxy-ARP or failover configuration can leave, which is
+why it says "investigate", not "attack".
+
+```python
+#!/usr/bin/env python3
+"""Flag duplicate MACs in saved `ip neigh` output (lab evidence triage)."""
+import collections, re, sys
+macs = collections.defaultdict(list)
+for line in open(sys.argv[1]):
+    m = re.search(r"^(\S+).*lladdr ([0-9a-f:]{17})", line)
+    if m: macs[m.group(2)].append(m.group(1))
+for mac, ips in sorted(macs.items()):
+    flag = "  <-- shared MAC: investigate" if len(ips) > 1 else ""
+    print(mac, ", ".join(ips), flag)
+```
+
+```bash
+python3 neigh_check.py neigh-baseline.txt
+```
+
+Verified against a fixture table in which the gateway and victim
+addresses share one MAC: the script prints that MAC with both
+addresses and the investigate flag, and lists the tester's own MAC
+unflagged. In the engagement, the workflow is: baseline table
+before any active step, table during the owner's controlled test,
+table after rollback, each timestamped and tied to the capture. A
+shared-MAC row that appears only during the test window, corroborated
+by gratuitous ARP in the capture and by the switch's Dynamic ARP
+Inspection counters where available, is evidence. A shared-MAC row
+in the baseline is a configuration question for the owner, reported
+as such. Never promote the script's flag alone into a finding.
+
 ## Self-check
 
 Before closing an engagement using this skill, confirm every item:

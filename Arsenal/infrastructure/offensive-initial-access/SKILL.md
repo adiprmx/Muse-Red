@@ -1924,6 +1924,213 @@ Rules:
 | "Does MFA actually protect our cloud mail?" | Consent, device-code, and AiTM-simulation tests on test accounts | Any test on real staff credentials |
 | "What happens if someone plugs in found media?" | Labelled media handling test | Unlabelled drops in public areas |
 
+## Worked walkthrough
+
+One complete, authorised, end-to-end lab example: a tokenised-link
+simulation (MITRE ATT&CK T1566.002, Spearphishing Link, at concept
+level) run entirely against tester-owned lab accounts on loopback.
+The landing page records only that a token was opened and immediately
+shows a training notice. There is no credential form, no attachment,
+no payload execution and no contact with any real person.
+
+> [!CAUTION]
+> This walkthrough is a measurement harness, not a delivery kit.
+> Run it only with named lab users, a recorded authorisation, and
+> infrastructure you own. Tokens are stored as SHA-256 digests, so
+> the state file never contains a usable link.
+
+### Step 0 — Record the authorisation before any delivery
+
+| Field | Lab value (replace with your engagement record) |
+|---|---|
+| Sponsor | Named owner of the lab tenant |
+| Population | `lab-alice`, `lab-bob` (synthetic accounts, no real staff) |
+| Vector | One tokenised link per lab user, loopback only |
+| Prohibited | Credential capture, attachments, real recipients, external hosting |
+| Window | Single sitting; server stopped at the end of the exercise |
+| Success measure | Link-opened events with an honest denominator, plus report-channel timing if staffed |
+| Kill condition | Stop the server process; delete `lab-state.json` and `links.txt` |
+
+### Step 1 — Build the harness
+
+Save as `lab.py`. It has three subcommands: `init` mints one token
+per lab user and prints their links, `serve` runs the loopback
+landing page, and `report` prints stage accounting.
+
+```python
+#!/usr/bin/env python3
+"""Benign initial-access lab: tokenised link + marker only. No credential form."""
+import argparse, hashlib, hmac, json, secrets
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+
+STATE = Path("lab-state.json")
+
+def load():
+    return json.loads(STATE.read_text()) if STATE.exists() else {"users": {}, "events": []}
+
+def save(s):
+    STATE.write_text(json.dumps(s, indent=2))
+
+def cmd_init(args):
+    s = {"users": {}, "events": []}
+    for name in args.users:
+        token = secrets.token_urlsafe(18)
+        s["users"][name] = hashlib.sha256(token.encode()).hexdigest()
+        print(f"{name}\thttp://127.0.0.1:{args.port}/training?t={token}")
+    save(s)
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        q = parse_qs(urlparse(self.path).query)
+        token = q.get("t", [""])[0]
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        s = load()
+        user = next((u for u, d in s["users"].items() if hmac.compare_digest(d, digest)), None)
+        if urlparse(self.path).path == "/training" and user:
+            s["events"].append({"user": user, "event": "link_opened"})
+            save(s)
+            body = b"<h1>Training simulation</h1><p>No credentials were requested or recorded.</p>"
+            self.send_response(200)
+        else:
+            body = b"Not found"
+            self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a):
+        pass
+
+def cmd_serve(args):
+    print(f"listening on 127.0.0.1:{args.port} (Ctrl-C to stop)")
+    HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+
+def cmd_report(args):
+    s = load()
+    opened = {e["user"] for e in s["events"] if e["event"] == "link_opened"}
+    print(f"denominator (lab users): {len(s['users'])}")
+    print(f"link opened: {len(opened)}")
+    for u in sorted(s["users"]):
+        print(f"{u}: {'opened' if u in opened else 'no event'}")
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(required=True)
+    a = sub.add_parser("init"); a.add_argument("--port", type=int, default=8765)
+    a.add_argument("users", nargs="+"); a.set_defaults(fn=cmd_init)
+    b = sub.add_parser("serve"); b.add_argument("--port", type=int, default=8765)
+    b.set_defaults(fn=cmd_serve)
+    c = sub.add_parser("report"); c.set_defaults(fn=cmd_report)
+    args = p.parse_args()
+    args.fn(args)
+```
+
+Syntax-check before use, and confirm the check is silent:
+
+```bash
+python3 -m py_compile lab.py
+```
+
+### Step 2 — Mint lab links and start the landing page
+
+```bash
+python3 lab.py init --port 8765 lab-alice lab-bob > links.txt
+cat links.txt
+python3 lab.py serve --port 8765
+```
+
+Expected shape (tokens differ every run):
+
+```text
+lab-alice	http://127.0.0.1:8765/training?t=<token>
+lab-bob	http://127.0.0.1:8765/training?t=<token>
+listening on 127.0.0.1:8765 (Ctrl-C to stop)
+```
+
+Deliver each link only through the lab channel named in the record
+(for example, the synthetic mailbox you control). In a pure harness
+test, opening the link yourself with `curl` is the delivery proof:
+
+```bash
+curl -s "$(head -1 links.txt | cut -f2)"
+curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8765/training?t=wrong'
+```
+
+Expected output — a training notice for the valid token, and `404`
+for a wrong token (no event recorded for the wrong token):
+
+```text
+<h1>Training simulation</h1><p>No credentials were requested or recorded.</p>
+404
+```
+
+### Step 3 — Stage accounting with denominators
+
+Stop the server (Ctrl-C), then report:
+
+```bash
+python3 lab.py report
+```
+
+```text
+denominator (lab users): 2
+link opened: 1
+lab-alice: opened
+lab-bob: no event
+```
+
+Read the stages exactly as recorded: delivered (2 links minted and
+sent through the lab channel), engaged (1 link opened), established
+(0 — this harness deliberately establishes nothing). Never report an
+engagement rate without its denominator, and never upgrade a link
+open into "compromised" in prose.
+
+### Step 4 — Findings in Evidence -> Finding -> Path form
+
+| Evidence | Finding | Path |
+|---|---|---|
+| 1 of 2 lab tokens opened; landing showed training notice; no form existed | The harness measures engagement without collecting secrets | Keep event-only landing pages as the default for link simulations |
+| Wrong token returned 404 and recorded no event | Token guessing does not pollute the measurement | Keep digest-only token storage and per-user tokens |
+| No report-channel event was recorded in this harness run | Reporting behaviour was not measured, only engagement | Staff the report channel in the next run and record time-to-first-report |
+
+### Step 5 — Cleanup and closure
+
+```bash
+rm -f lab-state.json links.txt
+rm -rf __pycache__
+```
+
+Confirm the server is stopped, the state and link files are gone,
+and the engagement record shows the window, the denominator and the
+cleanup. A walkthrough is complete only when nothing it created is
+still reachable.
+
+Reference for the technique identity used above: MITRE ATT&CK,
+*Phishing*, Technique T1566 (sub-technique T1566.002, Spearphishing
+Link) — https://attack.mitre.org/versions/v8/techniques/T1566/
+
+## Sources & references
+
+| Source | What it establishes here | URL |
+|---|---|---|
+| MITRE ATT&CK, *Phishing* (T1566) | Technique and sub-technique identity: spearphishing attachment, link and via service, under the Initial Access tactic | https://attack.mitre.org/versions/v8/techniques/T1566/ |
+| MITRE ATT&CK, *Initial Access* tactic (TA0001) | Tactic definition and technique roster for mapping a vector before delivery | https://attack.mitre.org/versions/v14/tactics/TA0001/ |
+| CISA, *Avoiding Social Engineering and Phishing Attacks* | Vishing and smishing definitions; independent identity verification instead of supplied contact details | https://www.cisa.gov/tips/ST04-014 |
+| CISA, *Teach Employees to Avoid Phishing* | Reporting culture and workforce guidance that delivery testing must measure, not undermine | https://www.cisa.gov/secure-our-world/teach-employees-avoid-phishing |
+| CISA, *Phishing: What's in a Name?* | Separation of credential phishing from malware phishing, and why email scanning cannot catch messaging-channel lures | https://www.cisa.gov/news-events/news/phishing-whats-name |
+| FCC, *Combating Spoofed Robocalls with Caller ID Authentication* | STIR/SHAKEN scope and limits for voice-vector claims | https://www.fcc.gov/call-authentication |
+| CISA Known Exploited Vulnerabilities Catalog | Exploitation evidence when an initial-access vector depends on a public-facing vulnerability | https://www.cisa.gov/known-exploited-vulnerabilities-catalog |
+| CISA, *Recognize and Report Phishing* | Individual recognition and reporting behaviour measured by delivery exercises | https://www.cisa.gov/secure-our-world/recognize-and-report-phishing |
+
+> [!NOTE]
+> ATT&CK names the behaviour; it does not authorise it.
+> Authorisation comes only from the recorded sponsor, named test
+> users, vectors and limits in the gate — and stage accounting
+> (delivered, engaged, executed, established) is reported with
+> denominators for every rate.
+
 ## Self-check
 
 Before delivering work from this skill, confirm each line:

@@ -593,6 +593,302 @@ Operator and site mistakes that recur in assessments and incidents:
 | Testing only staffed hours | Night and weekend states differ (locked modes, guard response) | Sample across the site's operating states within the rules |
 | Reporting estate averages | One weak perimeter door defines the real risk | Report per door, worst first |
 
+## Deep dive: sampling an estate honestly
+
+A badge assessment samples; it rarely tests every door. The finding
+is only as strong as the sampling logic, and "we tested some doors"
+is not a logic. Design the sample before arriving on site.
+
+### Stratify before you sample
+
+Group doors into strata that plausibly share configuration, then
+sample inside every stratum. A weakness found in one stratum is
+reported for that stratum, not averaged across the estate.
+
+| Stratum dimension | Example values | Why it matters |
+|---|---|---|
+| Reader technology accepted | Prox only; Classic; DESFire; Seos with legacy fallback | Determines which clone artefacts are even relevant |
+| Reader-to-controller link | Wiegand; OSDP plaintext; OSDP Secure Channel enforced | Link findings do not transfer across link types |
+| Panel / head end | Panel model and firmware family | CVE and configuration findings are per-panel |
+| Door criticality | Perimeter; controlled; limited; exclusion equivalent | Severity is set by the most critical door in the stratum |
+| Installation era / integrator | Original build; extension; recent refit | Configuration drift follows projects, not buildings |
+| Population served | Staff; contractors; visitors; cleaners | Lifecycle findings attach to populations |
+
+### Sample size reasoning
+
+- Test every perimeter door that can be tested safely; perimeter
+  strata are small and decisive.
+- Inside large homogeneous strata, test enough doors to catch
+  configuration drift: if the first several doors in a stratum
+  disagree with each other, the stratum was not homogeneous —
+  split it and keep testing.
+- Always include the doors the site believes are its strongest.
+  A finding there recalibrates the whole report; a pass there is
+  the control that makes other findings credible.
+- Record doors not tested, by stratum, as explicit gaps. An
+  untested stratum is an unknown, never a pass.
+
+> [!NOTE]
+> The most common sampling failure is convenience sampling: doors
+> near the escort's office, tested repeatedly, while the loading
+> dock reader that still accepts 125 kHz prox goes unvisited.
+
+## Deep dive: bench measurement protocol
+
+Clone and read-range claims are measurements. Make them repeatable:
+another assessor with the same test credential and equipment class
+should reach the same result.
+
+### Controls for every bench test
+
+| Control | Practice |
+|---|---|
+| Known-good control | A genuine test credential is presented first; the door or reader must accept it before any clone result means anything |
+| Known-bad control | A blank or unrelated credential is presented; acceptance of anything invalidates the test setup |
+| One variable at a time | Distance, orientation, carry (wallet, lanyard, phone case), and artefact type change one at a time |
+| Repetition | Each condition is tried at least three times; intermittent reads are reported as intermittent, with counts |
+| Environment note | Metal door frames, reader mounting, and nearby readers affect range; record them |
+| Equipment record | Tool, antenna, firmware or software version, and settings for every measurement |
+
+### Read-range measurement
+
+1. Fix the reader; move the credential along a measured line toward
+   the reader face, in the orientation a user would present it.
+2. Record the distance at which reads become reliable (for example
+   three consecutive successful reads), not the single luckiest read.
+3. Repeat through common carries: wallet, badge holder with other
+   cards, phone case. Stacked credentials detune each other; a
+   result that only works with a bare card is a weaker finding and
+   must say so.
+4. Report range as a measured interval with equipment named, never
+   as a datasheet figure.
+
+### Artefact labelling
+
+Every clone, blank, and emulation profile gets an identifier tied to
+the test credential it derives from. The door matrix then reads as
+artefact × door × result × timestamp, and closeout destruction can
+be verified artefact by artefact. Unlabelled blanks in a kit bag
+are how test credentials escape into the wild.
+
+## Deep dive: log analytics for clone use
+
+Where prevention lags — legacy estates mid-migration — detection
+over head-end logs is the compensating control. Three analytic
+shapes cover most clone-use signals. All three need synchronized
+clocks across panels; check clock skew before trusting any result.
+
+| Analytic | Logic | False-positive sources |
+|---|---|---|
+| Duplicate presence | Same credential accepted in two areas whose anti-passback state should be mutually exclusive, without an intervening exit | Shared credentials, tailgated exits, soft anti-passback sites |
+| Impossible travel | Two accepted reads for one credential at doors whose minimum transit time exceeds the interval between reads | Clock skew, door-location data errors, credential sharing |
+| First-seen reader | A credential appears at a reader it has never used in the baseline window, especially outside its population's pattern | Role changes, new starters, event days |
+
+### A worked log check with exported CSV
+
+Export accepted-read events with columns
+`timestamp,credential_id,door_id,result` from the head end, under
+the data-handling record. The script below flags impossible-travel
+candidates using a minimum-transit table the assessor supplies for
+door pairs. It is read-only and runs locally on the export.
+
+```python
+#!/usr/bin/env python3
+"""Flag impossible-travel candidates in an exported access log.
+
+Input CSV columns: timestamp (ISO 8601), credential_id, door_id, result
+Only rows with result == "granted" are considered. Minimum transit
+seconds between door pairs are supplied in TRANSIT below; pairs not
+listed are ignored, so the table must cover the doors under review.
+"""
+import csv
+import sys
+from collections import defaultdict
+from datetime import datetime
+
+# Example minimum transit times in seconds, keyed by frozenset of doors.
+TRANSIT = {
+    frozenset({"LOBBY-A", "LAB-3"}): 240,
+    frozenset({"LOBBY-A", "DOCK-1"}): 420,
+    frozenset({"LAB-3", "DOCK-1"}): 600,
+}
+
+def main(path):
+    events = defaultdict(list)
+    with open(path, newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            if row["result"].strip().lower() != "granted":
+                continue
+            ts = datetime.fromisoformat(row["timestamp"].strip())
+            events[row["credential_id"].strip()].append(
+                (ts, row["door_id"].strip()))
+    flags = 0
+    for cred, reads in sorted(events.items()):
+        reads.sort()
+        for (t1, d1), (t2, d2) in zip(reads, reads[1:]):
+            if d1 == d2:
+                continue
+            minimum = TRANSIT.get(frozenset({d1, d2}))
+            if minimum is None:
+                continue
+            gap = (t2 - t1).total_seconds()
+            if gap < minimum:
+                flags += 1
+                print(f"{cred}: {d1} {t1.isoformat()} -> {d2} "
+                      f"{t2.isoformat()} gap {gap:.0f}s < {minimum}s")
+    print(f"{flags} candidate(s); verify clock skew and sharing "
+          f"before calling any of them a clone.")
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "access-log.csv")
+```
+
+Interpretation discipline:
+
+- A flag is a candidate, not a conclusion. Credential sharing is
+  usually more common than cloning, and the report must separate
+  the two.
+- Baseline first: run the analytic over a pre-engagement window to
+  learn the site's normal flag rate before judging engagement-week
+  events.
+- The engagement's own test events are the positive control. If
+  clone presentations during testing produced no flags and no
+  alarms, that absence is itself a detection finding.
+
+## Deep dive: migration cutover runbook
+
+Migrations fail by lingering. The runbook below is the sequence
+that ends with legacy acceptance actually off, verified at doors.
+
+| Phase | Actions | Exit criterion |
+|---|---|---|
+| 1. Inventory | Credential populations by technology; reader accepted-technology audit; panel capability check | Every reader's accepted set is known, not assumed |
+| 2. Key ceremony | Site keys generated, diversified, escrowed; encoder custody assigned | Site can issue without the integrator present |
+| 3. Reader readiness | Readers configured for the new technology; legacy still on; Secure Channel enforced where OSDP | New test credential accepted at sampled doors in every stratum |
+| 4. Population issue | New credentials issued; old credentials collected or revoked in step | Active-population report shows legacy count falling to a named remainder |
+| 5. Cutover | Legacy acceptance disabled per reader group; configuration locked; configuration cards destroyed | Legacy clone artefact refused at sampled doors in every stratum |
+| 6. Verification | Downgrade-write test, UID-only test, and clone matrix re-run; log analytics watched for legacy attempts | Matrix shows refusal; attempts alarm |
+| 7. Closeout | Remainder legacy population revoked; exceptions listed with owners and expiry dates | No silent exceptions; every exception has a name and a date |
+
+Rollback honesty: if cutover must roll back, legacy acceptance
+returns with a recorded expiry and a named owner. An open-ended
+rollback is how "migration mode" reaches its fifth year.
+
+### Key ceremony and custody
+
+Keys are the asset; treat their birth accordingly.
+
+- Generate site keys in a controlled session with named witnesses;
+  record who was present, what equipment was used, and where the
+  escrow copy lives.
+- Diversify per credential from the master; a single shared
+  application key across the population turns one extracted card
+  into a population compromise.
+- Separate duties: the person who can encode credentials is not
+  the only person who can audit issuance.
+- Plan key compromise before it happens: re-keying means new keys,
+  reissued credentials, and reader reconfiguration — costed in the
+  design, not discovered during an incident.
+- Destroy configuration cards after locking reader configuration,
+  and keep the destruction record. The CVE-2024-22388 pattern is
+  precisely a custody failure, not a cryptography failure.
+
+## Deep dive: severity rubric for door findings
+
+Rate the door, then the estate. Inputs, in order:
+
+| Input | Question |
+|---|---|
+| Door criticality | What does this door protect: perimeter, controlled, limited, or exclusion equivalent? |
+| Artefact cost | What did the successful artefact require: a pocket tool and seconds of proximity, or bench key recovery and a blank? |
+| Population exposed | How many live credentials share the weakness? |
+| Detectability | Would clone use alarm, flag in analytics, or pass silently? |
+| Compensating controls | PIN, biometric, guard, anti-passback, camera coverage — present and actually enforced? |
+| Link and panel state | Does the same door also fail at the link or panel layer, compounding the path? |
+
+A perimeter door accepting a pocket-tool clone of a population-wide
+credential, silently, is the top of the scale. An internal
+controlled door with the same credential weakness but enforced PIN
+and alarming anti-passback is a materially lower finding — and the
+report should show the arithmetic, not just the label.
+
+> **The principle:** Severity lives at a specific door with a
+> specific artefact. Estate-wide adjectives hide the one door that
+> matters and inflate the ninety that do not.
+
+## Worked walkthrough
+
+One door, five links. A composite bench-and-door exercise on tester-owned equipment and
+test credentials, showing the full chain verdict for a single
+perimeter door.
+
+1. Credential. The test credential identifies as MIFARE Classic 1K.
+   Default keys open two sectors; the nested attack recovers the
+   rest on the bench. Verdict: credential link fails — keys are
+   recoverable with published tooling.
+2. Artefact. A full dump is written to a blank and labelled
+   ART-01, tied to the test credential ID in the evidence set.
+3. Door test. Known-good control accepted; known-bad control
+   refused; ART-01 accepted three of three presentations, including
+   through a wallet. Verdict: acceptance proven, not merely
+   clonability.
+4. Link. The reader is Wiegand; design review confirms cleartext
+   credential numbers on DATA0/DATA1 with no supervision. Verdict:
+   link fails by design; tap and replay need only brief
+   reader access.
+5. Panel and door behaviour. Panel firmware matches no current
+   advisory; held-open alarms at 30 seconds; anti-passback is soft
+   and its alarms are unreviewed. Verdict: panel passes on
+   advisories, detection fails on alarm handling.
+6. Log check. The ART-01 presentations appear as ordinary granted
+   reads for the test credential. No duplicate-presence flag fires
+   because the genuine credential was on the bench, not in use —
+   recorded honestly as a limit of the detection test, with a
+   follow-up test scheduled where both artefacts are used at
+   distant doors inside the transit window.
+7. Finding. One finding, five link verdicts, governing weakness:
+   credential. Recommendation order follows the migration runbook:
+   issue DESFire EV3 with site keys, enforce OSDP Secure Channel
+   when the reader is replaced, disable Classic acceptance at
+   cutover, and review anti-passback alarms weekly until then.
+
+Bench commands behind steps 1-4, on the tester-owned credential
+only. Identification first, then the Wiegand value the panel
+actually sees, decoded and re-encoded to prove the format split:
+
+```bash
+# Identify the credential technology on the bench (read-only):
+proxmark3 /dev/ttyACM0 -c "hf search"
+proxmark3 /dev/ttyACM0 -c "lf search"
+```
+
+```python
+# wiegand26.py - H10301 26-bit: even parity, 8-bit facility,
+# 16-bit card number, odd parity. Tester-owned values only.
+def encode(facility: int, card: int) -> int:
+    body = (facility << 16) | card          # 24 data bits
+    even = bin(body >> 12).count("1") % 2   # parity over top 12
+    odd = 1 - (bin(body & 0xFFF).count("1") % 2)  # over low 12
+    return (even << 25) | (body << 1) | odd
+
+def decode(frame: int) -> tuple[int, int]:
+    assert bin(frame >> 13).count("1") % 2 == 0, "even parity"
+    assert bin(frame & 0x1FFF).count("1") % 2 == 1, "odd parity"
+    body = (frame >> 1) & 0xFFFFFF
+    return body >> 16, body & 0xFFFF
+
+frame = encode(facility=42, card=1337)      # the lab test card
+print(f"frame=0x{frame:07X} ({frame:026b})")
+assert decode(frame) == (42, 1337)
+print("round-trip ok: facility=42 card=1337")
+```
+
+Expected output: the Proxmark3 identification names the
+credential family before any attack is attempted, and the Python
+check prints the 26-bit frame with `round-trip ok`. If parity
+assertions fail on a captured frame, the format is not H10301 —
+record the real format instead of forcing the split.
+
 ## Self-check
 Complete this checklist before delivering any assessment under this
 skill. Every item must be answered from evidence, not intention.
@@ -655,6 +951,37 @@ and never as dependencies. Where vendor marketing conflicted with
 advisories or primary research, advisories and research governed;
 where datasheet values conflicted with field measurement practice,
 this skill requires on-site measurement.
+
+### Verified primary links
+
+> [!TIP]
+> Start from the standard or advisory, not from a summary of it.
+> The links below are the primary records behind the claims above.
+
+- NIST SP 800-116 Rev. 1, *Guidelines for the Use of PIV Credentials
+  in Facility Access* — area model and authentication mechanisms.
+  https://doi.org/10.6028/NIST.SP.800-116r1
+- CISA ICSA-24-037-01, *HID Global Encoders* — CVE-2024-22388,
+  encoder/configuration-card key exposure and downgrade context.
+  https://www.cisa.gov/news-events/ics-advisories/icsa-24-037-01
+- NVD record for CVE-2024-22388 — affected HID products and weakness
+  classification. https://nvd.nist.gov/vuln/detail/cve-2024-22388
+- Bishop Fox, *Badge of Shame: Breaking into Secure Facilities with
+  OSDP* (Black Hat USA 2023) — the five OSDP deployment weaknesses.
+  https://bishopfox.com/events/black-hat-usa-2023-event
+- Security Industry Association — publisher of the Wiegand
+  (AC-01) and OSDP standards and the OSDP Verified programme.
+  https://www.securityindustry.org
+- HID Global — iCLASS SE / Seos credential and reader guidance,
+  including legacy-downgrade warnings. https://www.hidglobal.com
+- NXP Semiconductors — MIFARE Classic, DESFire EV1/EV2/EV3 product
+  documentation. https://www.nxp.com
+- Proxmark3 (RFID Research Group) — LF/HF identification, Classic
+  and iCLASS attack implementations. https://github.com/RfidResearchGroup/proxmark3
+- Flipper Zero documentation — 125 kHz and NFC/MIFARE capabilities
+  and their stated limits. https://docs.flipper.net
+- LibOSDP — open OSDP implementation documenting Secure Channel
+  session construction and install mode. https://github.com/goToMain/libosdp
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

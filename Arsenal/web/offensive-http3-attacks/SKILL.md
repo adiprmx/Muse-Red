@@ -915,6 +915,137 @@ For the blue side of the report — each item maps to a deep dive above:
 - **Treating a fuzz crash as a finding.** Minimize, classify, check the fixed list, report the version delta.
 - **Ignoring MTU and network conditions in reproductions.** At least one documented QUIC memory-disclosure class only triggers at MTU ≥ 4096. A lab that cannot reproduce the condition proves nothing about the target.
 
+## Worked walkthrough
+
+A complete amplification-accounting measurement against a QUIC
+server the operator runs themselves, proving the RFC 9000 §8.1
+property — before address validation, a server sends at most three
+times the bytes it received — from the operator's own address, with
+no spoofed source and no third party involved. The same script and
+arithmetic are then what an authorized engagement runs against an
+in-scope target, at single-digit packet counts.
+
+**Lab setup.** Start a local HTTP/3 server from the aioquic checkout
+with a lab certificate, and confirm ordinary HTTP/3 works before
+measuring anything abnormal. A measurement against a server that
+does not complete a normal handshake proves nothing.
+
+```bash
+# Terminal 1: lab HTTP/3 server (aioquic example, lab cert only)
+python examples/http3_server.py \
+    --certificate cert.pem --private-key key.pem --host 127.0.0.1
+
+# Terminal 2: prove the normal path first (no silent TCP fallback)
+curl --http3-only -sv --cacert cert.pem https://127.0.0.1:4433/ -o /dev/null
+curl --version | grep -o 'Features:.*'   # must list HTTP3
+```
+
+**The probe.** One padded Initial-sized datagram carrying an
+unsupported version elicits a Version Negotiation response; a
+supported-version Initial elicits the server's first flight. Either
+way the accounting question is identical: total response bytes
+received before the client sends anything else, divided by bytes
+sent. The script sends exactly one datagram per variant, waits,
+sums everything that arrives, and stops — proof volume, not load.
+
+```python
+#!/usr/bin/env python3
+"""Measure pre-validation response bytes from your own QUIC server.
+
+Sends ONE padded Initial-sized datagram, sums all response bytes
+that arrive within the timeout, and compares against the RFC 9000
+Section 8.1 anti-amplification cap of 3x bytes received.
+Usage: python3 amp_probe.py 127.0.0.1 4433
+"""
+import socket
+import struct
+import sys
+
+
+def build_initial(version: int, total: int = 1200) -> bytes:
+    dcid = bytes(range(0x10, 0x18))   # 8-byte destination CID
+    scid = bytes(range(0x20, 0x28))   # 8-byte source CID
+    pkt = bytearray()
+    pkt.append(0xC3)                  # long header, Initial, 4-byte PN
+    pkt += struct.pack("!I", version)
+    pkt.append(len(dcid)); pkt += dcid
+    pkt.append(len(scid)); pkt += scid
+    pkt.append(0)                     # token length 0
+    # Length varint (2-byte form) covering packet number + padding.
+    payload_len = total - len(pkt) - 2
+    pkt += struct.pack("!H", payload_len | 0x4000)
+    pkt += b"\x00\x00\x00\x01"        # packet number
+    pkt += b"\x00" * (total - len(pkt))   # PADDING frames
+    assert len(pkt) == total
+    return bytes(pkt)
+
+
+def measure(host: str, port: int, version: int) -> None:
+    probe = build_initial(version)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(2.0)
+    sock.sendto(probe, (host, port))
+    received = 0
+    datagrams = 0
+    try:
+        while True:
+            data, _ = sock.recvfrom(65535)
+            received += len(data)
+            datagrams += 1
+            sock.settimeout(0.5)      # drain the rest of the flight
+    except socket.timeout:
+        pass
+    ratio = received / len(probe) if received else 0.0
+    verdict = "within 3x cap" if received <= 3 * len(probe) else "EXCEEDS 3x cap"
+    print(f"version=0x{version:08x} sent={len(probe)}B "
+          f"received={received}B in {datagrams} datagram(s) "
+          f"ratio={ratio:.2f}x -> {verdict}")
+
+
+if __name__ == "__main__":
+    host, port = sys.argv[1], int(sys.argv[2])
+    measure(host, port, 0xFF00001D)   # unsupported draft version -> VN
+    measure(host, port, 0x00000001)   # QUIC v1 Initial -> first flight
+```
+
+```bash
+python3 amp_probe.py 127.0.0.1 4433
+# Expected shape against a conforming lab server:
+#   version=0xff00001d sent=1200B received=<small VN packet> ratio=<1x
+#   version=0x00000001 sent=1200B received=<first flight>   ratio=<=3.00x
+```
+
+**Variants that separate accounting bugs.** Repeat the measurement
+with one change at a time, exactly as the amplification deep dive
+prescribes: a coalesced datagram carrying several Initial packets
+(per-packet vs per-datagram crediting is where implementations have
+miscounted), and — where the client code allows — an Initial
+carrying a random non-empty token (a token handler that treats
+garbage as address validation lifts the cap entirely). Each variant
+is one datagram from your own address; the byte counts are the
+evidence.
+
+**Capture cross-check.** Packet counts from a script are corroborated
+with a capture of your own traffic, so the report does not rest on
+one tool's accounting:
+
+```bash
+tcpdump -i lo -w amp-probe.pcap 'udp port 4433' &
+sleep 1; python3 amp_probe.py 127.0.0.1 4433; sleep 1; kill %1
+tshark -r amp-probe.pcap -T fields -e frame.len -e udp.dstport \
+  | awk '{s[$2]+=$1} END {for (p in s) print p, s[p]}'
+```
+
+**Result written up.** Report per variant: bytes sent, bytes
+received before validation, ratio, datagram count, server stack and
+version, and whether Retry was used. A consistent ratio above 3.00x
+is the finding, with the capture attached; a ratio within the cap is
+an effective control credited as such. At no point is traffic
+reflected at a third party or a source address spoofed — the
+property is fully established by accounting from your own address,
+which is precisely why this proof is safe to run in production scope
+at trivial volume.
+
 ## Self-check
 
 Before closing an HTTP/3 / QUIC workstream, confirm each line:
@@ -978,5 +1109,25 @@ Tool documentation:
 - aioquic project — examples/http3_client.py and http3_server.py (flags `--zero-rtt`, `--session-ticket`, `--quic-log`, `--secrets-log`, `--negotiate-v2`, `--ca-certs` as used in this skill), H3Connection API.
 - quiche project (Cloudflare) — quiche-apps documentation for `quiche-client` / `quiche-server` invocation.
 - ngtcp2 / nghttp3 projects — library and example-program documentation; curl's non-experimental QUIC backend.
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| RFC 9000: QUIC: A UDP-Based Multiplexed and Secure Transport | https://www.rfc-editor.org/rfc/rfc9000.html | Address validation, anti-amplification limit, migration and transport parameters |
+| RFC 9001: Using TLS to Secure QUIC | https://www.rfc-editor.org/rfc/rfc9001.html | Initial keys and the explicit 0-RTT replay warning (§9.2) |
+| RFC 9114: HTTP/3 | https://www.rfc-editor.org/rfc/rfc9114.html | Stream mapping, SETTINGS, field-section and error-code rules |
+| RFC 9204: QPACK: Field Compression for HTTP/3 | https://www.rfc-editor.org/rfc/rfc9204.html | Blocked-stream accounting and encoder/decoder streams |
+| RFC 9368: Compatible Version Negotiation for QUIC | https://www.rfc-editor.org/rfc/rfc9368.html | Authenticated compatible negotiation vs unauthenticated VN packets |
+| RFC 9369: QUIC Version 2 | https://www.rfc-editor.org/rfc/rfc9369.html | QUIC v2 version value and compatible-pair context |
+| RFC 8470: Using Early Data in HTTP | https://www.rfc-editor.org/rfc/rfc8470.html | 425 Too Early and Early-Data header handling at gateways |
+| RFC 9110: HTTP Semantics | https://www.rfc-editor.org/rfc/rfc9110.html | Alt-Svc (§10.3.3) and HTTP field semantics the gateway must preserve |
+| curl — HTTP/3 with curl | https://curl.se/docs/http3.html | --http3 vs --http3-only fallback semantics and backend status |
+| aioquic documentation | https://aioquic.readthedocs.io/en/latest/ | Example client/server flags and H3Connection API used for probes |
+| Cloudflare — quiche | https://github.com/cloudflare/quiche | quiche-client/quiche-server lab endpoints and reference stack |
+| ngtcp2 | https://github.com/ngtcp2/ngtcp2 | Reference QUIC library behind curl's non-experimental backend |
 
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

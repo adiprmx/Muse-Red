@@ -2089,5 +2089,20 @@ Tool documentation (behaviour cited from the projects themselves):
 - DFIR-IRIS documentation — case and evidence management with per-item SHA-256.
 - Bruce Nikkel, *Practical Forensic Imaging*, No Starch Press — open-tool imaging, write-blocking, and verification practice.
 
+
+Verified entry points for the primary sources named above
+(added so every load-bearing claim can be traced to its publisher):
+
+- NIST — SP 800-86, Guide to Integrating Forensic Techniques into Incident Response. Four-phase forensic process and data-source guidance. https://csrc.nist.gov/pubs/sp/800/86/final
+- NIST — SP 800-61 Rev. 3, Incident Response Recommendations and Considerations. CSF 2.0-aligned IR lifecycle and evidence handling. https://csrc.nist.gov/pubs/sp/800/61/r3/final
+- IETF — RFC 3227: Guidelines for Evidence Collection and Archiving. Order of volatility and chain of custody (BCP 55). https://www.rfc-editor.org/rfc/rfc3227
+- NIST — Computer Forensics Tool Testing Program (CFTT). Federated test results for imaging and write-blocking tools. https://www.nist.gov/itl/ssd/software-quality-group/computer-forensics-tool-testing-program-cftt
+- The Sleuth Kit — Documents. Filesystem-layer analysis tools and bodyfile format. https://www.sleuthkit.org/sleuthkit/docs.php
+- Volatility Foundation — Volatility 3 documentation. Memory-forensics framework and plugin reference. https://volatility3.readthedocs.io/
+- Eric Zimmerman — Tools documentation (KapeFiles). Per-artefact parser behaviour for the EZ tool suite. https://github.com/EricZimmerman/KapeFiles
+- SWGDE — Documents. Computer forensic acquisition best practices. https://www.swgde.org/documents
+- Plaso — log2timeline documentation. Timeline extraction and storage format. https://plaso.readthedocs.io/
+- MITRE ATT&CK — Matrix: Enterprise. Technique framing for artefact-to-behaviour mapping. https://attack.mitre.org/matrices/enterprise/
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

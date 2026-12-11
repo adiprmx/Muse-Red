@@ -916,6 +916,98 @@ Defence validation is part of the test: when a control stops a path — a forwar
   engagement that leaves them has worsened the tenant.
 - Naming an edition-gated control as the remediation for a tenant whose edition does not include it, without naming the gap or an alternative.
 
+## Worked walkthrough
+
+Scenario: a tester-owned Google Workspace test tenant with
+two marker users (`alice@lab.example`, `bob@lab.example`
+standing in for tenant accounts) and one question set: who
+holds admin roles, which clients hold domain-wide
+delegation, and does either marker mailbox forward mail
+outside the tenant? Read-only throughout; no settings are
+changed.
+
+**Step 1 — tenant map from the Admin console.** Record,
+with screenshots filed as evidence: super admins, custom
+admin roles and their assignees, and the domain-wide
+delegation client list under Security → Access and data
+control → API controls → Manage Domain Wide Delegation.
+Each DWD row is recorded as client ID plus exact scopes —
+the scope list is the finding surface, not the client name.
+
+**Step 2 — directory and role enumeration via API.** With
+an admin-authorised token for the test tenant, the
+Directory API gives the machine-readable version of the
+same map:
+
+```bash
+# Token comes from the engagement's authorised admin session;
+# it is never pasted into tickets or chat.
+curl -s -H "Authorization: Bearer $LAB_ADMIN_TOKEN" \
+  "https://admin.googleapis.com/admin/directory/v1/users?customer=my_customer&maxResults=100" \
+  | python3 -m json.tool | head -50
+curl -s -H "Authorization: Bearer $LAB_ADMIN_TOKEN" \
+  "https://admin.googleapis.com/admin/directory/v1/customer/my_customer/roles" \
+  | python3 -m json.tool | head -50
+```
+
+**Step 3 — mailbox forwarding check on marker users only.**
+Gmail settings are read per marker account; a forwarding
+address or auto-forwarding rule pointing outside the
+tenant is the persistence/exfiltration pattern this skill
+hunts, here checked on accounts the tester owns:
+
+```python
+#!/usr/bin/env python3
+"""Read-only forwarding audit for marker users in a test tenant.
+
+Uses the Gmail API settings endpoints with an authorised
+admin/delegated token from the environment. Prints settings
+state only; changes nothing.
+"""
+import json, os, urllib.request
+
+TOKEN = os.environ["LAB_ADMIN_TOKEN"]
+MARKERS = ["alice@lab.example", "bob@lab.example"]
+
+def get(path: str) -> dict:
+    req = urllib.request.Request(
+        f"https://gmail.googleapis.com/gmail/v1/users/{path}",
+        headers={"Authorization": f"Bearer {TOKEN}"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.load(resp)
+
+for user in MARKERS:
+    auto = get(f"{user}/settings/autoForwarding")
+    addrs = get(f"{user}/settings/forwardingAddresses")
+    print(user, "autoForwarding:", auto)
+    print(user, "forwardingAddresses:", addrs.get("forwardingAddresses", []))
+```
+
+**Step 4 — Drive sharing spot-check.** For a marker file
+owned by `alice@lab.example`, list permissions and confirm
+no `anyone` or external-domain grant exists beyond the
+test plan:
+
+```bash
+curl -s -H "Authorization: Bearer $LAB_ADMIN_TOKEN" \
+  "https://www.googleapis.com/drive/v3/files/LAB_FILE_ID/permissions?fields=permissions(type,role,domain,emailAddress)" \
+  | python3 -m json.tool
+```
+
+**Step 5 — detection review.** In the Admin console audit
+logs, confirm the read activity above is visible (Admin,
+login, Drive, and token log streams) and note retention
+for the tenant's edition. A control the tenant cannot see
+in logs is reported as a detection gap, with edition
+verified in-tenant rather than assumed.
+
+**Step 6 — report.** Evidence: role list, DWD client/scope
+rows, forwarding state for both markers, file permission
+list. Findings stated per control with the exact scope
+strings and permission types. Cleanup: token revoked,
+marker users and file deleted or retained per the test
+plan, recorded either way.
+
 ## Self-check
 
 Before closing the engagement, confirm each item:
@@ -999,6 +1091,20 @@ Practitioner research (learning indexes only; no text copied, no runtime depende
 - Bishop Fox, public research and tooling writing on Google Workspace and cloud identity attack surfaces, used as a cross-check for consent and delegation
   coverage. https://bishopfox.com/resources
 Contradictions resolved in this file: secondary sources routinely present edition-gated controls (Vault, DLP, investigation tool, certain Alert Center categories, log retention) as universal, so Google's current Admin Help governs and edition and feature presence must be verified in the tenant rather than asserted from a fixed packaging table. Token revocation behaviour is described inconsistently in practitioner writing, so this file requires a canary revocation test with Google's documentation governing. Prebuilt admin role lists change as Google adds product roles, so the role model is taught as a structure with named examples, with the tenant's own role list as the evidence of record.
+
+
+- Google Workspace Admin Help, *Control API access with
+  domain-wide delegation* — super-admin setup path, client
+  ID and scope authorisation, multi-party approval note.
+  https://support.google.com/a/answer/162106
+- Google Identity documentation, *Using OAuth 2.0 for
+  Server to Server Applications* — service-account flow and
+  domain-wide authority delegation mechanics.
+  https://developers.google.com/identity/protocols/oauth2/service-account
+- Google Workspace documentation, *Domain-wide delegation*
+  (Classroom guide) — worked setup sequence and scope
+  authorisation from the Admin console.
+  https://developers.google.com/workspace/classroom/guides/key-concepts/domain-wide-delegation
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

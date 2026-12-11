@@ -830,6 +830,93 @@ For developers and for validating fixes:
 - Retesting only the exact reported payload after a fix and missing sibling fields, sibling endpoints, and the other parser.
 - Treating a WAF block on `$ne` strings as a fix while the backend still accepts the operator through an unblocked encoding or content type.
 
+## Worked walkthrough
+
+One complete proof loop on tester-owned data: baseline, operator
+injection, blind-oracle confirmation, fix, retest. The script is a
+lab model of MongoDB operator semantics -- equality plus `$ne`,
+`$gt`, `$regex` over in-memory test records -- so the loop runs
+anywhere with Node.js and no database. Against a real authorized
+target the same four probes go over HTTP to the login endpoint
+(`curl` shapes are in Tooling), and the oracle is the response
+differential instead of a function return.
+
+> [!CAUTION]
+> Test accounts and test records only. The proof standard is
+> operator control demonstrated on data you own; extracting real
+> credentials or sessions is never part of the proof, here or on a
+> real engagement.
+
+Save as `nosql_lab.js` and run `node nosql_lab.js`:
+
+```js
+// Lab-only model of MongoDB operator semantics (no database, test data).
+const users = [{username: "alice", password: "correct-horse-lab"},
+               {username: "bob",   password: "bob-lab-pass"}];
+function match(doc, filter) {           // equality + $ne/$gt/$regex subset
+  return Object.entries(filter).every(([k, v]) => {
+    if (v && typeof v === "object") {
+      if ("$ne" in v) return doc[k] !== v.$ne;
+      if ("$gt" in v) return doc[k] > v.$gt;
+      if ("$regex" in v) return new RegExp(v.$regex).test(doc[k]);
+      return false;
+    }
+    return doc[k] === v;
+  });
+}
+const findOne = f => users.find(u => match(u, f)) || null;
+// Vulnerable handler: request fields copied straight into the filter
+const loginVuln = body =>
+  findOne({username: body.username, password: body.password});
+// Fixed handler: enforce scalar types before the query is built
+const loginFixed = body => {
+  if (typeof body.username !== "string" ||
+      typeof body.password !== "string") return null;
+  return findOne({username: body.username, password: body.password});
+};
+const probes = [
+  ["baseline wrong password", {username: "alice", password: "wrong"}],
+  ["operator injection $ne",  {username: "alice", password: {"$ne": null}}],
+  ["blind regex prefix ^c",   {username: "alice", password: {"$regex": "^c"}}],
+  ["blind regex prefix ^z",   {username: "alice", password: {"$regex": "^z"}}],
+];
+for (const [name, body] of probes) {
+  console.log(name.padEnd(26),
+    "vuln:", loginVuln(body) ? "MATCH " + loginVuln(body).username : "no match",
+    "| fixed:", loginFixed(body) ? "MATCH" : "no match");
+}
+```
+
+Expected output:
+
+```text
+baseline wrong password    vuln: no match | fixed: no match
+operator injection $ne     vuln: MATCH alice | fixed: no match
+blind regex prefix ^c      vuln: MATCH alice | fixed: no match
+blind regex prefix ^z      vuln: no match | fixed: no match
+```
+
+Reading the four rows as the assessment: row 1 is the baseline
+control -- wrong password, no match, both handlers. Row 2 is
+operator control: `{"$ne": null}` replaced "password equals this"
+with "password is not null", and the authentication decision
+flipped for the test account. Rows 3-4 are the blind oracle
+contract: `^c` matches and `^z` does not, so the channel answers
+yes/no questions about the stored value character by character --
+proven to proof depth on a test record, and stopped there. The
+fixed column is the retest: strict scalar-type enforcement before
+the filter is built closes all three operator shapes at once,
+because an operator object can no longer reach the query.
+
+| Report element | From this walkthrough |
+|---|---|
+| Injection position | `password` field of the login filter |
+| Operator controlled | `$ne`, then `$regex` as the blind channel |
+| Oracle | Match / no-match differential, paired controls |
+| Proof depth | Test account only; two oracle answers, no extraction |
+| Fix | Type enforcement at the boundary; retest all variants |
+| Residual checks | Sibling fields, `qs` bracket form, aggregation positions |
+
 ## Self-check
 
 Before closing any NoSQL injection work, confirm every item:
@@ -854,7 +941,7 @@ Before closing any NoSQL injection work, confirm every item:
 Primary references consulted for the technique details in this skill. Vendor documentation is the authority for operator behaviour, parser behaviour, and version caveats; the testing references are the authority for methodology.
 
 - OWASP — NoSQL Injection Cheat Sheet. Operator-injection patterns, Node.js examples, and the defence model of input validation and operator discipline. https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Injection_Cheat_Sheet.html
-- OWASP — Testing for NoSQL Injection (WSTG-INPV-05d), OWASP Web Security Testing Guide. Detection and confirmation methodology for NoSQL-backed inputs. https://owasp.org/www-project-web-security-testing-guide/
+- OWASP — Testing for NoSQL Injection (WSTG-INPV-05.6), OWASP Web Security Testing Guide. Detection and confirmation methodology for NoSQL-backed inputs. https://wstg.owasp.org/v4.1/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05.6-Testing_for_NoSQL_Injection/
 - CWE-943 — Improper Neutralization of Special Elements in Data Query Logic. MITRE. The weakness definition this skill's findings map to. https://cwe.mitre.org/data/definitions/943.html
 - PortSwigger Web Security Academy — NoSQL injection. Lab-backed treatment of operator injection, authentication bypass, and blind extraction with `$regex`. https://portswigger.net/web-security/nosql-injection
 - MongoDB Manual — Query and Projection Operators. The authoritative reference for `$ne`, `$gt`, `$in`, `$regex`, `$exists`, `$expr`, `$where`, and the remaining operator catalogue. https://www.mongodb.com/docs/manual/reference/operator/query/
@@ -865,5 +952,6 @@ Primary references consulted for the technique details in this skill. Vendor doc
 - Apache CouchDB Documentation — Mango queries and the `_find` selector language. Selector operators and their semantics. https://docs.couchdb.org/en/stable/api/database/find.html
 - Apache Cassandra Documentation — CQL reference. Statement grammar, predicate restrictions, and prepared-statement guidance. https://cassandra.apache.org/doc/latest/cassandra/cql/
 - NoSQLMap project. Automated MongoDB and CouchDB injection probing; behaviour described in the Tooling section. https://github.com/codingo/NoSQLMap
+- MongoDB Manual — Security Checklist. Authentication, role-based access control, network exposure, and disabling server-side JavaScript where unused; the deployment-side companion to the operator references above. https://www.mongodb.com/docs/manual/administration/security-checklist/
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

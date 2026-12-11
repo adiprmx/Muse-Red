@@ -482,6 +482,480 @@ A sound methodology is also a defensive mirror.
 - Losing the negative results, so the next analyst
   repeats the same dead ends.
 
+## Deep dive: requirements that can actually be answered
+
+A requirement fails in predictable ways. It names a topic instead of a
+question ("look at their cloud footprint"), it bundles several questions
+into one sentence, it asks for a judgement no open source can support, or
+it has no decision attached, so any answer is equally useless. Rewrite
+before collecting:
+
+| Weak form | Failure | Answerable rewrite |
+|---|---|---|
+| "Check their exposure" | No entity, no decision | "Which internet-facing services does example.test operate today, and which are not in the client's asset register?" |
+| "Find everything about the CEO" | Unbounded people data | "Which public work profiles does the named executive hold, and do any publish internal hostnames or travel in advance?" |
+| "Are they secure?" | Judgement without criteria | "Which of the five agreed exposure checks fail on public evidence, as of the collection date?" |
+| "Monitor the brand" | No window or trigger | "Which newly registered lookalike domains appeared in the last 30 days, and which resolve or hold mail records?" |
+
+Decompose each requirement into essential elements of information: the
+sub-questions that must each be answered for the parent question to close.
+Track them separately, because collection usually answers three of five
+and the honest report says exactly which two remain open.
+
+- Priority order is set by the decision deadline, not by ease of collection.
+- Each element gets an owner, a planned source class, and a "good enough"
+  evidence standard agreed before collection starts.
+- If an element cannot be answered from lawful open sources, say so at
+  planning time. Discovering it at reporting time reads as failure;
+  declaring it early reads as method.
+- Requirements change mid-task only through the requirement owner, and the
+  change is versioned. Analysts do not silently widen a question because
+  the data turned out interesting.
+
+> **The principle:** A requirement you cannot state as a question cannot be
+> answered as intelligence.
+
+## Deep dive: source classes and what each can prove
+
+Sources differ in what they are authoritative *for*. A registry record is
+strong evidence of registration and weak evidence of current operation. A
+job advertisement is strong evidence of a hiring intention and weak
+evidence of a deployed technology. Grade the claim against the source
+class, not against how polished the page looks.
+
+| Source class | Authoritative for | Weak for | Typical trap |
+|---|---|---|---|
+| Registries (domain, company, certificate transparency) | Existence, dates, named registrant fields | Current ownership, intent | Privacy-redacted fields read as absence |
+| DNS and routing records | Resolution and announcement at query time | Ownership, purpose of a host | Shared hosting and CDNs blur attribution |
+| The subject's own publications | What they chose to state, and when | Whether the statement is still true | Undated marketing pages treated as current |
+| Code and package indexes | What was published, by which account, when | Whether it runs in production | Test and tutorial code read as production |
+| Job advertisements | Skills sought, team shape, named tools | Tools actually in use | Recruiter copy pasted from a template |
+| News and trade press | That an event was reported, with a date | Technical detail | Syndicated copies counted as corroboration |
+| Aggregators and brokers | Discovery leads | Almost any load-bearing claim | Stale merges of two different entities |
+| Archives and caches | Historical state at snapshot time | Current state | Snapshot date ignored in the finding |
+| Social and professional profiles | Self-presentation, claimed role | Verified employment, location now | Handle collision with a different person |
+| Breach-notification summaries | That an address appeared in a known breach | Credential validity, current risk alone | Summary treated as permission to seek the dump |
+
+Two rules follow. First, prefer the primary record over every summary of
+it; aggregators are for finding primaries, not for citing. Second, record
+the *as-of* date of every source class that decays: DNS answers, profile
+text, and registry fields all change, and a finding without a date cannot
+be re-tested.
+
+## Deep dive: collection planning in practice
+
+Build the plan as a matrix, one row per essential element, before opening
+a browser:
+
+| Element | Primary source | Fallback source | Passive/active | Stop condition |
+|---|---|---|---|---|
+| Asset inventory | Certificate transparency, registry | Passive DNS | Passive | Names outside client scope appear |
+| Ownership of a host | Registry, routing records | Subject's own site | Passive | Shared infrastructure, attribution unclear |
+| Executive work profiles | Professional platforms, company site | Conference programmes | Passive | Family or private accounts surface |
+| Lookalike domains | Registry feeds, certificate logs | Search engines | Passive | Domain belongs to an unrelated party |
+
+Planning discipline that saves engagements:
+
+1. Sequence passive before active, and within passive, primary before
+   aggregator. Early primary records often shrink the question.
+2. Budget time per element and set a review point. Open-ended searching
+   expands to fill the week and starves verification.
+3. Write the negative-search plan too: which sources will be checked so
+   that "not found" later names a real search, with dates.
+4. Decide capture format per source now — export, page save, screenshot —
+   so provenance is uniform when several analysts collect in parallel.
+5. List sources you will *not* use and why: terms forbid it, jurisdiction,
+   disproportionate people data. A recorded refusal is audit evidence.
+6. Agree escalation triggers: a live credential, a child's data, an
+   apparently active compromise. Each has a named recipient and a clock.
+
+> [!IMPORTANT]
+> Collection that cannot be paused safely was planned wrong. Every branch
+> needs a stop condition an analyst can invoke without asking permission.
+
+## Deep dive: provenance, hashing, and the evidence manifest
+
+Provenance attached later from memory is fiction with good intentions.
+Capture it at collection time, mechanically. The manifest below is a
+complete, runnable example: it walks an evidence directory, hashes every
+file with SHA-256, and writes a JSON manifest an independent reviewer can
+recompute. Run it on the preserved originals, never on working copies you
+have annotated.
+
+```python
+#!/usr/bin/env python3
+"""Build a SHA-256 evidence manifest for an OSINT collection folder."""
+import hashlib
+import json
+import pathlib
+import sys
+from datetime import datetime, timezone
+
+def sha256_of(path: pathlib.Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def main() -> int:
+    root = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(".")
+    entries = []
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        if path.name == "manifest.json":
+            continue
+        entries.append({
+            "path": str(path.relative_to(root)),
+            "bytes": path.stat().st_size,
+            "sha256": sha256_of(path),
+        })
+    manifest = {
+        "generated_utc": datetime.now(timezone.utc).isoformat(),
+        "file_count": len(entries),
+        "files": entries,
+    }
+    (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    print(f"manifest.json: {len(entries)} files hashed")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+Each manifest entry still needs its human provenance beside it in the
+collection register: source URL or system, query or selector used,
+collector identity, capture timestamp with timezone, and the requirement
+element the item serves. The hash proves the file did not change after
+capture; the register proves where it came from. Neither substitutes for
+the other.
+
+- Re-hash on every transfer and record the verification, not just the send.
+- Screenshots without URL and timestamp are illustrations, not evidence.
+- Keep originals read-only where the storage allows it; analyse copies.
+- If a source disappears after capture, the preserved copy plus manifest
+  is the finding's foundation — note the disappearance and its date.
+
+## Deep dive: entity resolution without merging strangers
+
+Most OSINT harm comes from confident merges: two people, companies, or
+hosts collapsed into one because a name matched. Resolve entities on
+independent markers, and keep the merge reversible.
+
+| Marker strength | Examples | Merge weight |
+|---|---|---|
+| Strong | Same unique identifier published by both records; subject links record A from record B | Can support a merge alone, still logged |
+| Medium | Same employer plus same rare role; same domain in contact fields | Needs a second medium marker |
+| Weak | Same name, same city, same handle, similar photo | Never sufficient; lead only |
+| Negative | Different employers at the same date; conflicting birth years; handle created before subject's known activity | Blocks the merge until explained |
+
+Working rules:
+
+- Maintain an entity register with one row per candidate entity and a
+  status: confirmed, probable, lead, rejected — with the basis in text.
+- Rejected merges stay in the register. They stop the next analyst, or
+  the same analyst next month, from re-merging the same strangers.
+- Companies merge and rebrand; people change names and employers. Date
+  every marker, because a true statement in 2022 can be a false merge in
+  2026.
+- Handle reuse is common and handle collision is not identity. The same
+  string on two platforms is a question, not an answer.
+- When a merge drives a load-bearing finding, a second analyst re-derives
+  it from the register before the report ships.
+
+## Deep dive: verification drills
+
+Verification is a set of drills, not a feeling of care. Run the drill that
+matches the claim type:
+
+1. **Currency drill.** For every key record, ask: when was this true, and
+   what would show it changed? Re-query the primary source at reporting
+   time for anything described as current.
+2. **Independence drill.** Trace each corroborating source to its origin.
+   Two articles citing one press release are one source. A broker record
+   copied from the registry you already hold adds nothing.
+3. **Origin drill.** For images and documents, find the earliest
+   publication you can. Recycled media with a new caption is the classic
+   open-source deception, accidental or deliberate.
+4. **Consistency drill.** Check internal agreement: dates against
+   weekdays, time zones against claimed locations, shadows and weather
+   against claimed times where imagery matters, document metadata against
+   claimed authorship.
+5. **Absence drill.** Before writing "no record exists", list the sources
+   actually searched, the selectors used, and the dates. Absence from a
+   source that would not hold the record proves nothing.
+6. **Adversarial drill.** State the strongest innocent explanation for the
+   pattern and what evidence would distinguish it. If nothing could, the
+   claim is not ready.
+
+> **The principle:** Corroboration means independent origins, not repeated
+> copies. Count origins, not mentions.
+
+## Deep dive: structured analysis, worked small
+
+Analysis of competing hypotheses, in miniature. Question: a lookalike
+domain for the client was registered last week. Hypotheses: (H1) phishing
+preparation, (H2) defensive registration by the client or its agent,
+(H3) unrelated speculator, (H4) legitimate same-name business elsewhere.
+
+| Evidence | H1 | H2 | H3 | H4 |
+|---|---|---|---|---|
+| Resolves to a credential-harvest lookalike page | Supports | Refutes | Refutes | Refutes |
+| Mail records present, no web content | Weak support | Neutral | Neutral | Neutral |
+| Registrant privacy, new registrar account pattern | Neutral | Neutral | Supports | Weak refute |
+| Client confirms no defensive registration | Neutral | Refutes | Neutral | Neutral |
+| Name matches a real firm in another country, site is theirs | Refutes | Refutes | Refutes | Supports |
+
+The discipline is in the refutations: seek evidence that kills hypotheses,
+not only evidence that flatters the favourite. Record which evidence was
+sought and not found, and let the surviving hypothesis carry a confidence
+grade that reflects how much discriminating evidence actually existed.
+
+Other techniques earn their place the same way: timelines for sequence
+claims, link charts for relationship claims (observed and inferred edges
+visually distinct), and pre-mortems for high-impact judgements — assume
+the judgement is wrong in six months and write how that happened.
+
+## Deep dive: confidence language that means something
+
+| Wording | Meaning in this skill | Requires |
+|---|---|---|
+| Confirmed | Direct primary evidence, current | Named source, date, preserved copy |
+| High confidence | Multiple independent sources agree | Independence drill passed |
+| Medium confidence | One good source, or sources partly dependent | Gaps named in the finding |
+| Low confidence | Single weak source or inference chain | Labelled assessment, not fact |
+| Lead | Unverified candidate | Never in an executive summary as fact |
+| Not found | Searched named sources on named dates | The search itself documented |
+
+- Grade source reliability and claim confidence separately; a reliable
+  source can carry an outdated claim.
+- Never upgrade wording because a reader wants certainty. Offer the
+  additional collection that would earn the upgrade instead.
+- Percentages without a base rate are decoration. Prefer the table.
+
+## Deep dive: reporting and dissemination control
+
+- Answer first, method second, appendix last. Decision-makers read the
+  first page; auditors read the appendix; both must be served.
+- Every finding carries Evidence -> Finding -> Path, confidence, and date.
+- Recommendations name an owner and a test: how the client will know the
+  exposure closed. "Monitor the brand" is not a recommendation; "alert on
+  new certificate issuance for these patterns, reviewed weekly by X" is.
+- Dissemination matches the agreed audience and channel. People data in a
+  report narrows the audience automatically.
+- Retention and purge dates are executed, not aspirational: working data
+  deleted or archived under the agreed rule, with the act logged.
+- A short methods note travels with the report so a later reader can
+  re-run the collection and compare like with like.
+
+## Quality review before close
+
+1. Re-read the requirement and check every essential element is answered,
+   declared unanswerable, or explicitly deferred with owner approval.
+2. Sample-check provenance: pick findings at random and walk each back to
+   a preserved original and a register entry.
+3. Challenge merges and load-bearing claims with the drills above.
+4. Confirm exclusions were honoured: no family members, no private
+   accounts, no out-of-scope entities drifted into the dossier.
+5. Confirm the purge or archive step is scheduled with a date and owner.
+
+
+## Deep dive: search craft that scales beyond one query
+
+Search engines are discovery sources with opaque ranking, personalisation,
+and index lag. Treat them as such: useful for finding primaries, useless
+as sole evidence, and dangerous when a single query's first page becomes
+the analyst's worldview.
+
+Query construction discipline:
+
+- Start from identifiers, not topics: exact domain, exact handle, exact
+  document title, exact error string, each quoted, each recorded.
+- Vary one dimension at a time — engine, language, date range, file type —
+  and log which variation produced which candidate. Unlogged variation
+  cannot be reproduced or audited.
+- Use site-restricted queries against primary sources you already trust
+  (registries, the subject's own domains, code indexes) before open web.
+- Search for the negative space: the old name, the predecessor company,
+  the deprecated product. Footprints persist under former identities.
+- Record zero-result queries. They are the absence evidence later.
+
+| Selector type | Strong query form | Weak form to avoid |
+|---|---|---|
+| Domain | Quoted exact domain plus file-type or path terms | Company name alone |
+| Person (in scope) | Name plus employer plus role, quoted in parts | Name alone on a common name |
+| Document | Exact title or unique phrase from the document | Topic keywords |
+| Hostname | Quoted hostname in code and certificate indexes | Subdomain guessing without a source |
+| Brand abuse | Brand plus login, verify, support terms | Brand alone, drowned in marketing |
+
+Language and jurisdiction matter. A subject operating in two countries
+publishes in two languages and registers in two registries; searching one
+produces a confident half-picture. Plan language coverage at collection
+planning, use translation support with originals retained, and never let
+machine translation silently upgrade a tentative reading into a finding.
+
+## Deep dive: timelines and chronology errors
+
+Sequence claims — who knew what when, whether exposure preceded an
+incident, whether a domain predates a campaign — live or die on
+chronology discipline.
+
+- Store every timestamp in UTC with the original offset preserved beside
+  it. Display conversions are where off-by-one-day errors breed.
+- Distinguish event time, publication time, capture time, and snapshot
+  time. Four different facts, routinely collapsed into one date.
+- A page's displayed date may be a last-edited date, a template default,
+  or a lie. Corroborate load-bearing dates against archives or registries.
+- Weekday consistency is a cheap drill: a claimed Monday event dated on a
+  Sunday needs explanation before it needs reporting.
+- Build the timeline as data, not prose: one row per event, source and
+  grade per row. Prose timelines hide gaps; tabular ones expose them.
+
+| Time field | Meaning | Source of truth |
+|---|---|---|
+| Event time | When the thing happened | Primary record, corroborated |
+| Publication time | When a source stated it | The publication itself |
+| Capture time | When you preserved it | Collection register |
+| Snapshot time | When an archive froze it | Archive metadata |
+
+## Deep dive: working with other analysts
+
+Parallel collection fails on merge, not on effort. Agree before starting:
+
+1. One register, one entity list, one claim list — shared, versioned,
+   with collector identity on every row.
+2. Naming conventions for evidence files that encode date, source class,
+   and requirement element, so folders sort into sense.
+3. A daily merge point where duplicates are collapsed and conflicts are
+   surfaced while re-collection is still cheap.
+4. A challenge rotation: each analyst's load-bearing claim is re-derived
+   by another before reporting.
+5. A single report author. Committees produce voice; authors produce
+   accountability. Contributors review, the author decides wording.
+
+Handover is a deliverable, not an afterthought: registers, manifests,
+negative searches, rejected merges, and open elements transfer together,
+or the next analyst re-pays every cost you already paid.
+
+## Deep dive: when to stop collecting
+
+Stopping is a methodological decision with criteria, not exhaustion:
+
+- Every essential element is answered to its agreed evidence standard.
+- New sources repeat known origins without adding independence.
+- Marginal collection touches more people data than the decision needs.
+- The decision deadline arrives; report with gaps named rather than
+  silently extending.
+- A stop condition fires: scope breach risk, live credential, child
+  safety, apparent active compromise. Escalate, then decide.
+
+Record the stop decision and its basis. "We stopped because the questions
+were answered" and "we stopped because time ran out" produce different
+confidence in everything above them, and the reader is entitled to know
+which one applies.
+
+> **The principle:** Intelligence is finished when the decision can be
+> made, not when the internet runs out of pages.
+
+
+## Worked walkthrough
+
+Lab example, end to end, against a domain you own. Register or use a
+throwaway domain under your control — call it `lab-example.test` in your
+notes, substituting your real lab domain in commands — publish one page
+and one subdomain, then answer a written requirement about it as if for a
+client. Owning the target makes every step authorised and every answer
+checkable against ground truth.
+
+> [!CAUTION]
+> Substitute only a domain you own or one named in written authorisation.
+> The method is identical; the permission is not transferable.
+
+### Step 1 - Requirement and plan
+
+Requirement: "Which public services does the lab domain expose today,
+and which of them are absent from the owner's asset list?" Essential
+elements: registered names, resolving hosts, certificates issued,
+published contact points. Plan matrix rows name a primary and fallback
+source per element, all passive, with stop condition: any name belonging
+to a third party ends that branch.
+
+### Step 2 - Primary records first
+
+```bash
+# DNS answers at query time. Record resolver, timestamp, and full output
+# in the collection register; answers decay and must be dated.
+dig +noall +answer lab-example.test A
+dig +noall +answer lab-example.test MX
+dig +noall +answer lab-example.test TXT
+dig +noall +answer www.lab-example.test CNAME
+```
+
+Check certificate transparency for names you did not publish on purpose:
+a forgotten staging subdomain with a public certificate is the classic
+finding this drill exists to surface. Record each certificate's issuer,
+names, and validity window, and grade the claim "exposed" only after a
+resolving record confirms the name still answers.
+
+### Step 3 - Preserve and hash
+
+Save each source output into the evidence folder with the naming
+convention from the planning section, then run the manifest script from
+the provenance deep dive over the folder. Recompute one hash by hand with
+`sha256sum` and compare: the drill proves the manifest, not just the tool.
+
+```bash
+sha256sum evidence/dig-a-record.txt
+python3 manifest.py evidence/
+cat evidence/manifest.json
+```
+
+### Step 4 - Verify against ground truth
+
+Because you own the domain, verification is exact: compare the collected
+inventory with the zone you actually configured. Every discrepancy is a
+method lesson — a cached answer, a wildcard record inventing hosts, a
+certificate for a deleted name. Log each with its cause. On a client
+engagement this ground-truth step is replaced by the independence and
+currency drills; the lab teaches what those drills are compensating for.
+
+### Step 5 - Report in miniature
+
+One page: answer first, findings as Evidence -> Finding -> Path,
+confidence per finding, gaps named, purge date for working data. If the
+miniature report cannot be written from the register alone, the register
+is missing provenance — fix the template now, in the lab.
+
+| Artefact | Proves | Disposition |
+|---|---|---|
+| Plan matrix | Collection was requirement-led | Keep as template |
+| Dated DNS and certificate records | Primary-source discipline | Purge with lab data |
+| Manifest plus hand-checked hash | Evidence integrity loop works | Keep the script |
+| Discrepancy log vs ground truth | Verification drills calibrated | Keep as reference |
+| One-page report | Reporting form closes the cycle | Purge; keep template |
+
+## Sources & references
+
+- Bellingcat Online Investigation Toolkit:
+  https://www.bellingcat.com/resources/ — documented, source-linked
+  investigation methods, verification guides, and tool notes.
+- OSINT Framework: https://osintframework.com — categorised index of
+  open-source resources for source discovery; a map, not an authority.
+- Sherlock project: https://github.com/sherlock-project/sherlock —
+  username enumeration across a maintained site list, treated as leads.
+- WhatsMyName project: https://github.com/WebBreacher/WhatsMyName and
+  https://whatsmyname.app — curated per-site detection data for
+  cross-checking enumeration.
+- ExifTool by Phil Harvey: https://exiftool.org — metadata inspection
+  for preserved originals, with tag-family documentation.
+- Have I Been Pwned: https://haveibeenpwned.com — breach-notification
+  summaries; never a route to credential material.
+- Certificate transparency logs and registry RDAP services — primary
+  records for names, issuance, and registration dates; consult the
+  specific log or registry you query and cite it by name.
+- Platform terms and applicable privacy law for the engagement's
+  jurisdictions, read with client legal guidance — the boundary that
+  decides which sources may be used at all.
+
 ## Self-check
 
 Before any methodological OSINT work is closed:

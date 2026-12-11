@@ -979,6 +979,117 @@ grades are triage; used badly, they become the finding. Rules:
   tested for every run; TLS results against anycast and load-balanced
   names are otherwise impossible to reproduce or dispute.
 
+## Worked walkthrough
+
+End-to-end authorised lab example: stand up a loopback TLS server
+with a self-signed lab certificate, connect with full verification,
+and record the negotiated protocol and cipher. Everything runs on
+`127.0.0.1` with tester-owned keys; no external service is probed.
+
+> [!CAUTION]
+> Lab keys only. The certificate below is self-signed for
+> `localhost`, valid for one day, and must never be reused outside
+> this exercise. Verification stays on: the client trusts the lab
+> certificate explicitly, which is how a private CA is modelled —
+> not by disabling verification.
+
+### Step 1 — Record scope
+
+| Field | Lab value |
+|---|---|
+| Target | `127.0.0.1:8443`, loopback only |
+| Certificate | Self-signed, SAN `DNS:localhost,IP:127.0.0.1`, 1-day validity |
+| Minimum protocol | TLS 1.2 floor on the server |
+| Pass condition | Verified handshake; negotiated version and cipher recorded |
+
+### Step 2 — Create the lab certificate
+
+```bash
+openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem \
+  -days 1 -nodes -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+openssl x509 -in cert.pem -noout -subject -dates -ext subjectAltName
+```
+
+### Step 3 — Serve and connect with verification
+
+Save as `tls_lab.py`:
+
+```python
+#!/usr/bin/env python3
+"""Loopback TLS lab: verified handshake, negotiated parameters printed."""
+import socket
+import ssl
+import threading
+
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+ctx.load_cert_chain("cert.pem", "key.pem")
+
+srv = socket.socket()
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(("127.0.0.1", 8443))
+srv.listen(1)
+
+def serve():
+    conn, _ = srv.accept()
+    with ctx.wrap_socket(conn, server_side=True) as s:
+        s.sendall(b"lab-ok\n")
+
+threading.Thread(target=serve, daemon=True).start()
+
+cctx = ssl.create_default_context(cafile="cert.pem")
+with socket.create_connection(("127.0.0.1", 8443), timeout=5) as raw:
+    with cctx.wrap_socket(raw, server_hostname="localhost") as s:
+        print(s.version(), s.cipher()[0], s.recv(64).decode().strip())
+```
+
+```bash
+python3 -m py_compile tls_lab.py
+python3 tls_lab.py
+```
+
+Expected output shape (cipher may vary by library version):
+
+```text
+TLSv1.3 TLS_AES_256_GCM_SHA384 lab-ok
+```
+
+### Step 4 — Negative checks and findings
+
+Repeat the connection with a wrong hostname expectation and with
+an untrusted CA file; both must fail verification. Record failures
+as evidence — a client that accepts either is a finding, not a
+convenience.
+
+| Evidence | Finding | Path |
+|---|---|---|
+| Verified handshake negotiated TLS 1.3 with an AEAD cipher | Lab server meets the modern baseline | Keep TLS 1.3 default; TLS 1.2 only for stated compatibility |
+| Wrong-hostname and untrusted-CA attempts rejected | Client validation is actually enforced | Never ship a verification-off fallback; test validation per release |
+
+Delete `key.pem`, `cert.pem` and `tls_lab.py` at closure, and
+record library versions with the result: TLS behaviour is
+version-scoped evidence.
+
+## Sources & references
+
+| Source | What it establishes here | URL |
+|---|---|---|
+| RFC 8446, *The Transport Layer Security (TLS) Protocol Version 1.3* | The TLS 1.3 specification; obsoletes RFC 5246 (TLS 1.2) as the current protocol definition and sets new requirements for TLS 1.2 implementations | https://www.rfc-editor.org/rfc/rfc8446.html |
+| OWASP Cheat Sheet Series, *Transport Layer Security* | Implementation guidance: default to TLS 1.3, TLS 1.2 for compatibility, disable TLS 1.0/1.1 (deprecated by RFC 8996) and SSLv2/SSLv3; disable null, anonymous, EXPORT and non-forward-secret suites | https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html |
+| NIST SP 800-52 Rev. 2, *Guidelines for the Selection, Configuration, and Use of TLS Implementations* | Federal selection and configuration guidance, certificate and extension guidance; note the announced revision plans before citing it as current policy | https://csrc.nist.gov/Pubs/sp/800/52/r2/Final |
+| Mozilla, *Security/Server Side TLS* | Maintained server configurations (Modern, Intermediate, Old) with protocol, cipher, curve and HSTS choices per client audience | https://wiki.mozilla.org/index.php?title=Security/Server_Side_TLS&oldid=1246509&mobileaction=toggle_view_mobile |
+| MITRE CWE-502, *Deserialization of Untrusted Data* (adjacent integrity reference) | Weakness-level identity when a TLS finding is really a data-integrity failure beneath the transport | https://cwe.mitre.org/data/definitions/502.html |
+| CISA Known Exploited Vulnerabilities Catalog | Exploitation-status evidence when prioritising a TLS library or appliance vulnerability | https://www.cisa.gov/known-exploited-vulnerabilities-catalog |
+| RFC 8996, *Deprecating TLS 1.0 and TLS 1.1* | Formal deprecation and Historic status for TLS 1.0/1.1 and DTLS 1.0 | https://www.rfc-editor.org/info/rfc8996/ |
+| OpenSSL documentation, *openssl-s_client* | Diagnostic client flags, including `-verify_return_error` so verification failure aborts instead of continuing | https://docs.openssl.org/4.0/man1/openssl-s_client/ |
+
+> [!NOTE]
+> A configuration guideline proves what a server should offer. It
+> does not prove what a given endpoint negotiated. Protocol and
+> cipher verdicts rest on forced-negotiation tests against the
+> endpoint itself, with the guideline cited for the expected state.
+
 ## Self-check
 Confirm every item before closing the assessment or submitting the report:
 

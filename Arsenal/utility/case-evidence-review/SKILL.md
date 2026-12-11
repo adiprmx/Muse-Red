@@ -629,6 +629,244 @@ For the defending organization reading a review of an incident case:
 | Letting a path's headline exceed its steps | Readers act on the headline | End-state claims limited to what grounded steps reach |
 | Writing the review record from memory days later | The review becomes the kind of undocumented work it exists to catch | Record checks and counts as they are performed |
 
+## Deep dive: custody gaps, clocks, and redaction review
+
+> [!IMPORTANT]
+> A hash proves a file did not change after it was hashed. It proves
+> nothing about the hours before hashing, the hands it passed through,
+> or whether the hashed file is the file the finding describes. Review
+> all four claims separately.
+
+### The four integrity claims
+
+| Claim | Evidence that supports it | Common silent gap |
+|---|---|---|
+| Fixity | Digest recorded at acquisition, re-verified on the copy reviewed | Digest recorded days later, after analysis on the original |
+| Identity | Unique item ID bound to digest, source, and acquisition record | Filename used as identity; two exports share a name |
+| Custody | Chronological log: who, when, where, why, authority | Log starts at lab receipt, not at collection |
+| Provenance | Source system, query/export parameters, tool version | Screenshot with no source URL, account, or timestamp |
+
+Score each claim independently. A package can have perfect fixity and
+no provenance; the verdict must say which leg is missing, because the
+remediation differs (re-hash vs re-collect vs re-document).
+
+### Verifying a hash manifest by hand
+
+Do not trust a manifest because it is formatted well. Recompute on a
+working copy, in a clean directory, and compare three ways: manifest
+vs recomputed, recomputed vs the copy the analyst cited, and item
+count vs inventory count.
+
+```bash
+# In a clean review directory holding a COPY of the evidence set.
+# Manifest format: "<sha256>  <relative/path>" per line.
+sha256sum --check --strict manifest.sha256
+
+# Items present on disk but absent from the manifest:
+find . -type f ! -name manifest.sha256 -print0 \
+  | sort -z | tr '\0' '\n' > on-disk.txt
+awk '{print $2}' manifest.sha256 | sort > in-manifest.txt
+comm -23 on-disk.txt in-manifest.txt   # unmanifested files
+comm -13 on-disk.txt in-manifest.txt   # manifested but missing
+```
+
+Record tool, version, command, working directory, and result counts
+in the review notes. A `--check` that passes on a subset because paths
+did not resolve is a failed verification, not a pass: `--strict`
+exists precisely to make malformed lines an error.
+
+```python
+# manifest_audit.py -- stdlib only; audits structure, not just digests
+import hashlib, pathlib, sys
+
+root = pathlib.Path(sys.argv[1])
+manifest = root / "manifest.sha256"
+seen, problems = {}, []
+for n, line in enumerate(manifest.read_text().splitlines(), 1):
+    if not line.strip():
+        continue
+    parts = line.split(None, 1)
+    if len(parts) != 2 or len(parts[0]) != 64:
+        problems.append(f"line {n}: malformed"); continue
+    digest, rel = parts[0].lower(), parts[1].lstrip("*").strip()
+    if rel in seen:
+        problems.append(f"line {n}: duplicate path {rel}")
+    seen[rel] = digest
+    target = root / rel
+    if not target.is_file():
+        problems.append(f"line {n}: missing {rel}"); continue
+    h = hashlib.sha256(target.read_bytes()).hexdigest()
+    if h != digest:
+        problems.append(f"line {n}: digest mismatch {rel}")
+on_disk = {str(p.relative_to(root)) for p in root.rglob("*")
+           if p.is_file() and p.name != "manifest.sha256"}
+for extra in sorted(on_disk - set(seen)):
+    problems.append(f"unmanifested file: {extra}")
+print("\n".join(problems) if problems else "manifest OK")
+sys.exit(1 if problems else 0)
+```
+
+### Clock and timestamp review
+
+Timelines collapse when clocks disagree. For every timestamp the case
+relies on, record: source clock, timezone as recorded, whether the
+value is UTC or local, known skew, and the conversion applied.
+
+| Timestamp source | Review question |
+|---|---|
+| File system mtime | Copied files carry copy time or preserved time? Which tool, which flags? |
+| Log line | Timezone stated or assumed? DST transition inside the window? |
+| Screenshot clock | Device timezone vs case timezone; screenshot taken when? |
+| Cloud export | Provider timestamp semantics: event time or ingestion time? |
+| Hash/custody log | Same clock as acquisition, or a second unsynchronised device? |
+
+Flag any ordering claim ("access preceded the alert") whose margin is
+smaller than the combined clock uncertainty. Rewrite it as a range or
+withdraw the ordering; do not let second-level prose rest on
+minute-level clocks.
+
+### Redaction review
+
+Redaction is an evidence transformation and belongs in custody. Check:
+
+1. Redacted and unredacted versions have distinct IDs and digests;
+   the delivered package contains only the redacted set.
+2. Redaction is burned into the artefact (pixels removed, text layer
+   removed), not a movable annotation or a black box over live text.
+3. Metadata is scrubbed where it would re-identify: EXIF, document
+   author fields, embedded thumbnails, tracked changes.
+4. The redaction log states who redacted, when, under what authority,
+   and which classes of data were removed — without restating them.
+5. Search the delivered files for the redacted strings themselves;
+   a single surviving copy in an appendix voids the exercise.
+
+```bash
+# Confirm redacted strings do not survive anywhere in the package.
+# patterns.txt holds one literal string per line, kept OUTSIDE the package.
+grep -R -F -f patterns.txt --exclude-dir=.git delivered/ \
+  && echo "REDACTION LEAK" || echo "no surviving strings"
+# Text-layer check on PDFs: extracted text must not contain the strings.
+pdftotext delivered/report.pdf - | grep -F -f patterns.txt \
+  && echo "TEXT LAYER LEAK" || echo "text layer clean"
+```
+
+### Sampling with stated confidence
+
+When the package is too large to review item by item, sample — but
+state the method so the verdict's strength is checkable:
+
+| Element | Record |
+|---|---|
+| Population | Total items, by class (logs, images, exports, notes) |
+| Strata | High-value classes reviewed 100% (findings' cited evidence) |
+| Sample size | n per remaining stratum, and how chosen |
+| Selection | Random seed or systematic interval, reproducible |
+| Defect rule | What counts as a defect before sampling starts |
+| Escalation | Defect rate that triggers full review of the stratum |
+
+> "Reviewed a sample" with no population, seed, or defect rule is an
+> opinion. With them, it is a measurement another reviewer can repeat.
+
+### Defect severity for review findings
+
+| Severity | Meaning | Example |
+|---|---|---|
+| Blocking | Finding cannot be delivered as written | Cited evidence missing; custody gap over the key artefact |
+| Major | Finding survives only weakened or re-scoped | Provenance missing; clock uncertainty exceeds the claimed margin |
+| Minor | Correctable documentation defect | Manifest path style inconsistent; tool version unrecorded |
+| Observation | Improvement, no correctness impact | Naming convention drift between exhibits |
+
+Every blocking/major defect names the exact item IDs affected and the
+exact sentence in the report that depends on them. A defect list that
+cannot be traced to report text will be argued with; one that can,
+gets fixed.
+
+### Reviewer independence and conflict checks
+
+- The reviewer did not collect or analyse the evidence under review,
+  or the overlap is declared in the verdict.
+- Reviewer access to unredacted material is logged like any custody
+  event, with authority and purpose.
+- Disagreements with the original analyst are recorded as defect
+  entries with evidence, not settled in side channels.
+- The verdict states what was NOT reviewed (strata sampled, systems
+  out of scope) in the same prominence as what was.
+
+### Worked review: one package, four verdicts
+
+A package arrives with 214 items. The review runs the four-claim
+scorecard before reading any finding:
+
+| Claim | Check | Result in this example |
+|---|---|---|
+| Fixity | `manifest_audit.py` over the copy | 213 OK, 1 unmanifested screenshot |
+| Identity | Item IDs vs inventory | Screenshot shares a filename with a manifested item |
+| Custody | Log chronology | Gap: collection Monday, first log entry Wednesday |
+| Provenance | Export records | Two exports lack query parameters |
+
+Verdict shape that follows from the table, not from vibes:
+
+- Findings citing manifested, custodied items: deliverable.
+- Finding citing the unmanifested screenshot: blocking defect;
+  re-collect or re-hash with a custody explanation, then re-review.
+- Timeline claim spanning the Monday-Wednesday gap: major defect;
+  rewrite as a range or withdraw the ordering.
+- Exports without parameters: minor-to-major depending on whether
+  the finding depends on export completeness; if it does, major.
+
+Note what the review did not do: re-analyse the incident, re-run the
+original tools on originals, or repair the package itself. Review
+judges the record; remediation belongs to the case owner, and the
+re-review checks the repaired record against the same scorecard.
+
+## Worked walkthrough
+
+Authorized lab example: a synthetic case package you create yourself,
+with planted defects, reviewed end to end. No real evidence, no real
+people — the point is to prove the review method catches what it
+claims to catch.
+
+```bash
+mkdir -p lab-case/evidence lab-case/review
+cd lab-case
+printf 'synthetic log line A\n' > evidence/app.log
+printf 'synthetic export B\n'   > evidence/export.csv
+printf 'unmanifested note\n'    > evidence/note.txt
+cd evidence
+sha256sum app.log export.csv > manifest.sha256
+cd ..
+# Plant a custody log with a gap and an identity collision:
+cat > custody.log <<'EOF'
+2026-01-05T09:00:00Z collected app.log export.csv by analyst-1
+2026-01-07T09:00:00Z received in lab by reviewer-1
+EOF
+cp evidence/app.log evidence/export.csv.bak
+```
+
+Review steps, in order, each producing a written verdict line:
+
+1. **Fixity.** Recompute on a copy, never the originals:
+   `cp -r evidence review/copy && cd review/copy && sha256sum --check --strict manifest.sha256`
+   Expected: both manifested files OK.
+2. **Completeness.** Compare disk vs manifest (commands in the
+   manifest-verification deep dive). Expected: `note.txt` and
+   `export.csv.bak` unmanifested — blocking if any finding cites
+   them, minor if they are stray working files to be removed.
+3. **Custody.** Read `custody.log` as a chronology: collection
+   2026-01-05, lab receipt 2026-01-07, no entries between. Any
+   finding whose timeline depends on that window gets a major
+   defect: state the gap, do not fill it with assumption.
+4. **Identity.** `export.csv.bak` is a copy of `app.log` wearing an
+   export's name — identity by filename fails; identity by digest
+   catches it immediately.
+5. **Verdict.** Deliverable findings: those citing `app.log` /
+   `export.csv` content outside the custody-gap window. Blocked:
+   anything citing `note.txt`. Record defect severity, item IDs,
+   and the exact report sentences affected.
+
+Cleanup: delete `lab-case/`; the walkthrough leaves no artefacts in
+any real case directory.
+
 ## Self-check
 
 Before signing a review record, confirm every line:
@@ -674,6 +912,40 @@ guidance, the Techniques section says so explicitly.
 | ENFSI, Best Practice Manual for Digital Forensics (European Network of Forensic Science Institutes) | Practitioner corroboration for laboratory quality and reproducibility expectations |
 | Federal Rules of Evidence, Rule 902(13)–(14) (US) | Self-authentication of electronic records and of data copied from a device or file by a process of digital identification — the legal context that makes hash records matter (cited as context, not legal advice) |
 | Berkeley Protocol on Digital Open Source Investigations (UC Berkeley Human Rights Center with the UN Office of the High Commissioner for Human Rights, 2020) | Corroboration for capture-time hashing, timestamping, and preservation practice for online-collected material, complementing ISO/IEC 27037 |
+
+Additional verified references for the deep-dive material:
+
+- NIST SP 800-86, *Guide to Integrating Forensic Techniques into
+  Incident Response* (final, August 2006) — collection/examination/
+  analysis/reporting phases and custody logging.
+  https://csrc.nist.gov/pubs/sp/800/86/final
+- IETF RFC 3227, *Guidelines for Evidence Collection and Archiving* —
+  order of volatility and custody questions.
+  https://www.rfc-editor.org/rfc/rfc3227
+- IETF RFC 3339, *Date and Time on the Internet: Timestamps* — the
+  timestamp profile clock review normalises to.
+  https://www.rfc-editor.org/rfc/rfc3339
+- NIST FIPS 180-4, *Secure Hash Standard (SHS)* — SHA-256/SHA-512
+  definitions behind manifest verification.
+  https://csrc.nist.gov/pubs/fips/180-4/upd1/final
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| SP 800-115: Technical Guide to Information Security Testing and Assessment | https://csrc.nist.gov/pubs/sp/800/115/final | Assessment planning/authorisation records checked in review |
+| FIPS 202: SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions | https://csrc.nist.gov/pubs/fips/202/final | SHA-3 family as standardised alternative digest |
+| SWGDE Best Practices for Computer Forensic Examination | https://www.swgde.org/documents/published-complete-listing/18-f-001-swgde-best-practices-for-computer-forensic-examination/ | Examination on copies/write-blocking and integrity maintenance |
+| SWGDE Best Practices for Digital Evidence Collection | https://www.swgde.org/documents/published-complete-listing/18-f-002-2-0/ | Collection/custody minimum information |
+| Berkeley Protocol on Digital Open Source Investigations | https://humanrights.berkeley.edu/publications/berkeley-protocol-on-digital-open-source-investigations/ | Capture-time hashing/timestamping/preservation for online material |
+| Berkeley Protocol — OHCHR publication page | https://www.ohchr.org/en/publications/policy-and-methodological-publications/berkeley-protocol-digital-open-source | Joint UN/Berkeley provenance of the Protocol |
+| RFC 3161: Internet X.509 Public Key Infrastructure Time-Stamp Protocol (TSP) | https://www.rfc-editor.org/rfc/rfc3161 | Trusted timestamping behind clock/timestamp review |
+| ISO/IEC 27037:2012 — Guidelines for identification, collection, acquisition and preservation of digital evidence | https://webstore.ansi.org/standards/iso/isoiec270372012 | DEFR/DES roles, auditability/repeatability/reproducibility |
+| Federal Rules of Evidence — U.S. Courts | https://www.uscourts.gov/rules-policies/current-rules-practice-procedure/federal-rules-evidence | Rule 902(13)-(14) self-authentication context (not legal advice) |
+| NIST SP 800-101 Rev. 1: Guidelines on Mobile Device Forensics | https://csrc.nist.gov/pubs/sp/800/101/r1/final | Mobile acquisition/preservation corroboration |
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

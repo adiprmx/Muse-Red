@@ -747,6 +747,139 @@ These notes are written for the product team receiving the report. Every control
 - Testing the main update path's signature checks and assuming the recovery path enforces the same ones.
 - Leaving lab state behind: a staged test image, a modified configuration, or an enabled console on a device that leaves the lab.
 
+## Worked walkthrough
+
+End-to-end configuration audit of a tester-owned FreeRTOS lab
+build: extract the compile-time security posture from the build
+artifacts, prove which protections are actually enabled, and turn
+the gaps into findings with retest criteria. Everything runs on
+the workstation against files you built; no device is touched.
+
+> [!CAUTION]
+> **Authorization gate.** Firmware and configuration files come
+> from the engagement record. Auditing a vendor binary you have
+> no right to analyse is out of scope even though it is offline.
+
+### Step 1 — Assemble the lab artifacts
+
+```bash
+mkdir -p rtos-lab && cd rtos-lab
+cat > FreeRTOSConfig.h <<'EOF'
+#define configUSE_MPU_WRAPPERS          0
+#define configENABLE_MPU                0
+#define configCHECK_FOR_STACK_OVERFLOW  0
+#define configUSE_MALLOC_FAILED_HOOK    0
+#define configASSERT(x)                 ((void)0)
+#define configTOTAL_HEAP_SIZE           ( 32 * 1024 )
+#define configMAX_PRIORITIES            7
+EOF
+printf 'FreeRTOS V10.4.6\npxCurrentTCB\nvTaskList\nLAB-MARKER\n' > firmware.strings
+ls -l
+```
+
+This lab configuration is deliberately weak: no MPU, no stack
+overflow checking, asserts compiled out. The audit must find
+exactly that, mechanically.
+
+### Step 2 — Audit the configuration mechanically
+
+Save as `audit_rtos.py`. It parses the defines, evaluates each
+protection, and emits a finding-shaped report instead of prose
+impressions.
+
+```python
+import re
+import sys
+
+CHECKS = [
+    ("configENABLE_MPU", "MPU isolation enabled",
+     "Tasks share one address space; one bug reaches the kernel"),
+    ("configUSE_MPU_WRAPPERS", "MPU syscall wrappers enabled",
+     "Kernel API callable without privilege mediation"),
+    ("configCHECK_FOR_STACK_OVERFLOW", "Stack overflow checking on",
+     "Task stack overruns corrupt neighbours silently"),
+    ("configUSE_MALLOC_FAILED_HOOK", "Malloc-failed hook on",
+     "Heap exhaustion fails silently inside tasks"),
+]
+
+def parse_defines(path):
+    defines = {}
+    pattern = re.compile(r"#define\s+(\w+)(?:\([^)]*\))?\s+(.+?)\s*$")
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            m = pattern.match(line.strip())
+            if m:
+                defines[m.group(1)] = m.group(2)
+    return defines
+
+def main(config_path, strings_path):
+    defines = parse_defines(config_path)
+    findings = []
+    for name, label, impact in CHECKS:
+        value = defines.get(name, "absent")
+        enabled = value not in ("0", "absent")
+        status = "OK  " if enabled else "GAP "
+        print(f"[{status}] {label}: {name} = {value}")
+        if not enabled:
+            findings.append((label, impact))
+    assert_def = defines.get("configASSERT", "absent")
+    if "void" in assert_def:
+        print(f"[GAP ] configASSERT compiled out: {assert_def}")
+        findings.append(("Assertions disabled",
+                         "Kernel invariant checks removed in release"))
+    with open(strings_path, encoding="utf-8", errors="replace") as fh:
+        strings = fh.read()
+    for symbol in ("pxCurrentTCB", "vTaskList"):
+        present = symbol in strings
+        print(f"[{'INFO' if present else 'OK  '}] symbol {symbol}: "
+              f"{'present (debug/RTOS-aware tooling can attach)' if present else 'absent'}")
+    print(f"\n{len(findings)} configuration findings:")
+    for label, impact in findings:
+        print(f"  - {label}: {impact}")
+    return 1 if findings else 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1], sys.argv[2]))
+```
+
+```bash
+python3 audit_rtos.py FreeRTOSConfig.h firmware.strings
+echo "exit code: $?"
+```
+
+Expected: four `GAP` lines, the assert gap, both symbols flagged
+`INFO`, five findings listed, exit code 1. The exit code is the
+point: this audit can gate a build pipeline, not just fill a
+report appendix.
+
+### Step 3 — Corroborate against the binary, not just the header
+
+A header describes intent; the shipped image describes reality.
+On a real lab build, cross-check three ways before reporting:
+
+| Claim | Header evidence | Binary evidence |
+|---|---|---|
+| MPU off | `configENABLE_MPU 0` | No MPU region programming in startup code |
+| Overflow check off | `configCHECK_FOR_STACK_OVERFLOW 0` | No stack-overflow hook symbol |
+| Version | Release notes | Version string in the image |
+| Debug symbols | Build flags | `pxCurrentTCB` and friends in the symbol table |
+
+Where header and binary disagree, the binary wins and the
+disagreement itself is reported: it means the analysed source is
+not what shipped.
+
+### Step 4 — Finding and retest
+
+| Stage | Content |
+|---|---|
+| Evidence | `audit_rtos.py` output, config hash, strings excerpt |
+| Finding | MPU, overflow checking, and asserts all disabled |
+| Path | Any task memory bug → kernel and peer tasks, unchecked |
+
+Retest criterion: rerun the audit against the fixed build's
+artifacts; exit code 0, with each previously-gap define enabled
+or explicitly risk-accepted by the owner in writing.
+
 ## Self-check
 
 Before closing an engagement using this skill, confirm every item:
@@ -769,17 +902,71 @@ Before closing an engagement using this skill, confirm every item:
 
 ## Sources & references
 
-- Armis, "URGENT/11 — Critical Vulnerabilities in VxWorks" (2019): disclosure of the eleven IPnet flaws, CVE-2019-12255 through CVE-2019-12265, affecting VxWorks since 6.5, with the later update extending IPnet's reach to other RTOSes.
-- JSOF, "Ripple20" (2020), and CISA advisory ICSA-20-168-01: the nineteen Treck TCP/IP vulnerabilities, CVE-2020-11896 through CVE-2020-11914, fixed in Treck TCP/IP 6.0.1.66.
-- Forescout Research Labs, "AMNESIA:33" (2020), Project Memoria, and CISA advisory ICSA-20-343-01: thirty-three vulnerabilities across the uIP, picoTCP, FNET, and Nut/Net stacks.
-- Zimperium zLabs, Ori Karliner, "FreeRTOS TCP/IP Stack Vulnerabilities" (2018) and the follow-up technical details post: the thirteen CVE-2018-16522 through CVE-2018-16603 flaws in FreeRTOS+TCP and the AWS secure connectivity modules, including their configuration-dependence.
-- FreeRTOS documentation: the FreeRTOS-MPU chapter of the kernel book (task privilege, `xTaskCreateRestricted()`, `MemoryRegion_t`), the ARMv8-M port usage instructions (`configENABLE_MPU`), and the stack usage and stack overflow checking documentation (`configCHECK_FOR_STACK_OVERFLOW` methods, the stack overflow hook, `uxTaskGetStackHighWaterMark()`).
-- Zephyr Project documentation: the userspace and memory domain references (`CONFIG_USERSPACE`, memory partitions and domains, `k_thread_access_grant()`, `k_thread_user_mode_enter()`, `CONFIG_HW_STACK_PROTECTION`).
-- Eclipse ThreadX documentation and project history: ThreadX Modules and memory protection; the Express Logic, Azure RTOS, and Eclipse ThreadX lineage.
-- Apache NuttX documentation: "NuttX Protected Build" and the build configuration references for `CONFIG_BUILD_FLAT`, `CONFIG_BUILD_PROTECTED`, and `CONFIG_BUILD_KERNEL`.
-- MCUboot project documentation: image format (header and TLV area, hash and signature), slot and swap modes, test-and-confirm revert, serial recovery, and signing-key management.
-- OpenOCD user manual: RTOS awareness support and the `-rtos` target configuration option, including the FreeRTOS symbol requirements.
-- Wind River VxWorks documentation: real-time processes and the IPnet stack; QNX Neutrino architecture documentation for the microkernel and message-passing model used as the contrast case.
+Disclosure research — what bundled stacks actually shipped:
+
+- Armis, *URGENT/11* (2019) — eleven IPnet flaws in VxWorks,
+  CVE-2019-12255 through CVE-2019-12265, affecting versions since
+  6.5; the canonical case of a stack flaw becoming device takeover.
+  https://www.armis.com/urgent11/
+- JSOF, *Ripple20: 19 Zero-Day Vulnerabilities Amplified by the
+  Supply Chain* (2020), with CISA advisory ICSA-20-168-01 — Treck
+  TCP/IP flaws CVE-2020-11896 through CVE-2020-11914, fixed in
+  Treck 6.0.1.66; why stack provenance matters more than the RTOS
+  name on the datasheet.
+  https://www.jsof-tech.com/ripple20/
+- Forescout Research Labs, *AMNESIA:33* (2020), Project Memoria,
+  with CISA advisory ICSA-20-343-01 — thirty-three flaws across
+  uIP, picoTCP, FNET, and Nut/Net.
+  https://www.forescout.com/blog/amnesia33-forescout-research-labs-finds-33-new-vulnerabilities-in-open-source-tcp-ip-stacks/
+  https://us-cert.cisa.gov/ics/advisories/icsa-20-343-01
+- Zimperium zLabs (Ori Karliner), *FreeRTOS TCP/IP Stack
+  Vulnerabilities* (2018) — thirteen flaws, CVE-2018-16522 through
+  CVE-2018-16603, in FreeRTOS+TCP and AWS secure connectivity
+  modules, including their configuration dependence.
+  https://zimperium.com/blog/freertos-tcpip-stack-vulnerabilities-details
+
+Kernel and isolation documentation — what protection is available
+to enable, per RTOS:
+
+- FreeRTOS, *FreeRTOS-MPU* chapter of the kernel book — task
+  privilege, `xTaskCreateRestricted()`, `MemoryRegion_t`, region
+  alignment constraints, and stack overflow checking
+  (`configCHECK_FOR_STACK_OVERFLOW`, `uxTaskGetStackHighWaterMark()`).
+  https://docs.freertos.org/media/MPU_Chapter.pdf
+- Zephyr Project, *User Mode* documentation — threat model,
+  memory domains and partitions, `CONFIG_USERSPACE`,
+  `k_thread_access_grant()`, `k_thread_user_mode_enter()`, and
+  hardware stack protection.
+  https://docs.zephyrproject.org/3.7.0/kernel/usermode/overview.html
+- Eclipse ThreadX documentation — ThreadX Modules and memory
+  protection; the Express Logic, Azure RTOS, and Eclipse ThreadX
+  lineage that explains which documentation matches a given build.
+  https://threadx.io/
+- Apache NuttX documentation, *OS Design* — flat, protected, and
+  kernel builds (`CONFIG_BUILD_FLAT`, `CONFIG_BUILD_PROTECTED`,
+  `CONFIG_BUILD_KERNEL`) and what boundary each actually creates.
+  https://nuttx.incubator.apache.org/docs/latest/os/index.html
+- Wind River VxWorks documentation (real-time processes, IPnet)
+  and QNX Neutrino architecture documentation (microkernel,
+  message passing) — the contrast cases for privilege models;
+  consult the vendor documentation for the exact release in scope.
+
+Boot, update, and debug tooling:
+
+- MCUboot project, *Design* documentation — image header and TLV
+  area, hash and signature TLVs, slot and swap modes,
+  test-and-confirm revert, and signing-key management.
+  https://docs.mcuboot.com/design.html
+- OpenOCD, *User's Guide: GDB and OpenOCD, RTOS Support* — the
+  `-rtos` target option, supported kernels, and the symbols each
+  RTOS must export for thread-aware debugging.
+  https://openocd.sourceforge.io/doc/html/GDB-and-OpenOCD.html
+
+> [!NOTE]
+> Disclosure entries prove a flaw class existed in a stack
+> version; they do not prove a given device is vulnerable.
+> Configuration, compile-time options, and vendor backports decide
+> that, and the report must say which were checked.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

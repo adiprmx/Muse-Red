@@ -1569,6 +1569,102 @@ the attributes, and the evidence, because two findings can share every
 row of this table and differ in everything that decides what happens
 next.
 
+
+## Worked walkthrough
+
+End to end on code you wrote: trigger one defect under
+AddressSanitizer, classify it by root cause, sweep for variants,
+and write the register record. The program is deliberately
+broken lab code; the classification discipline is the point.
+
+1. Build and trigger. The write at index 8 lands one byte past
+   an 8-byte heap allocation:
+
+```c
+/* lab_overflow.c - deliberately broken, tester-owned */
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+
+int main(int argc, char **argv) {
+    char *buf = malloc(8);
+    if (!buf) return 2;
+    /* BUG: no length check before copying argv[1] into buf. */
+    memcpy(buf, argv[1], strlen(argv[1]) + 1);
+    printf("%s\n", buf);
+    free(buf);
+    return 0;
+}
+```
+
+```bash
+gcc -g -O1 -fsanitize=address -o lab_overflow lab_overflow.c
+./lab_overflow short          # fits: prints "short"
+./lab_overflow 0123456789ABC  # ASan: heap-buffer-overflow
+```
+
+2. Classify from the sanitizer report, not from the crash. ASan
+   names the access (write), the region (heap), and the
+   allocation site; the root cause is the missing length check
+   before `memcpy`. Primary class: heap-based buffer overflow,
+   CWE-122, child of CWE-787 (out-of-bounds write). Not
+   "crash", not "memory corruption" — those are symptoms. The
+   fix class follows the root cause: bound the copy by the
+   destination size (`snprintf(buf, 8, "%s", argv[1])` or reject
+   over-long input), not a bigger allocation chosen by guesswork.
+
+3. Sweep for variants before writing the finding — the same
+   unchecked-copy shape elsewhere is one finding with several
+   locations, not several findings:
+
+```bash
+grep -rnE '\b(memcpy|strcpy|strcat|sprintf)\s*\(' --include='*.c' .
+```
+
+4. Write the register record. Class, severity inputs, and fix
+   priority stay in separate fields, exactly as this skill
+   requires:
+
+```python
+# register_finding.py - one classification record as JSON.
+import json
+record = {
+    "id": "LAB-001",
+    "primary_class": "heap-based buffer overflow",
+    "cwe": "CWE-122",
+    "parent_cwe": "CWE-787",
+    "root_cause": "memcpy length taken from input, never checked "
+                  "against the 8-byte destination allocation",
+    "evidence": "AddressSanitizer heap-buffer-overflow, WRITE, "
+                "allocation at lab_overflow.c main",
+    "preconditions": "attacker controls argv[1] length and content",
+    "severity_inputs": {"reachability": "local CLI argument",
+                        "impact": "heap corruption; crash proven, "
+                                  "control not claimed"},
+    "fix_class": "bound copy by destination size or reject "
+                 "over-long input before copying",
+    "variant_sweep": "grep for memcpy/strcpy/strcat/sprintf; "
+                     "locations grouped under this record",
+    "fit": "exact",
+}
+with open("LAB-001.json", "w") as fh:
+    json.dump(record, fh, indent=2)
+print(json.dumps(record, indent=2))
+assert record["cwe"] == "CWE-122" and record["fit"] == "exact"
+```
+
+```bash
+python3 register_finding.py
+```
+
+Expected result: the short input prints cleanly, the long input
+aborts under ASan naming `heap-buffer-overflow`, and the register
+record separates what broke (CWE-122) from how bad this instance
+is (local, crash proven) and what closes the class (bounded
+copy). If ASan instead reports a stack or global overflow, the
+primary class changes with the region — reclassify and keep the
+history, per this skill's reclassification rule.
+
 ## Self-check
 
 Before submitting any classification work, confirm each line:
@@ -1590,6 +1686,41 @@ Before submitting any classification work, confirm each line:
 - [ ] Reclassifications keep their history and reasons.
 - [ ] The register would let another analyst repeat the classification.
 - [ ] Records were delivered only through the agreed disclosure path.
+
+
+## Sources & references
+
+- MITRE, *Common Weakness Enumeration (CWE)* — the weakness
+  taxonomy this skill maps every primary class into.
+  https://cwe.mitre.org
+- MITRE, *2025 CWE Top 25 Most Dangerous Software Weaknesses* —
+  data-driven ranking of weakness classes by frequency and
+  severity across CVE records.
+  https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html
+- MITRE, *Common Attack Pattern Enumeration and Classification
+  (CAPEC)* — attack patterns that exploit each weakness class.
+  https://capec.mitre.org
+- CVE Program — the record system for individual vulnerability
+  instances, kept distinct from weakness classes.
+  https://www.cve.org
+- NIST, *National Vulnerability Database (NVD)* — CVE records
+  enriched with CWE mappings and CVSS scores.
+  https://nvd.nist.gov
+- FIRST, *CVSS v4.0 Specification Document* — severity scoring,
+  deliberately separate from classification in this skill.
+  https://www.first.org/cvss/specification-document
+- OWASP, *OWASP Top 10* — web-application risk categories and
+  their mapping back to underlying weakness classes.
+  https://owasp.org/www-project-top-ten/
+- SEI CERT, *SEI CERT C Coding Standard* — rule-level guidance
+  behind the memory-safety classes.
+  https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard
+- Clang, *AddressSanitizer* documentation — the sanitizer
+  reports used as classification evidence in the walkthrough.
+  https://clang.llvm.org/docs/AddressSanitizer.html
+- Google, *OSS-Fuzz* documentation — continuous fuzzing
+  practice and sanitizer-based defect discovery at scale.
+  https://google.github.io/oss-fuzz/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

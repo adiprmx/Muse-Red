@@ -778,6 +778,81 @@ Structure every deliverable as Evidence -> Finding -> Path.
 | Reporting coverage as a single percentage | Hides that the unnamed residue is the security-critical part | Report coverage by component and by match class |
 | Copying a mapping table from a neighbouring version pair | Offsets and matches are pair-specific | Recompute per pair; reuse only as candidate hints |
 
+## Worked walkthrough
+
+A complete patch-diff pass on two tester-built binaries: frame the
+question, prepare both sides, run the exact pass, then read the one
+changed function until the vendor's fix is legible. The binaries are
+built locally from the source shown, so the loop runs anywhere with
+gcc, binutils, and bash; on a real patch, BinDiff/Diaphora/Ghidra
+Version Tracking replace the `objdump` diff at the structural step,
+and everything before and after it is unchanged.
+
+**Question.** Version 2 claims to fix a buffer overflow in
+`copy_name`. Did the fix land in the shipped binary, and is it the
+fix the advisory describes?
+
+Save as `diff_lab.sh` and run `bash diff_lab.sh`:
+
+```bash
+#!/bin/sh
+set -eu
+d=$(mktemp -d); cd "$d"
+cat > v1.c <<'EOF'
+#include <string.h>
+int copy_name(char *dst, const char *src) { strcpy(dst, src); return 0; }
+int main(void) { char b[16]; return copy_name(b, "lab"); }
+EOF
+cat > v2.c <<'EOF'
+#include <string.h>
+int copy_name(char *dst, const char *src) {
+    if (strlen(src) >= 16) return -1;   /* vendor-added bounds check */
+    strcpy(dst, src); return 0;
+}
+int main(void) { char b[16]; return copy_name(b, "lab"); }
+EOF
+gcc -O2 -o prog-v1 v1.c; gcc -O2 -o prog-v2 v2.c
+sha256sum prog-v1 prog-v2
+echo "--- imports only in v2:"
+comm -13 <(nm -D prog-v1 | awk '{print $NF}' | sort -u) \
+         <(nm -D prog-v2 | awk '{print $NF}' | sort -u) || true
+echo "--- disassembly diff of copy_name:"
+diff <(objdump -d prog-v1 | sed -n '/<copy_name>:/,/^$/p') \
+     <(objdump -d prog-v2 | sed -n '/<copy_name>:/,/^$/p') || true
+./prog-v1; echo "v1 exit=$?"; ./prog-v2; echo "v2 exit=$?"
+```
+
+What to read in the output, in order:
+
+| Signal | Reading |
+|---|---|
+| Different SHA-256 hashes | The builds differ; nothing yet about where |
+| `strlen@GLIBC_2.2.5` import only in v2 | New code in v2 measures a string -- consistent with a length check, and a strong anchor for the changed function |
+| v1 `copy_name` is a bare `strcpy` call | The vulnerable shape: no length logic at all |
+| v2 adds `call strlen`, `cmp $0xf,%rax`, conditional jump to a `mov $0xffffffff,%eax` return | The fix, legible: inputs of length 16+ are rejected with -1 before the copy |
+| Both binaries exit 0 on the benign input | Behaviour preserved for legitimate callers; the patch is not a stub or a removal |
+
+> [!NOTE]
+> The compiler inlined and unrolled the copy in v2, so the diff is
+> long. That is build noise around one semantic change. The
+> analyst's job is exactly this separation: the `strlen`/`cmp`/jump
+> triple is the patch; the unrolled byte-copy loops are the
+> optimiser re-expressing `strcpy`. Structural differs score this
+> function as changed-but-similar, which is why similarity alone
+> never answers the question -- reading the changed basic blocks
+> does.
+
+Verdict in Evidence -> Finding -> Path form: Evidence -- hashes,
+the new import, and the disassembly diff above. Finding -- v2
+contains a bounds check matching the advisory, rejecting length
+>= 16, the destination size. Path -- frame, prepare, exact pass
+(imports), structural pass (function diff), read the changed
+blocks, confirm benign behaviour. Residual uncertainty to state:
+whether every caller passes a 16-byte destination (the check is
+only correct if they do), and whether other copies of the pattern
+exist elsewhere in the binary -- both are one grep of the call
+graph away, and the report says whether they were checked.
+
 ## Self-check
 
 - [ ] Authorization gate recorded: target pair, scope, permission, sources, handling, stop condition.
@@ -809,6 +884,21 @@ Structure every deliverable as Evidence -> Finding -> Path.
 - KernelSight (splintersfury/KernelSight, GitHub) patch-diffing notes — practitioner workflow for Windows binaries, WinBIndex acquisition, and tool selection per task (used as a practitioner index, cross-checked against tool documentation above).
 - backbay-labs/reverend, "Binary Diffing, Function Matching, and Deobfuscation" research survey — tool status and integration survey, cross-checked against the primary tool repositories.
 - MITRE CWE (cwe.mitre.org) — weakness vocabulary used for triage labels elsewhere in patch work: CWE-125, CWE-190, CWE-416, CWE-787.
+
+Verified locators for the entries above:
+
+- Google BinDiff (source, Apache-2.0): https://github.com/google/bindiff
+- Google BinExport (exporter for IDA Pro, Binary Ninja, Ghidra):
+  https://github.com/google/binexport
+- Diaphora (joxeankoret/diaphora): https://github.com/joxeankoret/diaphora
+- ghidriff (clearbluejar/ghidriff): https://github.com/clearbluejar/ghidriff
+- QBinDiff (Quarkslab): https://github.com/quarkslab/qbindiff
+- radiff2, radare2 book: https://book.rada.re/tools/radiff2/binary_diffing.html
+- Ghidra (NSA), including Version Tracking:
+  https://github.com/NationalSecurityAgency/ghidra
+- Microsoft Learn, symbol server and symbol path documentation:
+  https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/symbol-path
+- MITRE CWE: https://cwe.mitre.org/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

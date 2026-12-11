@@ -569,6 +569,309 @@ rework.
 | Procedures are testable safely somewhere in the estate or lab | Per-procedure testability marking from Phase 2 |
 | No equally relevant actor is being ignored for fashion | Short note on alternatives considered |
 
+## Deep dive: making coverage claims that survive audit
+
+> **The principle:** A coverage percentage is a fraction.
+> Whoever cannot state its numerator, denominator, date,
+> and ATT&CK version is not reporting coverage; they are
+> reporting a mood.
+
+### Procedure fidelity: what "emulating the actor" scored
+
+Grade each executed step for fidelity to the sourced
+procedure before it enters any coverage number:
+
+| Fidelity grade | Meaning | Coverage treatment |
+|---|---|---|
+| Faithful | Same technique, same procedure details (tool class, inputs, target object) as the source reporting, adapted only for safety with the adaptation recorded | Counts fully in numerator and denominator |
+| Adapted | Same technique, materially different procedure (different binary, different object, exercise substitute for real data) | Counts, but flagged; detection may key on the adaptation |
+| Generic | Technique executed with no actor-specific procedure behind it | Atomic validation, not emulation; report in a separate column |
+| Simulated | Observable effect reproduced by a safe proxy without the procedure itself | Tabletop/simulation credit only; never detection coverage |
+| Not executed | Safety, prerequisite, platform, or window prevented execution | Denominator of the full profile only; never scored as covered or missed |
+
+Fidelity decay is the quiet failure of emulation programmes:
+each retest substitutes a slightly easier procedure until
+the exercise proves the estate detects the exercise. The
+plan document's Source column is the control — retest rows
+must cite the same source passage as the first run, and any
+substitution re-grades the row.
+
+### Detection hypothesis discipline
+
+Write the hypothesis before execution, per step, in a form
+a second analyst could score without asking the author:
+
+| Field | Content |
+|---|---|
+| Step / technique | Plan step number, ATT&CK ID and name, ATT&CK version pinned |
+| Procedure | One sentence, specific enough to re-run |
+| Expected telemetry | Data source and component (e.g. process creation with command line), named log/channel |
+| Expected analytic | Rule/alert name or ID expected to fire; "none exists" is a valid pre-registered answer |
+| Detection window | Time from execution start within which the alert counts as a detection for this step |
+| Quality bar | Technique-level, tactic-level, or general — decided in advance using the outcome taxonomy |
+| Falsifier | Observation that would prove the hypothesis wrong (telemetry present, no alert inside window) |
+
+Hypotheses written afterwards fit every outcome. The
+timestamped plan is therefore evidence, and the report
+quotes hypothesis versus outcome side by side.
+
+### Telemetry quality ladder
+
+Score what the estate actually produced, not what the tool
+vendor promises:
+
+| Level | Observation | Gap class if stuck here |
+|---|---|---|
+| 0 | No record of the procedure anywhere | Collection: source absent, filtered, or not forwarded |
+| 1 | Record exists but lacks fields the analytic needs (no command line, no parent, no hash) | Collection quality: sensor config or log schema |
+| 2 | Complete record, searchable, no analytic fired | Detection: no rule, or rule logic missed this variant |
+| 3 | Analytic fired at general/anomaly quality | Tuning: rule exists but cannot name the behaviour |
+| 4 | Analytic fired naming tactic or technique, inside the window | Working detection; measure time-to-detect and triage quality |
+| 5 | Prevention blocked the procedure with a control event | Working prevention; verify the block was the control, not a prerequisite failure |
+
+Every step lands on exactly one level per run. Movement
+between levels across retests is the programme's real
+progress metric; a heatmap colour is only its summary.
+
+### Denominators, intervals, and honest arithmetic
+
+- Executed-set coverage = detected (level 4–5, or the
+  pre-registered bar) / executed steps. Full-profile
+  coverage uses the whole sourced profile as denominator,
+  with not-executed steps visible. Publish both.
+- Per-tactic coverage with tiny denominators misleads:
+  1/1 in a tactic is not "100% coverage" in any sense a
+  decision should rest on. Show counts beside percentages,
+  always: `detected 14 / executed 22 (64%)`.
+- For small samples, attach an interval. 14/22 is
+  consistent with a true rate roughly between 43% and 80%
+  (Wilson interval); a quarter-over-quarter move inside
+  that band is noise until proven otherwise.
+- Weight by threat relevance only with the weights printed.
+  A weighted score whose weights are secret is a marketing
+  number.
+- Date every score and pin the ATT&CK version. Technique
+  IDs, names, and tactic assignments change between ATT&CK
+  releases; a layer built against one version read against
+  another silently mislabels cells.
+
+### Atomic YAML review checklist (per test, before execution)
+
+1. Executor and command read in full; every input argument
+   and its default listed, defaults pointing at real
+   infrastructure or real data rejected or overridden.
+2. Dependencies: what `-GetPrereqs` would download, from
+   where, and whether the lab may fetch it at all.
+3. Elevation requirement versus the account actually used;
+   a test that silently needs admin and runs without it
+   produces a false "missed".
+4. Cleanup command exists, reverses the specific change,
+   and was itself read — cleanup that deletes by wildcard
+   deserves the same scrutiny as the test.
+5. Network behaviour: destinations contacted, including
+   "example" URLs in defaults that are real hosts.
+6. Persistence or state change left behind if cleanup is
+   skipped or fails, and who owns removing it.
+7. Platform match: the test's supported platforms include
+   this host's OS and architecture, verified, not assumed.
+
+### CALDERA operation governance
+
+| Control | Practice |
+|---|---|
+| Server hardening | Change default credentials from the documented configuration, restrict network reach to exercise hosts, patch before the window; the server can task every agent and holds gathered facts |
+| Agent inventory | Every agent recorded by paw, group, host, deploy time, remove time; operation does not close with agents unaccounted |
+| Planner choice | Atomic (sequential) for measurement; batch only where attribution does not matter, with the reason recorded |
+| Fact seeding | Only facts the plan documents the actor starting with, each with a source; discovered facts traced to the ability and parser that produced them |
+| Ability provenance | Stockpile, Atomic-plugin, or custom — custom abilities reviewed as new code, payloads hashed |
+| Obfuscation | Off unless the plan tests it; if on, recorded as a variant because it changes what defenders see |
+| Report handling | Operation JSON export treated as sensitive: it contains facts gathered from real hosts |
+| Kill switch | Named operator can stop the operation, stop agents, and isolate the server; rehearsed in the lab run |
+
+### Chain dependency thinking
+
+An emulation chain is a dependency graph, not a list. For
+each step record what it needs (fact, credential, foothold,
+tool on disk) and what it produces. Three consequences:
+
+- A step that fails for a missing dependency is not a
+  detection result for later steps; later steps either run
+  with seeded inputs (re-graded fidelity) or are marked
+  not executed with the dependency named.
+- Detection value concentrates at dependency chokepoints:
+  the credential use, the lateral move, the staging step
+  that every variant of the actor's flow must pass through.
+  Prioritise analytic work there over leaf techniques.
+- Cleanup order is reverse dependency order: remove
+  accounts before the tools that created them are deleted,
+  or the evidence of what to remove disappears first.
+
+### Regression set design
+
+Promote a step into the scheduled regression set only when
+it is safe unattended, deterministic, self-cleaning, and
+tied to a detection the estate claims to have. The
+documented Atomic Runner CSV schedule and recurring CALDERA
+lab operations are the vehicles; the design rules are:
+
+| Rule | Reason |
+|---|---|
+| Small and critical beats large and shallow | A 20-step set that runs weekly out-proves a 200-step set that runs once |
+| Every regression step names its analytic | A step with no expected alert is telemetry sampling, labelled as such |
+| Failure pages a human owner | A regression that fails silently into a dashboard is decoration |
+| Schedule reviewed like code | Adding a test to an unattended schedule is a change to production-adjacent automation |
+| Results diffed against last run | A newly missed detection is a change finding, investigated as such |
+
+## Worked walkthrough
+
+One bounded purple-team cycle, end to end, on lab hosts:
+validate PowerShell execution detection (T1059.001) and a
+scheduled-task persistence step (T1053.005) as a two-step
+mini-chain, score the results mechanically, and emit an
+ATT&CK Navigator layer from the scores. Substitute your
+sourced actor procedures for these illustrative steps; the
+method is the deliverable.
+
+> [!CAUTION]
+> Lab or representative test hosts only, named in the scope
+> record, with cleanup verified per host. Review every
+> atomic's YAML and defaults before execution; never run
+> all tests for a technique blind.
+
+### Step 1 — Plan and pre-register hypotheses
+
+| Step | Technique | Implementation | Expected telemetry | Expected analytic | Window |
+|---|---|---|---|---|---|
+| 1 | T1059.001 PowerShell | One vetted atomic test number, reviewed YAML | Process creation with command line; PowerShell script-block logging (4104) where enabled | Named EDR/SIEM rule for the procedure variant | 15 min |
+| 2 | T1053.005 Scheduled Task | One vetted atomic test number, exercise task name | Security 4698 (task created) where auditing enabled; Task Scheduler Operational log | Named rule for task creation by the exercise account | 15 min |
+
+Pin the ATT&CK version, record fidelity grade per step,
+and timestamp the plan before any execution.
+
+### Step 2 — Vet, check prerequisites, execute one at a time
+
+```powershell
+Import-Module Invoke-AtomicRedTeam
+
+# Inspect before executing: list, then read full details.
+Invoke-AtomicTest T1059.001 -ShowDetailsBrief
+Invoke-AtomicTest T1059.001 -ShowDetails
+
+# Prerequisite check for the single vetted test number.
+Invoke-AtomicTest T1059.001 -TestNumbers 1 -CheckPrereqs
+
+# Execute exactly that test on the lab host, then clean up.
+Invoke-AtomicTest T1059.001 -TestNumbers 1
+Invoke-AtomicTest T1059.001 -TestNumbers 1 -Cleanup
+```
+
+Repeat the same inspect → check → execute → cleanup cycle
+for the T1053.005 test number chosen in the plan. Record
+UTC start/completion and execution outcome per step.
+Defenders record telemetry level (ladder above), alert ID
+if any, and time-to-detect inside the pre-registered window.
+
+### Step 3 — Score mechanically and emit the Navigator layer
+
+Export one CSV row per executed step
+(`step,technique_id,outcome,level,alert_id,minutes_to_detect`)
+and score it with a script, so the arithmetic is auditable:
+
+```python
+#!/usr/bin/env python3
+"""Score emulation results and emit a Navigator layer JSON.
+
+Input CSV columns:
+  step,technique_id,outcome,level,alert_id,minutes_to_detect
+outcome: executed | not_executed
+level:   telemetry ladder 0-5 (blank if not executed)
+Usage: ./score_emulation.py results.csv layer.json
+"""
+import csv
+import json
+import sys
+
+DETECTED_MIN_LEVEL = 4  # pre-registered quality bar
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print(__doc__)
+        return 2
+    with open(sys.argv[1], newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+
+    executed = [r for r in rows if r["outcome"] == "executed"]
+    detected = [r for r in executed
+                if r["level"] and int(r["level"]) >= DETECTED_MIN_LEVEL]
+    print(f"executed-set: detected {len(detected)} / "
+          f"executed {len(executed)}")
+    print(f"full-profile: detected {len(detected)} / "
+          f"planned {len(rows)}")
+
+    techniques = []
+    for row in rows:
+        if row["outcome"] != "executed":
+            score, comment = 0, "not executed; see plan record"
+        else:
+            level = int(row["level"])
+            score = {0: 0, 1: 20, 2: 40, 3: 60, 4: 90, 5: 100}[level]
+            comment = (f"step {row['step']} level {level} "
+                       f"alert {row['alert_id'] or 'none'} "
+                       f"ttd {row['minutes_to_detect'] or 'n/a'} min")
+        techniques.append({
+            "techniqueID": row["technique_id"],
+            "score": score,
+            "comment": comment,
+            "enabled": True,
+        })
+
+    layer = {
+        "name": "Emulation coverage (lab cycle)",
+        "versions": {"attack": "PIN-ME", "navigator": "4.x",
+                     "layer": "4.5"},
+        "domain": "enterprise-attack",
+        "description": "Scores from executed procedures only; "
+                       "see evidence record for denominators.",
+        "techniques": techniques,
+        "gradient": {"colors": ["#ff6666", "#ffe766", "#8ec843"],
+                     "minValue": 0, "maxValue": 100},
+    }
+    with open(sys.argv[2], "w", encoding="utf-8") as fh:
+        json.dump(layer, fh, indent=2)
+    print(f"layer written: {sys.argv[2]} "
+          f"({len(techniques)} techniques)")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+Set `versions.attack` to the ATT&CK release the plan
+pinned before publishing the layer; the placeholder is a
+deliberate tripwire, not a value to ship.
+
+### Step 4 — Verify cleanup and close the cycle
+
+- Confirm the exercise scheduled task and any files the
+  atomics created are gone; record the verification, not
+  just the cleanup command's exit.
+- If CALDERA carried any step, confirm the agent inventory
+  is empty for the operation group on the server.
+- Convert every step below the quality bar into a backlog
+  item classified by gap (collection, collection quality,
+  detection, tuning, process) with an owner and a retest
+  date using the identical test number.
+- Publish counts with denominators, the layer JSON, and
+  the hypothesis-versus-outcome table together. A heatmap
+  alone is not a result.
+
+Expected lab lesson, as a hypothesis to measure: process
+creation telemetry usually exists (level 2) even where no
+analytic fires, while scheduled-task creation often depends
+entirely on whether 4698 auditing was enabled — the same
+"missed" verdict with two different owners. Where your
+estate disagrees, the ladder level per step says why.
+
 ## Self-check
 
 - [ ] Authorization, scope, target hosts / agent group, and stop conditions are recorded before execution.
@@ -594,6 +897,47 @@ rework.
 - MITRE D3FEND — countermeasure mapping for ATT&CK techniques (d3fend.mitre.org).
 - SecurityRisk Advisors, VECTR documentation — test-case and outcome tracking model for emulation results over time.
 - Microsoft Sysinternals Sysmon documentation — event IDs cited for process creation, image load, process access, registry, and DNS telemetry.
+
+Annotated primary links for the entries above:
+
+- Apache Caldera (incubating) documentation — *Getting
+  started*: red/blue/manual flows, agent deployment,
+  adversary selection, operation creation.
+  https://caldera.readthedocs.io/en/latest/Getting-started.html
+- Red Canary Atomic Red Team documentation — *Execute
+  Atomic Tests (Local)*, *List Atomics*, *Check
+  Prerequisites*: `Invoke-AtomicTest` switches used in
+  this skill (`-ShowDetails`, `-ShowDetailsBrief`,
+  `-CheckPrereqs`, `-GetPrereqs`, `-TestNumbers`,
+  `-Cleanup`).
+  https://www.atomicredteam.io/docs/invoke-atomicredteam/execute-tests-locally
+  https://www.atomicredteam.io/docs/invoke-atomicredteam/list-atomics
+  https://www.atomicredteam.io/docs/invoke-atomicredteam/check-prereqs
+- MITRE ATT&CK Enterprise — technique, sub-technique,
+  Groups, and detection-guidance content; pin the release
+  version in every plan and layer.
+  https://attack.mitre.org/
+- MITRE Center for Threat-Informed Defense — *Adversary
+  Emulation Library* repository: full and micro emulation
+  plans with cited intelligence summaries.
+  https://github.com/center-for-threat-informed-defense/adversary_emulation_library
+- CISA — *Best Practices for MITRE ATT&CK Mapping*
+  (January 2023, v2.0): behaviour-first mapping discipline,
+  parent-technique rule, common mapping mistakes.
+  https://www.cisa.gov/resources-tools/resources/best-practices-mitre-attckr-mapping
+- MITRE ATT&CK Navigator — layer JSON format, scores,
+  comments, and gradient semantics for coverage layers.
+  https://github.com/mitre-attack/attack-navigator
+- MITRE D3FEND — countermeasure knowledge graph mapped to
+  ATT&CK techniques, for preventive fixes alongside
+  analytics. https://d3fend.mitre.org/
+- Microsoft Learn — *Sysmon events*: event IDs cited for
+  process creation, image load, process access, registry,
+  and DNS telemetry.
+  https://learn.microsoft.com/en-us/windows/security/operating-system-security/sysmon/sysmon-events
+- SecurityRisk Advisors — VECTR documentation: test-case
+  and outcome tracking model for results over time.
+  https://docs.vectr.io/
 
 Source credibility ranking used for this skill: official project
 documentation (CALDERA, Atomic Red Team / Invoke-AtomicRedTeam, ATT&CK,

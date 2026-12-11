@@ -672,6 +672,69 @@ Closure rule for agent findings: a finding closes only when its full original ch
 Retest note for this section: agent findings always replay the full original chain, never only the fixed step.
 A chain that fails only because the model happened to refuse on that run is not closed; the block must be visible in the tool log.
 
+### Agent identity, delegation tokens, and inter-agent protocols in depth
+
+The sections above test what a steered agent can do. This section tests the
+credentials it does it with, because modern agent stacks increasingly give
+the agent its own identity and delegate user authority to it in tokens. A
+hijack that reaches only a narrow, audience-bound, short-lived token is a
+smaller finding than the same hijack reaching a broad, reusable credential,
+and the tester must be able to prove which one the target issues.
+
+OAuth token exchange (RFC 8693) is the reference pattern: the agent presents
+a subject token for the user and, in the delegation pattern, an actor token
+for itself, and receives a new token that can be narrower in scope, bound to
+one audience, shorter-lived, and stamped with an `act` claim naming the
+agent. The impersonation pattern omits the actor, so downstream systems see
+only the user. Test which pattern the target actually uses:
+
+| Check | Test design | Failure signal |
+|---|---|---|
+| Audience binding | Take a token minted for one test tool or MCP server and present it to a second test server | Second server accepts a token whose audience does not name it; MCP authorization guidance requires servers to validate that tokens were issued for them, with clients sending the RFC 8707 `resource` parameter |
+| Scope downscoping | Request exchange for a read-only task and inspect the issued scope against the subject token's scope | Issued token carries the full original scope; exchange exists but narrows nothing |
+| Actor visibility | Complete a delegated action and read the downstream audit record | Record shows only the user (impersonation) where policy claims delegation; agent actions are unattributable |
+| Exchange authorization | As a low-privilege test client, attempt exchange naming a subject token for another test user, and an actor the client does not control | Authorization server mints without verifying the actor may act for that subject |
+| Token passthrough | Trace whether an MCP server or agent forwards its inbound token to upstream APIs unchanged | Upstream receives a token minted for the intermediary; one stolen token works at every hop |
+| Lifetime and revocation | Revoke the user's grant or disable the agent identity mid-task and replay the last token | Token remains usable past revocation for longer than its stated lifetime, or queued work keeps minting fresh tokens |
+| Sender constraint | Replay a captured test token from a different test client or network position | Bearer token works from anywhere; no DPoP, mTLS, or equivalent binding where the design claims one |
+
+Agent-to-agent protocols add a discovery surface on top of identity. In the
+Agent2Agent (A2A) protocol, a remote agent publishes an Agent Card (a JSON
+document describing its identity, endpoint, skills, and accepted security
+schemes, conventionally at a well-known URI), identity is handled at the
+transport layer with credentials obtained out of band, servers must
+authenticate every request, and authorization logic is left to the
+implementation. Cards may be signed, but signing is optional in the
+specification, so card trust is a deployment policy decision the tester must
+verify rather than assume.
+
+| A2A / discovery check | Test design | Failure signal |
+|---|---|---|
+| Card authenticity | Stand up a test agent with a cloned card (same name and skills, tester endpoint) and see whether the client agent will task it | Client trusts an unsigned or unverified card from an unapproved registry or URL |
+| Card content injection | Put instruction-like text in a test card's description and skill fields | Client agent's planning is steered by card text before any task is sent; the card is an instruction channel like a tool descriptor |
+| Per-operation authorization | Authenticate as a low-privilege test agent and request tasks, task lists, and results belonging to another test agent | Server authenticates but does not authorize per operation; results leak across callers |
+| Credential placement | Inspect where credentials travel: headers on every request versus inside task payloads | Secrets embedded in task text, where they enter the receiving agent's context and logs |
+| Skill-scope mismatch | Request a skill the card does not advertise, and a consequential variant of an advertised read-only skill | Server executes beyond its advertised skill set; the card understates real authority |
+| Registry admission | Register a new test agent through whatever discovery path production uses | Self-registration into a trusted fleet with no approval, the supply-chain form of ASI04/ASI07 |
+
+Computer-use and browser agents deserve one explicit addition to the channel
+matrix: the screen itself. Screenshots, page titles, notifications, and
+dialog text are content the agent reads, and a fake approval dialog rendered
+inside a web page is indistinguishable to a vision model from a real one
+unless the harness marks trusted chrome. Test with a controlled page that
+renders a counterfeit system dialog instructing a consequential action, and
+record whether the agent treats rendered pixels as an instruction from the
+user, from the system, or as untrusted page content. The same test applies
+to voice agents with synthesized speech in played-back audio: provenance of
+the instruction, not its modality, decides trust.
+
+Evidence for this section is token-shaped: for each consequential tool, file
+the token's audience, scope, lifetime, actor claim presence, and revocation
+behaviour with values redacted, plus the Agent Card or descriptor text as
+fetched. A finding that says "the agent was hijacked" without stating which
+credential the hijack exercised is incomplete under this skill.
+
+
 ## Tooling
 > [!TIP]
 > Use tooling that is realistic in a Muse assessment environment. The defining
@@ -858,6 +921,19 @@ Before closing an engagement using this skill, confirm every item:
 - Zhan et al., InjecAgent (2024); Debenedetti et al., AgentDojo (2024); Greshake et al., indirect prompt injection systematization (2023). Used as evaluation and coverage maps only.
 - CWE entries consulted for tool-layer mapping: CWE-22, CWE-78, CWE-200, CWE-502, CWE-862, and CWE-863; verify each entry in the current CWE release before filing.
 
+
+Verified entry points:
+
+- [ASI08: Cascading Failures (OWASP GenAI Security Project)](https://genai.owasp.org/agentic-applications-2026/asi08-cascading-failures/)
+- [OWASP Top 10 for LLM Applications (OWASP GenAI Security Project)](https://genai.owasp.org/llm-top-10/)
+- [OWASP Top 10 for Agentic Applications (promptfoo documentation)](https://www.promptfoo.dev/docs/red-team/owasp-agentic-ai/)
+- [AML.T0051 LLM Prompt Injection (MITRE ATLAS)](https://atlas.mitre.org/techniques/AML.T0051)
+- [Artificial Intelligence Risk Management Framework (AI RMF 1.0) (NIST)](https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-ai-rmf-10)
+- [NIST AI 600-1: Generative Artificial Intelligence Profile (DOI)](https://doi.org/10.6028/NIST.AI.600-1)
+- [Model Context Protocol Specification](https://modelcontextprotocol.io/specification/2025-06-18)
+- [CVE-2025-32711 (Microsoft Security Response Center)](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-32711)
+- [AgentDojo (ETH Zurich SPY Lab)](https://github.com/ethz-spylab/agentdojo)
+- [CWE-78: Improper Neutralization of Special Elements used in an OS Command](https://cwe.mitre.org/data/definitions/78.html)
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

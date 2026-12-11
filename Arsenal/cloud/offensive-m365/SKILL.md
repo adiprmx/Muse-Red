@@ -1019,6 +1019,86 @@ defences are credited as precisely as missing ones.
 - Scoping severity by the foothold mailbox alone when the enabling setting is tenant-wide, or by the tenant when the
   proof reached one test mailbox and no further.
 
+
+## Worked walkthrough
+
+End to end in a lab tenant you own: audit OAuth consent grants
+for high-risk delegated scopes, tie each grant to its
+application, owners, and consent event in the audit log, then
+remediate the one grant the lab planted. Read-only until the
+final, guarded removal step.
+
+1. Connect with the least scopes the audit needs. Delegated
+   sign-in to your own lab tenant; no application secret is
+   created for a read audit:
+
+```powershell
+Connect-MgGraph -Scopes @(
+    "Application.Read.All",
+    "Directory.Read.All",
+    "AuditLog.Read.All"
+)
+Get-MgContext | Select-Object Account, TenantId, Scopes
+```
+
+2. Inventory applications and grants. A grant is the object
+   that matters: principal, resource, consent type, and the
+   delegated scope string actually consented to:
+
+```powershell
+$apps = Get-MgApplication -All -Property Id, AppId, DisplayName, SignInAudience
+$grants = Get-MgOauth2PermissionGrant -All
+$risky = @("Mail.ReadWrite", "Mail.Send", "Files.ReadWrite.All",
+           "Directory.ReadWrite.All", "offline_access")
+$suspect = $grants | Where-Object {
+    $scopes = $_.Scope -split " "
+    ($scopes | Where-Object { $risky -contains $_ }).Count -ge 2
+}
+$suspect | Select-Object Id, PrincipalId, ResourceId, ConsentType, Scope |
+    Format-List
+```
+
+3. Attribute each suspect grant: who owns the application, and
+   when was consent given? The directory audit log's
+   *Consent to application* activity is the primary record:
+
+```powershell
+foreach ($grant in $suspect) {
+    $sp = Get-MgServicePrincipal -ServicePrincipalId $grant.ResourceId `
+        -Property Id, AppId, DisplayName
+    Write-Host "Grant $($grant.Id) -> $($sp.DisplayName) ($($sp.AppId))"
+    Get-MgServicePrincipalOwner -ServicePrincipalId $sp.Id -All |
+        Select-Object Id
+}
+Get-MgAuditLogDirectoryAudit `
+    -Filter "activityDisplayName eq 'Consent to application'" -Top 50 |
+    Select-Object ActivityDateTime, InitiatedBy, TargetResources |
+    Format-List
+```
+
+4. Record, then remediate in the lab only. Export the evidence
+   first; removal is rehearsed with `-WhatIf` and executed only
+   against the planted lab grant, by exact ID:
+
+```powershell
+$suspect | Export-Csv -NoTypeInformation -Path .\suspect-grants.csv
+# Rehearse, then remove the single planted lab grant:
+Remove-MgOauth2PermissionGrant -OAuth2PermissionGrantId $suspect[0].Id -WhatIf
+Remove-MgOauth2PermissionGrant -OAuth2PermissionGrantId $suspect[0].Id
+Get-MgOauth2PermissionGrant -All |
+    Where-Object Id -eq $suspect[0].Id   # expect: no output
+Disconnect-MgGraph
+```
+
+Reading the result: a finding needs all three legs — a grant
+whose scope string carries high-risk delegated permissions, an
+application whose owners and publisher do not explain it, and a
+consent event in the audit log. Password resets and MFA do not
+remediate a consent grant; removing the grant (and disabling
+the service principal where warranted) does. If the audit log
+shows no consent event inside its retention window, say so —
+absence inside retention is a limit, not proof of absence.
+
 ## Self-check
 
 Before closing the engagement, confirm each item:
@@ -1094,6 +1174,40 @@ Threat intelligence and technique framing:
   compromise tradecraft including malicious inbox rules and application grants surviving credential resets.
 - TokenTactics, GraphRunner, and AADInternals public project documentation, used as behaviour references for what each
   tool does; exact invocation follows the installed version's own documentation.
+
+### Verified primary links (additions)
+
+> [!TIP]
+> Microsoft Learn is the primary record for tenant behaviour; where
+> a tool's README and Learn disagree about a permission or an audit
+> activity, Learn governs and the tool is re-checked.
+
+- Microsoft Learn, *Detect and remediate illicit consent grants* —
+  why password resets and MFA do not remediate consent grants, and
+  the audit-log search for *Consent to application* activity.
+  https://learn.microsoft.com/en-us/defender-office-365/detect-and-remediate-illicit-consent-grants
+- Microsoft Learn, *Defending Against Illicit Consent Grants* —
+  the original Office 365 Security analysis of the attack shape.
+  https://learn.microsoft.com/en-us/archive/blogs/office365security/defending-against-illicit-consent-grants
+- Microsoft Graph permissions reference — delegated versus
+  application permissions behind every consent decision.
+  https://learn.microsoft.com/en-us/graph/permissions-reference
+- Microsoft Learn, Exchange mail flow rules — transport-rule
+  conditions, actions, and precedence.
+  https://learn.microsoft.com/en-us/exchange/security-and-compliance/mail-flow-rules/mail-flow-rules
+- Microsoft Learn, SharePoint external sharing overview — tenant
+  and site sharing settings that bound link abuse.
+  https://learn.microsoft.com/en-us/sharepoint/external-sharing-overview
+- Microsoft Learn, Teams external access — federation settings kept
+  distinct from guest access.
+  https://learn.microsoft.com/en-us/microsoftteams/communicate-with-users-from-other-organizations
+- Microsoft Learn, Purview audit log activities — the Unified Audit
+  Log activity catalogue behind the detection section.
+  https://learn.microsoft.com/en-us/purview/audit-log-activities
+- AADInternals documentation — behaviour reference for the tooling
+  named above. https://docs.aadinternals.com
+- MITRE ATT&CK — email collection, application access token, and
+  cloud storage technique framing. https://attack.mitre.org
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

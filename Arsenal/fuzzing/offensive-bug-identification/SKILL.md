@@ -1694,5 +1694,19 @@ Before submitting any identification work, confirm each line:
 - [ ] The working log would let another analyst repeat the review.
 - [ ] Unconfirmed candidates are labelled plausible, not reported as fact.
 
+## Sources & references
+
+- MITRE, CWE-787: Out-of-bounds Write — definition, consequences, and detection methods for the most common parser finding. https://cwe.mitre.org/data/definitions/787.html
+- MITRE, CWE-121: Stack-based Buffer Overflow — stack variant with its own detection and mitigation notes. https://cwe.mitre.org/data/definitions/121.html
+- MITRE, CWE-416: Use After Free — lifetime-error class that sanitizer reports name directly. https://cwe.mitre.org/data/definitions/416.html
+- MITRE, 2025 CWE Top 25 Most Dangerous Software Weaknesses: prevalence and severity context when arguing finding priority. https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html
+- LLVM Project, AddressSanitizer (Clang documentation): report formats, error classes, and build flags for reproducing memory findings. https://releases.llvm.org/22.1.0/tools/clang/docs/AddressSanitizer.html
+- LLVM Project, libFuzzer — a library for coverage-guided fuzz testing: crash artefact handling and regression-corpus practice. https://llvm.org/docs/LibFuzzer.html
+- OSS-Fuzz documentation: how production fuzzing infrastructure deduplicates, minimises, and tracks crash findings. https://google.github.io/oss-fuzz/
+- CISA, Known Exploited Vulnerabilities Catalog: known-exploited status used when arguing real-world severity of a bug class. https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+- FIRST, Exploit Prediction Scoring System (EPSS): exploitation-probability input for prioritising confirmed findings. https://www.first.org/epss/
+- OWASP, Web Security Testing Guide: authorised testing framing, finding classification, and reporting structure. https://owasp.org/www-project-web-security-testing-guide/
+
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

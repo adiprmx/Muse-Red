@@ -799,6 +799,156 @@ Detection-writing rules:
    from this table, or state plainly that the path is silent
    under default logging — that silence is itself a finding.
 
+## Worked walkthrough
+
+One complete assessment loop on an owned lab VM: plant a known
+misconfiguration as administrator, audit it as a standard user,
+prove the path with a harmless marker, fix it, and retest. The
+class is the unquoted service path; the discipline -- record the
+starting identity, inventory, check ACLs segment by segment, prove
+at marker depth, restore -- is the same for every class in this
+skill.
+
+> [!CAUTION]
+> Owned lab VM only, snapshot taken first. Setup steps run as
+> administrator to create the test condition; audit and proof run
+> as the standard lab user. Nothing here touches a production
+> host, a real service, or another user's data, and the cleanup
+> step is part of the walkthrough, not an afterthought.
+
+**Setup (administrator, lab VM).** Create the spaced directory, a
+placeholder binary, and a service whose image path is unquoted:
+
+```powershell
+New-Item -ItemType Directory -Path 'C:\Lab Test' -Force | Out-Null
+Copy-Item "$env:SystemRoot\System32\where.exe" 'C:\Lab Test\svc.exe'
+sc.exe create LabTestService binPath= 'C:\Lab Test\svc.exe' start= demand
+sc.exe qc LabTestService
+```
+
+`sc.exe qc` shows `BINARY_PATH_NAME : C:\Lab Test\svc.exe` -- no
+quotes. When the service control manager starts this service, it
+tries `C:\Lab.exe` first, then `C:\Lab Test\svc.exe`. Whoever can
+write `C:\Lab.exe` controls code the service runs as SYSTEM. That
+resolution order is the whole finding; the audit now has to find
+it without being told where it is.
+
+**Audit (standard lab user).** Record the starting identity, then
+inventory services and flag unquoted paths with spaces, checking
+who can write each candidate location:
+
+```powershell
+whoami; whoami /groups; whoami /priv
+Get-CimInstance Win32_Service |
+  Where-Object { $_.PathName -and $_.PathName -notmatch '^\s*"' -and
+                 $_.PathName -match '^[A-Za-z]:\\[^"]*\s[^"]*\.exe' } |
+  Select-Object Name, StartName, PathName |
+  Format-Table -AutoSize
+# Who can write the first candidate the SCM will try?
+(Get-Acl 'C:\').Access |
+  Where-Object { $_.AccessControlType -eq 'Allow' } |
+  Select-Object IdentityReference, FileSystemRights |
+  Format-Table -AutoSize
+```
+
+Expected audit output includes the planted row:
+
+```text
+Name           StartName   PathName
+----           ---------   --------
+LabTestService LocalSystem C:\Lab Test\svc.exe
+```
+
+**Proof at marker depth (standard lab user).** Do not plant an
+executable and do not start the service. Prove the writable
+candidate path with a harmless text marker, which establishes the
+same write primitive without executing anything as SYSTEM:
+
+```powershell
+'LAB-MARKER: standard user could write the SCM candidate path' |
+  Set-Content -Path 'C:\Lab.exe.txt'
+Get-Item 'C:\Lab.exe.txt' | Select-Object FullName, Length, LastWriteTime
+Remove-Item 'C:\Lab.exe.txt'
+```
+
+If the marker write succeeds, the path is proven: an unquoted
+SYSTEM service path whose first candidate location is writable by
+the standard user. If it fails with access denied, the
+misconfiguration is real but not exploitable by this account --
+report it as exactly that, because the distinction is the
+difference between a finding and a hardening note. Either way,
+record the ACL evidence beside the result.
+
+**Fix and retest (administrator, then standard user).** Quote the
+path, verify, re-run the audit, and remove the lab condition:
+
+```powershell
+sc.exe config LabTestService binPath= '"C:\Lab Test\svc.exe"'
+sc.exe qc LabTestService          # BINARY_PATH_NAME now quoted
+# re-run the audit query above as the standard user: no LabTestService row
+sc.exe delete LabTestService
+Remove-Item 'C:\Lab Test' -Recurse -Force
+```
+
+Evidence -> Finding -> Path for the report: Evidence -- `sc.exe qc`
+output before and after, the audit table, the ACL listing, and the
+marker file record. Finding -- unquoted service path for a
+LocalSystem service, first candidate writable by standard users.
+Path -- starting identity, service inventory, unquoted-path flag,
+segment ACL check, marker proof, quoted-path fix, clean retest,
+lab condition removed. Detection pairing from the per-class table:
+System 7045 on service install, Sysmon 11 on executable creation
+in path-root locations, Sysmon 1 with the service control manager
+as parent of an unexpected image.
+
+## Sources & references
+
+- Microsoft Learn, "Access Tokens" (Windows security): token
+  contents, integrity levels, and how the security reference
+  monitor uses them. The authority for the token deep dive.
+  https://learn.microsoft.com/en-us/windows/win32/secauthz/access-tokens
+- Microsoft Learn, "Privileges" and privilege constants
+  (SeImpersonatePrivilege, SeDebugPrivilege, and peers): what
+  each privilege permits and which accounts hold it by default.
+  https://learn.microsoft.com/en-us/windows/win32/secauthz/privileges
+- Microsoft Learn, "How User Account Control works": split
+  tokens, consent and credential prompts, auto-elevation, and
+  the explicit statement that UAC is not a security boundary
+  against a same-account administrator.
+  https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/how-it-works
+- Microsoft Learn, "Dynamic-Link Library Search Order": the
+  documented search sequence behind the DLL hijacking classes,
+  including safe search mode and known-DLLs behaviour.
+  https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order
+- Microsoft Learn, service security and access rights
+  (SERVICE_CHANGE_CONFIG and peers), and `sc.exe` reference:
+  the DACL masks and configuration commands used in the service
+  deep dive and walkthrough.
+  https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights
+- Microsoft Learn, Windows Security auditing event reference:
+  4624/4672 logons, 4673/4674 privilege use, 4697 service
+  install, 4698 task creation, 1102 log cleared.
+  https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/basic-security-audit-events
+- Microsoft Sysmon (Sysinternals) documentation: Event IDs 1,
+  7, 10, 11, 12-14 used in the per-class detection table.
+  https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon
+- MITRE ATT&CK, Privilege Escalation tactic and techniques
+  T1548.002 (Bypass User Account Control), T1574.001/.002 (DLL
+  search order hijacking / sideloading), T1543.003 (Windows
+  Service), T1053.005 (Scheduled Task), T1003.001 (LSASS
+  Memory): shared vocabulary for findings.
+  https://attack.mitre.org/tactics/TA0004/
+- MITRE CWE-428, Unquoted Search Path or Element: the weakness
+  definition the walkthrough's finding maps to.
+  https://cwe.mitre.org/data/definitions/428.html
+- Microsoft Learn, "Credential Guard" and LSASS protection
+  documentation: credential isolation states referenced in the
+  credential-store deep dive.
+  https://learn.microsoft.com/en-us/windows/security/identity-protection/credential-guard/credential-guard
+- Microsoft Learn, DPAPI (Data Protection API) documentation:
+  user- versus machine-scope protection behind the DPAPI notes.
+  https://learn.microsoft.com/en-us/windows/win32/seccrypto/data-protection
+
 ## Self-check
 Confirm every item before closing the assessment. If any item
 fails, the work is not finished.

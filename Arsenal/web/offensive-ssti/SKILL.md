@@ -1068,5 +1068,20 @@ Detection engineering notes (for the blue-team half of the report):
 - Vendor documentation — Akamai Edge Side Includes (full tag and variable support); Varnish ESI documentation (`beresp.do_esi`, supported tag subset, no variable substitution in Varnish Cache); Fastly ESI documentation (supported subset, `Surrogate-Control` opt-in).
 - CWE-97 (Improper Neutralization of Server-Side Includes (SSI) Within a Web Page); CWE-918 (Server-Side Request Forgery) for the surrogate-fetch shape in ESI exploitation.
 
+- Verified entry points: OWASP Server Side Template Injection Prevention Cheat Sheet
+  https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Template_Injection_Prevention_Cheat_Sheet.html
+  · PortSwigger Research, Server-Side Template Injection
+  https://portswigger.net/research/server-side-template-injection · PortSwigger Web Security
+  Academy, Server-side template injection
+  https://portswigger.net/web-security/server-side-template-injection · CWE-1336: Improper
+  Neutralization of Special Elements Used in a Template Engine
+  https://cwe.mitre.org/data/definitions/1336.html · CWE-917: Improper Neutralization of Special
+  Elements Used in an Expression Language Statement https://cwe.mitre.org/data/definitions/917.html
+  · CWE-94: Improper Control of Generation of Code https://cwe.mitre.org/data/definitions/94.html ·
+  Jinja, Sandbox https://jinja.palletsprojects.com/en/stable/sandbox/ · Twig Documentation
+  https://twig.symfony.com/doc/3.x/ · Apache FreeMarker Manual https://freemarker.apache.org/docs/ ·
+  Apache HTTP Server, mod_include https://httpd.apache.org/docs/current/mod/mod_include.html ·
+  nginx, ngx_http_ssi_module https://nginx.org/en/docs/http/ngx_http_ssi_module.html
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

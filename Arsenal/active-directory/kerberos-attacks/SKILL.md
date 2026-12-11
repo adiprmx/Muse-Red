@@ -576,6 +576,112 @@ Grounding rules for the tester:
 | msDS-AllowedToAct entries present | RBCD already configured | Whether the listed accounts are legitimate services |
 | Very long ticket lifetimes in policy | Forgery and reuse windows are long | Domain Kerberos policy values |
 
+### Family R - Delegated managed service accounts (dMSA) and BadSuccessor
+
+Windows Server 2025 added delegated managed service accounts (dMSAs) so a
+legacy service account can be migrated to a managed account while services
+keep working during the transition. The security-relevant design point is
+succession: a dMSA can name a predecessor account, and during migration the
+KDC treats the dMSA as standing in that predecessor's place for Kerberos
+purposes. That makes the write permissions around dMSA creation a Kerberos
+question, not merely a directory-hygiene question, because whoever controls
+the succession link may inherit what the predecessor could authenticate as.
+
+The public research anchor is BadSuccessor (Akamai, Yuval Gordon, May 2025),
+patched by Microsoft as CVE-2025-53779 in August 2025. In the pre-patch
+behaviour, an attacker who could create a dMSA object (for example through
+CreateChild permission on an organizational unit) and set its migration
+attributes could name an arbitrary account as predecessor and obtain Kerberos
+material that impersonated that account, including its key material in the
+returned ticket data. Two conclusions follow for testers, and they must not
+be merged:
+
+| Estate state | Correct conclusion | What still must be tested |
+|---|---|---|
+| Windows Server 2025 DCs without the CVE-2025-53779 fix | The pre-patch succession abuse is in scope as a privilege-escalation proof with test accounts | Whether any non-administrative principal can create dMSA objects or write the migration attributes |
+| Patched DCs (fix applied on every DC that can issue tickets) | The original impersonation path is closed; do not report BadSuccessor as exploitable from version alone | Whether dMSA creation and modification rights remain broad enough to support persistence or lateral movement using legitimately migrated accounts, which practitioner reporting still flags after the patch |
+| No Server 2025 DCs, or dMSA not in use | Family not applicable | Record the DC versions checked; a single upgraded DC in a mixed estate re-opens the question |
+
+Attributes and objects to collect before any proof:
+
+| Item | Why it decides the family |
+|---|---|
+| Object class `msDS-DelegatedManagedServiceAccount` population | Whether dMSAs exist at all, and which services they replaced |
+| `msDS-ManagedAccountPrecededByLink` | The predecessor the dMSA succeeds; a link to a privileged account is the finding's centre |
+| `msDS-DelegatedMSAState` | Migration state; a dMSA stuck mid-migration keeps predecessor linkage alive longer than intended |
+| `msDS-GroupMSAMembership` | Which principals may retrieve the dMSA's managed password, as with gMSA |
+| CreateChild rights on OUs for the dMSA class, and write rights on the attributes above | The precondition an attacker needs; enumerate effective rights, not group names |
+| DC build levels across every ticket-issuing DC | Patch state is per-DC; the least-patched KDC decides exposure |
+
+Proof discipline: use a test predecessor account and a test dMSA in a lab or
+agreed OU. Never name a real privileged account as predecessor to "see if it
+works" — on an unpatched estate that request is itself the impersonation.
+Evidence is the attribute set before and after, the DC build, the ticket
+inspection showing which identity and keys the KDC returned, and the cleanup
+record showing the test dMSA deleted. Detection: directory-change events
+(5136 class) on dMSA creation and on writes to the predecessor-link and state
+attributes, plus 4768 records for dMSA principals whose predecessor linkage
+changed shortly before first use. A dMSA appearing outside a change window is
+a hunt lead even on a patched estate.
+
+### Family S - Read-only domain controllers (RODCs) and branch KDCs
+
+An RODC holds a filtered, read-only replica for physically exposed sites.
+Two Kerberos mechanisms make it a distinct family rather than a smaller DC.
+First, each RODC has its own krbtgt account (`krbtgt_xxxxx`, linked from the
+RODC computer object) instead of the domain krbtgt key, so tickets it issues
+are cryptographically separated from writable-DC tickets. Second, the
+Password Replication Policy (PRP) decides whose secrets may be cached on it:
+by default the allowed group is empty and the denied group contains the
+privileged groups and the domain krbtgt, so an RODC should hold almost no
+usable credential material beyond its own accounts.
+
+| Surface | Condition that creates risk | Tester check | Edge case |
+|---|---|---|---|
+| PRP allowed list | Privileged or service accounts allowed to cache on an exposed RODC | Read `msDS-RevealOnDemandGroup` and the denied list on the RODC object; deny wins over allow | Group nesting hides effective membership; expand groups before concluding |
+| Revealed secrets | Accounts whose secrets are actually cached (`msDS-RevealedList`) | Compare revealed set against the intended branch population | Removing an account from the allowed list does not purge an already-revealed secret; password rotation is the purge |
+| RODC krbtgt key | Key material extracted from a compromised RODC | Establish which principals a forged RODC TGT could name: writable DCs restrict RODC-issued ticket use to principals the PRP permits, which is why PRP breadth decides forgery value | A narrow PRP makes the RODC golden-ticket class a branch-scoped issue; a broad PRP promotes it toward domain scope |
+| Write access to the RODC computer object | GenericWrite / WriteDacl-class rights held by non-admins | Check who can modify the PRP attributes on the RODC object | This is an ACL finding that converts directly into credential caching of chosen accounts |
+| Forwarding behaviour | Authentication for uncached accounts is forwarded to a writable DC | Confirm branch clients fall back correctly and that forwarding does not silently widen caching | Availability pressure is how PRP lists grow; record the business reason for each allowed account |
+| Delegated RODC administration | `managedBy` or local admin delegation on the RODC | Confirm the delegate is branch-appropriate and cannot reach writable-DC material | Local admin of an RODC is not domain admin, but combined with a broad PRP it approaches it |
+
+Grading rule: an RODC finding is graded by its revealed set and PRP breadth,
+not by the word "domain controller" in its name. Evidence must name the RODC,
+its krbtgt account, the allowed and denied lists as expanded, the revealed
+accounts at test time, and who can write those attributes. Retest after
+remediation requires both the attribute change and rotation of any secret
+that was revealed under the old policy; an attribute screenshot alone does
+not prove the cached material is gone.
+
+### Family T - Negotiation, naming, and application-layer binding
+
+Kerberos rarely reaches an application raw. SPNEGO negotiates the mechanism
+(Kerberos preferred, NTLM as fallback in many Windows paths), GSSAPI carries
+the tokens, DNS naming decides which SPN the client asks for, and the
+application may or may not bind the resulting authentication to its TLS
+channel (Extended Protection for Authentication) or require signing on the
+session. Each seam can quietly change which protocol, which service identity,
+or which channel the proof actually exercised.
+
+| Seam | Abuse or failure shape | Evidence that settles it |
+|---|---|---|
+| SPNEGO downgrade to NTLM | Kerberos fails (missing SPN, name mismatch, unreachable KDC) and the application silently falls back to NTLM, re-opening relay and pass-the-hash surfaces the Kerberos design had closed | Event 4624 authentication package field and 4776 records showing NTLM where Kerberos was expected; a Kerberos finding must not be claimed from an NTLM logon |
+| CNAME / alias canonicalization | The client builds the SPN from the canonical name behind an alias, so the ticket names a different host or account than the user-visible name suggests; steering name resolution steers ticket requests | The exact SPN in the 4769 record versus the name the application was reached by; duplicate or misplaced SPNs recorded as their own finding |
+| Duplicate SPNs | The same SPN registered on two accounts makes KDC behaviour ambiguous and breaks or misdirects service authentication | Directory search for the SPN across all objects; never fix by adding another alias during a test |
+| Channel binding (EPA) absent | A Kerberos AP-REQ or NTLM authentication relayed into a TLS service is accepted because the authentication is not bound to the TLS channel | Service EPA setting as configured, plus the relay proof result from Family K; EPA state is part of every relay finding |
+| LDAP signing not required | SASL binds without integrity protection can be relayed or tampered with on port 389; LDAPS without channel binding has the parallel problem | DC LDAP signing and channel-binding policy values, and the audit events for unsigned binds before enforcement is claimed |
+| Service class confusion | A ticket for one service class is accepted by another service running under the same account because the receiving service does not strictly verify the class | The SPN class in the ticket versus the service that accepted it; same-account service sprawl listed in evidence |
+
+Rules for this family: name the mechanism that actually authenticated in
+every proof (Kerberos, NTLM, or certificate), name the SPN exactly as
+requested, and treat a fallback as a finding about the application
+configuration rather than as a Kerberos failure. Hardening verification is
+the negative space: Kerberos succeeds for the correct SPN, NTLM fallback is
+refused or alerted where policy requires Kerberos, EPA and signing settings
+are enforced rather than audited, and aliases resolve to SPNs owned by the
+account that actually runs the service.
+
+
 ## Tooling
 
 > [!TIP]
@@ -808,6 +914,19 @@ Practitioner and tooling behaviour references (learning indexes only; no text co
 
 Contradictions resolved in this file: published RC4-to-AES cracking ratios conflict across sources because of differing hardware and modes, so only the mechanism and direction are asserted; diamond and sapphire ticket descriptions conflict in secondary summaries, so the Unit 42 primary analysis governs (diamond edits a genuine ticket's PAC, sapphire transplants a genuine PAC obtained through S4U2Self with user-to-user authentication).
 
+
+Verified entry points:
+
+- [RFC 4120: The Kerberos Network Authentication Service (V5)](https://datatracker.ietf.org/doc/html/rfc4120)
+- [RFC 3962: Advanced Encryption Standard (AES) Encryption for Kerberos 5](https://datatracker.ietf.org/doc/html/rfc3962)
+- [RFC 6113: A Generalized Framework for Kerberos Pre-Authentication (FAST)](https://datatracker.ietf.org/doc/html/rfc6113)
+- [Kerberos authentication overview in Windows Server (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview)
+- [T1558 Steal or Forge Kerberos Tickets (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1558/)
+- [T1558.003 Kerberoasting (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1558/003/)
+- [T1550.003 Pass the Ticket (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1550/003/)
+- [Protected Users Security Group (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/protected-users-security-group)
+- [Rubeus (GhostPack)](https://github.com/GhostPack/Rubeus)
+- [CVE-2020-17049 (Microsoft Security Response Center)](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2020-17049)
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

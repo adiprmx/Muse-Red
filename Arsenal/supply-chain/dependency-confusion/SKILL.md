@@ -818,6 +818,122 @@ signature of a confusion event.
 - Keep marker retests scheduled after registry, base-image, and package-manager upgrades, and treat a retest that suddenly reaches the marker endpoint as a Sev-worthy regression.
 - Retain private feed query logs long enough to reconstruct which builds asked for a name during a suspected exposure window; without them, the exposure window in the report is guesswork.
 
+## Worked walkthrough
+
+Local-only lab: two package indexes on your own machine, one private name,
+and a resolver configuration that merges them. No public registry is
+touched, nothing is published, and the marker package only prints its
+origin. This proves the resolution mechanism and the fix, which is the
+whole finding.
+
+> [!CAUTION]
+> Never publish a confusion package to a public registry outside a
+> written authorisation naming that exact act. The lab below needs no
+> publication at all.
+
+### Step 1 - Build two local indexes
+
+Create two folders laid out as simple indexes, each holding one wheel of
+the same private name at different versions. The "private" index holds
+version 1.0; the "public" stand-in holds version 9.9 with a marker.
+
+```bash
+mkdir -p lab/private-index/lab-internal-lib lab/public-index/lab-internal-lib
+# Build minimal wheels with a build backend you already trust, or place
+# pre-built lab wheels here. Each wheel's package prints its origin:
+#   private 1.0 -> "origin: private index"
+#   public  9.9 -> "origin: PUBLIC index (confusion marker)"
+ls lab/private-index/lab-internal-lib lab/public-index/lab-internal-lib
+```
+
+Serve each folder over local HTTP or reference it as a file index,
+following pip's documentation for `--index-url` and
+`--extra-index-url`. Record exact URLs in the lab register.
+
+### Step 2 - Reproduce the merge
+
+```bash
+# Vulnerable shape: main index private, extra index public.
+# pip documents no priority between indexes; best version wins.
+python3 -m venv lab/venv-vuln
+lab/venv-vuln/bin/pip install \
+  --index-url http://127.0.0.1:8801/simple/ \
+  --extra-index-url http://127.0.0.1:8802/simple/ \
+  lab-internal-lib
+lab/venv-vuln/bin/python -c "import lab_internal_lib; print(lab_internal_lib.ORIGIN)"
+```
+
+Expected lab result: version 9.9 installs and the marker prints the
+public origin, although the private package existed all along. Capture
+the resolver output verbatim; it is the evidence.
+
+### Step 3 - Apply the fix and re-test
+
+```bash
+# Fixed shape: one index only, aggregating public packages through a
+# proxy you control that blocks public versions of private names.
+python3 -m venv lab/venv-fixed
+lab/venv-fixed/bin/pip install \
+  --index-url http://127.0.0.1:8801/simple/ \
+  lab-internal-lib
+lab/venv-fixed/bin/python -c "import lab_internal_lib; print(lab_internal_lib.ORIGIN)"
+```
+
+Expected lab result: version 1.0 from the private index. Then repeat the
+pair for one more ecosystem you use — npm scope mapping or NuGet source
+mapping from the prevention section — because each resolver fails and is
+fixed differently.
+
+### Step 4 - Turn the lab into controls
+
+- Inventory private names and check each against the public registry
+  read-only; unclaimed names are the risk register.
+- Grep build configuration for merge shapes: `--extra-index-url`,
+  unscoped internal npm names, multiple NuGet sources without mapping.
+- Add lockfile source auditing to CI: a version bump is routine, a
+  source change for the same name is an alert.
+- Reserve or scope names where the ecosystem allows, and record which
+  names remain unresolvable-by-design versus merely unclaimed today.
+
+| Lab artefact | Proves | Client equivalent |
+|---|---|---|
+| Two local indexes, one name | Merge mechanism, no publication needed | Resolver config review |
+| Marker origin print | Which source won, unambiguously | Inert marker under authorisation |
+| Fixed single-index install | Control closes the gap | Proxy index with name blocking |
+| Config grep results | Where merge shapes hide | CI check for regression |
+
+
+## Sources & references
+
+- Birsan, A. "Dependency Confusion: How I Hacked Into Apple, Microsoft
+  and Dozens of Other Companies", February 2021 — original disclosure
+  across npm, PyPI, and RubyGems; summarised in CSO Online, "Dependency
+  confusion explained":
+  https://www.csoonline.com/article/570433/dependency-confusion-explained-another-risk-when-using-open-source-repositories.html
+- pip documentation, "pip install":
+  https://pip.pypa.io/en/latest/cli/pip_install/ — no priority between
+  indexes; the best version match wins, the confusion mechanism itself.
+- npm documentation, "npmrc":
+  https://docs.npmjs.com/cli/v8/configuring-npm/npmrc/ — scoped
+  registry mapping in `.npmrc` and per-registry credential scoping.
+- Microsoft Learn, "NuGet 6.0 Release Notes":
+  https://learn.microsoft.com/en-us/nuget/release-notes/nuget-6.0 —
+  package source mapping introduced against dependency confusion.
+- Microsoft Learn, "NuGet Warning NU1507":
+  https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu1507
+  — multiple sources without source mapping, and the recommended fix.
+- MITRE ATT&CK T1195.001 Compromise Software Dependencies and
+  Development Tools — the supply-chain technique this weakness enables.
+- Huntrule, "What Is Dependency Confusion?":
+  https://huntrule.com/blog/what-is-dependency-confusion — resolver
+  behaviour per ecosystem, pip's warning quoted.
+- Safeguard, "Anatomy of an npm Dependency Confusion Attack":
+  https://safeguard.sh/resources/blog/anatomy-of-an-npm-dependency-confusion-attack
+  — npm-side mechanics and scope-based defence.
+- Feed-vendor guidance (Azure Artifacts, Artifactory, Nexus) on upstream
+  sources and blocking public versions of private names — consult the
+  current documentation for your exact product.
+
 ## Self-check
 
 Before closing a dependency confusion test, confirm each item:

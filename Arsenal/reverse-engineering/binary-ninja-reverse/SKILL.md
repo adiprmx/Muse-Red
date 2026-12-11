@@ -770,6 +770,139 @@ Defensive takeaways for builders:
 | Bulk-applying a plugin's output | Unreviewed labels become false facts | Sample-check plugin results before trusting |
 | Saving over the only database | Prior annotation state is lost | Keep versioned saves at phase boundaries |
 
+## Worked walkthrough
+
+Authorized lab only: a tester-compiled binary with known
+behaviour, analysed headlessly. The goal is one complete pass —
+load, wait for analysis, find the interesting function from
+strings and cross-references, read it at two IL layers, and
+record a verdict that a second analyst can reproduce.
+
+> [!NOTE]
+> The sample is built by the tester and does nothing but compare
+> a marker string. No third-party or production binary is used,
+> and the script only reads the file it is given.
+
+### Step 1 — Build the lab sample
+
+Save as `lab_sample.c`. The check function is deliberately
+recognisable: a magic string, a length test, and a branch.
+
+```c
+#include <stdio.h>
+#include <string.h>
+
+static int check_marker(const char *input) {
+    const char *magic = "LAB-MARKER-001";
+    if (strlen(input) != strlen(magic)) {
+        return 0;
+    }
+    return strcmp(input, magic) == 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) {
+        puts("usage: lab_sample <marker>");
+        return 2;
+    }
+    puts(check_marker(argv[1]) ? "accepted" : "rejected");
+    return 0;
+}
+```
+
+```bash
+cc -O1 -o lab_sample lab_sample.c
+./lab_sample LAB-MARKER-001   # expect: accepted
+./lab_sample wrong            # expect: rejected
+sha256sum lab_sample          # record with the analysis notes
+```
+
+### Step 2 — Headless triage script
+
+Save as `bn_triage.py`. It uses the documented Python API:
+`load()` opens a `BinaryView`, analysis is awaited explicitly,
+and strings plus data cross-references locate the check
+function without guessing addresses.
+
+```python
+#!/usr/bin/env python3
+"""Headless Binary Ninja triage for the lab sample."""
+import sys
+
+from binaryninja import load
+
+def main(path: str) -> int:
+    with load(path) as bv:
+        bv.update_analysis_and_wait()
+        print(f"arch={bv.arch} platform={bv.platform} "
+              f"functions={len(bv.functions)}")
+        for string in bv.get_strings():
+            text = str(string.value)
+            if "LAB-MARKER" not in text and "accepted" not in text:
+                continue
+            print(f"string {text!r} at {string.start:#x}")
+            for ref in bv.get_data_refs(string.start):
+                for func in bv.get_functions_containing(ref):
+                    print(f"  referenced from {func.name} "
+                          f"at {func.start:#x} (xref {ref:#x})")
+        return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "lab_sample"))
+```
+
+```bash
+python3 bn_triage.py ./lab_sample
+```
+
+Headless use requires an edition and licence that permit it;
+if `load()` refuses, record that as an environment fact and run
+the same steps in the GUI Python console instead of working
+around the licence.
+
+### Step 3 — Read the function at two IL layers
+
+In the GUI (or by extending the script), open the function the
+cross-reference named and read it twice:
+
+| Layer | What to confirm in this sample |
+|---|---|
+| HLIL | The length comparison, the `strcmp` call, and which branch leads to `accepted` — the logic verdict |
+| MLIL SSA | Where the magic string pointer and the input pointer flow into the comparison; no hidden transformation of either |
+| LLIL / disassembly | Only if HLIL and MLIL disagree: the actual conditional jump and call targets |
+
+Record the function name or address, the IL layer each claim
+came from, and the exact comparison observed. Rename the
+function and annotate the magic string in the database so the
+next analyst starts from the verdict, not from zero.
+
+### Step 4 — Variant check across a rebuild
+
+Rebuild with a different marker and optimisation level, then
+re-run the triage script against both binaries:
+
+```bash
+sed 's/LAB-MARKER-001/LAB-MARKER-002/' lab_sample.c > lab_sample2.c
+cc -O2 -o lab_sample2 lab_sample2.c
+python3 bn_triage.py ./lab_sample2
+```
+
+The string, its cross-reference, and the check function's shape
+should survive the rebuild even if addresses and inlining
+change. If the function disappears at `-O2` (inlined into
+`main`), that is the honest result: record that the boundary
+moved, and read the logic in the containing function instead.
+
+### Step 5 — Verdict and cleanup
+
+Write the result as Evidence -> Finding -> Path: binary hash,
+string and cross-reference locations, IL excerpts at the layers
+read, and the verdict (here: a plain string comparison against
+an embedded marker, recoverable by any reader of the binary —
+by design in the lab, a hardcoded-secret finding in a product).
+Save the analysis database beside the notes, and delete the lab
+binaries when the exercise ends.
+
 ## Self-check
 Before reporting any Binary Ninja analysis as complete, confirm:
 
@@ -824,6 +957,33 @@ official documentation and vendor comparison decided, and the
 disagreement is recorded in the relevant section above. Edition and
 pricing details are version-dependent and were deliberately scoped
 structurally rather than quoted as figures.
+
+- Vector 35, *Binary Ninja Intermediate Language: Overview* —
+  the BNIL family (Lifted IL, LLIL, MLIL, HLIL, SSA forms),
+  notation, size specifiers, and when each layer is the right
+  reading surface.
+  https://docs.binary.ninja/dev/bnil-overview.html
+- Vector 35, *Binary Ninja User Documentation* — workflows,
+  annotations, type libraries, analysis limits, and plugin
+  authoring guidance cited throughout this skill.
+  https://docs.binary.ninja/
+- Vector 35, *Binary Ninja Python API Reference* — `load()`,
+  `BinaryView`, function and IL accessors used in automation
+  examples; check the version banner against the installed build.
+  https://api.binary.ninja/binaryninja.binaryview-module.html
+- Vector 35, *binaryninja-api* repository — open-source API,
+  shipped architecture implementations, and plugin examples;
+  the learning index for custom architectures and lifters.
+  https://github.com/Vector35/binaryninja-api
+- Vector 35, *Binary Ninja* product and release material —
+  edition scoping (headless, plugins) and release notes; edition
+  details are version-dependent and must be re-checked per build.
+  https://binary.ninja/
+- MITRE ATT&CK, *Obfuscated Files or Information* (T1027) and
+  *Deobfuscate/Decode Files or Information* (T1140) — adversary
+  grounding vocabulary for packed or encoded samples analysed
+  with the IL workflow.
+  https://attack.mitre.org/techniques/T1027/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

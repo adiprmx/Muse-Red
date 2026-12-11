@@ -1700,6 +1700,56 @@ defeats, and credit the other where it holds.
 - Asserting a cryptographic weakness from algorithm names alone
   without the mode, key origin, and usage the hooks actually showed.
 
+## Worked walkthrough
+
+Authorized lab example: a tester-owned Android device/emulator and a
+lab app build you control. The walkthrough proves one runtime
+control (a pinning check) is observable and bypassable in the lab,
+then states what that does and does not prove about production.
+
+1. **Baseline.** Install the lab build, point the device at the
+   tester proxy, and confirm the pinned endpoint rejects the proxy
+   CA while an unpinned endpoint succeeds. Record both: the
+   differential is the control existing at all.
+2. **Attach.** With frida-server running on the lab device:
+
+```bash
+frida-ps -U | grep -i labapp
+frida -U -f com.lab.example -l observe.js
+```
+
+```javascript
+// observe.js -- observation first: log the check, change nothing.
+// Frida 17+: bridges are imported, not bundled (see Sources).
+import Java from "frida-java-bridge";
+
+Java.perform(() => {
+  const Pin = Java.use("com.lab.example.PinningCheck");
+  Pin.verify.implementation = function (host) {
+    const result = this.verify(host);
+    console.log("[pin] host=" + host + " result=" + result);
+    return result;               // observe-only: original verdict
+  };
+});
+```
+
+3. **Prove control location.** Trigger the pinned request; the log
+   line names the host and verdict. If no log appears, the check
+   lives elsewhere (native library, different class) — that negative
+   result is recorded, not forced.
+4. **Bypass in the lab only.** Flip the return value in a second
+   script version, re-run, and confirm the proxy now sees the lab
+   endpoint's traffic. This proves the check is client-side and
+   single-point in this build.
+5. **State the limit.** A lab bypass proves the control's location
+   and nature; production impact depends on server-side attestation
+   (Play Integrity / App Attest), pin rotation, and whether the API
+   trusts the client beyond transport. Report those as separate
+   checks, not as assumptions.
+6. **Cleanup.** Remove frida-server, proxy CA, and lab build from
+   the device; note versions (Frida, app build, Android) in evidence
+   so the result is reproducible.
+
 ## Self-check
 
 Before closing an engagement using this skill, confirm every item:
@@ -1761,6 +1811,26 @@ hand; APIs cited here are the documented ones at time of writing.
 - Magisk project documentation — https://topjohnwu.github.io/Magisk/ —
   Zygisk and denylist behaviour referenced in the root-detection
   assessment notes.
+
+Additional verified references:
+
+- Frida, *JavaScript API* documentation —
+  https://frida.re/docs/javascript-api/ — Interceptor, Stalker,
+  Module/Memory APIs and the Java/Objective-C bridge surface this
+  skill hooks through.
+- Frida, *Bridges* documentation — https://frida.re/docs/bridges/ —
+  from Frida 17.0.0 the Java/ObjC/Swift bridges are no longer bundled
+  with the GumJS runtime and must be imported and compiled
+  (frida-compile); the REPL and frida-trace still bundle them.
+- Frida, *Android* examples — https://frida.re/docs/examples/android/
+  — canonical Java-bridge hooking patterns (`Java.perform`,
+  `Java.use`, overload selection).
+- OWASP MASTG, *MASTG-TECH-0012: Bypassing Certificate Pinning* —
+  https://mas.owasp.org/MASTG-TECH-0012/ — Frida/Objection unpinning
+  routes and static pin replacement, with per-framework limits.
+- Apple Developer, *App Transport Security* —
+  https://developer.apple.com/documentation/security/preventing-insecure-network-connections
+  — ATS defaults and exception keys behind iOS interception setup.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

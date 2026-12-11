@@ -587,6 +587,99 @@ Grade negatives with the same care as positives:
 
 Two habits protect negative reporting. First, positive controls: where a check matters and a safe known-positive exists (a test bucket with a deliberately public test object in a sandbox account, a lab host with signing disabled), run the check against it once so a negative on production means the condition is absent, not that the check is broken. Second, tense discipline: negatives are stated in the past tense about the window ("was not observed during testing on 14 May"), because configurations drift and a present-tense claim ("the estate does not expose…") promises more than any test can know.
 
+## Deep dive: SaaS and identity-tenant quick wins
+
+The cloud checklist covers infrastructure tenants; the productivity and SaaS layer above it is where a short window often finds the widest doors, because these tenants accumulate administrators, integrations, and sharing defaults for years without an owner. All checks are read-only queries against the tenant the client provides access to, or questions answered from the admin console with the client watching — triage does not need to modify a single setting to score this surface.
+
+| Check | Fast method | Why it scores |
+|---|---|---|
+| Dormant and orphaned administrators | List tenant admins; flag accounts with no sign-in in an agreed window (90 days is a useful default) and accounts belonging to leavers or vendors | A dormant admin is a standing invitation that no monitoring watches, because nothing about it ever changes |
+| MFA coverage by privilege, not by population | Report MFA enrolment for admins and for remote-access users separately from the all-staff percentage | "97% MFA" that excludes the three global admins is a different estate from the headline number |
+| Legacy authentication still enabled | Check whether basic/legacy protocols (IMAP, POP, SMTP AUTH, older Office clients) bypass MFA policy | Legacy paths are the standard bypass around an otherwise sound MFA rollout |
+| OAuth consent grants | List third-party apps users have consented to, with scopes; flag mail/file read scopes granted to unverified publishers | A consented app survives password resets and keeps reading mail until someone revokes the grant |
+| External sharing defaults | Read the tenant sharing policy: anonymous links, anyone-with-link editing, guest invitation rights | One default decides whether every document is one misclick from public |
+| Auto-forwarding and inbox rules | Query for mailbox rules forwarding externally, tenant-wide where the tooling allows | Standing forwarding is silent, continuous exfiltration that needs no further attacker action |
+| Guest and external accounts | Count guests, their age, and their privilege; flag guests with administrative roles | Guests are the accounts nobody's joiner/mover/leaver process owns |
+| Service principals and API keys | List app registrations with powerful permissions and secrets near or past expiry, owners included | Ownerless powerful service principals are persistence that survives every human password change |
+
+Evidence is the console export or query output with counts and the named exceptions, redacted to account names the client already knows. Severity follows privilege and reach: a dormant global admin or an unverified app holding mail-read over the whole tenant is a report-now item in most windows, while a sharing default that requires a user error to exploit is scored as the systemic condition it is, with the one-click path described. Park the deep work — full consent-grant review, per-mailbox rule audit — as leads with the counts that justify them.
+
+## Deep dive: chaining findings and blast-radius scoring
+
+Triage scores findings one at a time, but attackers spend them in combination. A window that reports six Mediums and misses that three of them compose into domain compromise has mispriced the estate. Reserve a bounded slice near the end of the depth phase for an explicit chaining pass over the confirmed log.
+
+Method:
+1. **List preconditions and yields.** For each confirmed finding, write what an attacker needs to use it (network position, a standard account, physical proximity) and what it yields (credentials, a session, code execution, data access, a new network position).
+2. **Draw the joins.** A finding whose yield satisfies another's precondition is an edge. The classic triage chains are short: an exposed service yields a credential, the credential yields internal access, internal access yields the signing or delegation weakness that yields privilege.
+3. **Score the chain, keep the parts.** The chain gets its own severity based on end-state impact and total effort, reported alongside — never instead of — the component findings, because remediation may break the chain at its cheapest link and the client deserves to know which link that is.
+4. **Name the cheapest break.** For each chain, identify the single fix that collapses it and whether that fix is already in the report for other reasons. This is often the highest-value sentence in the whole triage report.
+5. **Do not chain speculation.** Every edge must rest on a confirmed or strong finding. A chain containing an indicated-but-unverified link is a parked lead describing the hypothesis and the test that would settle it, labelled as such.
+
+Blast radius is the companion question for single findings: if this one condition is exercised, how much falls? Score it from evidence gathered in the window — the account's actual group memberships, the bucket's actual contents class, the segment's actual neighbours — not from the finding's category. A default credential on an isolated lab printer and the same credential on a domain-joined management server are one checklist line and two different findings. Where blast radius could not be determined inside the window, say which query would determine it and park that query as a lead rather than guessing a radius.
+
+Worked shape (illustrative): LLMNR answering on the workstation segment (Medium alone), a captured hash for a service account whose password is also the local admin password pattern (Medium), and SMB signing not required on file servers (Medium) compose into relay-to-admin on the file estate. Reported separately, each waits in a queue; reported as a chain with "disable LLMNR" named as the cheapest break, it becomes this week's fix. That repricing is the entire purpose of the pass.
+
+## Deep dive: detection and response readiness quick checks
+
+A triage window usually prices prevention. Thirty bounded minutes can also price detection — whether the organisation would notice the findings being exercised — which changes the severity conversation for everything else in the report. These checks are cooperative: they need a named defender contact and, for anything that generates events, advance agreement so the exercise is not mistaken for an incident.
+
+| Check | Fast method | Signal |
+|---|---|---|
+| Endpoint agent coverage | Compare the EDR/console asset list against the reconciled inventory from Phase 1; sample-check a few hosts for agent health and last-seen time | Coverage gaps concentrate exactly where triage found exposure: servers, legacy systems, and the segment nobody owns |
+| Log retention, verified not configured | Ask the defender to query the oldest event actually retrievable for authentication and for endpoint telemetry | Retention as configured and retention as retrievable differ often enough that only the query counts as evidence |
+| One benign canary event | With agreement, perform one harmless, distinctive action (a logon with a named test account from an unusual host, a canary file touch) and time how long until it is visible and whether it alerts | Measures the pipeline end to end: collection, ingestion delay, analytic, and human notification |
+| Alert routing reality | Ask who receives the highest-severity alert at 03:00 and when that path was last exercised | An unstaffed queue converts every detection investment into forensic material |
+| Backup restorability signal | Read the last restore-test record (not the last backup-success record) for one critical system | Backup success without restore evidence is the most common false assurance in the estate |
+| Privileged-action auditing | Confirm that domain-admin group changes and tenant-admin grants generate a record someone reviews | The actions triage findings would enable should be the actions already watched |
+
+Report detection results as their own short section, scored separately from the vulnerabilities: an estate with serious findings and fast, staffed detection is a different risk from the same findings with no telemetry, and merging the two into one number hides the cheapest improvement available. Where the client cannot staff the cooperative checks inside the window, record that as a coverage limitation with the same honesty as an unchecked surface — and note that the inability to produce a defender contact during business hours is itself a data point, phrased neutrally and factually.
+
+## Deep dive: sampling arithmetic — what a clean sample actually proves
+
+Triage samples constantly: twelve hosts for signing, three segments of nine, a fraction of buckets. The negative-results discipline grades the strength of a negative; this arithmetic puts a number on it so a clean sample is never read as a clean estate.
+
+When a check of *n* independently chosen items finds zero defects, the rule of three gives an approximate 95% upper bound on the true defect rate of *3/n* (exact bound: `1 - 0.05**(1/n)`). The bound is the honest headline:
+| Sample checked, zero defects | 95% upper bound on defect rate | Plain-language reading |
+|---|---|---|
+| 12 hosts | ~25% (exact ~22%) | Up to roughly one in four or five hosts could still have the defect |
+| 30 hosts | ~10% | One in ten remains compatible with the clean sample |
+| 100 hosts | ~3% | The sample starts to mean something estate-wide |
+| 300 hosts | ~1% | Strong evidence, if the sample was representative |
+
+```python
+#!/usr/bin/env python3
+"""Upper bound on defect rate after a clean sample (rule of three).
+
+Usage: clean_sample_bound.py <sample_size> [population_size]
+Prints the exact 95% one-sided upper bound and the 3/n approximation.
+If a population size is given, also prints how many defective items
+that bound still allows in the full population.
+"""
+import math
+import sys
+
+
+def main() -> int:
+    n = int(sys.argv[1])
+    if n <= 0:
+        print("sample size must be positive")
+        return 1
+    exact = 1.0 - 0.05 ** (1.0 / n)
+    approx = min(3.0 / n, 1.0)
+    print(f"sample={n} clean: exact 95% upper bound = {exact:.1%}, rule-of-three = {approx:.1%}")
+    if len(sys.argv) > 2:
+        population = int(sys.argv[2])
+        print(f"population={population}: bound still allows up to "
+              f"{math.ceil(exact * population)} defective items")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+Three conditions make the arithmetic valid, and triage must state them when it uses the number. First, the sample must be representative — twelve hosts from one well-managed segment bound that segment, not the estate; stratify by segment, build, and owner where those differ. Second, items must be roughly independent — hosts cloned from one image share defects, so a clean sample of clones is closer to a sample of one. Third, the check itself must be capable of finding the defect, which is the positive-control habit from the negative-results section. Where any condition fails, report the sample and the result without the bound, and say why. Used properly, the bound also sizes follow-up work: it converts "check more hosts" into "checking 88 more hosts with zero defects would bring the bound under 3%", which is a decision a client can actually make.
+
 ## Tooling
 
 > [!TIP]

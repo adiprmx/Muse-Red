@@ -779,6 +779,127 @@ For software owners using protectors legitimately:
 | Ignoring self-debugging watchdogs | The attach slot is occupied before analysis starts | Neutralise the watchdog mechanism first |
 | Guessing environment key values | Strong-form keying cannot be brute-forced by guessing | Source values from evidence or declare the bound |
 
+## Worked walkthrough
+
+A complete analyst loop on a sample the analyst wrote themselves, so
+every check is known and the counter can be proven rather than
+guessed. The lab sample is a small Linux program with two checks from
+the catalogue: a `TracerPid` read from `/proc/self/status` (T1622)
+and a timing check bracketing a short computation (T1497.003). It
+prints a benign marker only when both checks pass. Nothing here
+touches a third-party binary.
+
+```c
+/* lab_sample.c - analyst-owned anti-analysis training sample */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static int tracer_present(void) {
+    FILE *f = fopen("/proc/self/status", "r");
+    if (!f) return 0;
+    char line[256];
+    int traced = 0;
+    while (fgets(line, sizeof line, f)) {
+        if (strncmp(line, "TracerPid:", 10) == 0) {
+            traced = atoi(line + 10) != 0;
+            break;
+        }
+    }
+    fclose(f);
+    return traced;
+}
+
+static long elapsed_ns(struct timespec a, struct timespec b) {
+    return (b.tv_sec - a.tv_sec) * 1000000000L + (b.tv_nsec - a.tv_nsec);
+}
+
+int main(void) {
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    volatile long acc = 0;
+    for (long i = 0; i < 100000; i++) acc += i;
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+
+    if (tracer_present()) {
+        puts("check fired: tracer present (T1622)");
+        return 2;
+    }
+    if (elapsed_ns(t0, t1) > 500000000L) {   /* 0.5 s: stepped, not run */
+        puts("check fired: timing anomaly (T1497.003)");
+        return 3;
+    }
+    printf("marker: clean run, acc=%ld\n", acc);
+    return 0;
+}
+```
+
+**Step 1 — baseline and debugged runs.** Compile with symbols, run
+clean, then under GDB. The divergence is the first register row:
+clean run prints the marker; debugged run exits at the tracer check
+before the timing check is ever reached — layer order made visible.
+
+```bash
+gcc -O0 -g -Wall -Wextra -o lab_sample lab_sample.c
+./lab_sample; echo "exit=$?"
+gdb -q -batch -ex run -ex 'info registers rip' ./lab_sample
+```
+
+**Step 2 — static triage.** Confirm the checks from the binary, not
+from memory of the source: the `/proc/self/status` and `TracerPid:`
+strings, and the `clock_gettime` import, are the artefacts a real
+sample would leak the same way.
+
+```bash
+strings -a lab_sample | grep -E 'TracerPid|/proc/self/status|marker'
+nm -D lab_sample | grep -E 'clock_gettime|fopen'
+```
+
+**Step 3 — counter at the cheapest rung.** The check reads a file;
+interpose the read. An `LD_PRELOAD` shim that rewrites the
+`TracerPid:` line is itself detectable (maps inspection, see the
+Linux table), so for this training sample the cleaner counter is
+debugger-side: break after `tracer_present` returns and force the
+return value, leaving the sample unmodified on disk.
+
+```bash
+gdb -q ./lab_sample <<'EOF'
+set pagination off
+break tracer_present
+run
+finish
+set $rax = 0
+continue
+quit
+EOF
+# Expected: "marker: clean run" printed under the debugger.
+```
+
+Forcing `$rax` after `finish` works because the System V AMD64 ABI
+returns the `int` result in `rax`; on another architecture the
+register differs and the register row must say so. The timing check
+is countered by *not* single-stepping through the timed region:
+breakpoints sit outside it, execution runs at full speed between
+them, and the measured delta stays honest. That is the consistency
+rule in practice — no clock is hooked, so no clock can contradict
+another.
+
+**Step 4 — check register, closed with evidence.**
+
+| ID | Family | ATT&CK | Location | Artefact read | Action on detection | Counter applied | Status |
+|---|---|---|---|---|---|---|---|
+| C-01 | Debugger detection | T1622 | `tracer_present` | `TracerPid` in `/proc/self/status` | Exit 2, marker withheld | GDB: force return value 0 | Proven |
+| C-02 | Timing | T1497.003 | `main` timed loop | `CLOCK_MONOTONIC` delta > 0.5 s | Exit 3, marker withheld | Full-speed run; no breakpoints in timed region | Proven |
+
+**Step 5 — limits stated.** The counter proves behaviour of *this*
+sample under *this* counter. It does not prove a real sample with
+the same check lacks a second, independent tracer test (a
+`PTRACE_TRACEME` call would still fail under GDB and would need its
+own register row and its own counter). The pristine sample hash,
+compiler flags, and GDB commands are filed with the register so
+another analyst can reproduce the loop from scratch.
+
 ## Self-check
 - [ ] Authorization, target, scope and permission recorded before active steps.
 - [ ] Sample hashed, pristine copy preserved, laboratory snapshot taken.
@@ -814,6 +935,26 @@ For software owners using protectors legitimately:
 - Obfuscator-LLVM (OLLVM) project documentation: bogus control flow (bcf), control-flow flattening (fla) and instruction substitution (sub) passes; Hikari and related forks for string and constant encryption; D-810 and d810-ng documentation for MBA simplification and unflattening coverage.
 - Huntress and other incident research on environmentally keyed payloads; Kaspersky research on Gauss, cited by ATT&CK under T1480.001; Ebowla project documentation on environmental keying.
 - Practitioner references used for corroboration: the anti-debugging catalogue at reverseengineering.app, HackTricks and PayloadsAllTheThings as maps to primary sources, and vendor sandbox-hardening guides describing Pafish and al-khaser testing.
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| MITRE ATT&CK® — Debugger Evasion (T1622) | https://attack.mitre.org/techniques/T1622/ | Debugger-check family, procedure examples and detection guidance |
+| MITRE ATT&CK® — Virtualization/Sandbox Evasion (T1497) | https://attack.mitre.org/techniques/T1497/ | System, user-activity and time-based evasion sub-techniques |
+| MITRE ATT&CK® — Obfuscated Files or Information (T1027) | https://attack.mitre.org/techniques/T1027/ | Packing (T1027.002) and obfuscation taxonomy |
+| MITRE ATT&CK® — Execution Guardrails (T1480) | https://attack.mitre.org/techniques/T1480/ | Environmental keying (T1480.001) and mutual exclusion (T1480.002) |
+| Microsoft Learn — IsDebuggerPresent function (debugapi.h) | https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-isdebuggerpresent | Authoritative semantics of the API-based debugger check |
+| Microsoft Learn — CheckRemoteDebuggerPresent function (debugapi.h) | https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-checkremotedebuggerpresent | Remote/process-handle debugger query semantics |
+| Linux man-pages — ptrace(2) | https://man7.org/linux/man-pages/man2/ptrace.2.html | PTRACE_TRACEME single-tracer semantics on Linux |
+| Linux man-pages — proc_pid_status(5) | https://man7.org/linux/man-pages/man5/proc_pid_status.5.html | TracerPid field definition in /proc/self/status |
+| x64dbg — ScyllaHide | https://github.com/x64dbg/ScyllaHide | User-mode anti-anti-debugging coverage claimed for the counter layer |
+| LordNoteworthy — al-khaser | https://github.com/LordNoteworthy/al-khaser | Public catalogue of anti-debug/anti-VM checks used as a laboratory self-test |
+| UPX — the Ultimate Packer for eXecutables | https://upx.github.io/ | Packer identity and its own decompression route for stock UPX |
+| Tigress — C Obfuscator | https://tigress.wtf/ | Flatten, opaque-predicate, arithmetic-encoding and self-modify transform names |
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

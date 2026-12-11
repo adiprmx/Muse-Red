@@ -1067,6 +1067,91 @@ Reporting rules:
 - Reporting in local time without stating it, mixing console timestamps, Sysmon UTC times, and user-reported times into an incoherent timeline.
 - Closing alerts without disposition. Undispositioned alerts poison fidelity metrics and guarantee the tuning loop has nothing true to work from.
 
+## Worked walkthrough
+
+Scenario: a tester-owned Windows lab host enrolled in
+Microsoft Defender for Endpoint, Sysmon installed with the
+team's configuration, and one benign marker action to
+trace end to end: a script writes a marker file and makes
+one DNS query to a lab domain. The walkthrough proves the
+telemetry chain before any real incident depends on it.
+
+**Step 1 — generate the marker activity** on the lab host:
+
+```powershell
+$marker = "C:\Lab\edr-marker.txt"
+New-Item -ItemType Directory -Force C:\Lab | Out-Null
+"edr walkthrough marker $(Get-Date -Format o)" | Set-Content $marker
+Resolve-DnsName lab-marker.example.invalid -ErrorAction SilentlyContinue
+Get-Content $marker
+```
+
+**Step 2 — confirm local telemetry.** Sysmon Process
+Create (Event ID 1) should carry the PowerShell command
+line, parent process, hashes, and ProcessGuid:
+
+```powershell
+Get-WinEvent -LogName 'Microsoft-Windows-Sysmon/Operational' -MaxEvents 50 |
+  Where-Object { $_.Id -eq 1 -and $_.Message -match 'edr-marker' } |
+  Select-Object TimeCreated, Id, Message
+```
+
+**Step 3 — hunt the same activity in Defender advanced
+hunting.** Process, file, and network views are queried
+separately and joined on the device and time window:
+
+```kusto
+// Process view: the marker command line
+DeviceProcessEvents
+| where Timestamp > ago(1h)
+| where DeviceName == "LAB-EDR-01"
+| where ProcessCommandLine has "edr-marker"
+| project Timestamp, DeviceName, AccountName, FileName,
+          ProcessCommandLine, InitiatingProcessFileName
+```
+
+```kusto
+// File view: the marker file creation
+DeviceFileEvents
+| where Timestamp > ago(1h)
+| where DeviceName == "LAB-EDR-01"
+| where FileName == "edr-marker.txt"
+| project Timestamp, ActionType, FolderPath, InitiatingProcessFileName
+```
+
+**Step 4 — scope from one host.** The same command-line
+fragment is searched fleet-wide to prove the scoping query
+works before it is needed under pressure:
+
+```kusto
+DeviceProcessEvents
+| where Timestamp > ago(7d)
+| where ProcessCommandLine has "edr-marker"
+| summarize Hosts = dcount(DeviceName), Events = count() by FileName
+```
+
+Expected: exactly one host — the lab machine. Any other
+host is either a second test or a finding, and is resolved
+before the walkthrough closes.
+
+**Step 5 — containment decision, rehearsed not executed.**
+The table is walked with the incident lead using the
+marker as the pretend scope:
+
+| Question | Marker answer | Real-incident use |
+|---|---|---|
+| Is the host identified and enrolled? | Yes, `LAB-EDR-01`, sensor healthy | Isolation is available if needed |
+| Is activity malicious? | No, tester-generated | Decides isolate vs monitor |
+| What breaks if isolated? | Lab only | Business impact recorded before action |
+| Release criterion | Walkthrough sign-off | Named owner and evidence required |
+
+**Step 6 — close out.** Marker file removed, queries and
+results filed with timestamps, sensor health and Sysmon
+config version recorded. Gaps found on the way (a missing
+event type, a blind table, a stale sensor) become tuning
+tickets with owners — that list is the walkthrough's real
+product.
+
 ## Self-check
 
 - [ ] I confirmed my authorisation, role scope, and the incident or operational authority for this work before touching the console.
@@ -1104,6 +1189,36 @@ Reporting rules:
 - Sigma specification and rule repository (SigmaHQ): the portable detection rule format that detection-as-code pipelines convert to platform queries (github.com/SigmaHQ/sigma).
 - MITRE D3FEND: knowledge base of defensive countermeasures mapped to ATT&CK techniques, used to check that operational controls correspond to recognised countermeasures (d3fend.mitre.org).
 - Atomic Red Team (Red Canary): technique-level validation tests used for production detection validation (atomicredteam.io).
+
+
+Verified primary links for the sources above:
+
+- Microsoft Learn, "Sysmon events" — event categories,
+  Process Create (Event ID 1) fields, ProcessGuid
+  correlation, log location.
+  https://learn.microsoft.com/en-us/windows/security/operating-system-security/sysmon/sysmon-events
+- Microsoft Sysinternals, Sysmon documentation — event ID
+  definitions and configuration schema.
+  https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon
+- MITRE ATT&CK Enterprise matrix — T1055, T1059, T1071,
+  T1105, T1562.001 technique definitions.
+  https://attack.mitre.org/
+- MITRE D3FEND — defensive countermeasure knowledge base
+  mapped to ATT&CK. https://d3fend.mitre.org/
+- SigmaHQ, Sigma specification and rule repository —
+  portable detection rule format.
+  https://github.com/SigmaHQ/sigma
+- Red Canary, Atomic Red Team — technique-level detection
+  validation tests. https://atomicredteam.io/
+- NIST SP 800-61 Rev. 3, *Incident Response
+  Recommendations and Considerations for Cybersecurity Risk
+  Management* (2025) — current incident-response framing
+  alongside the Rev. 2 handling guide cited above.
+  https://csrc.nist.gov/pubs/sp/800/61/r3/final
+
+- Elastic Security documentation — Elastic Defend endpoint
+  protection, response actions, and event data model.
+  https://www.elastic.co/guide/en/security/current/index.html
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -589,6 +589,387 @@ Outdated or weak practice to flag, not to copy:
 | Over-collecting unrelated data | Privacy and legal exposure, slower analysis | Collect to the recorded scope and minimise |
 | Assuming tooling coverage that was never verified | Blind spots discovered mid-incident | Verify coverage and retention during preparation |
 
+## Deep dive: identity-first incidents
+
+Modern incidents are identity incidents with host symptoms. A stolen
+session token, a consented malicious OAuth application, or a
+compromised privileged account gives the adversary durable access
+that survives reimaging every endpoint they touched. Scoping that
+starts and ends with hosts will declare eradication while the
+adversary still holds the keys.
+
+> [!IMPORTANT]
+> Eradication is not complete while any adversary-held credential,
+> session, token, consent grant, or federation trust remains valid.
+> Hosts are replaceable; identity is the persistence layer.
+
+### Identity scoping checklist
+
+| Surface | What to enumerate | Evidence source |
+|---|---|---|
+| Accounts used | Every account the adversary authenticated as, including service and dormant accounts | IdP sign-in logs, directory audit |
+| Sessions and tokens | Active refresh tokens, session cookies, remembered devices | IdP session/token inventory, conditional-access logs |
+| Consent grants | OAuth applications consented, scopes held, who consented and when | Directory audit, application consent records |
+| Authentication methods | New MFA methods, app passwords, FIDO keys, phone numbers added | Directory audit, authentication-method changes |
+| Privilege changes | Role assignments, group memberships, just-in-time activations | Directory audit, privileged-access logs |
+| Federation and trust | New federation trusts, signing certificates, SAML/OIDC configuration changes | IdP configuration audit |
+| Mailbox persistence | Inbox rules, forwarding, delegates (see email analysis) | Mailbox audit |
+| API keys and secrets | Cloud access keys, service-account keys, personal access tokens created or used | Cloud audit logs, secret-manager audit |
+
+Each row is a scoping question with a named data source. "No sign of
+identity compromise" is only meaningful after each surface was
+actually checked, in a window that starts before earliest known
+adversary activity.
+
+### Credential reset sequencing
+
+Resetting credentials in the wrong order locks out responders,
+breaks services, or leaves the adversary a working path back in.
+Sequence by dependency and record each step in the decision log:
+
+1. **Preserve first.** Export sign-in, audit, and consent records
+   before resets change the state being investigated, where
+   retention or tooling would otherwise lose them.
+2. **Revoke sessions and tokens** for compromised accounts.
+   A password reset alone does not invalidate existing sessions in
+   many identity systems; the adversary's token keeps working.
+3. **Remove persistence grants.** Revoke malicious OAuth consents,
+   delete adversary-added authentication methods, app passwords,
+   and API keys. These survive password resets by design.
+4. **Reset privileged accounts**, then service accounts with their
+   service owners present, then general user accounts in scope.
+   Service accounts reset without coordination cause outages that
+   get blamed on the response.
+5. **Domain compromise:** reset the Kerberos ticket-granting
+   account (`krbtgt`) password twice, allowing replication between
+   resets, per Microsoft forest-recovery guidance — once is not
+   enough because the previous password remains valid for ticket
+   decryption until the second reset pushes it out.
+6. **Rotate shared secrets** the adversary could have read: vault
+   contents, application secrets, signing keys where exposure is
+   plausible. Record what was rotated and what was judged unexposed,
+   with reasoning.
+7. **Verify.** Confirm old credentials and tokens demonstrably fail,
+   watch first logons of reset accounts, and keep heightened
+   monitoring on identity logs through recovery.
+
+### Token theft and adversary-in-the-middle
+
+Session-token theft (including AiTM phishing relays) changes the
+evidence picture: sign-ins look legitimate because they are — the
+adversary replays a real session. Signals to hunt:
+
+- A valid session used from a new ASN, geography, or user agent
+  without a corresponding fresh authentication.
+- Authentication succeeding with MFA satisfied, from infrastructure
+  the user has never used, minutes after a phishing report.
+- Token use inconsistent with device posture: a session bound to a
+  managed device appearing from an unmanaged one, where the IdP
+  records that binding.
+- Mailbox rules or consent grants created shortly after such a
+  sign-in; token thieves move to persistence quickly.
+
+Response follows the sequencing above, with session revocation as
+the urgent step and phishing-resistant MFA (FIDO2/WebAuthn) as the
+structural fix, because origin-bound credentials cannot be relayed
+through a lookalike sign-in page.
+
+## Deep dive: cloud and SaaS incident specifics
+
+Cloud incidents break three on-premises assumptions: there may be no
+host to image, the control plane is an API whose logs are the
+evidence, and the adversary can create resources faster than the
+team can inventory them.
+
+| Assumption that fails | Cloud reality | Response adjustment |
+|---|---|---|
+| "Image the disk" | Ephemeral instances, managed services, SaaS data | Snapshot volumes and export audit logs before termination or retention expiry |
+| "Isolate the host" | Identity and API keys are the network | Disable keys and sessions; apply deny policies at the account/subscription level |
+| "Check the firewall" | Egress is API calls to storage services | Review cloud audit and storage access logs for exfiltration paths |
+| "Our tenant, our logs" | SaaS audit retention is licence-tiered and short | Export early; record retention limits as scoping bounds |
+| "Delete the bad resource" | Adversary-created resources may hold evidence or be the only copy | Inventory and preserve, then delete under a recorded decision |
+
+Cloud scoping questions, in order:
+
+1. Which identities (users, roles, service accounts, keys) were
+   used, from where, and what did they call?
+2. What was created, modified, or deleted — including logging,
+   alerting, and backup configuration itself? Adversaries disable
+   the evidence first.
+3. What data was read or copied, including snapshots shared,
+   storage made public, or exports to external accounts?
+4. What persistence was planted: new keys, roles, federation,
+   scheduled functions, or resources in unused regions?
+5. Which other accounts, subscriptions, or tenants share the
+   compromised identity or trust?
+
+Containment in cloud is usually an identity action (disable key,
+revoke session, attach an explicit deny) plus a network action
+(security-group isolation) — in that order, because the API path
+bypasses the network path. Eradication must include deleting or
+neutralising adversary-created resources and rotating every secret
+the compromised identity could read, not only the ones it was seen
+using.
+
+## Deep dive: decision log and timeline discipline
+
+The timeline records what happened; the decision log records what
+the team chose, with the information available at the time. Both are
+written contemporaneously by the scribe. Reconstructed after the
+fact, they become advocacy; written live, they are evidence.
+
+### Decision log template
+
+| Field | Content |
+|---|---|
+| Time (UTC) | When the decision was made |
+| Decision | The action chosen, in one sentence |
+| Decider | Named person and role |
+| Alternatives considered | Options rejected and why |
+| Information available | Facts known at the time, with confidence |
+| Risk accepted | Business or evidence risk the decision carries |
+| Review trigger | Event or time at which the decision is revisited |
+
+Decisions that must always appear: incident declaration, severity
+changes, containment strategy and any delay, destructive actions
+(reimage, power-off, account disablement affecting services),
+external notifications, ransom-related escalations, recovery order,
+and closure. A decision made in a corridor and never logged will be
+re-litigated in the post-incident review from memory, badly.
+
+### Timeline construction rules
+
+- One time zone for the master timeline (UTC), with local times
+  noted only where a witness or business record requires it.
+- Every entry carries its source: log system, host, witness, or
+  ticket. Unsourced entries are marked as such, not silently
+  trusted.
+- Record clock-skew findings per source as they are discovered; a
+  host five minutes fast corrupts every correlation it touches.
+- Distinguish event time, detection time, and report time. Dwell
+  time and response metrics depend on keeping them separate.
+- Negative entries belong: "searched proxy logs 1–7 May for
+  indicator X, no hits" prevents repeat work and bounds claims.
+- Never rewrite history. Corrections are appended with a note;
+  the original entry and its correction both stay visible.
+
+## Deep dive: notification clocks and legal interfaces
+
+Notification duties run on clocks that start whether or not the
+technical investigation feels ready. The responder's job is to hand
+counsel the facts early and keep the clocks visible; counsel owns
+the legal determination. Examples of the shape (not legal advice,
+and always jurisdiction- and sector-specific):
+
+| Regime (example) | Clock shape | Trigger concept |
+|---|---|---|
+| GDPR Article 33 | 72 hours to the supervisory authority where required | Becoming aware of a personal data breach |
+| Contractual duties | Often 24–72 hours to customers or partners | Confirmed incident affecting their data or service |
+| Cyber-insurance policy | Prompt notice as a condition of cover | Discovery of a potentially covered incident |
+| Sector regulation | Varies; some financial and health regimes are short | Defined incident categories, sometimes before full scoping |
+| Law-enforcement reporting | Voluntary in many cases, mandatory in some sectors | Extortion, fraud, or critical-infrastructure impact |
+
+Operational rules:
+
+- Identify applicable clocks at declaration, not at closure, and
+  put them on the incident record with owners.
+- "Awareness" is a legal concept with a factual basis; record when
+  the organisation first had credible evidence, contemporaneously.
+- Preserve privilege deliberately if counsel directs it: how the
+  investigation is commissioned and reported changes what must be
+  disclosed. That is counsel's call, made early.
+- Technical staff supply facts (what data, whose, how many records,
+  what window); they do not draft the legal conclusion.
+- Ransom payment, negotiation, and sanctions screening are
+  executive and legal decisions. The technical team's contribution
+  is impact facts, recovery options, and decryptor availability.
+
+## Deep dive: recovery validation and return to service
+
+Recovery fails in two directions: returning too early (adversary or
+corruption returns with the service) and returning without
+validation (the service is up but wrong). Validation is a checklist
+with named owners, not a feeling.
+
+| Validation | Method | Owner |
+|---|---|---|
+| Identity clean | Reset verification, consent and role review, sign-in monitoring | Identity lead |
+| Restore point trust | Backup predates earliest adversary activity; integrity scanned in isolation | Recovery lead |
+| Application function | Business-user acceptance tests, not only process startup | Business owner |
+| Data integrity | Record counts, checksums, or reconciliation against a trusted source | Data owner |
+| Logging restored | Test events visible in the central platform for each restored source | Detection lead |
+| Monitoring heightened | Named reviewers, defined period, escalation path | Incident Commander |
+| Rollback ready | Criteria and mechanism to pull the service again if indicators recur | Recovery lead |
+
+Stage the return: identity and core services first, then
+applications in dependency order, then endpoints. Each stage has an
+entry condition (previous stage validated), a monitoring window, and
+a named owner watching it. The incident stays open through the
+monitoring period proportionate to dwell time and adversary
+sophistication; closing at "systems restored" abandons the
+exfiltration, disclosure, and corrective-action workstreams.
+
+Return-to-service communication states, in business terms: what is
+back, what is degraded, what is still unavailable, what users must
+do differently (password resets, re-enrolment), and when the next
+update arrives. It does not speculate about attribution or declare
+the adversary gone beyond what eradication evidence supports.
+
+## Deep dive: playbook quality and exercise injects
+
+A playbook is good if a tired responder at 03:00 can execute it
+without inventing steps. Test playbooks against these criteria:
+
+| Criterion | Test |
+|---|---|
+| Entry condition | Does it state exactly what triggers it and who declares? |
+| First hour | Are the first actions sequenced, owned, and tool-specific? |
+| Decision points | Are containment trade-offs presented as decisions with criteria, not prose? |
+| Contacts | Are names, numbers, and out-of-band paths current and tested? |
+| Evidence | Does it say what to preserve before each destructive step? |
+| Exit condition | Does it state what "done" means and who accepts it? |
+| Dependencies | Are identity, backup, and vendor dependencies named with fallbacks? |
+
+Tabletop injects that reliably expose real gaps:
+
+- The primary IdP is the compromised system; responders cannot log
+  in to the tools the playbook assumes.
+- Backups exist but the backup console credentials were in the
+  compromised vault.
+- The adversary is reading internal chat; the team must move
+  out-of-band mid-exercise.
+- A regulator's clock expires before scoping completes; counsel
+  needs facts the team has not prioritised collecting.
+- The insurer requires its own forensic firm; the retainer the team
+  called is not on the panel.
+- A second, unrelated incident starts during recovery; severity and
+  staffing decisions must be re-made explicitly.
+- The ransom note claims exfiltration; recovery and disclosure
+  workstreams must run in parallel with different owners.
+- A key responder is unreachable; decision rights must transfer by
+  the documented succession, not by improvisation.
+
+Record exercise outcomes as owned, dated actions into preparation —
+the same discipline as lessons learned. An exercise whose gaps are
+not tracked is theatre.
+
+
+## Worked walkthrough
+
+A tabletop-grade run-through of a synthetic identity incident in an
+authorised lab. All names are fictional; the marker is
+`LAB-MARKER-IR-01`. It shows the artefacts a real response produces —
+record, timeline, decision log, evidence register — in the order
+they are created.
+
+> [!NOTE]
+> This is a paper exercise with harmless local commands. In a live
+> incident every active step sits inside the authorisation record
+> and the Incident Commander's decisions.
+
+### Step 1 — Declare and open the record
+
+Scenario inject: the IdP alerts on a valid session for
+`finance.lead@example.org` used from an unfamiliar ASN, twenty
+minutes after that user reported a phishing message. The on-call
+lead declares `INC-LAB-01`, names an Incident Commander, a scribe,
+and a communications lead, and moves coordination to the
+out-of-band channel because mailbox compromise is plausible.
+
+```bash
+mkdir -p inc-lab-01/{evidence,exports}
+cat > inc-lab-01/record.md <<'EOF'
+# INC-LAB-01 LAB-MARKER-IR-01
+Declared: 2026-12-01T09:30:00Z by on-call lead
+Commander: A. Commander   Scribe: S. Scribe   Comms: C. Lead
+Scope: identity tenant example.org, mailbox finance.lead, IdP logs
+Out of scope: production payment systems (finance owns recall)
+Notification clocks: counsel to confirm at declaration
+EOF
+cat inc-lab-01/record.md
+```
+
+### Step 2 — Preserve before containing
+
+Export first, reset second. The scribe logs each export with a hash:
+
+```bash
+# Synthetic exports standing in for IdP sign-in and audit logs
+printf 'time,user,asn,result\n2026-12-01T09:10Z,finance.lead,AS64500,success-mfa\n' \
+  > inc-lab-01/exports/signins.csv
+printf 'time,actor,action\n2026-12-01T09:12Z,finance.lead,inbox-rule-create\n' \
+  > inc-lab-01/exports/audit.csv
+sha256sum inc-lab-01/exports/*.csv | tee inc-lab-01/evidence/hashes.txt
+```
+
+`AS64500` is in the private-use ASN range (RFC 6996), so the
+synthetic data names no real network. In production these exports
+come from the IdP and mailbox audit surfaces named in the identity
+scoping checklist, preserved before session revocation changes the
+state under investigation.
+
+### Step 3 — Triage, scope, and decide containment
+
+Facts so far: phishing report, then an MFA-satisfied sign-in from
+new infrastructure, then an inbox rule created. That shape fits
+session-token theft with mailbox persistence. Severity is set from
+the prioritisation factors — information impact potentially high
+(finance mailbox), functional impact currently low, recoverability
+predictable with identity actions — and recorded with its rationale,
+not as a bare number.
+
+The decision log entry for containment:
+
+```text
+Time (UTC): 2026-12-01T09:45:00Z
+Decision: Revoke sessions and reset credentials for finance.lead;
+          remove inbox rule after exporting it; hunt tenant for the
+          same ASN and rule pattern.
+Decider: A. Commander
+Alternatives: Observe for one hour to complete scoping — rejected,
+          payment-diversion risk outweighs scoping value.
+Information available: phishing report, anomalous valid session,
+          rule creation; exfiltration unknown.
+Risk accepted: user lockout during finance close; comms to brief.
+Review trigger: hunt results or any payment instruction found.
+```
+
+### Step 4 — Eradicate identity persistence, in sequence
+
+Following the credential-reset sequencing in the deep dive:
+
+1. Export the inbox rule set and consent grants (evidence), then
+   remove the rule and any malicious OAuth consent.
+2. Revoke sessions and refresh tokens for the account; verify the
+   old session fails.
+3. Reset the password and review authentication methods for
+   adversary-added factors.
+4. Hunt the tenant for the same ASN, rule pattern, and consent
+   application across all accounts — scoping by behaviour, not only
+   by the first account.
+5. Ask finance whether any bank-detail instruction was actioned;
+   if yes, recall and fraud notification run in parallel, owned by
+   finance and counsel.
+
+### Step 5 — Recover, validate, and close against criteria
+
+Recovery validation for this incident: identity clean (reset
+verified, no surviving grants), mailbox rules reviewed with the
+owner, sign-in monitoring heightened for an agreed period with a
+named reviewer, and the phishing message purged tenant-wide with a
+verified zero on re-search. The final report follows
+Evidence -> Finding -> Path, states exfiltration as unknown with the
+searches that bounded it, and converts lessons into owned actions:
+phishing-resistant MFA for finance, alerting on inbox-rule creation
+and new consent grants, and a playbook update naming token theft as
+the first hypothesis when MFA-satisfied sign-ins follow phishing
+reports.
+
+Closure requires the Commander, business owner, and counsel to agree
+the criteria are met — including the disclosure workstream, which
+does not close just because the account is recovered.
+
+
 ## Self-check
 
 - [ ] Authorization gate completed: target, scope, and permission recorded before any active step
@@ -611,16 +992,16 @@ Outdated or weak practice to flag, not to copy:
 
 ## Sources & references
 
-- NIST SP 800-61 Rev. 2, Computer Security Incident Handling Guide (2012): four-phase lifecycle, precursors and indicators, prioritisation by functional impact, information impact, and recoverability, and containment strategy criteria. Withdrawn 3 April 2025.
-- NIST SP 800-61 Rev. 3, Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile (April 2025): current NIST incident response guidance aligned to the Cybersecurity Framework 2.0 functions.
-- NIST SP 800-86, Guide to Integrating Forensic Techniques into Incident Response (2006): forensic process of collection, examination, analysis, and reporting; order of volatility for operating system data; chain of custody and integrity verification.
-- RFC 3227, Guidelines for Evidence Collection and Archiving (2002): order of volatility and evidence collection principles.
+- NIST SP 800-61 Rev. 2, Computer Security Incident Handling Guide (2012): four-phase lifecycle, precursors and indicators, prioritisation by functional impact, information impact, and recoverability, and containment strategy criteria. Withdrawn 3 April 2025. https://csrc.nist.gov/pubs/sp/800/61/r2/upd1/final
+- NIST SP 800-61 Rev. 3, Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile (April 2025): current NIST incident response guidance aligned to the Cybersecurity Framework 2.0 functions. https://csrc.nist.gov/pubs/sp/800/61/r3/final
+- NIST SP 800-86, Guide to Integrating Forensic Techniques into Incident Response (2006): forensic process of collection, examination, analysis, and reporting; order of volatility for operating system data; chain of custody and integrity verification. https://csrc.nist.gov/pubs/sp/800/86/final
+- RFC 3227, Guidelines for Evidence Collection and Archiving (2002): order of volatility and evidence collection principles. https://www.rfc-editor.org/rfc/rfc3227
 - SANS Institute, Incident Handler's Handbook and the PICERL model: Preparation, Identification, Containment, Eradication, Recovery, Lessons Learned.
 - CISA, FBI, NSA, and MS-ISAC, #StopRansomware Guide (updated May 2023) and the CISA ransomware response checklist: isolation, imaging and memory capture of a sample of affected devices, triage for restoration, reporting, and containment and eradication steps.
 - CISA National Cyber Incident Scoring System (NCISS): prioritisation categories derived from NIST SP 800-61, including functional impact, information impact, and recoverability.
-- MITRE ATT&CK, Enterprise matrix: technique names and IDs used for behaviour mapping, including T1566, T1078, T1003, T1021, T1547, T1053, T1505.003, T1071, T1567.002, T1486, T1490, and T1562.
+- MITRE ATT&CK, Enterprise matrix: technique names and IDs used for behaviour mapping, including T1566, T1078, T1003, T1021, T1547, T1053, T1505.003, T1071, T1567.002, T1486, T1490, and T1562. https://attack.mitre.org/matrices/enterprise/
 - Microsoft Learn, Active Directory recovery guidance: resetting the krbtgt account password twice as part of forest recovery.
-- Regulation (EU) 2016/679 (GDPR), Article 33: notification of a personal data breach to the supervisory authority within 72 hours where required.
+- Regulation (EU) 2016/679 (GDPR), Article 33: notification of a personal data breach to the supervisory authority within 72 hours where required. https://eur-lex.europa.eu/eli/reg/2016/679/oj
 - SigmaHQ, Sigma specification and rule repository (Detection Rule License 1.1 for rules; sigma-cli and pySigma under LGPL-2.1): vendor-neutral detection format used to carry response findings into detections.
 - Velociraptor documentation (Velocidex): VQL-based endpoint collection and hunting, including offline collectors.
 - Eric Zimmerman / Kroll, KAPE documentation: targeted artifact collection and parsing.
@@ -630,6 +1011,11 @@ Outdated or weak practice to flag, not to copy:
 - Red Canary, Atomic Red Team: ATT&CK-mapped atomic tests for validating telemetry and detections.
 - CERT.LV and Canadian Armed Forces Cyber Command, Threat Hunt Playbook: practitioner incident and hunt workflows built around Velociraptor.
 - awesome-incident-response curated list: index of incident response tooling and playbooks used as a discovery map to primary tool documentation.
+
+- NIST Cybersecurity Framework (CSF) 2.0 (CSWP 29, February 2024): the Govern/Identify/Protect/Detect/Respond/Recover functions Rev. 3 maps incident response onto. https://www.nist.gov/cyberframework
+- CISA, Known Exploited Vulnerabilities Catalog: authoritative known-exploited status used when an incident's entry vector is a vulnerability. https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+- Microsoft Learn, "Prevent dangling DNS entries and avoid subdomain takeover" and Active Directory forest recovery guidance: identity and DNS persistence checks during eradication. https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover
+- FIRST, Traffic Light Protocol (TLP) Version 2.0: handling labels for incident information shared externally. https://www.first.org/tlp/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -907,5 +907,20 @@ Before claiming this assessment is complete, confirm each item honestly:
 - peirates, CDK, rbac-police and kubectl-who-can project documentation, consulted only as behaviour references for what enumeration tooling checks; no text or code copied, and none is a dependency of this methodology.
 
 
+
+Verified entry points for the primary sources named above
+(added so every load-bearing claim can be traced to its publisher):
+
+- Kubernetes — Using RBAC Authorization. Additive permissions, escalation prevention, and the escalate/bind/impersonate exceptions. https://kubernetes.io/docs/reference/access-authn-authz/rbac/
+- Kubernetes — Pod Security Standards. Privileged, Baseline, and Restricted policy definitions. https://kubernetes.io/docs/concepts/security/pod-security-standards/
+- Kubernetes — Pod Security Admission. Namespace-level enforcement modes for the standards above. https://kubernetes.io/docs/concepts/security/pod-security-admission/
+- Kubernetes — Configure Service Accounts for Pods. Projected bound tokens, TokenRequest, and automount opt-out. https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/
+- Kubernetes — Auditing. Audit policy levels, stages, and log/webhook backends. https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/
+- Kubernetes — Security Checklist. Baseline cluster-hardening checklist linking each control area. https://kubernetes.io/docs/concepts/security/security-checklist/
+- Center for Internet Security — CIS Kubernetes Benchmarks. Distribution-specific benchmark downloads and versions. https://www.cisecurity.org/benchmark/kubernetes
+- MITRE ATT&CK — Matrix: Enterprise, Containers. Container-platform tactics and techniques, incl. T1610/T1611/T1613. https://attack.mitre.org/matrices/enterprise/containers/
+- Aqua Security — kube-bench. CIS Kubernetes Benchmark checker behaviour and targets. https://github.com/aquasecurity/kube-bench
+- Kubernetes — Admission Controllers Reference. Built-in admission plugin inventory and ordering. https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

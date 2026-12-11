@@ -1374,6 +1374,98 @@ Each finding states:
 - Reporting a recovered transition-leg password in plaintext in
   the report body, tickets, or chat instead of the vault.
 
+## Worked walkthrough
+
+Scenario: a tester-owned lab access point and client in
+an RF-quiet room. The AP runs WPA3-Personal transition
+mode (SAE + WPA2-PSK, shared lab passphrase); the question
+is whether the deployment can be steered onto the WPA2 leg
+and what the capture proves. Every device and passphrase
+here belongs to the tester.
+
+**Step 1 — survey what the AP actually advertises.** The
+air-side truth, not the config file:
+
+```bash
+sudo iw dev wlan0 set type managed
+sudo ip link set wlan0 up
+sudo iw dev wlan0 scan | grep -A 12 "LAB-WPA3"
+```
+
+Record the RSN information: both AKMs present (SAE and
+PSK) confirms transition mode; PMF capability bits are
+noted for the report.
+
+**Step 2 — capture on the AP's channel** with a monitor
+interface, locked to the lab BSSID:
+
+```bash
+sudo iw dev wlan1 set type monitor
+sudo ip link set wlan1 up
+sudo iw dev wlan1 set channel 36
+sudo tcpdump -i wlan1 -w lab-wpa3.pcapng \
+  "wlan addr3 02:00:00:00:00:01"
+```
+
+(`02:00:00:00:00:01` stands in for the lab AP's BSSID;
+substitute the real lab address and record it.)
+
+**Step 3 — associate the WPA2-only test client.** A client
+profile restricted to WPA2-PSK joins the transition-mode
+AP, exercising the downgrade leg with the tester's own
+passphrase:
+
+```text
+# wpa_supplicant lab profile (WPA2 leg only)
+network={
+    ssid="LAB-WPA3"
+    key_mgmt=WPA-PSK
+    psk="lab-passphrase-marker"
+}
+```
+
+```bash
+sudo wpa_supplicant -i wlan2 -c lab-wpa2.conf
+```
+
+**Step 4 — dissect the capture.** SAE authentication
+frames (802.11 authentication, subtype 11) versus the
+WPA2 four-way handshake tell the two legs apart:
+
+```bash
+tshark -r lab-wpa3.pcapng -Y "wlan.fc.type_subtype == 0x0b" \
+  -T fields -e frame.number -e wlan.sa -e wlan.da
+tshark -r lab-wpa3.pcapng -Y "eapol" \
+  -T fields -e frame.number -e wlan.sa -e wlan.da
+```
+
+Expected: the WPA2-only client produces EAPOL frames and
+no SAE commit/confirm exchange — the downgrade leg exists
+and was used, by design of the configuration.
+
+**Step 5 — offline-cracking reality check, own capture
+only.** The WPA2 leg's material converts to hashcat mode
+22000 format; the lab passphrase is recovered from a
+one-word lab wordlist to prove the path, at lab scale:
+
+```bash
+hcxpcapngtool -o lab.22000 lab-wpa3.pcapng
+grep -c '^WPA\*' lab.22000
+echo "lab-passphrase-marker" > lab-wordlist.txt
+hashcat -m 22000 lab.22000 lab-wordlist.txt
+```
+
+No SAE material converts this way — that asymmetry is the
+finding's core: transition mode reintroduces the offline
+dictionary attack SAE was designed to remove.
+
+**Step 6 — fix and retest.** AP reconfigured WPA3-only,
+H2E required (the target posture from the lab builds
+above); the WPA2-only client must now fail to associate,
+and a fresh capture shows SAE commit/confirm with no
+EAPOL-only leg. Report states AKMs observed before/after,
+capture hashes, and the retest result.
+
 ## Self-check
 Before closing the engagement, confirm each item in writing:
 
@@ -1447,6 +1539,32 @@ Before closing the engagement, confirm each item in writing:
   (github.com/ZerBea/hcxtools) — hcxpcapngtool conversion
   behaviour, including which capture material does and does
   not yield 22000-format lines.
+
+
+Verified primary links for the sources above:
+
+- Harkins, D., "Dragonfly Key Exchange", RFC 7664, IETF,
+  2015. https://www.rfc-editor.org/info/rfc7664
+- Faz-Hernandez, A., et al., "Hashing to Elliptic Curves",
+  RFC 9380, IETF, 2023 — hash-to-curve suites behind H2E.
+  https://www.rfc-editor.org/info/rfc9380
+- Harkins, D., and Kumari, W., "Opportunistic Wireless
+  Encryption", RFC 8110, IETF, 2017.
+  https://www.rfc-editor.org/info/rfc8110
+- Harkins, D., and Zorn, G., "Extensible Authentication
+  Protocol (EAP) Authentication Using Only a Password",
+  RFC 5931, IETF, 2010.
+  https://www.rfc-editor.org/info/rfc5931
+- Vanhoef, M., and Ronen, E., "Dragonblood: Analysing
+  WPA3's Dragonfly Handshake" — disclosure site with paper,
+  CVE overview, and tooling. https://wpa3.mathyvanhoef.com/
+- hostap project security advisories, w1.fi — 2019-1
+  (SAE/EAP-pwd side channels), 2022-1, and 2024-2 (SAE H2E
+  group downgrade). https://w1.fi/security/
+- CERT/CC Vulnerability Note VU#871675, "WPA3 design
+  issues and implementation vulnerabilities in hostapd and
+  wpa_supplicant" — coordinated-disclosure record.
+  https://kb.cert.org/vuls/id/871675/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

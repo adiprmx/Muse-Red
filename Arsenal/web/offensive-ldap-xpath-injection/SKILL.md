@@ -868,6 +868,86 @@ XPath and XQuery:
 - Extracting real directory or document content to prove a channel that a test entry already proved, or burning account lockout budgets with login-oracle blind loops and calling the resulting lockouts a denial-of-service finding.
 - Reporting each payload variant as a separate finding instead of one finding per template with a variant table.
 
+## Worked walkthrough
+
+Authorized lab example: a local directory and XML file you own, with
+test entries only. The walkthrough proves filter/expression logic
+control, then proves the escaping/binding fix with the same inputs.
+
+### LDAP half: filter construction and escaping
+
+```python
+# lab_ldap.py -- stdlib only; models filter construction, no server.
+def escape_filter_value(v: str) -> str:
+    # RFC 4515 Section 3: escape * ( ) \ and NUL as \xx hex.
+    out = []
+    for ch in v:
+        if ch in "*()\\\x00":
+            out.append("\\%02x" % ord(ch))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+def vulnerable_filter(user: str) -> str:
+    return f"(&(uid={user})(objectClass=person))"
+
+def fixed_filter(user: str) -> str:
+    return f"(&(uid={escape_filter_value(user)})(objectClass=person))"
+
+for probe in ["alice", "*", "alice)(uid=*", "a\\2a"]:
+    print(probe)
+    print("  vuln :", vulnerable_filter(probe))
+    print("  fixed:", fixed_filter(probe))
+```
+
+Reading: `*` becomes a presence filter in the vulnerable version and
+a literal `\2a` in the fixed one; `alice)(uid=*` breaks out of the
+first clause only when unescaped. Against a real lab directory
+(OpenLDAP in a container, test entries only), the same probes run
+through `ldapsearch` with the lab base DN and a lab bind account:
+
+```bash
+# Lab directory only; -x simple bind, test account, capped results.
+ldapsearch -x -H ldap://127.0.0.1:389 \
+  -D "cn=lab-reader,dc=lab,dc=example" -W \
+  -b "dc=lab,dc=example" -z 5 -l 5 \
+  "(&(uid=alice)(objectClass=person))" dn
+```
+
+### XPath half: variable binding vs concatenation
+
+```python
+# lab_xpath.py -- requires lxml (pip install lxml); a full XPath 1.0
+# processor, unlike ElementTree's subset. Expression built two ways.
+from lxml import etree
+
+DOC = b"""<users>
+  <user><name>alice</name><role>user</role></user>
+  <user><name>bob</name><role>admin</role></user>
+</users>"""
+root = etree.fromstring(DOC)
+
+def vulnerable(name: str):
+    # String-built predicate: the injection surface under test.
+    return root.xpath(f"./user[name='{name}']")
+
+def fixed(name: str):
+    # True variable binding: the value never becomes grammar.
+    return root.xpath("./user[name=$name]", name=name)
+
+for probe in ["alice", "alice' or '1'='1", "nobody"]:
+    print(probe, "vuln:", len(vulnerable(probe)),
+          "fixed:", len(fixed(probe)))
+```
+
+Expected: the tautology probe returns both users from the
+vulnerable version and zero from the fixed one; `alice` returns one
+from both. That differential — same input, logic control only where
+concatenation happens — is the proof. Report the effective filter /
+expression for each probe, keep proof to test entries, and retest
+sibling fields and the DN context separately, since DN escaping
+(RFC 4514) is a different character set from filter escaping.
+
 ## Self-check
 
 Before closing any LDAP or XPath injection work, confirm every item:
@@ -903,6 +983,25 @@ Primary references consulted for the technique details in this skill. The RFCs a
 - W3C — XML Path Language (XPath) 2.0 (Second Edition). Sequences, the expanded function set, and string-literal quote doubling. https://www.w3.org/TR/xpath20/
 - W3C — XQuery 1.0: An XML Query Language (Second Edition). FLWOR expressions, external variables, and XQuery comment syntax. https://www.w3.org/TR/xquery/
 - Microsoft Learn — Active Directory search filter documentation and matching rule OIDs, including the bitwise rules 1.2.840.113556.1.4.803 and 1.2.840.113556.1.4.804 and the in-chain rule 1.2.840.113556.1.4.1941. https://learn.microsoft.com/en-us/windows/win32/adsi/search-filter-syntax
+
+Additional verified references:
+
+- IETF — RFC 4513: *Lightweight Directory Access Protocol (LDAP):
+  Authentication Methods and Security Mechanisms*. Simple-bind forms,
+  the unauthenticated-bind trap (DN with zero-length password,
+  Section 5.1.2), and confidentiality requirements for bind.
+  https://www.rfc-editor.org/rfc/rfc4513
+- IETF — RFC 4510: *Lightweight Directory Access Protocol (LDAP):
+  Technical Specification Road Map*. Which RFC governs which part of
+  LDAPv3, so grammar, protocol, and authentication claims cite the
+  right document. https://www.rfc-editor.org/rfc/rfc4510
+- W3C — *XQuery and XPath Data Model (XDM) 3.1*. Node/sequence model
+  behind blind XPath inference and node-count oracles.
+  https://www.w3.org/TR/xpath-datamodel-31/
+- OpenLDAP Project — *OpenLDAP Software Administrator's Guide*.
+  Server-side filter evaluation, limits, and ACL behaviour used to
+  sanity-check lab directory responses.
+  https://www.openldap.org/doc/admin/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -1205,5 +1205,23 @@ Contradictions and resolutions applied while writing:
 - Protobuf group wire types: some summaries list four wire types and omit groups, others list six. The encoding specification defines six values with 3 and 4 as deprecated group delimiters; this skill lists all six with that status.
 - HTTP/2 PRIORITY: RFC 9113 retains the frame type while deprecating the priority signalling semantics (further addressed by RFC 9218); this skill records the frame type with that caveat rather than omitting it.
 
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| RFC 6455: The WebSocket Protocol | https://www.rfc-editor.org/rfc/rfc6455 | Frame format, masking and control frames |
+| RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3 | https://www.rfc-editor.org/rfc/rfc8446 | Encrypted handshake/forward secrecy limits on passive decryption |
+| RFC 9000: QUIC: A UDP-Based Multiplexed and Secure Transport | https://www.rfc-editor.org/rfc/rfc9000 | Variable-length integers (§16) and transport parameters (§18) |
+| RFC 9113: HTTP/2 | https://www.rfc-editor.org/rfc/rfc9113 | 9-byte frame header, frame types and stream states |
+| RFC 9293: Transmission Control Protocol (TCP) | https://www.rfc-editor.org/rfc/rfc9293 | Stream semantics, sequence/acknowledgement model |
+| tshark(1) — Wireshark manual page | https://www.wireshark.org/docs/man-pages/tshark.html | -r/-Y/-T/-e/-z/-d options and Lua script loading |
+| Wireshark Developer's Guide: Part II. Wireshark Development | https://www.wireshark.org/docs/wsdg_html_chunked/PartDevelopment.html | Lua API (Proto/ProtoField/DissectorTable) and dissector structure |
+| Protocol Buffers: Encoding | https://protobuf.dev/programming-guides/encoding/ | Wire types, tag encoding, varints and ZigZag |
+| MQTT Version 5.0 — OASIS Standard | https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html | Packet structure and Remaining Length variable byte integer |
+| Scapy documentation | https://scapy.readthedocs.io/en/latest/ | Layer building/dissection, fields_desc and bind_layers |
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

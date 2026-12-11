@@ -866,6 +866,150 @@ as a finding.
 - Continuing past the agreed unit budget because a success felt close; the budget is a
   scope line, not a mood.
 
+## Worked walkthrough
+
+A complete voltage-glitching campaign against a target the operator
+owns outright: a development board running analyst-written test
+firmware with a deliberately glitchable check. This is the standard
+way to learn a processor family's glitch behaviour before any
+production unit is touched, and it produces the statistics discipline
+— classifier, sweep, denominator — that a real campaign must reuse.
+
+**Target decision.** The test firmware compares a supplied byte
+against a stored value and answers `0x00` for reject, `0x99` for
+accept. The security decision under test is the comparison branch:
+can a crowbar glitch timed to that branch make a wrong byte be
+accepted? Success is observable and unambiguous — a `0x99` response
+to a byte that is not the stored value. The board is sacrificial,
+current-limited, and photographed before modification; no decoupling
+is removed in this first campaign, so the result is explicitly a
+stock-board result.
+
+**Trigger and observable.** The firmware raises its trigger line
+immediately before the comparison and answers over the serial
+protocol after it. Baseline first: 100 unglitched attempts with the
+wrong byte must return 100 rejects and zero resets. A campaign whose
+baseline is not boring cannot classify its faults.
+
+```python
+#!/usr/bin/env python3
+"""Voltage-glitch sweep against analyst-owned test firmware.
+
+ChipWhisperer API as documented for Lite/Pro-class hardware:
+width/offset are percent of one clock period on those models
+(Husky uses phase-shift steps - check help(scope.glitch) first).
+Classifier: 0x99 = faulted accept, 0x00 = normal reject,
+exception/timeout = reset or hang. Every attempt is logged.
+"""
+import csv
+import time
+
+import chipwhisperer as cw
+
+scope = cw.scope()
+target = cw.target(scope)
+scope.default_setup()
+scope.glitch.clk_src = "clkgen"
+scope.glitch.output = "glitch_only"     # crowbar voltage glitch
+scope.glitch.trigger_src = "tio4"       # target trigger line
+scope.io.glitch_lp = True               # low-power crowbar
+scope.glitch.repeat = 1
+
+WRONG_BYTE = 0x42  # stored value is different; accept == fault
+
+
+def attempt(ext_offset, width, offset):
+    scope.glitch.ext_offset = ext_offset
+    scope.glitch.width = width
+    scope.glitch.offset = offset
+    target.flush()
+    scope.arm()
+    target.simpleserial_write("p", bytearray([WRONG_BYTE]))
+    if scope.capture():
+        return "reset"                  # no trigger: hung or reset
+    resp = target.simpleserial_read("r", 1, timeout=250)
+    if not resp:
+        return "reset"
+    return "success" if resp[0] == 0x99 else "normal"
+
+
+def power_cycle():
+    scope.io.target_pwr = False
+    time.sleep(0.05)
+    scope.io.target_pwr = True
+    time.sleep(0.05)
+
+
+rows = []
+for ext_offset in range(40, 81, 4):          # timing sweep first
+    for width in (4.0, 6.0, 8.0, 10.0):     # then strength
+        counts = {"normal": 0, "reset": 0, "success": 0}
+        for _ in range(20):
+            try:
+                outcome = attempt(ext_offset, width, 10.0)
+            except Exception:
+                outcome = "reset"
+            if outcome == "reset":
+                power_cycle()
+            counts[outcome] += 1
+        rows.append((ext_offset, width, counts))
+        print(ext_offset, width, counts)
+
+with open("glitch_sweep.csv", "w", newline="") as fh:
+    w = csv.writer(fh)
+    w.writerow(["ext_offset", "width_pct", "normal", "reset", "success"])
+    for ext_offset, width, c in rows:
+        w.writerow([ext_offset, width, c["normal"], c["reset"], c["success"]])
+```
+
+**Reading the sweep.** The map, not any single cell, is the result.
+Normal outcomes at small widths, resets dominating at large widths,
+and successes — if any — in a band between them is the expected
+shape. Successes scattered uniformly, including at width settings
+too weak to disturb anything, indicate a classifier or firmware bug
+(the wrong byte is sometimes accepted without a glitch), and the
+campaign stops until the baseline is clean again.
+
+**Confirmation with a denominator.** Take the best cell and run it
+long enough to quote a rate with a confidence interval, computed
+from the log rather than asserted:
+
+```python
+#!/usr/bin/env python3
+"""Success rate + Wilson 95% interval from a confirmation log."""
+import math
+
+def wilson(successes, attempts, z=1.96):
+    if attempts == 0:
+        return (0.0, 0.0, 0.0)
+    p = successes / attempts
+    denom = 1 + z * z / attempts
+    centre = (p + z * z / (2 * attempts)) / denom
+    half = z * math.sqrt(p * (1 - p) / attempts
+                         + z * z / (4 * attempts * attempts)) / denom
+    return p, max(0.0, centre - half), min(1.0, centre + half)
+
+# Example confirmation counts from the log (replace with your run):
+p, lo, hi = wilson(successes=17, attempts=200)
+print(f"success rate {p:.1%}  (95% Wilson interval {lo:.1%}-{hi:.1%})")
+print(f"median attempts to first success ~= {1/p:.0f}" if p else "no success")
+```
+
+**Defence validation, same measures.** The firmware is rebuilt with
+the comparison checked twice, at separated points, defaulting to
+reject, and the identical sweep and confirmation are re-run. The
+report states the change in the same units: success rate before and
+after, resets before and after, wall-clock cost per success. A
+defence that merely moves the success band to a different
+`ext_offset` is reported as exactly that.
+
+**Disposition.** Board health is verified with a final unglitched
+baseline; the sweep CSV, scope settings (with units and hardware
+model), firmware source and hash, and board photographs are archived
+as the evidence set. The result is claimed for this board, this
+silicon revision, and this firmware only — transfer to a production
+unit is a new campaign, not an extrapolation.
+
 ## Self-check
 - [ ] The target decision or secret is named, and success has an observable definition,
   before any fault or trace.
@@ -905,5 +1049,23 @@ as a finding.
 - Ledger Donjon and Riscure public research blogs — secure element evaluation, EMFI, and
   laser fault injection write-ups: https://donjon.ledger.com/ and
   https://www.riscure.com/
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| ChipWhisperer documentation | https://chipwhisperer.readthedocs.io/ | Capture/glitch API, target boards and training; check units per hardware model |
+| NewAE Technology — PicoEMP | https://github.com/newaetech/chipshouter-picoemp | Open-hardware EMFI pulse tool class named in the EMFI section |
+| wallet.fail — 35C3 | https://wallet.fail/ | Published STM32/hardware-wallet fault-injection case study |
+| Kraken Security Labs — Kraken Identifies Critical Flaw in Trezor Hardware Wallets | https://blog.kraken.com/product/security/kraken-identifies-critical-flaw-in-trezor-hardware-wallets | STM32 extension, boot-timing characterization and passphrase mitigation |
+| LimitedResults — ESP32 Flash Encryption and Secured Boot Bypass | https://www.limitedresults.com/results/pwn-the-esp32-forever-flash-encryption-and-sec-boot-keys-extraction | ESP32 secure-boot/flash-encryption glitching case |
+| CWE-1247: Improper Protection Against Voltage and Clock Glitches | https://cwe.mitre.org/data/definitions/1247.html | Weakness mapping for redundant, fail-safe security decisions |
+| CWE-1300: Improper Protection of Physical Side Channels | https://cwe.mitre.org/data/definitions/1300.html | Weakness mapping for masking/hiding defence measurement |
+| CWE-208: Information Exposure Through Timing Discrepancy | https://cwe.mitre.org/data/definitions/208.html | Timing-channel mapping and constant-time defence |
+| Ledger Donjon | https://donjon.ledger.com/ | Secure-element evaluation and physical-attack research |
+| Riscure | https://www.riscure.com/ | EMFI/laser and side-channel evaluation research index |
 
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

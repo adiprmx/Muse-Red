@@ -1447,27 +1447,133 @@ survey to ongoing protection:
 | Surveying people, not places | Privacy breach, trust destroyed | Aggregate client data as agreed |
 | Declaring absence from one pass | Missed intermittent devices | Repeat passes before absence claims |
 
-## Self-check
+## Worked walkthrough
 
-Confirm every item before handing recon results to the next phase:
+Goal: take a passive capture from a tester-owned lab access point
+through inventory, security classification, and a defensible findings
+table — without associating, probing, or transmitting anything. The
+walkthrough uses an `airodump-ng` CSV export as the interchange
+format because it is what field captures actually produce, and a
+small parser so the classification logic is inspectable and repeatable.
 
-- [ ] Authorization record stored before capture began on site.
-- [ ] Survey plan written with zones, routes, bands, and dwell times.
-- [ ] Adapter, chipset, driver, and antenna recorded in the notes.
-- [ ] Monitor mode validated on a known network before site work.
-- [ ] Channel and width settings verified, not assumed.
-- [ ] Every in-scope band swept in every zone.
-- [ ] One named capture exists per zone and opens correctly.
-- [ ] Timestamps and locations recorded per zone and dwell point.
-- [ ] Inventory holds one row per BSSID with confidence marked.
-- [ ] Security parameters parsed from frames, not copied from names.
-- [ ] Neighbour and unknown items each carry a disposition or an
-      explicit open question.
-- [ ] Client observations aggregated to the agreed level.
-- [ ] Perimeter and leakage notes tied to marked locations.
-- [ ] Limitations written plainly beside the conclusions.
-- [ ] Captures hashed, stored encrypted, and given deletion dates.
-- [ ] Method summary would let another assessor repeat the survey.
+### Step 1: capture passively, on your own lab AP
+
+With a monitor-mode-capable adapter you own, pointed at a lab AP you
+own (check `airodump-ng --help` for your build's exact flags):
+
+```bash
+# Identify the adapter and enable monitor mode (Linux, own hardware).
+iw dev
+sudo airmon-ng start wlan0
+# Passive capture only: no association, no directed probes, no deauth.
+sudo airodump-ng --band abg --write lab-recon --output-format csv wlan0mon
+# Let it dwell across channels, then Ctrl-C. Restore managed mode:
+sudo airmon-ng stop wlan0mon
+ls -la lab-recon-01.csv
+```
+
+The capture discipline matters as much as the tooling: dwell time per
+channel decides whether 5 GHz networks with long beacon intervals are
+seen at all, and the CSV's first-seen/last-seen columns are the
+evidence for coverage claims. Record adapter, driver, channel list,
+and dwell in the field notes beside the capture file.
+
+### Step 2: parse and classify the inventory
+
+```python
+#!/usr/bin/env python3
+"""Classify APs from an airodump-ng CSV export (passive recon only).
+
+Reads the AP section of the CSV, classifies each network's security
+posture from the Privacy/Cipher/Authentication columns, and prints a
+findings table. Tester-owned captures only; no transmission involved.
+"""
+import csv
+import io
+import sys
+
+
+def parse_aps(text: str) -> list:
+    # The CSV has two sections; the AP section ends at a blank line
+    # followed by the station header. Keep only the first section.
+    ap_section = text.split("\r\n\r\n")[0].split("\n\n")[0]
+    rows = list(csv.DictReader(io.StringIO(ap_section)))
+    # airodump-ng pads header names with a leading space; normalise.
+    clean = [{k.strip(): (v or "") for k, v in r.items() if k} for r in rows]
+    return [r for r in clean if r.get("BSSID", "").strip()]
+
+
+def classify(row: dict) -> str:
+    privacy = row.get("Privacy", "").strip().upper()
+    cipher = row.get("Cipher", "").strip().upper()
+    auth = row.get("Authentication", "").strip().upper()
+    if "WEP" in privacy:
+        return "CRITICAL: WEP"
+    if privacy in ("", "OPN"):
+        return "HIGH: open network"
+    if "WPA3" in privacy and "SAE" in auth:
+        return "OK: WPA3-SAE"
+    if "WPA2" in privacy and "CCMP" in cipher:
+        return "OK: WPA2-CCMP" + (" (transition mode)" if "WPA3" in privacy else "")
+    if "TKIP" in cipher:
+        return "MEDIUM: TKIP cipher present"
+    if "WPA" in privacy and "WPA2" not in privacy:
+        return "MEDIUM: WPA1 only"
+    return f"REVIEW: {privacy}/{cipher}/{auth}"
+
+
+def main() -> None:
+    with open(sys.argv[1], newline="", errors="replace") as fh:
+        aps = parse_aps(fh.read())
+    print(f"{'BSSID':<19} {'CH':>3} {'PWR':>4}  {'ESSID':<24} VERDICT")
+    for row in sorted(aps, key=lambda r: int(r.get("Power", 0) or 0),
+                      reverse=True):
+        essid = row.get("ESSID", "").strip() or "<hidden>"
+        print(f"{row['BSSID'].strip():<19} {row.get('channel','').strip():>3} "
+              f"{row.get('Power','').strip():>4}  {essid[:24]:<24} "
+              f"{classify(row)}")
+    print(f"\n{len(aps)} access points inventoried")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Exercise it on a synthetic lab export before trusting it on a real
+capture:
+
+```bash
+cat > lab-recon-01.csv <<'CSV'
+BSSID, First time seen, Last time seen, channel, Speed, Privacy, Cipher, Authentication, Power, # beacons, # IV, LAN IP, ID-length, ESSID, Key
+AA:BB:CC:DD:EE:01, 2026-12-11 10:00:00, 2026-12-11 10:05:00, 6, 130, WPA2, CCMP, PSK, -42, 300, 0, 0.0.0.0, 8, LabNet-A,
+AA:BB:CC:DD:EE:02, 2026-12-11 10:00:00, 2026-12-11 10:05:00, 36, 866, WPA3, CCMP, SAE, -55, 300, 0, 0.0.0.0, 8, LabNet-B,
+AA:BB:CC:DD:EE:03, 2026-12-11 10:00:00, 2026-12-11 10:05:00, 1, 54, WEP, WEP, , -70, 300, 120, 0.0.0.0, 9, LegacyLab,
+AA:BB:CC:DD:EE:04, 2026-12-11 10:00:00, 2026-12-11 10:05:00, 11, 130, OPN, , , -61, 300, 0, 0.0.0.0, 8, GuestLab,
+CSV
+python3 wifi_inventory.py lab-recon-01.csv
+```
+
+Expected verdicts: `LabNet-A` OK WPA2-CCMP, `LabNet-B` OK WPA3-SAE,
+`LegacyLab` CRITICAL WEP, `GuestLab` HIGH open. If a row lands in
+REVIEW, read its raw Privacy/Cipher/Authentication triple before
+classifying by hand — transition modes and enterprise (802.1X) rows
+are the usual causes, and the parser deliberately refuses to guess.
+
+### Step 3: from inventory to findings
+
+| Observation | What to verify next | Finding shape |
+|---|---|---|
+| WEP or WPA1/TKIP | Confirm it is the client's AP, not a neighbour's | Legacy encryption with BSSID, channel, signal evidence |
+| Open ESSID matching client naming | Check whether it is a guest network by design | Unauthenticated network exposure, scoped by design intent |
+| Client ESSID on an unknown BSSID | Compare against the authorized BSSID list; check channel/signal consistency | Possible rogue/evil-twin — escalate, do not associate to test |
+| Hidden ESSID | Note it; do not transmit directed probes under recon-only scope | Inventory note, not a vulnerability by itself |
+| Strong signal outside the premises | Re-survey from the boundary with recorded positions | Coverage/leakage statement with measured power values |
+
+> [!IMPORTANT]
+> Recon-only authorization ends at observation. Association attempts,
+> directed probing to unmask hidden ESSIDs, and deauthentication are
+> different authorizations; the inventory table above is complete
+> without any of them.
 
 ## Sources & references
 
@@ -1528,6 +1634,41 @@ output before relying on them in an engagement record.
 - Linux man pages and distribution documentation for `gpsd`,
   `capinfos(1)`, `sha256sum(1)`, and `ethtool(8)` as used in the
   evidence-handling commands.
+- Verified entry point: Kismet datasources documentation
+  https://kismetwireless.net/docs/readme/datasources/datasources/
+
+- Verified entry points: Kismet documentation https://www.kismetwireless.net/docs/ · Kismet,
+  Creating Kismet datasources https://www.kismetwireless.net/docs/devel/datasources/ · Wireshark
+  Display Filter Reference: IEEE 802.11 wireless LAN
+  https://www.wireshark.org/docs/dfref/w/wlan.html · Wireshark Display Filter Reference: IEEE 802.11
+  Radiotap Capture header https://www.wireshark.org/docs/dfref/r/radiotap.html · Radiotap
+  https://www.radiotap.org/ · Aircrack-ng https://www.aircrack-ng.org/ · Ubuntu Manpage: airodump-ng
+  https://manpages.ubuntu.com/manpages/bionic/man8/airodump-ng.8.html · Wireshark, tshark man page
+  https://www.wireshark.org/docs/man-pages/tshark.html · Wireshark, capinfos man page
+  https://www.wireshark.org/docs/man-pages/capinfos.html · WiGLE https://wigle.net/ · GPSD
+  https://gpsd.gitlab.io/gpsd/
+
+## Self-check
+
+Confirm every item before handing recon results to the next phase:
+
+- [ ] Authorization record stored before capture began on site.
+- [ ] Survey plan written with zones, routes, bands, and dwell times.
+- [ ] Adapter, chipset, driver, and antenna recorded in the notes.
+- [ ] Monitor mode validated on a known network before site work.
+- [ ] Channel and width settings verified, not assumed.
+- [ ] Every in-scope band swept in every zone.
+- [ ] One named capture exists per zone and opens correctly.
+- [ ] Timestamps and locations recorded per zone and dwell point.
+- [ ] Inventory holds one row per BSSID with confidence marked.
+- [ ] Security parameters parsed from frames, not copied from names.
+- [ ] Neighbour and unknown items each carry a disposition or an
+      explicit open question.
+- [ ] Client observations aggregated to the agreed level.
+- [ ] Perimeter and leakage notes tied to marked locations.
+- [ ] Limitations written plainly beside the conclusions.
+- [ ] Captures hashed, stored encrypted, and given deletion dates.
+- [ ] Method summary would let another assessor repeat the survey.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

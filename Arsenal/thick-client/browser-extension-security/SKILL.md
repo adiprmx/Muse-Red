@@ -495,6 +495,390 @@ For the report's remediation section and for retest criteria:
 - Leaving tester artefacts installed after the engagement, or
   submitting or updating anything on a live store listing.
 
+## Deep dive: Manifest V3 APIs that change the risk shape
+
+Manifest V3 removed some MV2 hazards and introduced new ones.
+Review these APIs explicitly; a manifest that looks quiet can
+still hold a powerful capability behind one key.
+
+| API / key | Capability | Review question |
+|---|---|---|
+| `declarativeNetRequest` | Block, redirect, and modify headers by rule | Who authors rules, can rules be updated remotely, and can a redirect rule send users to a look-alike origin? |
+| `userScripts` | Register and run user-supplied scripts in pages | Where do scripts come from, and is that a remote-code channel by another name? |
+| `debugger` | Attach the DevTools protocol to tabs | Present in production at all? It can read page content and evaluate script |
+| `scripting.executeScript` with `world: "MAIN"` | Run code in the page's own world | Can page input influence the function arguments or target tab? |
+| `offscreen` documents | Hidden extension pages with DOM APIs | What runs there, and does it hold credentials or long-lived connections? |
+| `sidePanel` / `action` popups | Extension-privileged UI surfaces | Markup handling of page- or message-derived data in these pages |
+| `identity` | OAuth flows and account email | Token storage, scope breadth, and logout clearing |
+| `proxy` | Control browser proxy settings | Can any message or config change redirect all traffic? |
+| `privacy` | Change browser privacy settings | Which settings, and can a flaw weaken them silently? |
+| `management` | Inspect and control other extensions | Can it disable security extensions or enumerate the fleet? |
+| `browsingData` | Clear history, cookies, storage | Destructive reach if a handler is invocable by the wrong sender |
+| `declarativeContent` | Show UI based on page conditions | Condition breadth as a fingerprinting or targeting signal |
+
+Rule ceilings matter for `declarativeNetRequest`: static rule
+sets ship in the package, dynamic rules are added at runtime,
+and session rules vanish on restart. A dynamic-rule path fed by
+a remote config is a remote behaviour channel even though no
+remote *code* executes — record what the rules can change
+(redirects, header injection, blocking security pages) and what
+signs or pins that config.
+
+> **The principle:** In Manifest V3 the question moved from "what code can it fetch?" to "what behaviour can it be told to perform?" — rules, configs, and scripts are behaviour channels and get the same scrutiny as code.
+
+### Storage access levels and context trust
+
+Chrome storage areas carry an access level. By default
+`storage.session` is restricted to trusted contexts (extension
+pages and the service worker); `setAccessLevel` can widen it to
+untrusted contexts, which includes content scripts. Audit:
+
+- Every `setAccessLevel` call and which area it widens.
+- Whether tokens ever land in an area readable from a content
+  script, where a page-adjacent flaw can reach them.
+- `storage.local` quotas and persistence: data survives until
+  uninstall, so "temporary" secrets there are not temporary.
+- Managed storage (`storage.managed`) written by enterprise
+  policy: what the extension does with policy-supplied values,
+  and whether a malformed policy value breaks a security check
+  open or closed.
+
+### Native messaging host audit
+
+When `nativeMessaging` is present, the native host is part of
+the product and part of the scope. The host manifest names the
+binary and the `allowed_origins` — the extension IDs permitted
+to connect; wildcards are not allowed there, which is a control
+worth verifying rather than assuming.
+
+| Host property | Test |
+|---|---|
+| `allowed_origins` contents | Exactly the production extension ID, or also a development ID anyone can reproduce? |
+| Host binary location and ACLs | Can a standard user replace the binary the browser launches? |
+| Message framing | Host reads the 4-byte length-prefixed JSON correctly; oversized or malformed lengths handled without crash or desync |
+| Command surface | Host maps message fields to file paths, processes, or registry writes without validation |
+| Origin of requests | Host trusts that any message came from the extension UI, while a content-script bridge may relay page input into it |
+| Logging | Host logs message contents, including tokens, to a user-readable file |
+
+Proofs use a tester-built host stub or the real host on the
+test machine with canary messages; never modify a production
+native application to make a proof work.
+
+### Enterprise policy and managed deployment
+
+Managed browsers change the model in both directions:
+
+- `ExtensionSettings` policy can force-install, block, pin
+  versions, and restrict `runtime_blocked_hosts` /
+  `runtime_allowed_hosts`. For an allow-listing review, the
+  policy is a control: test whether the extension behaves
+  safely under the exact policy the fleet will run.
+- Force-installed extensions cannot be removed by the user,
+  which raises the cost of a flaw and the value of the review.
+- Policy-supplied configuration (managed storage, install
+  parameters) is input: test malformed and hostile values from
+  a test policy, not only well-formed ones.
+- Self-hosted update URLs in enterprise deployments bypass
+  store review; transport security, package signing, and
+  version monotonicity become the whole update defence.
+
+### Firefox and cross-browser differences
+
+- Firefox host permissions are opt-in at runtime in current
+  versions: an extension may hold no host access until the
+  user grants it per site. Test the granted and ungranted
+  states separately; a flaw may only exist in one.
+- Firefox supports event pages as well as service workers in
+  MV3, so lifecycle assumptions from Chrome (worker death,
+  listener re-registration) must be re-tested, not assumed.
+- `browser_specific_settings.gecko.id` fixes the extension ID
+  in Firefox; an ID that differs between browsers breaks
+  assumptions in `allowed_origins`, externally connectable
+  lists, and cross-extension proofs. Record both IDs.
+- Restricted domains (add-on store, account pages) block
+  content scripts by design; verify the extension does not
+  treat "cannot run here" as "safe to skip a check" elsewhere.
+- Safari web extensions run inside a containing app with its
+  own permission prompts; the containing app's native code is
+  in scope when Safari is a supported target.
+
+### Content security policy and sandbox pages
+
+- Extension-page CSP should be `script-src 'self'; object-src
+  'self'` or stricter. Any `unsafe-eval`, remote script source,
+  or `wasm-unsafe-eval` beyond a justified need is a finding
+  candidate with the justification recorded.
+- Declared sandbox pages may use `unsafe-inline` and
+  `unsafe-eval` because they have no extension API access —
+  verify that: a sandbox page that can message the worker and
+  get privileged actions performed is a bridge, and the CSP
+  relaxation then matters.
+- Trusted Types and DOM clobbering: extension pages that insert
+  message data with `innerHTML` are the classic popup XSS;
+  text-safe APIs (`textContent`, `createElement`) are the fix
+  and the retest criterion.
+
+### Update mechanics in detail
+
+| Channel | Integrity control | Failure to test |
+|---|---|---|
+| Chrome Web Store | Store signing of the CRX package | Account recovery and two-factor on the publishing account |
+| Firefox AMO | Mozilla signing of the XPI | Self-hosted signed builds and update URL handling |
+| Self-hosted (enterprise) | Developer's own transport and signing | Plain HTTP update URL, unsigned package, version rollback |
+| Developer-mode load | None | Never a production control; flag if users are told to load unpacked |
+
+Version monotonicity: a client that accepts an older signed
+version lets an attacker reintroduce a fixed flaw. Test rollback
+in the test profile with the previous legitimate build, and
+record whether the browser, the store, or the extension itself
+refuses it.
+
+### Permission warnings as a security signal
+
+Install-time warnings are the only consent moment most users
+ever see, so their accuracy is part of the security model.
+Record the exact warning text for the tested build and compare
+it with the capability actually granted:
+
+| Observation | Meaning |
+|---|---|
+| Warning understates reach (for example "read browsing history" for code that also injects) | Users consent to less than they grant; report the delta |
+| Optional permission requested at a moment unrelated to its feature | Prompt fatigue is being farmed; denial path must be tested |
+| Host access requested for all sites for a single-site feature | Least-privilege failure with a concrete narrower alternative |
+| New warning appears on update without a changelog entry | Permission creep; diff the manifest against the previous version |
+
+Retest after a fix includes the warning text: a narrower
+permission that still shows the broad warning, or a broad
+permission hidden behind an optional prompt, has not fixed the
+consent problem.
+
+### Fingerprinting depth: what a site can actually learn
+
+Go beyond "resource reachable" and measure the inference:
+
+- Presence: a web-accessible resource answering confirms the
+  extension is installed. With `use_dynamic_url`, the resource
+  URL rotates per session, which should break static probing —
+  test whether it actually does in the shipped build.
+- Version: resource contents, injected DOM structure, or
+  behavioural quirks that change between versions let a site
+  pin the exact build and target known flaws in it.
+- Configuration: injected UI reflecting user settings (language,
+  enabled features, account state) leaks profile data to every
+  visited origin.
+- Population risk: for extensions serving sensitive populations
+  (health, finance, identity), presence alone is sensitive;
+  severity guidance in this skill already raises such findings,
+  and the report should name the population reasoning plainly.
+
+Test from a fresh canary origin with no prior relationship to
+the extension, exactly as an arbitrary visited site would, and
+record the probe, the response difference, and the inference a
+site can draw — not merely that a resource exists.
+
+## Worked walkthrough
+
+Authorized lab only: the extension under test installed in a
+dedicated test profile, a tester-controlled canary page, and a
+minimal tester extension. The goal is to prove or refute one
+boundary — web page or foreign extension reaching a privileged
+action — end to end, with canary values only.
+
+> [!NOTE]
+> Nothing here touches a real profile, a live store listing, or
+> a third-party extension. The attacker extension and canary
+> page are written for the engagement and removed afterwards.
+
+### Step 1 — Hash, unpack, and audit the manifest
+
+```bash
+sha256sum ./target-extension.crx   # record with the version
+mkdir -p ./ext-out && cd ./ext-out
+unzip -o ../target-extension.crx >/dev/null 2>&1 || \
+  unzip -o ../target-extension.zip >/dev/null
+ls -la
+python3 -m json.tool manifest.json | head -80
+```
+
+Save the auditor as `audit_manifest.py` and run it against the
+unpacked directory. It prints the permission surface in review
+order; judgement stays with the analyst.
+
+```python
+#!/usr/bin/env python3
+"""Print the security-relevant surface of an extension manifest."""
+import json
+import sys
+from pathlib import Path
+
+WATCH = [
+    "permissions", "host_permissions", "optional_permissions",
+    "optional_host_permissions", "externally_connectable",
+    "web_accessible_resources", "content_security_policy",
+    "content_scripts", "background", "update_url", "sandbox",
+    "declarative_net_request", "minimum_chrome_version",
+]
+
+def main(path: str) -> int:
+    manifest = json.loads(Path(path).read_text())
+    print(f"name={manifest.get('name')} version={manifest.get('version')} "
+          f"manifest_version={manifest.get('manifest_version')}")
+    for key in WATCH:
+        if key in manifest:
+            print(f"{key}: {json.dumps(manifest[key])[:300]}")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "manifest.json"))
+```
+
+```bash
+python3 audit_manifest.py ./ext-out/manifest.json | tee manifest-audit.txt
+# Locate every listener the message graph must cover
+grep -rnE "onMessage|onMessageExternal|onConnect|onConnectExternal" ./ext-out \
+  --include='*.js' | head -40
+```
+
+### Step 2 — Build the minimal tester extension
+
+`tester/manifest.json` — no permissions beyond what the proof
+needs; its only job is to send one message to the target ID.
+
+```json
+{
+  "manifest_version": 3,
+  "name": "lab-tester",
+  "version": "1.0",
+  "background": { "service_worker": "worker.js" }
+}
+```
+
+`tester/worker.js` — replace the target ID and the action name
+with the handler under test; the payload is a canary marker.
+
+```js
+// Sends one canary message to the target extension and logs
+// whether a privileged handler answered a foreign sender.
+const TARGET_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; // target ID
+const payload = { type: "LAB_CANARY", marker: "CANARY-EXT-001" };
+
+chrome.runtime.sendMessage(TARGET_ID, payload, (response) => {
+  const err = chrome.runtime.lastError;
+  console.log("canary result", err ? err.message : response);
+});
+```
+
+Load both extensions unpacked in the test profile
+(`chrome://extensions`, developer mode), then read the tester
+worker's console. Three outcomes matter: connection refused
+(no external surface), message ignored or rejected by sender
+check (boundary holds), or a response / observable effect
+(boundary crossed — capture it).
+
+### Step 3 — Canary page against DOM bridges
+
+Serve this page locally and open it on an origin the target's
+content script matches. It attempts the two page-side bridges:
+`postMessage` and a custom DOM event, both carrying only a
+marker.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<title>extension canary</title>
+<script>
+  const marker = "CANARY-PAGE-001";
+  window.postMessage({ type: "LAB_CANARY", marker }, "*");
+  document.dispatchEvent(
+    new CustomEvent("lab-canary", { detail: { marker } }));
+  console.log("canary sent", marker);
+</script>
+```
+
+Watch the target's service-worker console, storage, and network
+traffic (DevTools, or Burp Suite via Burp MCP proxying the test
+profile) for the marker arriving anywhere privileged. A marker
+in a storage write, an API request, or a worker log line that
+triggers an action is the proof; a marker merely echoed in the
+page DOM is not.
+
+### Step 4 — Storage trace with canary credentials
+
+1. Sign in to the extension's service with a test account whose
+   password and token values are unique canaries.
+2. Inspect `storage.local`, `storage.sync`, `storage.session`,
+   and IndexedDB in DevTools for the extension origin.
+3. Search the profile directory on disk for the canary strings
+   to find copies outside the expected stores:
+
+```bash
+grep -rl "CANARY-TOKEN-001" ./test-profile/ 2>/dev/null
+```
+
+4. Log out, restart the browser, and repeat the search. Any
+   canary surviving logout is recorded with its location.
+
+### Step 5 — Judge, write up, clean up
+
+| Observation | Judgement |
+|---|---|
+| Foreign extension message rejected by sender check | Boundary holds; record the check as evidence |
+| Foreign message performs the action | Cross-extension flaw; severity by action reach |
+| Page marker reaches worker and causes an effect | Page-to-extension flaw via DOM bridge |
+| Canary token in sync storage or surviving logout | Credential-handling finding with location |
+| Broad permission, no reachable handler | Exposure, stated as exposure, not exploitation |
+
+Write Evidence -> Finding -> Path with the package hash, remove
+the tester extension and canary page, and delete the test
+profile so no artefact outlives the engagement.
+
+## Sources & references
+
+- Chrome for Developers, *Content scripts* — isolated worlds,
+  injection modes, and the `world` property behind the
+  isolation tests.
+  https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts
+- Chrome for Developers, *Message passing* — internal and
+  external messaging, `onMessageExternal`, and sender identity.
+  https://developer.chrome.com/docs/extensions/develop/concepts/messaging
+- Chrome for Developers, *Native messaging* — host manifest
+  format, `allowed_origins` with no wildcards, and host
+  locations per platform.
+  https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging
+- Chrome for Developers, *Permissions list* — what each
+  permission grants and the warning it triggers, for the
+  permission-to-feature map.
+  https://developer.chrome.com/docs/extensions/reference/permissions-list
+- Chrome for Developers, *externally_connectable* — which
+  extensions and web pages may connect, and the default when
+  the key is absent.
+  https://developer.chrome.com/docs/extensions/reference/manifest/externally-connectable
+- Chrome Web Store, *Additional Requirements for Manifest V3*
+  — the remote-code ban and its narrow documented exceptions
+  (Debugger API, User Scripts API, sandboxed pages).
+  https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements
+- MDN, *Content scripts* (WebExtensions) — Firefox behaviour:
+  restricted domains, host-permission gating, and script
+  persistence across restarts.
+  https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Content_scripts
+- MDN, *manifest.json — content_scripts* — match patterns,
+  `all_frames`, and timing keys reviewed in the manifest pass.
+  https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/content_scripts
+- Chrome for Developers, *chrome.storage* — storage areas,
+  access levels for trusted versus untrusted contexts, and
+  managed storage.
+  https://developer.chrome.com/docs/extensions/reference/api/storage
+- Chrome for Developers, *Declare permissions* — install-time
+  versus optional permissions and least-privilege guidance.
+  https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions
+- MITRE ATT&CK, *Browser Extensions* (T1176) — technique
+  framing for malicious or compromised extension findings.
+  https://attack.mitre.org/techniques/T1176/
+- OWASP, *Browser Extension Vulnerabilities Cheat Sheet* in
+  the Cheat Sheet Series — community guidance on permission
+  minimisation and message validation.
+  https://cheatsheetseries.owasp.org/cheatsheets/Browser_Extension_Vulnerabilities_Cheat_Sheet.html
+
 ## Self-check
 
 - [ ] Target, version, package hash, scope, permission, test

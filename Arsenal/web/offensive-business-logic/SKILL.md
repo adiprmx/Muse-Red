@@ -636,6 +636,71 @@ adversary is:
 | Approval anomalies | Self-approvals, sub-threshold request clusters per requester, edit-after-approval events |
 
 
+### Ledger, reservation, and partial-fulfilment invariants
+
+Money and stock systems fail in a shape single-request tests miss:
+every individual response looks plausible, but the *sum* of recorded
+movements no longer equals the balance it claims to explain. Test
+the accounting identity, not only the endpoint.
+
+- **Double-entry check.** For any balance the target exposes
+  (wallet, loyalty points, gift-card value, credit), list every
+  movement your test account caused — top-up, spend, refund,
+  expiry, manual adjustment — and verify
+  `opening + credits - debits = closing` from the target's own
+  history view. A refund that credits the wallet without a matching
+  debit to the original payment instrument, or a cancellation that
+  restores points *and* keeps the discount, breaks the identity
+  even though each screen looked correct.
+- **Partial refund arithmetic.** Refund one line of a multi-line
+  order that carried a percentage discount, shipping, and tax.
+  Recompute the line's share of each component independently;
+  common flaws refund the undiscounted line price, refund shipping
+  on every partial refund, or apply tax on the pre-discount amount.
+  Repeat with a second partial refund: the sum of partial refunds
+  must never exceed the original capture.
+- **Reservation expiry and release.** Where checkout reserves stock
+  or a seat for a window, let the reservation lapse, then complete
+  payment on the stale checkout. Also cancel after reservation and
+  check the unit returns to sellable stock exactly once — a double
+  release inflates inventory, a missing release is an availability
+  bug the client will want reported as such, not as a security flaw.
+- **Split tender and remainder handling.** Pay part gift-card, part
+  card; then refund. Verify each tender is credited back in
+  proportion (or per stated policy) and that the gift-card portion
+  cannot be converted to cash/card credit if policy forbids it.
+  Remainder cases (balance smaller than the order, exact-balance
+  spend, one-minor-unit remainder) expose rounding and
+  negative-balance paths that round numbers hide.
+- **Currency and minor-unit rounding.** Repeat a discounted total
+  in a zero-decimal currency (for example JPY) and a three-decimal
+  one (for example KWD) if the target supports them. Percentage
+  discounts computed in floating point and rounded per line versus
+  per order diverge by minor units; the finding is only real if the
+  charged amount differs from the target's own stated rounding
+  policy, so quote that policy in the evidence.
+
+```python
+def ledger_balances(opening_minor: int, movements: list[int],
+                    closing_minor: int) -> bool:
+    """movements: signed minor units (+credit, -debit) for one account."""
+    return opening_minor + sum(movements) == closing_minor
+
+# Partial refunds must never exceed the original capture.
+def refunds_within_capture(capture_minor: int,
+                           refunds_minor: list[int]) -> bool:
+    return all(r >= 0 for r in refunds_minor) and \
+        sum(refunds_minor) <= capture_minor
+```
+
+Record both checks with the target's own numbers in the evidence:
+the identity, the inputs, and the discrepancy in minor units. A
+one-unit discrepancy that repeats deterministically is a logic
+flaw; a one-unit discrepancy that matches the stated rounding
+policy is a negative result — report it as tested-and-correct so
+the client does not re-litigate it.
+
+
 ## Tooling
 
 > [!TIP]
@@ -867,6 +932,24 @@ WSTG test count (nine in v4.2 versus eleven in the current edition),
 the status of CWE-840 (a grouping, not a mappable weakness), and
 the severity of per-account limit resets (a paid finding or an
 accepted design risk depending on the target's own stated rule).
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| OWASP WSTG v4.2: 4.10 Business Logic Testing | https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/10-Business_Logic_Testing/ | BUSL-01..09 test set in the stable edition |
+| OWASP WSTG: Test Business Logic Data Validation (WSTG-BUSL-01) | https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/10-Business_Logic_Testing/01-Test_Business_Logic_Data_Validation/ | Server-side logical data validation |
+| OWASP WSTG (latest): Introduction to Business Logic | https://wstg.owasp.org/latest/14-Business_Logic/00-Introduction_to_Business_Logic/ | Current maintained business-logic test framing |
+| CWE-841: Improper Enforcement of Behavioral Workflow | https://cwe.mitre.org/data/definitions/841.html | Workflow step skipping/reordering weakness |
+| CWE-837: Improper Enforcement of a Single, Unique Action | https://cwe.mitre.org/data/definitions/837.html | Single-use action (coupon/vote/referral) enforcement |
+| CWE-602: Client-Side Enforcement of Server-Side Security | https://cwe.mitre.org/data/definitions/602.html | Trusting client-side controls/prices |
+| CWE-639: Authorization Bypass Through User-Controlled Key | https://cwe.mitre.org/data/definitions/639.html | Object-key authorisation bypass in logic flows |
+| CWE-840: Business Logic Errors | https://cwe.mitre.org/data/definitions/840.html | Grouping category (prohibited for individual mapping) |
+| Business logic vulnerabilities — PortSwigger Web Security Academy | https://portswigger.net/web-security/logic-flaws | Excessive trust, workflow validation and limit-overrun taxonomy |
+| A04:2021 – Insecure Design — OWASP Top 10 | https://owasp.org/Top10/A04_2021-Insecure_Design/ | Design-level missing/flawed control framing |
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

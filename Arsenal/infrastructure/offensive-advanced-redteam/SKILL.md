@@ -2347,5 +2347,20 @@ Retest dates are tracked as commitments, not aspirations: each date has a named 
 - SigmaHQ Sigma rule repository (as a detection index only) — correlation patterns for logon, share-access, and LDAP discovery analytics referenced at concept level.
 
 
+
+Primary entry points (verified):
+
+- [MITRE ATT&CK, Tactics: Enterprise](https://attack.mitre.org/tactics/enterprise/) — tactic index for the TA IDs cited above.
+- [MITRE ATT&CK, Groups](https://attack.mitre.org/groups/) — group records (G0016, G0007, G0046, G0032, G1017, G1015).
+- [MITRE ATT&CK, Software](https://attack.mitre.org/software/) — software records (S0154, S0002).
+- [MITRE ATT&CK, Phishing (T1566)](https://attack.mitre.org/techniques/T1566/) — initial-access technique page, data sources and detections.
+- [MITRE ATT&CK, Valid Accounts (T1078)](https://attack.mitre.org/techniques/T1078/) — identity-abuse technique page.
+- [NIST SP 800-115, Technical Guide to Information Security Testing and Assessment](https://csrc.nist.gov/pubs/sp/800/115/final) — authorisation, planning and reporting structure.
+- [NIST CSRC Glossary](https://csrc.nist.gov/glossary) — red/blue/white team definitions.
+- [ECB, TIBER-EU framework](https://www.ecb.europa.eu/paym/cyber-resilience/tiber-eu/html/index.en.html) — threat-intelligence-based ethical red teaming entry point.
+- [Regulation (EU) 2022/2554 (DORA), EUR-Lex](https://eur-lex.europa.eu/eli/reg/2022/2554/oj) — Articles 26-27 threat-led penetration testing.
+- [Microsoft Learn, Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) — Sysmon event schema cited for telemetry.
+- [SigmaHQ, Sigma rule repository](https://github.com/SigmaHQ/sigma) — detection-pattern index referenced at concept level.
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

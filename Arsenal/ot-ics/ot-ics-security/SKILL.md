@@ -1480,6 +1480,142 @@ Defensive guidance for the report:
 | Assuming backups exist | Untested backups fail at recovery time | Ask for restore test evidence |
 | Leaving vendor accounts enabled | Standing external access into Level 2 | Time-box and review every account |
 
+## Worked walkthrough
+
+End-to-end passive assessment from a tester-owned capture: decode
+Modbus/TCP frames out of a hex log, inventory who talks to whom
+with which function codes, and prove a write path exists in the
+traffic — without transmitting a single frame. This is the
+passive-first doctrine executed literally.
+
+> [!CAUTION]
+> **Authorization gate.** Captures contain process data. The
+> capture, its storage, and this analysis all sit inside the
+> engagement record; the analysis itself sends nothing.
+
+### Step 1 — Create the lab capture
+
+Save as `make_capture.py`. It writes three frames as a hex log in
+the shape a dissector export produces: an HMI polling registers,
+an engineering station writing a setpoint, and a read of device
+identification.
+
+```python
+import struct
+
+def frame(tid, unit, pdu):
+    return struct.pack(">HHHB", tid, 0, len(pdu) + 1, unit) + pdu
+
+rows = [
+    # HMI (10.10.1.10) polls holding registers on PLC (10.10.2.20)
+    ("10.10.1.10", "10.10.2.20",
+     frame(1, 1, bytes([0x03]) + struct.pack(">HH", 0, 4))),
+    # Engineering station writes register 1 (setpoint-class)
+    ("10.10.1.30", "10.10.2.20",
+     frame(2, 1, bytes([0x06]) + struct.pack(">HH", 1, 0x01F4))),
+    # HMI reads device identification (FC43/14)
+    ("10.10.1.10", "10.10.2.20",
+     frame(3, 1, bytes([0x2B, 0x0E, 0x01, 0x00]))),
+]
+
+with open("capture.hex", "w", encoding="utf-8") as fh:
+    for src, dst, data in rows:
+        fh.write(f"{src} {dst} {data.hex()}\n")
+print(f"wrote {len(rows)} frames to capture.hex")
+```
+
+```bash
+python3 make_capture.py
+cat capture.hex
+```
+
+### Step 2 — Decode and inventory passively
+
+Save as `analyse_capture.py`. It parses the MBAP header and PDU,
+classifies each function code, and builds the talker/function
+matrix the report needs.
+
+```python
+import struct
+import sys
+from collections import Counter
+
+FUNCTIONS = {
+    0x01: ("Read Coils", "read"),
+    0x02: ("Read Discrete Inputs", "read"),
+    0x03: ("Read Holding Registers", "read"),
+    0x04: ("Read Input Registers", "read"),
+    0x05: ("Write Single Coil", "write"),
+    0x06: ("Write Single Register", "write"),
+    0x0F: ("Write Multiple Coils", "write"),
+    0x10: ("Write Multiple Registers", "write"),
+    0x2B: ("Encapsulated Interface / Read Device ID", "diagnostic"),
+}
+
+def main(path):
+    matrix = Counter()
+    writes = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            src, dst, hexdata = line.split()
+            data = bytes.fromhex(hexdata)
+            tid, proto, length, unit = struct.unpack(">HHHB", data[:7])
+            assert proto == 0 and length == len(data) - 6
+            function = data[7]
+            name, klass = FUNCTIONS.get(
+                function, (f"FC{function}", "unknown"))
+            matrix[(src, dst, name, klass)] += 1
+            print(f"{src} -> {dst} unit={unit} {name} [{klass}]")
+            if klass == "write":
+                addr, value = struct.unpack(">HH", data[8:12])
+                writes.append((src, dst, addr, value))
+    print("\ntalker/function matrix:")
+    for (src, dst, name, klass), n in sorted(matrix.items()):
+        print(f"  {src} -> {dst}: {name} ({klass}) x{n}")
+    print("\nwrite paths observed:")
+    for src, dst, addr, value in writes:
+        print(f"  {src} can write register {addr} on {dst} "
+              f"(observed value {value:#06x})")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))
+```
+
+```bash
+python3 analyse_capture.py capture.hex
+```
+
+Expected: three decoded frames, the matrix showing the HMI as a
+reader and the engineering station as the only writer, and the
+write-path line naming register 1. No packet was sent to learn
+any of it.
+
+### Step 3 — Turn the matrix into assessment statements
+
+| Observation | Statement it supports | Still unknown |
+|---|---|---|
+| HMI only reads | HMI compromise alone gives visibility | Whether HMI can be made to write |
+| Eng station writes FC06 | Write path exists from that segment | Whether other hosts are blocked |
+| FC43/14 answered | Device identity disclosed to readers | Firmware version detail in response |
+| No TLS, port 502 shape | Cleartext, unauthenticated protocol | Gateway rules upstream |
+
+The gap column drives the next authorised step — usually a
+segmentation review or a lab write — instead of an improvised
+probe against the controller.
+
+### Step 4 — Finding and retest
+
+| Stage | Content |
+|---|---|
+| Evidence | `capture.hex`, decoder output, matrix |
+| Finding | Unauthenticated write function reachable from eng segment |
+| Path | Reach segment → FC06 → setpoint register changed |
+
+Retest criterion: a fresh passive capture after segmentation or
+gateway allowlisting shows write functions only from the approved
+engineering host, and the decoder matrix proves it.
+
 ## Self-check
 
 - [ ] Authorization record complete: target, scope, exclusions,
@@ -1510,34 +1646,34 @@ Primary standards and frameworks:
 
 - NIST SP 800-82 Rev. 3, *Guide to Operational Technology (OT)
   Security* (NIST, 2023) — Purdue model usage, OT risk management,
-  and security controls for control environments.
+  and security controls for control environments. https://csrc.nist.gov/pubs/sp/800/82/r3/final
 - IEC 62443 series (ISA/IEC) — zones and conduits (62443-3-2),
   security levels, and component requirements (62443-4-2); the basis
   for the segmentation language used throughout this skill.
 - IEC 61511 / ISA 84 — functional safety and the safety instrumented
   system lifecycle referenced in the SIS section.
 - MITRE ATT&CK for ICS — technique and tactic names and IDs as
-  published in the ATT&CK for ICS matrix (attack.mitre.org).
+  published in the ATT&CK for ICS matrix. https://attack.mitre.org/techniques/ics/
 - CISA Industrial Control Systems advisories and alerts
   (cisa.gov/ics) — including advisories on engineering workstation
   compromise, remote access, and vendor-specific vulnerabilities;
   also CISA's *Recommended Practice: Improving Industrial Control
-  System Cybersecurity with Defense-in-Depth Strategies*.
+  System Cybersecurity with Defense-in-Depth Strategies*. https://www.cisa.gov/news-events/ics-advisories
 
 Protocol and vendor references:
 
 - Modbus Organization, *Modbus Application Protocol Specification
   V1.1b3* and *Modbus over Serial Line Specification* — function
-  codes, exception codes, and MEI device identification.
+  codes, exception codes, and MEI device identification. https://www.modbus.org/file/secure/modbusprotocolspecification.pdf
 - IEEE 1815-2012, *Standard for Electric Power Systems Communications
   — Distributed Network Protocol (DNP3)*, and the DNP Users Group
   Secure Authentication (SAv5/SAv6) specifications.
 - Siemens SIMATIC documentation and ProductCERT advisories — S7comm
   and S7comm-plus behaviour, TIA Portal and STEP 7 project handling,
-  CPU protection and access levels (support.industry.siemens.com).
+  CPU protection and access levels. https://support.industry.siemens.com
 - Rockwell Automation security advisories and Studio 5000 / FactoryTalk
   documentation — CIP and EtherNet/IP behaviour, Identity Object
-  usage, Logix controller modes (literature.rockwellautomation.com).
+  usage, Logix controller modes. https://literature.rockwellautomation.com
 - Schneider Electric security notifications and EcoStruxure Control
   Expert / Triconex (TriStation) documentation — Control Expert
   project formats and Triconex safety system handling.
@@ -1546,7 +1682,7 @@ Protocol and vendor references:
 - ASHRAE SSPC 135, *BACnet* (ANSI/ASHRAE 135) — services, BBMD and
   foreign device behaviour, and BACnet/SC.
 - OPC Foundation, *OPC Unified Architecture Specification* (IEC 62541)
-  — security modes, policies, certificate management, and discovery.
+  — security modes, policies, certificate management, and discovery. https://reference.opcfoundation.org/specs/OPC-10000-2/4.7
 - PROFIBUS & PROFINET International (PI), *PROFINET Specification*
   and DCP service definitions; PROFINET Security guidelines.
 - IEC 60870-5-104 and IEC 62351 (parts 3 and 5) — telecontrol ASDU
@@ -1561,11 +1697,11 @@ Tool documentation:
 
 - Wireshark protocol reference and display filter documentation for
   the Modbus, DNP3, S7comm, CIP, GOOSE, MMS, OPC UA, and BACnet
-  dissectors (wireshark.org).
+  dissectors. https://www.wireshark.org/docs/dfref/m/modbus.html
 - Nmap Scripting Engine documentation for `modbus-discover`,
-  `s7-info`, `bacnet-info`, and `enip-info` (nmap.org/nsedoc).
+  `s7-info`, `bacnet-info`, and `enip-info`. https://nmap.org/nsedoc/
 - Zeek documentation and the Zeek ICS protocol analyzer packages
-  (docs.zeek.org); GRASSMARLIN project documentation for passive
+  (https://docs.zeek.org); GRASSMARLIN project documentation for passive
   ICS network mapping.
 
 Incident reporting used for attack-path synthesis:

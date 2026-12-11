@@ -479,6 +479,636 @@ Reporting the inventory itself:
 - Never re-validating the inventory, so stale entries drive later work.
 - Handing off without marking confirmed vs speculative entries.
 
+## Deep dive: the inventory as a data model
+
+A route list in a spreadsheet rots the moment two testers edit it.
+Treat the inventory as data with a schema, even if the storage is a
+single JSON file under version control for the engagement. Every
+later phase — authorization testing, rate-limit checks, retest —
+queries this model instead of re-reading prose notes.
+
+> **The principle:** an endpoint you cannot query is an endpoint you
+> will forget to test. Model first, prose second.
+
+### Record shape
+
+| Field | Type | Why it exists |
+|---|---|---|
+| `host` | string | Expansion matrix is meaningless without it |
+| `base_path` | string | Separates `/api/v1` from `/internal/v1` |
+| `method` | string | A path is not an operation; method + path is |
+| `path_template` | string | `/users/{id}`, never `/users/12345` |
+| `auth_state` | enum | `none`, `user`, `admin`, `service`, `unknown` |
+| `source` | enum | `spec`, `traffic`, `bundle`, `fuzz`, `docs`, `guess` |
+| `confidence` | enum | `confirmed`, `probable`, `speculative` |
+| `status_seen` | list of int | Every status actually observed, not assumed |
+| `params` | list of objects | Name, location, required, example shape |
+| `content_types` | list of string | Request and response media types seen |
+| `evidence_ref` | string | Capture file, request id, or hash of the spec |
+| `first_seen` / `last_seen` | timestamp | Stale entries become visible, not silent |
+| `notes` | string | Free text, kept short; structure lives above |
+
+Two rules keep the model honest:
+
+1. `source: guess` entries may exist, but they never count toward
+   coverage numbers and never appear in a client-facing appendix
+   without the speculative label attached.
+2. `confidence: confirmed` requires a live response recorded in
+   `evidence_ref`. A route string in a JavaScript bundle is
+   `probable` at best until a request proves the server answers it.
+
+### Normalizing path templates
+
+Concrete identifiers pollute inventories. Normalize before merging:
+
+| Observed | Template | Rule |
+|---|---|---|
+| `/users/12345/orders` | `/users/{id}/orders` | Pure numeric segment |
+| `/users/9f2c-…-a1/profile` | `/users/{uuid}/profile` | UUID-shaped segment |
+| `/files/report-2026.pdf` | keep literal | Filename may be the resource |
+| `/v2/users` | keep literal | Version segments are structure |
+| `/tenants/acme/settings` | `/tenants/{tenant}/settings` | Only with a second tenant seen |
+| `/search?q=shoes` | `/search` + param `q` | Query never belongs in the path |
+
+The tenant row is the trap: normalizing a single observed tenant
+slug into `{tenant}` invents a multi-tenancy claim. Wait for a
+second distinct value, or for a spec that declares the parameter,
+before templating a word-shaped segment. Numeric and UUID segments
+are safe to template on first sight; words are not.
+
+### Merging duplicates without losing evidence
+
+When the same operation arrives from three sources, keep one record
+and three evidence references:
+
+```python
+import json
+from collections import defaultdict
+
+def merge(records):
+    """Merge inventory records keyed by (host, method, path_template).
+
+    Sources and evidence accumulate; confidence only ever rises to
+    the strongest value any single observation supports.
+    """
+    rank = {"speculative": 0, "probable": 1, "confirmed": 2}
+    merged = {}
+    for rec in records:
+        key = (rec["host"], rec["method"], rec["path_template"])
+        if key not in merged:
+            merged[key] = dict(rec)
+            merged[key]["sources"] = [rec["source"]]
+            merged[key]["evidence_refs"] = [rec["evidence_ref"]]
+            continue
+        cur = merged[key]
+        if rec["source"] not in cur["sources"]:
+            cur["sources"].append(rec["source"])
+        if rec["evidence_ref"] not in cur["evidence_refs"]:
+            cur["evidence_refs"].append(rec["evidence_ref"])
+        if rank[rec["confidence"]] > rank[cur["confidence"]]:
+            cur["confidence"] = rec["confidence"]
+        for status in rec.get("status_seen", []):
+            if status not in cur["status_seen"]:
+                cur["status_seen"].append(status)
+    return sorted(merged.values(),
+                  key=lambda r: (r["host"], r["path_template"], r["method"]))
+
+if __name__ == "__main__":
+    with open("inventory-raw.json", encoding="utf-8") as fh:
+        raw = json.load(fh)
+    out = merge(raw)
+    with open("inventory.json", "w", encoding="utf-8") as fh:
+        json.dump(out, fh, indent=2)
+    print(f"{len(raw)} raw -> {len(out)} merged operations")
+```
+
+Run it after every discovery phase, not once at the end. A merge
+that suddenly drops the count by half usually means a templating
+rule over-fired; a merge that changes nothing after a fuzzing run
+means the run found only what traffic already showed.
+
+## Deep dive: OpenAPI recovery and live diffing
+
+A recovered specification is a claim about the API, made by whoever
+generated the file, at generation time. The discovery value is in
+the diff between that claim and the live surface.
+
+### Reading a specification critically
+
+| Element | Check | Discovery signal |
+|---|---|---|
+| `openapi` field | 2.0, 3.0.x, or 3.1.x | Tooling and schema dialect differ |
+| `servers` | URLs, variables, defaults | Hosts and prefixes the owner declares |
+| `paths` | Every template and operation | The declared operation set |
+| `security` | Global vs per-operation | Operations overriding to empty security |
+| `deprecated: true` | On operations or parameters | Sunset candidates still answering |
+| `x-` extensions | Vendor keys | Gateway routing, internal flags, codegen hints |
+| `components/schemas` | Object shapes | Field names worth parameter probing |
+| `callbacks` / `webhooks` | Outbound calls | Server-initiated surface, often forgotten |
+
+An operation with `security: []` inside an otherwise authenticated
+specification is a deliberate public endpoint or a mistake; either
+way it goes to the top of the handoff list. A `servers` entry
+pointing at a staging host inside a production specification is
+the same class of signal.
+
+### Extracting the declared operation set
+
+```python
+import json
+import sys
+
+METHODS = {"get", "put", "post", "delete", "options",
+           "head", "patch", "trace"}
+
+def declared_operations(spec):
+    ops = set()
+    for path, item in spec.get("paths", {}).items():
+        if not isinstance(item, dict):
+            continue
+        for method in item:
+            if method.lower() in METHODS:
+                ops.add((method.upper(), path))
+    return ops
+
+def main(spec_path, observed_path):
+    with open(spec_path, encoding="utf-8") as fh:
+        spec = json.load(fh)
+    with open(observed_path, encoding="utf-8") as fh:
+        observed = {(r["method"], r["path_template"])
+                    for r in json.load(fh)
+                    if r["confidence"] == "confirmed"}
+    declared = declared_operations(spec)
+    print("declared only (in spec, never seen live):")
+    for method, path in sorted(declared - observed):
+        print(f"  {method:7} {path}")
+    print("observed only (live, absent from spec):")
+    for method, path in sorted(observed - declared):
+        print(f"  {method:7} {path}")
+    print(f"both: {len(declared & observed)} operations")
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])
+```
+
+Interpretation discipline:
+
+- **Declared only** splits into three buckets: not yet exercised by
+  the journeys you drove, genuinely removed but still documented,
+  and reachable only with a role you were not given. Probe a sample
+  with safe reads before calling any of them dead.
+- **Observed only** is the shadow surface: internal, legacy, debug,
+  or simply undocumented operations. Each one is a candidate
+  inventory finding in its own right.
+- Path-template spelling differences (`{id}` vs `{userId}`) create
+  false diffs. Normalize parameter names positionally before
+  diffing when the two sets disagree suspiciously evenly.
+
+### Specification provenance
+
+Record where each specification came from and when: URL, fetch
+timestamp, byte size, SHA-256, and the `info.version` it declares.
+Two specifications with the same `info.version` but different
+hashes on different hosts prove deployment drift, which is itself
+reportable. A specification served only under a versioned prefix
+(`/api/v1/openapi.json`) that describes v2 operations is a routing
+or generation bug worth one line in the notes, not silent fixing
+in your own copy.
+
+> [!NOTE]
+> Never edit a recovered specification to make tooling accept it
+> without keeping the raw original beside the edited copy. The
+> malformation is evidence about the generating pipeline.
+
+## Deep dive: GraphQL schema recovery in practice
+
+### The introspection query that matters
+
+A minimal probe first — does the endpoint answer GraphQL at all,
+and in what error dialect?
+
+```bash
+curl -sS -X POST 'https://api.lab.example/graphql' \
+  -H 'Content-Type: application/json' \
+  --data '{"query":"{ __typename }"}'
+```
+
+`{"data":{"__typename":"Query"}}` (root type name varies) proves a
+live GraphQL endpoint. A validation error naming `__typename`
+proves the same thing with introspection partially restricted.
+An HTML error page proves you are probably not talking to GraphQL.
+
+If introspection is in scope and enabled, fetch the full schema in
+one request and archive the raw JSON before converting:
+
+```bash
+curl -sS -X POST 'https://api.lab.example/graphql' \
+  -H 'Content-Type: application/json' \
+  --data @introspection.json -o schema-raw.json
+sha256sum schema-raw.json
+```
+
+where `introspection.json` carries the standard introspection query
+(`__schema` with `queryType`, `mutationType`, `subscriptionType`,
+`types` including `fields`, `args`, `inputFields`, `enumValues`,
+and `directives`). Use the query your tooling ships rather than
+hand-typing a shortened one: a truncated introspection query
+silently produces a truncated schema, and the missing pieces —
+usually deprecated fields and directive arguments — are exactly
+where legacy surface hides.
+
+### When introspection is disabled
+
+| Signal | What it proves | Next step |
+|---|---|---|
+| Error naming introspection | Deliberate hardening | Record it; move to query-driven mapping |
+| `__schema` null, `__typename` works | Partial restriction | Map from client queries and errors |
+| Field suggestion in error | Suggestions enabled | Mine candidate names carefully |
+| No suggestions, generic errors | Hardened errors | Client artifacts are the schema source |
+| Persisted-query-only responses | Allowlisted operations | Inventory operation hashes from clients |
+
+Field-suggestion mining is slow and noisy. Budget it: collect
+suggestions only for root fields and for types already confirmed
+from client traffic, and label every mined name `probable` until a
+valid query uses it successfully. A suggestion is the server
+guessing what you meant; it is not a schema.
+
+### What to record beyond the SDL
+
+- Root operation types and whether mutations exist at all.
+- Directives beyond the built-ins (`@include`, `@skip`,
+  `@deprecated`): custom directives often encode authorization or
+  feature-flag behaviour.
+- Scalars with unusual names (`Upload`, `JSON`, `DateTime`):
+  upload scalars mean file handling inside GraphQL.
+- Deprecated fields and their `deprecationReason` text, which
+  frequently names the replacement and the removal date.
+- Federation markers (`_service`, `_entities` fields): the endpoint
+  is a gateway and the real surface is the union of subgraphs.
+- Batching, GET queries, and persisted-query behaviour, each tested
+  once and recorded as behaviour, not assumed from the framework.
+
+## Deep dive: mining client artifacts without fooling yourself
+
+### HAR files as a discovery source
+
+A browser or proxy HAR export is a structured traffic record.
+Extract the operation set mechanically instead of eyeballing the
+Network panel:
+
+```python
+import json
+import re
+import sys
+from urllib.parse import urlparse
+
+UUID = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE)
+
+def template(path):
+    parts = []
+    for seg in path.split("/"):
+        if seg.isdigit():
+            parts.append("{id}")
+        elif UUID.match(seg):
+            parts.append("{uuid}")
+        else:
+            parts.append(seg)
+    return "/".join(parts)
+
+def main(har_path):
+    with open(har_path, encoding="utf-8") as fh:
+        har = json.load(fh)
+    seen = set()
+    for entry in har["log"]["entries"]:
+        req = entry["request"]
+        url = urlparse(req["url"])
+        seen.add((url.netloc, req["method"], template(url.path)))
+    for host, method, path in sorted(seen):
+        print(f"{host}  {method:7} {path}")
+    print(f"# {len(seen)} distinct operations", file=sys.stderr)
+
+if __name__ == "__main__":
+    main(sys.argv[1])
+```
+
+Filter the output to in-scope hosts before it enters the inventory;
+a HAR file also contains analytics, fonts, and third-party calls
+that are not the target's API no matter how API-shaped they look.
+
+### JavaScript bundle mining
+
+| Pattern class | Example shape | Value | False-positive source |
+|---|---|---|---|
+| Absolute API URL | `https://api.…/v1/` | Host + prefix | Marketing or docs links |
+| Template literal route | `` `/users/${id}/orders` `` | Path template directly | Client-side page routes |
+| Fetch wrapper base | `baseURL: "/api/v2"` | Prefix for relative calls | Dead config from a template |
+| Route constant table | `EXPORT: "/reports/export"` | Named operations | Feature removed, constant kept |
+| GraphQL documents | `query GetUser { … }` | Fields and operation names | Persisted hash mismatch |
+| Feature flags | `newBilling: false` | Gated surface exists | Flag controls UI only |
+
+Two corroboration rules:
+
+1. A bundle route that also appears in traffic is confirmed surface.
+2. A bundle route that never appears in traffic is a question, not
+   a finding: probe it once with a safe read if in scope, then
+   record the answer either way.
+
+Source maps deserve the same discipline. A served `.map` file
+reveals original module paths and often comments naming internal
+services; record its presence as an information-disclosure note
+only after confirming it is reachable without authentication and
+actually corresponds to the deployed bundle.
+
+### Mobile artifacts
+
+- Network security configuration lists domains the app trusts,
+  including legacy and staging hosts the current build may no
+  longer call.
+- Certificate pinning configuration names hosts important enough
+  to pin — usually the real API, occasionally a forgotten one.
+- Embedded configuration files (`config.json`, plist entries,
+  string resources) frequently carry per-environment base URLs.
+- Deep-link schemes and associated-domain files reveal web hosts
+  that share the account system.
+
+Treat every host from a mobile artifact as a scope question first:
+the app calling it does not put it in your scope.
+
+## Deep dive: fuzzing calibration and soft-404 control
+
+Most bad discovery results are calibration failures, not wordlist
+failures. Before any fuzzing run, fingerprint the miss:
+
+```bash
+# Control probes: paths that cannot exist
+for p in /api/v1/zzz-no-such-route-9f2c /api/v1/zzz-no-such-route-71ab; do
+  curl -sS -o /dev/null -w '%{http_code} %{size_download} %{content_type}\n' \
+    "https://api.lab.example$p"
+done
+```
+
+Record the tuple — status, size, content type — plus a hash of the
+body with volatile fields (request ids, timestamps) removed. That
+tuple is the filter. A candidate is interesting only when it
+differs from the miss fingerprint in a way a real route would.
+
+| Observation | Likely meaning | Action |
+|---|---|---|
+| Every path returns 200 HTML | SPA fallback or catch-all | Fuzz API prefixes only; filter by content type |
+| Every path returns identical 403 | WAF or gateway deny-all | Stop; confirm with owner before continuing |
+| Miss size varies per request | Dynamic error page | Filter on status + content type, hash normalized body |
+| Hits cluster at one prefix | Real routing tree | Expand that branch one level |
+| 429 appears early | Rate limit below your pace | Back off to the authorized rate; record the ceiling |
+| Timing outliers, same status | Backend lookup on some paths | Re-probe singly; timing alone is a lead |
+
+Wordlist construction from evidence beats generic lists:
+
+1. Resource nouns from the specification and traffic (`users`,
+   `orders`, plus the client's own vocabulary: `invoices`,
+   `shipments`, `tickets`).
+2. Action suffixes the API already uses (`export`, `bulk`,
+   `search`, `archive`) applied to known resources.
+3. Environment and lifecycle words (`internal`, `admin`, `debug`,
+   `legacy`, `beta`) applied to known prefixes.
+4. Only then, a generic API wordlist, throttled, if the rules of
+   engagement allow the request volume it implies.
+
+Estimate the request count before running: wordlist size × prefixes
+× methods. If that number exceeds the authorized ceiling, cut the
+list, not the rate limit. Log the estimate and the actual count;
+the difference is where runaway recursion hides.
+
+> [!WARNING]
+> Recursion is the usual budget killer. A fuzzer recursing into
+> every 200 — including soft-404s — can multiply a 2,000-word list
+> into six figures of requests. Cap depth, disable recursion into
+> unfiltered hits, and watch the first minute of any run live.
+
+## Deep dive: coverage accounting that survives review
+
+Report coverage as ratios with named denominators, never as a bare
+endpoint count:
+
+| Metric | Numerator | Denominator | Honest reading |
+|---|---|---|---|
+| Spec coverage | Declared ops probed live | Declared ops | How much of the claim was verified |
+| Shadow ratio | Observed-only ops | All confirmed ops | How much surface is undocumented |
+| Version matrix fill | Cells tested | Hosts × versions × routes | Expansion completeness |
+| Role coverage | Journeys per role | Roles supplied | Whether admin surface was reachable |
+| Auth-state split | Ops seen unauthenticated | All confirmed ops | Pre-auth attack surface size |
+| Method coverage | Routes with method matrix | Confirmed routes | Verb-level completeness |
+
+A discovery phase that reports "214 endpoints found" says nothing.
+One that reports "214 confirmed operations; 31 observed-only
+(14%); version matrix 86% filled, gaps on the legacy host which
+left scope mid-engagement" can be reviewed, challenged, and
+resumed by another tester. The gaps are part of the deliverable.
+
+### Handoff ordering
+
+Hand operations to the next phase in this order, with the reason
+attached to each group:
+
+1. Unauthenticated write-shaped operations (POST/PUT/PATCH/DELETE
+   answering without credentials).
+2. Export, bulk, and report operations in any auth state.
+3. Admin and internal-marked prefixes.
+4. Legacy-version equivalents of current operations.
+5. Operations whose spec entry declares no security.
+6. Everything else, grouped by resource.
+
+Ordering is a judgement call; state it as one. What is not
+optional is that every confirmed operation appears exactly once in
+the handoff, so nothing falls between phases.
+
+## Sources & references
+
+Primary specifications, project documentation, and framework
+references behind this skill. Consult the source, not a summary,
+before relying on any behaviour in a report.
+
+- OWASP, *API9:2023 Improper Inventory Management* — the inventory
+  failure this skill exists to prevent: undocumented hosts,
+  deprecated versions, and debug endpoints.
+  https://api-security.owasp.org/editions/2023/en/0xa9-improper-inventory-management/
+- OWASP, *OWASP Top 10 API Security Risks – 2023* — the full list
+  API9 sits in, for handoff context.
+  https://api-security.owasp.org/editions/2023/en/0x11-t10/
+- OpenAPI Initiative, *OpenAPI Specification v3.1.0* — paths,
+  operations, servers, security requirements, and the schema
+  dialect a recovered document must be read against.
+  https://spec.openapis.org/oas/v3.1.0.html
+- GraphQL Foundation, *GraphQL Specification, October 2021
+  Edition* — the introspection system (`__schema`, `__type`,
+  `__typename`) and type-system definitions.
+  https://spec.graphql.org/October2021/
+- IETF, *RFC 9110: HTTP Semantics* — method definitions, safe and
+  idempotent properties, status codes, and `Allow` semantics used
+  in method-matrix work.
+  https://www.rfc-editor.org/rfc/rfc9110.html
+- IETF, *RFC 5789: PATCH Method for HTTP* — PATCH is defined here,
+  not in RFC 9110; needed for a complete method matrix.
+  https://www.rfc-editor.org/rfc/rfc5789.html
+- ffuf project, *ffuf — Fuzz Faster U Fool* — wordlist fuzzing
+  model, `FUZZ` keyword placement, matchers and filters used for
+  calibrated content discovery.
+  https://github.com/ffuf/ffuf
+- OWASP, *Web Security Testing Guide* — API and web-service
+  discovery testing structure that this workflow aligns with.
+  https://owasp.org/www-project-web-security-testing-guide/
+- PortSwigger, *Burp Suite documentation* — proxy history, site
+  map, and search behaviour behind the traffic-capture phases.
+  https://portswigger.net/burp/documentation
+- Mozilla, *HTTP Archive (HAR) format* documentation via the
+  HAR 1.2 specification — the structure the HAR extraction above
+  parses.
+  http://www.softwareishard.com/blog/har-12-spec/
+
+
+## Worked walkthrough
+
+End-to-end discovery against a tester-owned lab API on loopback.
+The lab deliberately hides a legacy export route that its own
+OpenAPI document omits; the walkthrough finds it by calibration,
+not by luck, and stops at inventory — no data extraction.
+
+> [!CAUTION]
+> **Authorization gate.** This walkthrough runs only against the
+> loopback lab you start yourself. Against any other host, the
+> scope record from Authorization & scope must exist first.
+
+### Step 1 — Start the lab API
+
+Save as `lab_api.py`. It serves two documented routes, one
+undocumented legacy route, an OpenAPI document that omits the
+legacy route, and a soft-404 for everything else.
+
+```python
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+SPEC = {
+    "openapi": "3.1.0",
+    "info": {"title": "Lab API", "version": "1.0.0"},
+    "paths": {
+        "/api/v1/users": {"get": {"responses": {"200": {"description": "ok"}}}},
+        "/api/v1/orders": {"get": {"responses": {"200": {"description": "ok"}}}},
+    },
+}
+ROUTES = {
+    "/api/v1/users": (200, {"users": ["lab-user"]}),
+    "/api/v1/orders": (200, {"orders": []}),
+    "/api/v1/openapi.json": (200, SPEC),
+    # Undocumented legacy surface: the discovery target.
+    "/api/v0/export": (200, {"export": "LAB-MARKER", "rows": 0}),
+}
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        status, body = ROUTES.get(
+            self.path, (404, {"error": "not found", "path": self.path}))
+        payload = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *args):
+        pass
+
+if __name__ == "__main__":
+    HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+```
+
+```bash
+python3 lab_api.py &
+sleep 1
+curl -sS http://127.0.0.1:8765/api/v1/openapi.json | python3 -m json.tool
+```
+
+Expected: the specification lists `/api/v1/users` and
+`/api/v1/orders` only. That is the claim; now measure the surface.
+
+### Step 2 — Calibrate the miss, then probe
+
+Save as `discover.py`. It fingerprints a control path first, then
+probes a small evidence-shaped candidate list (versions × resource
+words the API already uses) and reports only responses that differ
+from the miss fingerprint.
+
+```python
+import json
+import urllib.error
+import urllib.request
+
+BASE = "http://127.0.0.1:8765"
+
+def probe(path):
+    try:
+        with urllib.request.urlopen(BASE + path, timeout=5) as resp:
+            body = resp.read()
+            return resp.status, resp.headers.get_content_type(), body
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers.get_content_type(), exc.read()
+
+# Control probe: learn the miss fingerprint before fuzzing.
+miss_status, miss_type, _ = probe("/api/v1/zzz-no-such-route-9f2c")
+print(f"miss fingerprint: {miss_status} {miss_type}")
+
+candidates = [
+    f"/api/{version}/{word}"
+    for version in ("v0", "v1", "v2")
+    for word in ("users", "orders", "export", "admin", "openapi.json")
+]
+found = []
+for path in candidates:
+    status, ctype, body = probe(path)
+    if status != miss_status:
+        found.append({"method": "GET", "path_template": path,
+                      "status_seen": [status], "source": "fuzz",
+                      "confidence": "confirmed"})
+        print(f"HIT {status} {path} {body[:60]!r}")
+
+with open("inventory.json", "w", encoding="utf-8") as fh:
+    json.dump(found, fh, indent=2)
+print(f"{len(found)} confirmed operations written to inventory.json")
+```
+
+```bash
+python3 discover.py
+```
+
+Expected output includes `HIT 200 /api/v0/export` carrying the
+`LAB-MARKER` body, alongside the documented routes. The legacy
+route is now evidence, not suspicion.
+
+### Step 3 — Diff declared against observed
+
+Feed `inventory.json` and the saved specification into the diff
+script from the OpenAPI deep dive above. Expected result:
+`/api/v0/export` appears under "observed only". That single line
+is the inventory finding: a live, unauthenticated, undocumented
+legacy export surface.
+
+### Step 4 — Report and clean up
+
+| Stage | Content |
+|---|---|
+| Evidence | `discover.py` output, `inventory.json`, saved spec |
+| Finding | Undocumented `/api/v0/export` answers unauthenticated |
+| Path | Loopback lab → version expansion v1→v0 → export word |
+
+```bash
+kill %1
+```
+
+Retest criterion: after the lab is "fixed" (legacy route removed
+or authenticated), rerunning `discover.py` shows no v0 hit and
+the diff's observed-only set is empty.
+
 ## Self-check
 
 Before closing the discovery phase, confirm each item:

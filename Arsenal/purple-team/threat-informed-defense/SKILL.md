@@ -989,6 +989,105 @@ Notes for the defenders who consume this work — including the future you who i
 - Refreshing on enthusiasm: no cadence, no ATT&CK version re-baseline, so the map quietly describes an
   estate and a threat landscape that no longer exist.
 
+## Worked walkthrough
+
+Authorized example: a small organisation wants its detection
+coverage scored against the techniques its sector actually faces,
+using only its own telemetry inventory and public ATT&CK data. No
+adversary emulation is run in this walkthrough; the deliverable is
+a prioritised gap list whose every score can be traced to an
+evidence statement.
+
+> [!TIP]
+> Score what you can prove. A technique is "covered" when a named
+> detection, fed by a named log source, was tested against a named
+> procedure — not when a vendor matrix paints the cell green.
+
+| Step | Action | Output |
+|---|---|---|
+| 1 | Frame: sector, assets, and the decision the scores will drive | Assessment charter |
+| 2 | Threat picture: ATT&CK Groups relevant to the sector, plus internal incident history | Candidate technique list with sources |
+| 3 | Prioritise: prevalence, choke-point value, and actionability per technique | Weighted shortlist, weights recorded |
+| 4 | Map controls: for each technique, the detection, its log source, and its last test date | Coverage table with evidence links |
+| 5 | Score with the scale in Techniques §7.2; untested coverage scores below tested | Scored matrix |
+| 6 | Gap analysis: cheapest high-value gaps first | Prioritised backlog |
+| 7 | Hand off: each gap becomes an engineering ticket with a retest criterion | Ticket list |
+| 8 | Re-measure after fixes; keep the old layer for comparison | Navigator layers, before and after |
+
+The scoring step is mechanical once the evidence table exists, so
+it should be scripted and repeatable. The script below reads a
+small coverage table (technique, weight, detection state) and
+emits both a ranked gap list and an ATT&CK Navigator layer JSON
+fragment that can be loaded into Navigator for visualisation:
+
+```python
+#!/usr/bin/env python3
+"""Score ATT&CK coverage from an evidence table; emit Navigator layer."""
+import csv
+import json
+import sys
+
+# state -> score: tested coverage outranks claimed coverage.
+SCORES = {"tested": 3, "present-untested": 2, "partial": 1, "absent": 0}
+COLOURS = {3: "#31a354", 2: "#a1d99b", 1: "#fee08b", 0: "#d7301f"}
+
+rows = list(csv.DictReader(open(sys.argv[1], newline="",
+                                 encoding="utf-8")))
+techniques, gaps = [], []
+for row in rows:
+    score = SCORES[row["state"]]
+    weight = float(row["weight"])
+    techniques.append({
+        "techniqueID": row["technique"],
+        "score": score,
+        "color": COLOURS[score],
+        "comment": f"{row['state']}; evidence: {row['evidence']}",
+        "enabled": True,
+    })
+    if score < 3:
+        gaps.append((weight * (3 - score), row["technique"],
+                     row["state"], row["evidence"]))
+
+layer = {
+    "name": "threat-informed coverage (lab example)",
+    "versions": {"attack": "16", "navigator": "5.1.0", "layer": "4.5"},
+    "domain": "enterprise-attack",
+    "techniques": techniques,
+}
+with open("coverage-layer.json", "w", encoding="utf-8") as fh:
+    json.dump(layer, fh, indent=2)
+
+print("prioritised gaps (weight x distance from tested):")
+for value, technique, state, evidence in sorted(gaps, reverse=True):
+    print(f"  {technique}: {state}, priority {value:.1f} ({evidence})")
+print("wrote coverage-layer.json")
+```
+
+With this evidence table as input:
+
+```csv
+technique,weight,state,evidence
+T1566.001,5,tested,mail gateway rule tested 2026-11
+T1078,5,partial,IdP logs present; no impossible-travel alert
+T1059.001,4,present-untested,PowerShell logging on; rule never fired in test
+T1486,5,absent,no ransomware behaviour detection
+T1003.001,3,tested,EDR credential-access rule tested 2026-10
+```
+
+```bash
+python3 score_coverage.py coverage.csv
+```
+
+Reading the result: the ranking puts the absent ransomware
+detection and the partial valid-accounts coverage ahead of the
+untested PowerShell rule, because weight and distance-from-tested
+multiply. Each gap ticket then names the log source to onboard or
+the rule to test, and the retest criterion is a procedure-level
+emulation or tabletop replay that must produce an alert. When the
+fixes land, the same script re-scores the updated table and the
+two Navigator layers are compared cell by cell — improvement is
+shown as evidence changing state, not as colours changing mood.
+
 ## Self-check
 
 - [ ] Scope is defined: organisations, environments, and ATT&CK platform matrices in scope are written down,
@@ -1039,6 +1138,24 @@ Notes for the defenders who consume this work — including the future you who i
   tooling whose results feed coverage scoring.
 - Sigma project (sigmahq.io / github.com/SigmaHQ/sigma): generic detection rule format and public rule
   repository cited as an example of detection content requiring local re-scoring.
+Primary sources with URLs (verified for this revision):
+
+| Source | URL | What it anchors |
+|---|---|---|
+| MITRE ATT&CK, Enterprise Techniques | https://attack.mitre.org/techniques/enterprise/ | Technique and sub-technique knowledge base |
+| MITRE Center for Threat-Informed Defense | https://ctid.mitre.org/ | Threat-informed defense definition and project outputs |
+| MITRE CTID, Mappings Explorer | https://ctid.mitre.org/mappings/ | Control-to-technique mappings, including NIST SP 800-53 |
+| MITRE D3FEND | https://d3fend.mitre.org/ | Defensive technique knowledge graph |
+| MITRE ATT&CK Navigator | https://github.com/mitre-attack/attack-navigator | Layer format and coverage visualisation |
+| MITRE CALDERA | https://caldera.mitre.org/ | Adversary emulation for coverage validation |
+| NIST SP 800-53 Rev. 5 | https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final | Control catalogue referenced by the mappings |
+| Sigma project | https://github.com/SigmaHQ/sigma | Detection rule format requiring local re-scoring |
+| David J. Bianco, "The Pyramid of Pain" | https://detect-respond.blogspot.com/2013/03/the-pyramid-of-pain.html | Indicator-versus-behaviour cost model |
+
+Coverage claims in a report should cite the ATT&CK version and
+Navigator layer used, so scores remain comparable when the
+knowledge base moves.
+
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

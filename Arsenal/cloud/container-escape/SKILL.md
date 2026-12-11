@@ -654,6 +654,102 @@ workload spec that triggered it. Do not weaken the lab platform to force a
 positive result and then report that result as if it described production.
 The catalogue is a measurement instrument, not a score to maximise.
 
+### Runtime extension points — OCI hooks, NRI, and device toolkits
+
+The catalogue above treats the runtime as a fixed boundary. Modern stacks
+deliberately open that boundary at container-creation time: OCI hooks run
+host-side programs at lifecycle points, containerd and CRI-O expose the Node
+Resource Interface (NRI) so plugins can adjust container specifications as
+containers are created, and device toolkits (GPU, RDMA, FPGA) inject device
+nodes, driver libraries, and hooks into workloads. Each extension point is
+privileged host code acting on attacker-influenced input — the image, its
+environment, its annotations — which makes it an escape surface distinct
+from both configuration and kernel flaws.
+
+| Extension point | How it can break isolation | What to verify |
+|---|---|---|
+| OCI hooks (prestart / createContainer / poststart) | A hook runs as a privileged host process while handling container-controlled paths, environment, or files; a hook that follows symlinks or loads libraries from the container filesystem executes attacker code on the host | Which hooks exist on the node, who installed them, what input each consumes, and whether hook binaries and libraries resolve only from host paths |
+| NRI plugins | NRI's own security model treats plugins as part of the runtime: access to the NRI socket is effectively full access, including injecting OCI hooks and altering mounts, with no granular access control inside the protocol | Socket permissions and mount exposure, plugin inventory, and whether any workload can reach the socket path |
+| CDI device injection | Container Device Interface specifications describe device nodes, mounts, and hooks to inject; a writable or attacker-influenced CDI spec directory turns device requests into arbitrary injection | Who can write CDI spec directories, which devices are advertised, and whether specs are generated from trusted state |
+| GPU toolkit hooks (NVIDIAScape class) | CVE-2025-23266: the NVIDIA Container Toolkit's `enable-cuda-compat` OCI createContainer hook inherited container environment, letting a crafted image load a malicious library into the privileged hook and gain host root; affected toolkit up to 1.17.7 (CDI mode only before 1.17.5), fixed in 1.17.8, disclosed by Wiz in July 2025 | Toolkit and GPU Operator versions against the fixed releases, CDI versus legacy mode, and whether untrusted images run on GPU nodes at all |
+| Device plugins and resource drivers | A device plugin that allocates host devices on request, or a DRA driver that prepares host state, can hand a workload devices (or host paths) beyond its allocation | Allocation is checked against the pod's resource request, and prepared state is cleaned up and not shared across pods |
+| Runtime handler / shim extensions | Custom handlers and shim options execute host binaries chosen by pod fields such as runtimeClassName or annotations | Which handlers exist, who may select them, and whether annotation-driven options reach host command lines |
+
+Testing discipline for this family: the proof is version-and-configuration
+analysis plus, in a lab, a benign marker — for example a test image whose
+environment or files would be consumed by the hook, showing whether host-side
+execution touches attacker-controlled content. Do not run public
+hook-exploitation images on shared or production nodes; a crafted image that
+escapes is indistinguishable from an attack to every sensor on the node.
+Grade by reachability: a vulnerable toolkit version on a node that only runs
+first-party signed images is a patching finding, while the same version
+behind a multi-tenant image-submission path is an isolation failure.
+
+Detection additions for extension points: alert on new or changed files in
+hook, CDI, and NRI plugin directories; on runtime configuration changes that
+add handlers; and on container creation that requests devices or runtime
+classes outside the workload's normal profile. Creation-time telemetry is
+the only place hook abuse is visible, because by the time the workload runs,
+the host-side step has already finished.
+
+### Additional kernel-adjacent controls — Landlock, idmapped mounts, seccomp notify
+
+Three mechanisms increasingly appear in sandbox claims and must be verified
+rather than credited from a feature list.
+
+| Mechanism | What it actually restricts | Verification | Limit that changes grading |
+|---|---|---|---|
+| Landlock (stackable LSM, kernel 5.13+) | Lets an unprivileged process restrict its own filesystem access (and, in later ABI versions, TCP bind/connect and other rights); rules apply to the enforcing thread and its children | Confirm the workload actually enforces a ruleset (denied open of a canary path in the lab), and record the ABI version the kernel reports | It is self-restriction: a workload that never applies a ruleset gains nothing, already-open file descriptors are outside the rules, and it does not mediate syscalls, capabilities, or namespace creation by itself |
+| Idmapped mounts | A mount whose ownership is remapped through a user namespace, so files appear with shifted UIDs inside the container | Compare ownership of the same host file inside and outside; confirm the mapping matches the intended host UID range | Mapping errors can make host files writable by the wrong identity; the mount is only as safe as the mapping chosen |
+| Seccomp user notification | A supervisor process receives selected syscalls and decides their fate, used by some sandboxes to emulate or gate operations | Identify the supervisor, which syscalls notify, and what happens when the supervisor dies or times out | A supervisor that approves by default on error, or that can be raced between check and execution (TOCTOU on pointer arguments), converts the control into a bypass surface |
+
+Verdict for sandbox claims: Landlock plus seccomp plus a user namespace is a
+meaningfully stronger in-kernel sandbox than any one layer, because the
+layers fail independently — but it remains a shared-kernel design, so the
+kernel CVE table still applies. Credit it as defence in depth for
+first-party workloads, not as a substitute for a syscall-interposing or
+virtualised runtime where untrusted tenants are the threat model.
+
+
+
+### Bound tokens and image-credential plumbing
+
+Two credential mechanisms decide whether a contained workload stays
+contained, and both are routinely misread from the pod spec alone.
+
+Projected service-account tokens are bound, audience-scoped, and expiring:
+the kubelet requests a token for a specific audience with a lifetime, bound
+to the pod (and, where configured, the node), so the token stops working
+when the pod is deleted instead of living as a permanent Secret. Legacy
+Secret-based tokens have none of those properties. The tester records which
+form each workload actually carries, the audience and expiry decoded from
+the token (never the token value), and whether automounting is disabled for
+workloads that never call the API. A token whose audience is the API server
+but which is accepted by another in-cluster service shows that service is
+not validating audience — the same failure shape as token passthrough in
+agent stacks, graded here as an API-reach finding.
+
+| Check | Pass evidence | Failure signal |
+|---|---|---|
+| Token form | Projected volume with audience and expirationSeconds in the spec, matching the mounted token's claims | A long-lived Secret token mounted where a bound token was claimed |
+| Automount | `automountServiceAccountToken: false` on workloads with no API need, and no token file present | Token present in every pod by default, including batch and sidecar containers |
+| Audience validation | Token rejected by a test service it was not minted for | Any in-cluster service accepts the API-server token as caller identity |
+| Binding | Token rejected after the test pod is deleted and recreated | Token survives pod deletion; binding is not in force |
+| RBAC scope | `auth can-i --list` for the service account shows only the workload's verbs and resources | Pod-create, secret-read, or exec rights that turn token theft into the token-to-privileged-pod chain |
+
+Image-pull credentials are the mirror surface. Kubelet credential-provider
+plugins are host executables the kubelet runs to obtain registry credentials,
+configured in a host-side file; a plugin binary or configuration that a
+workload can influence is host code execution at pull time, before any
+container starts. Likewise, imagePullSecrets are readable by anyone who can
+read Secrets in the namespace and are often shared far beyond the workload
+that needs them. Verify plugin binaries and config are host-owned and not
+writable from any workload mount, pull secrets are namespace-scoped and
+rotated, and private-registry credentials cannot be used from outside the
+cluster if they leak. Evidence is configuration and ownership listings from
+the node, plus a lab pull with a deliberately wrong credential showing the
+failure mode — never a real registry password in the report.
+
 ## Tooling
 
 > [!TIP]
@@ -809,6 +905,19 @@ Before closing the engagement, confirm each item:
 - Falco documentation and default rules, including the stable rule for release_agent file container escapes.
 - CDK and peirates project documentation, consulted only as behaviour references for what enumeration tooling checks; no text or code copied, and neither is a dependency of this methodology.
 
+
+Verified entry points:
+
+- [T1611 Escape to Host (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1611/)
+- [T1610 Deploy Container (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1610/)
+- [T1609 Container Administration Command (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1609/)
+- [T1613 Container and Resource Discovery (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1613/)
+- [Pod Security Standards (Kubernetes)](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
+- [Restrict a Container's Syscalls with seccomp (Kubernetes)](https://kubernetes.io/docs/tutorials/security/seccomp/)
+- [Seccomp security profiles for Docker](https://docs.docker.com/engine/security/seccomp)
+- [Rootless mode (Docker)](https://docs.docker.com/engine/security/rootless/)
+- [Falco Rules documentation](https://falco.org/docs/rules/)
+- [CVE-2024-21626 (NVD)](https://nvd.nist.gov/vuln/detail/CVE-2024-21626)
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

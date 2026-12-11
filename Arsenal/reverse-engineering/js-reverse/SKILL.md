@@ -907,5 +907,23 @@ Every named technique in this file is real and sourceable; nothing is invented f
 - MDN Web Docs for navigator, screen, canvas, WebGL (including WEBGL_debug_renderer_info), OfflineAudioContext, and Intl APIs as the collection surfaces in the fingerprint catalogue.
 
 
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| Web Cryptography API Level 2 | https://w3c.github.io/webcrypto/Overview.html | SubtleCrypto operations, key formats and algorithm parameters |
+| SubtleCrypto: digest() method — MDN | https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest | Digest behaviour/algorithms for signing-parameter analysis |
+| javascript-obfuscator | https://github.com/javascript-obfuscator/javascript-obfuscator | Documented obfuscator options (stringArray, controlFlowFlattening, selfDefending) |
+| @babel/parser | https://babeljs.io/docs/babel-parser | AST parsing options for the deobfuscation pipeline |
+| @babel/traverse | https://babeljs.io/docs/babel-traverse | Visitor/path/scope/binding model for AST transforms |
+| @babel/generator | https://babeljs.io/docs/babel-generator | Regenerating code from transformed ASTs |
+| Chrome DevTools: Pause your code with breakpoints | https://developer.chrome.com/docs/devtools/javascript/breakpoints | XHR/event/DOM breakpoints, logpoints and ignore-listing |
+| webpack: Devtool | https://webpack.js.org/configuration/devtool/ | source-map/hidden/eval devtool modes and sourcesContent exposure |
+| WebAssembly Binary Toolkit (WABT) | https://github.com/WebAssembly/wabt | wasm2wat/wasm-decompile conversion and name-section limits |
+| FingerprintJS | https://github.com/fingerprintjs/fingerprintjs | Canvas/WebGL/audio/font signal collection and hashing model |
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

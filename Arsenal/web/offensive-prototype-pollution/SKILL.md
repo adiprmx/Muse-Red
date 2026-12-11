@@ -915,6 +915,205 @@ For developers and for validating fixes:
 - Reporting each bypass variant as a separate finding instead of one sink finding with a variant table.
 - Demonstrating denial of service on a shared target when the canary already proved the write.
 
+## Worked walkthrough
+
+A complete server-side prototype pollution cycle against a
+lab application you build yourself: prove the write with a
+canary, characterise the sink, check for a gadget at marker
+level, then fix the merge and retest. No third-party target
+is touched; the vulnerable code is yours and runs on
+loopback only.
+
+> [!CAUTION]
+> Run this only against the lab server below or an
+> in-scope application named in the authorization record.
+> Canary property names must be unique per engagement so a
+> polluted prototype is attributable and cleanable.
+
+### Step 1 — Build the lab sink
+
+A settings endpoint that deep-merges a JSON body into a
+defaults object with a naive recursive merge — the classic
+sink shape:
+
+```javascript
+// lab-server.js — deliberately vulnerable lab app, loopback only
+const http = require('node:http');
+
+function merge(target, source) {
+  for (const key of Object.keys(source)) {
+    const value = source[key];
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      if (!target[key] || typeof target[key] !== 'object') {
+        target[key] = {};
+      }
+      merge(target[key], value);   // __proto__ walks into the prototype
+    } else {
+      target[key] = value;
+    }
+  }
+  return target;
+}
+
+const defaults = { theme: 'light', pageSize: 20 };
+
+const server = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (chunk) => { body += chunk; });
+  req.on('end', () => {
+    res.setHeader('content-type', 'application/json');
+    if (req.method === 'POST' && req.url === '/settings') {
+      const incoming = JSON.parse(body || '{}');
+      const merged = merge(structuredClone(defaults), incoming);
+      res.end(JSON.stringify({ merged }));
+    } else if (req.url === '/check') {
+      // Fresh object: any canary here arrived via the prototype.
+      const probe = {};
+      res.end(JSON.stringify({
+        canary: probe.labCanary7f3a9 ?? null,
+        isAdmin: probe.isAdmin ?? null,
+      }));
+    } else {
+      res.statusCode = 404;
+      res.end('{}');
+    }
+  });
+});
+
+server.listen(18080, '127.0.0.1', () => {
+  console.log('lab listening on http://127.0.0.1:18080');
+});
+```
+
+```bash
+node --check lab-server.js
+node lab-server.js &
+curl -s http://127.0.0.1:18080/check
+# expect: {"canary":null,"isAdmin":null}
+```
+
+### Step 2 — Prove the write with a canary
+
+Send a merge body whose `__proto__` key carries a unique
+canary property, then read a fresh object:
+
+```bash
+curl -s -X POST http://127.0.0.1:18080/settings \
+  -H 'content-type: application/json' \
+  -d '{"__proto__":{"labCanary7f3a9":"polluted"}}'
+curl -s http://127.0.0.1:18080/check
+# vulnerable: {"canary":"polluted","isAdmin":null}
+```
+
+The canary appearing on a fresh object proves the write
+reached `Object.prototype`, not merely the merged settings
+object. That distinction — instance versus prototype — is
+the whole finding; a canary that only appears in the merge
+response proves nothing.
+
+Control probe: restart the server, send the same canary as
+an ordinary key, and confirm `/check` stays null. The
+control separates "the app echoes my input" from "the
+prototype was written".
+
+### Step 3 — Characterise the sink and its variants
+
+| Probe | Body shape | What it establishes |
+|---|---|---|
+| Direct | `{"__proto__":{"labCanary7f3a9":"x"}}` | Baseline sink reachability |
+| Constructor path | `{"constructor":{"prototype":{"labCanary7f3a9":"x"}}}` | Whether filtering only `__proto__` would suffice (it would not) |
+| Nested | `{"a":{"__proto__":{"labCanary7f3a9":"x"}}}` | Recursion depth handling of the merge |
+| Array route | `{"__proto__":[...]}`, index-keyed objects | Array handling in the sink |
+| Type confusion | `{"__proto__":"string"}` | Whether non-object values error, assign, or are ignored |
+
+Restart the lab server between probes so each result is
+attributable to one body. On a real target, use a fresh
+canary name per probe instead of restarting, and record
+which canary landed.
+
+### Step 4 — Gadget check at marker level
+
+Pollution is impact only through a gadget: code that later
+reads a property the attacker planted. In the lab, the
+`/check` endpoint's `isAdmin` read is the stand-in gadget.
+Prove the shape, then stop:
+
+```bash
+curl -s -X POST http://127.0.0.1:18080/settings \
+  -H 'content-type: application/json' \
+  -d '{"__proto__":{"isAdmin":true}}'
+curl -s http://127.0.0.1:18080/check
+# vulnerable: {"canary":...,"isAdmin":true}
+```
+
+On an in-scope application the equivalent step is naming
+the real reader — an authorization default, a template
+option, a `child_process` option — from code review or
+documented library behaviour, and proving it at marker
+level only. Do not escalate a canary into a real privilege
+change or command execution on a target that is not your
+lab; the gadget's existence plus the proven write is the
+finding, with severity argued from the reader's role.
+
+### Step 5 — Fix the merge, then retest everything
+
+Structural fixes, in order of strength:
+
+1. Schema-validate the body and rebuild the settings object
+   from an allowlist of known fields with known types.
+   Unknown keys never reach merge code.
+2. If a generic merge must exist, reject `__proto__`,
+   `constructor`, and `prototype` keys at every depth, and
+   merge into `Object.create(null)` targets.
+3. Use `Map` for user-keyed data instead of plain objects.
+4. Defence in depth: freeze `Object.prototype` where the
+   application tolerates it, and consider Node's
+   `--disable-proto` modes, understanding they do not stop
+   the `constructor.prototype` path alone.
+
+Lab fix for the merge above:
+
+```javascript
+const BLOCKED = new Set(['__proto__', 'constructor', 'prototype']);
+
+function mergeSafe(target, source) {
+  for (const key of Object.keys(source)) {
+    if (BLOCKED.has(key)) continue;
+    const value = source[key];
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      if (!target[key] || typeof target[key] !== 'object') {
+        target[key] = Object.create(null);
+      }
+      mergeSafe(target[key], value);
+    } else {
+      target[key] = value;
+    }
+  }
+  return target;
+}
+```
+
+Retest matrix: every probe from Step 3 must leave `/check`
+null, the normal settings merge must still apply
+(`{"theme":"dark"}` round-trips), and sibling endpoints
+sharing the sink get the winning probe only. Record
+before/after pairs; a fix that blocks the literal canary
+payload but passes the constructor path is a failed fix,
+reported as such with the variant that demonstrates it.
+
+### Step 6 — Report and clean up
+
+Evidence: lab/target identity, sink location, canary
+bodies and `/check` responses, control result, variant
+table. Finding: server-side prototype pollution via the
+named merge, CWE-1321, with the gadget reader named and
+its role argued. Path: JSON body → recursive merge →
+`Object.prototype` write → gadget read. Cleanup: restart
+or redeploy the lab, confirm the canary is gone, and on a
+real target confirm the prototype is clean in a fresh
+process — pollution persists for the life of the process,
+so "we stopped sending it" is not cleanup.
+
 ## Self-check
 
 Before closing any prototype pollution work, confirm every item:
@@ -951,6 +1150,34 @@ Primary references consulted for the technique details in this skill. Research p
 - MDN Web Docs — Inheritance and the prototype chain; `Object.prototype`, `__proto__`, and `Object.create`. The language-semantics reference for the prototype model section. https://developer.mozilla.org/en-US/docs/Web/JavaScript/Inheritance_and_the_prototype_chain
 - `qs` library documentation — Bracket-notation parsing, depth and parameter limits, and prototype-related parsing options. https://github.com/ljharb/qs
 - Silas Cutler (s1r1us) — Public prototype pollution research and tooling write-ups on client-side gadget chains. Cited as research background; specific gadget claims in findings must still be verified against the deployed library version. https://github.com/s1r1us
+
+Additional annotated references:
+
+- OWASP Web Security Testing Guide — *Prototype Pollution*
+  (WSTG-INJT-22): test objectives, black-box and gray-box
+  method, gadget dependence, Kibana CVE-2019-7609 example.
+  https://owasp.github.io/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/22-Prototype_Pollution
+- OWASP Cheat Sheet Series — *Prototype Pollution
+  Prevention*: `Map`/`Set`, `Object.create(null)`,
+  freeze/seal limits, and Node `--disable-proto` as
+  defence in depth (does not stop `constructor.prototype`).
+  https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html
+- PortSwigger Web Security Academy — *Prototype
+  pollution*: client-side and server-side sources, sinks,
+  and gadgets with labs.
+  https://portswigger.net/web-security/prototype-pollution
+- MITRE CWE-1321 — *Improperly Controlled Modification of
+  Object Prototype Attributes ('Prototype Pollution')*.
+  https://cwe.mitre.org/data/definitions/1321.html
+- MDN Web Docs — *Inheritance and the prototype chain*:
+  language semantics behind the prototype model section.
+  https://developer.mozilla.org/en-US/docs/Web/JavaScript/Inheritance_and_the_prototype_chain
+- Node.js documentation — command-line `--disable-proto`
+  modes and `child_process` options (`env`, `shell`) for
+  the server-side gadget analysis.
+  https://nodejs.org/api/cli.html
+  https://nodejs.org/api/child_process.html
+
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

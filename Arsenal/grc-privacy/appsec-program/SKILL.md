@@ -936,6 +936,78 @@ machinery from becoming a weakness.
 | Treating the paved road as a mandate document | Teams fork it silently; adoption data lies | Maintain it as a product: versioning, changelog, support, adoption telemetry |
 | Root causes never analysed (RV.3 skipped) | Same defect classes recur; training and tooling never improve | Class taxonomy at closure; recurrence metric drives systemic fixes |
 
+## Worked walkthrough
+
+End-to-end lab example: run three fictional vulnerability records
+through a small SSVC-style triage script, assign outcomes and SLA
+clocks, and produce the queue a programme team would actually work.
+Records, dates and owners are invented for the exercise.
+
+> [!NOTE]
+> The script teaches decision structure, not policy. Real SSVC
+> decision points, SLA values and exception authority are ratified
+> locally and recorded with the programme charter.
+
+### Step 1 — Record the triage rules before the queue
+
+| Rule | Lab value |
+|---|---|
+| Act | Known exploited and internet-exposed: fix first, shortest clock |
+| Attend | High impact without confirmed exploitation: scheduled priority |
+| Track | Everything else: normal queue with a review date |
+| Exception | Named approver, expiry date, compensating control — never silent |
+
+### Step 2 — Triage the fictional queue
+
+Save as `triage.py`:
+
+```python
+#!/usr/bin/env python3
+"""SSVC-style triage for fictional lab vulnerability records."""
+RECORDS = [
+    {"id": "LAB-1", "kev": True,  "exposure": "internet", "impact": "high"},
+    {"id": "LAB-2", "kev": False, "exposure": "internal", "impact": "high"},
+    {"id": "LAB-3", "kev": False, "exposure": "internal", "impact": "low"},
+]
+SLA_DAYS = {"Act": 3, "Attend": 14, "Track": 45}
+
+def triage(r):
+    if r["kev"] and r["exposure"] == "internet":
+        return "Act"
+    if r["impact"] == "high":
+        return "Attend"
+    return "Track"
+
+for record in RECORDS:
+    outcome = triage(record)
+    print(f"{record['id']}: {outcome} (SLA {SLA_DAYS[outcome]} days)")
+```
+
+```bash
+python3 -m py_compile triage.py
+python3 triage.py
+```
+
+Expected output:
+
+```text
+LAB-1: Act (SLA 3 days)
+LAB-2: Attend (SLA 14 days)
+LAB-3: Track (SLA 45 days)
+```
+
+### Step 3 — Findings and closure
+
+| Evidence | Finding | Path |
+|---|---|---|
+| LAB-1 is known-exploited and internet-exposed | Exploitation status plus exposure outranks raw severity | Act queue with a 3-day lab clock; verify fix by retest, not by ticket closure |
+| LAB-2 is high impact but not known-exploited | Impact alone does not create an emergency | Attend queue; refresh exploitation status on the recorded cadence |
+
+Version the rules with the queue snapshot, record who may grant an
+exception and when it expires, and review SLA breaches as programme
+evidence — a breached clock is a finding about capacity or gating,
+not a reason to quietly extend the clock.
+
 ## Self-check
 
 - [ ] Charter exists with a named sponsor, and decision, gate, exception
@@ -1003,5 +1075,20 @@ programme design choices to be ratified locally, consistent with SSDF
 PO.1–PO.5 and SAMM's Governance practices. Where a convention and a cited
 standard's text could be read differently, the standard prevails.
 
+
+### Additional verified anchors
+
+| Source | Used for | URL |
+|---|---|---|
+| NIST Secure Software Development Framework (SSDF) project page | SSDF 1.1 practice groups PO, PS, PW and RV, and the warning that SSDF is a basis for a risk-based approach, not a checklist to complete | https://csrc.nist.gov/projects/ssdf |
+| NIST SP 800-218 Rev. 1 (initial public draft), SSDF Version 1.2 | Watch item only: a draft dated 17 December 2025; programmes should map to final SP 800-218 until Rev. 1 is final, and record which edition a gate claims | https://csrc.nist.gov/pubs/sp/800/218/r1/ipd |
+| OWASP Top 10:2025, *A08 Software or Data Integrity Failures* | Current category language for integrity failures including insecure deserialization (CWE-502), for intake taxonomy and training material | https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/ |
+| MITRE CWE-502, *Deserialization of Untrusted Data* | Weakness-level identity beneath a Top 10 category, so deduplication keys on CWE and sink rather than on a scanner's category label | https://cwe.mitre.org/data/definitions/502.html |
+| CISA, *Teach Employees to Avoid Phishing* | Workforce-facing phishing guidance and reporting culture, for the human-layer part of a programme that gates alone cannot cover | https://www.cisa.gov/secure-our-world/teach-employees-avoid-phishing |
+
+Draft-versus-final discipline: when a framework revision is in draft,
+name the edition in every mapping, gate rule and maturity claim.
+"SSDF-aligned" without an edition is not an auditable statement, and
+a draft practice must never silently become a blocking gate.
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -981,5 +981,20 @@ Authoritative references the expanded content is anchored to:
 - MITRE ATT&CK: T1190 (Exploit Public-Facing Application), T1552.005 (Unsecured Credentials: Cloud Instance Metadata API), T1078 (Valid Accounts).
 - Public post-mortems and disclosures: US DOJ indictment and Capital One disclosures for the 2019 breach; Shopify's public HackerOne SSRF disclosure; Cado Security research on TeamTNT cloud credential theft; Amazon Threat Intelligence MadPot research on automated agents abusing URL-fetch SSRF (2026, via The Hacker News); Sophos CTU ARTEX reporting (2026).
 
+- Verified entry points: OWASP Server Side Request Forgery Prevention Cheat Sheet
+  https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+  · PortSwigger Web Security Academy, Server-side request forgery (SSRF)
+  https://portswigger.net/web-security/ssrf · CWE-918: Server-Side Request Forgery (SSRF)
+  https://cwe.mitre.org/data/definitions/918.html · CWE-441: Unintended Proxy or Intermediary
+  (Confused Deputy) https://cwe.mitre.org/data/definitions/441.html · CWE-611: Improper Restriction
+  of XML External Entity Reference https://cwe.mitre.org/data/definitions/611.html · WHATWG URL
+  Standard https://url.spec.whatwg.org/ · AWS, Configure the instance metadata service
+  https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html ·
+  Google Cloud, About VM metadata https://cloud.google.com/compute/docs/metadata/overview ·
+  Microsoft Learn, Azure Instance Metadata Service
+  https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service · MITRE ATT&CK
+  T1552.005, Unsecured Credentials: Cloud Instance Metadata API
+  https://attack.mitre.org/techniques/T1552/005/
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

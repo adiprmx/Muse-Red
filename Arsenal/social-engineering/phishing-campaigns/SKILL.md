@@ -1636,6 +1636,83 @@ Cross-class metric rules:
   rather than live-simulated (AiTM, MFA fatigue, reply-chain),
   so nobody mistakes a discussion result for a measured rate.
 
+## Worked walkthrough
+
+> [!CAUTION]
+> Consent-based simulation only, on test accounts, with a
+> discard-only landing page. No credential is collected, stored,
+> validated, or replayed at any point in this walkthrough.
+
+Authorized lab example: five seed/test mailboxes you own, one
+approved template, and a local landing page that records only that a
+test token was visited.
+
+1. **Scope record.** Population = five named test accounts;
+   exclusions, banned themes, halt contact, and data-deletion date
+   written down before anything is sent.
+2. **Discard-only landing page.** The page has no password field at
+   all — it is a training page ("This was a simulation") that logs
+   the per-recipient test token and timestamp, nothing typed.
+
+```python
+# lab_landing.py -- stdlib only; logs token visits, collects nothing.
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlparse, parse_qs
+import datetime
+
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        token = parse_qs(urlparse(self.path).query).get("t", ["?"])[0]
+        print(datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "visit", token)          # token + time only, no secrets
+        body = b"<h1>This was a simulation.</h1><p>No data was collected.</p>"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass    # suppress default request logs
+
+HTTPServer(("127.0.0.1", 8767), H).serve_forever()
+```
+
+3. **Pilot.** Send to the seed accounts first; verify delivery,
+   token logging, the report-button path, and that proxy/app/error
+   logs contain no typed secrets (there is nowhere to type one).
+4. **Measure honestly.** Denominators are delivered messages;
+   report click and report rates separately, with the template's
+   difficulty stated. Five test accounts prove the pipeline, not a
+   population rate — say exactly that.
+5. **Close out.** Aggregate, no-blame summary; raw token log deleted
+   on the scheduled date; landing page and domains retired.
+
+## Sources & references
+
+- CISA, NSA, FBI, MS-ISAC, *Phishing Guidance: Stopping the Attack
+  Cycle at Phase One* — credential-theft vs malware-delivery
+  tactics, defender and manufacturer mitigations.
+  https://www.cisa.gov/resources-tools/resources/phishing-guidance-stopping-attack-cycle-phase-one
+- NCSC, *Phishing attacks: defending your organisation* — four
+  mitigation layers and the limits/punitive risks of simulations.
+  https://www.ncsc.gov.uk/guidance/phishing
+- NIST SP 800-50 Rev. 1, *Building a Cybersecurity and Privacy
+  Learning Program* (2024) — learning-program lifecycle, metrics,
+  non-punitive exercise design.
+  https://csrc.nist.gov/pubs/sp/800/50/r1/final
+- MITRE ATT&CK, *Phishing (T1566)* and sub-techniques
+  T1566.001-.004 — technique taxonomy for lure classification.
+  https://attack.mitre.org/techniques/T1566/
+- IETF RFC 7489, *Domain-based Message Authentication, Reporting,
+  and Conformance (DMARC)* — anti-spoofing policy evaluation.
+  https://www.rfc-editor.org/rfc/rfc7489
+- IETF RFC 7208, *Sender Policy Framework (SPF)* — authorised-sender
+  checks behind email-authentication interplay.
+  https://www.rfc-editor.org/rfc/rfc7208
+- IETF RFC 6376, *DomainKeys Identified Mail (DKIM) Signatures* —
+  message signing verified alongside SPF/DMARC.
+  https://www.rfc-editor.org/rfc/rfc6376
+- NIST TN 2276, *NIST Phish Scale User Guide* — cue counting and
+  premise alignment for rating template difficulty before comparing
+  click rates. https://csrc.nist.gov/pubs/tn/2276/final
+
 ## Self-check
 
 - [ ] Scope record complete and approved before any active step.

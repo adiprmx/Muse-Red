@@ -847,6 +847,96 @@ CWE-862). Path: B token -> `GetOrder` -> A1 -> full response.
   without a live pair of captures proving it.
 - Using real user object IDs; leaving test credentials behind.
 
+## Worked walkthrough
+
+Scenario: a tester-owned lab gRPC service,
+`lab.v1.Orders`, with reflection enabled and two test
+accounts. Account A owns order `lab-order-1`; account B
+owns `lab-order-2`. The question is the BOLA translation:
+can B read A's order by changing one field?
+
+**Step 1 — recover the method inventory** from reflection,
+exactly as an outsider would:
+
+```bash
+grpcurl -plaintext 127.0.0.1:50051 list
+grpcurl -plaintext 127.0.0.1:50051 list lab.v1.Orders
+grpcurl -plaintext 127.0.0.1:50051 describe lab.v1.Orders.GetOrder
+```
+
+**Step 2 — baseline calls.** Each account reads its own
+order; both must return `OK` with the expected marker
+payload. Identity travels in `authorization` metadata:
+
+```bash
+grpcurl -plaintext -H "authorization: Bearer LAB-TOKEN-A" \
+  -d '{"order_id": "lab-order-1"}' \
+  127.0.0.1:50051 lab.v1.Orders/GetOrder
+grpcurl -plaintext -H "authorization: Bearer LAB-TOKEN-B" \
+  -d '{"order_id": "lab-order-2"}' \
+  127.0.0.1:50051 lab.v1.Orders/GetOrder
+```
+
+**Step 3 — the one-variable change.** Account B asks for
+account A's order. Nothing else changes:
+
+```bash
+grpcurl -plaintext -H "authorization: Bearer LAB-TOKEN-B" \
+  -d '{"order_id": "lab-order-1"}' \
+  127.0.0.1:50051 lab.v1.Orders/GetOrder
+```
+
+| Result | Reading |
+|---|---|
+| `PERMISSION_DENIED` or `NOT_FOUND`, no payload | Object-level authorization holds; record as the passing control |
+| `OK` with A's marker payload | BOLA confirmed on this method; the payload, not the status, is the evidence |
+| `UNAUTHENTICATED` | Identity handling differs per method; test the interceptor matrix next |
+
+**Step 4 — no-identity control.** The same call with no
+metadata separates authentication failure from
+authorization failure:
+
+```bash
+grpcurl -plaintext -d '{"order_id": "lab-order-1"}' \
+  127.0.0.1:50051 lab.v1.Orders/GetOrder
+```
+
+**Step 5 — automate the matrix** so every method gets the
+same treatment and the result is a table, not a memory:
+
+```python
+#!/usr/bin/env python3
+"""BOLA matrix for the lab Orders service via grpcurl.
+
+Benign markers only: lab-order-1 (A), lab-order-2 (B).
+Prints one row per (identity, object) pair with the status.
+"""
+import subprocess
+
+CALLS = [
+    ("A", "LAB-TOKEN-A", "lab-order-1"),
+    ("B", "LAB-TOKEN-B", "lab-order-2"),
+    ("B", "LAB-TOKEN-B", "lab-order-1"),   # cross-account probe
+    ("none", None, "lab-order-1"),          # no-identity control
+]
+
+for who, token, order in CALLS:
+    cmd = ["grpcurl", "-plaintext", "-d", f'{{"order_id": "{order}"}}']
+    if token:
+        cmd[2:2] = ["-H", f"authorization: Bearer {token}"]
+    cmd += ["127.0.0.1:50051", "lab.v1.Orders/GetOrder"]
+    out = subprocess.run(cmd, capture_output=True, text=True)
+    status = "OK" if out.returncode == 0 else out.stderr.strip().splitlines()[-1]
+    print(f"{who:>4} -> {order}: {status}")
+```
+
+**Step 6 — report.** Evidence: reflection listing, the
+four calls with full status and payload, server build.
+Finding stated per method, never generalised to the whole
+service. Retest criterion: the cross-account row returns
+`PERMISSION_DENIED`/`NOT_FOUND` with no payload, while
+both baselines still return `OK`.
+
 ## Self-check
 
 - [ ] Scope, accounts, credential layers, and resource bounds recorded first.
@@ -897,6 +987,21 @@ CWE-862). Path: B token -> `GetOrder` -> A1 -> full response.
   reporting flags. https://ghz.sh/ and https://github.com/bojand/ghz
 - Buf documentation: `buf build`, `buf lint`, descriptor sets.
   https://buf.build/docs/
+
+
+- OWASP Cheat Sheet Series, *gRPC Security Cheat Sheet* —
+  transport security, mTLS, interceptor authentication,
+  message-size limits, reflection in production.
+  https://cheatsheetseries.owasp.org/cheatsheets/gRPC_Security_Cheat_Sheet.html
+- OWASP Web Security Testing Guide, *Testing gRPC*
+  (WSTG-APIT-10) — endpoint identification, reflection-based
+  schema recovery, per-method and per-call-type auth checks.
+  https://wstg.owasp.org/latest/16-API_Testing/10-gRPC/
+- gRPC documentation, *Performance and load testing* and
+  the `grpc.health.v1.Health` / channelz service references
+  in the grpc/grpc repository — built-in services to check
+  for unintended exposure alongside reflection.
+  https://grpc.io/docs/guides/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

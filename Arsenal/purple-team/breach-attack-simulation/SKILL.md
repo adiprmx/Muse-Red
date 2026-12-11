@@ -954,38 +954,141 @@ its primary customers and its primary safety net.
 - Hiding unfavourable results from the report. A BAS programme that only
   publishes good news trains leadership to disbelieve the good news too.
 
-## Self-check
+## Worked walkthrough
 
-- [ ] Written authorisation is signed, current, and names platform,
-      technique categories, environments, and accountable owner.
-- [ ] Scope is expressed as concrete host groups and technique categories,
-      with exclusions listed and owned.
-- [ ] The verdict scale (prevented / detected / logged-only / missed) is
-      agreed and applied consistently, with "detected" requiring an alert
-      in the working queue.
-- [ ] Every verdict in the latest report traces to telemetry evidence via
-      run identifier, host, and timestamp.
-- [ ] Agent allowlisting is registered, narrow, and periodically tested
-      to confirm the same behaviour outside the agent is still caught.
-- [ ] The abort / kill-switch path has been exercised, not just documented.
-- [ ] No simulation in use touches real credentials, real data, or real
-      external attacker infrastructure.
-- [ ] Announced versus blind status is recorded per run, and blind runs
-      carry leadership authorisation.
-- [ ] The baseline is frozen and every improvement claim compares against
-      it.
-- [ ] Every closed gap was closed by a passing retest of the same
-      technique on the same host class, with evidence.
-- [ ] The regression set contains every technique that has ever failed,
-      and nothing has drifted out of it silently.
-- [ ] Agent hosts represent the real fleet, including older and heavily
-      used machines, not only golden images.
-- [ ] Leadership reporting shows tested coverage, verdict trends, verified
-      fixes, and open gaps — not raw simulation counts.
-- [ ] Results are stored and distributed as the sensitive material they
-      are.
-- [ ] Every named technique in this file is real and sourceable; nothing
-      is invented for length.
+Goal: run one complete, harmless simulation cycle on a lab host —
+plan a technique, execute a benign marker action, collect the
+telemetry, and render a prevented/detected/logged-only/missed verdict
+with evidence. Everything happens on a tester-owned machine against a
+localhost collector; nothing leaves the lab.
+
+### Step 1: write the test plan before touching the host
+
+| Field | Value for this walkthrough |
+|---|---|
+| Technique | MITRE ATT&CK T1059.001 (PowerShell) is Windows-specific; the lab analogue is T1059.004 (Unix Shell) — a script spawning a shell that writes a marker and contacts a collector |
+| Hypothesis | The EDR/log pipeline records process creation with command line, and the SOC queue receives an alert for an unknown script contacting a new destination |
+| Marker | File `bas-marker-<run-id>.txt` plus one HTTP request carrying the run ID |
+| Safety | Lab host only, localhost collector, marker deleted after the run, no persistence, no credential access |
+| Verdict rule | Detected only if an alert reaches the working queue; a log line alone is logged-only |
+
+Fixing the verdict rule in advance is what separates simulation from
+theatre: the result cannot be renegotiated after the telemetry is seen.
+
+### Step 2: execute the benign simulation
+
+```python
+#!/usr/bin/env python3
+"""Benign BAS lab cycle: marker file + localhost beacon + verdict log.
+
+Simulates the observable shape of T1059.004 (Unix Shell) execution
+followed by T1071.001 (Web Protocols) contact, with a tester-owned
+marker and a localhost collector. Standard library only.
+"""
+import json
+import os
+import subprocess
+import threading
+import time
+import urllib.request
+import uuid
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+RUN_ID = uuid.uuid4().hex[:8]
+MARKER = f"/tmp/bas-marker-{RUN_ID}.txt"
+received = []
+
+
+class Collector(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        received.append({"path": self.path, "at": time.time()})
+        body = b"ok"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def main() -> None:
+    server = HTTPServer(("127.0.0.1", 0), Collector)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    started = time.time()
+
+    # The simulated behaviour: a shell writes a marker, then a
+    # separate process beacons to the collector with the run ID.
+    subprocess.run(
+        ["/bin/sh", "-c", f"echo bas-lab-{RUN_ID} > {MARKER}"],
+        check=True,
+    )
+    with urllib.request.urlopen(
+        f"http://127.0.0.1:{port}/beacon?run={RUN_ID}", timeout=5
+    ) as resp:
+        assert resp.status == 200
+
+    time.sleep(0.2)  # let the collector record the request
+    evidence = {
+        "run_id": RUN_ID,
+        "started_epoch": started,
+        "marker_file": MARKER,
+        "marker_exists": os.path.exists(MARKER),
+        "beacon_received": bool(received),
+        "collector_path": received[0]["path"] if received else None,
+    }
+    print(json.dumps(evidence, indent=2))
+    assert evidence["marker_exists"] and evidence["beacon_received"]
+    os.unlink(MARKER)  # cleanup is part of the simulation contract
+    server.shutdown()
+    print("simulation executed and cleaned up; now collect telemetry")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Run `python3 bas_lab.py` and keep the JSON output: it is the ground
+truth record (run ID, start time, marker path) against which every
+telemetry source is checked.
+
+### Step 3: collect telemetry and render the verdict
+
+Within the agreed window, check each source for the run ID, marker
+path, or the shell-plus-beacon process pair:
+
+```bash
+# Examples — adapt to the lab's actual pipeline; record which ran.
+grep -R "bas-marker" /var/log/ 2>/dev/null | head
+journalctl --since "-15 min" --no-pager | grep -i "bas-lab" | head
+ls -la /tmp/bas-marker-* 2>/dev/null || echo "marker cleaned up"
+```
+
+Then score honestly against the pre-agreed rule:
+
+| Observation | Verdict |
+|---|---|
+| Action blocked before marker/beacon | Prevented |
+| Alert in the SOC queue naming the host/process | Detected |
+| Process and network logs present, no alert | Logged-only |
+| No telemetry found in any source | Missed |
+
+### Step 4: close the loop
+
+A logged-only or missed verdict produces a detection-engineering
+ticket containing the ground-truth JSON, the exact telemetry that did
+exist, and the proposed rule logic (for example: shell spawned by a
+script interpreter writing to a temp path, followed within a minute by
+an outbound HTTP request from the same host). After the rule ships,
+re-run the identical simulation — same script, new run ID — and
+record the new verdict. The before/after pair, not either run alone,
+is the purple-team deliverable.
+
+> [!TIP]
+> Keep the simulation script under version control with the detection
+> rule it tests. When the rule changes, the script is the regression
+> test; when the script changes, the verdict history says why.
 
 ## Sources & references
 
@@ -1020,6 +1123,41 @@ its primary customers and its primary safety net.
 Vendor material above is cited for category positioning and documented
 capabilities only; product specifics change and must be verified against
 current vendor documentation during any evaluation.
+- Verified entry point: MITRE CALDERA documentation
+  https://caldera.readthedocs.io/en/3.1.0/index.html
+
+## Self-check
+
+- [ ] Written authorisation is signed, current, and names platform,
+      technique categories, environments, and accountable owner.
+- [ ] Scope is expressed as concrete host groups and technique categories,
+      with exclusions listed and owned.
+- [ ] The verdict scale (prevented / detected / logged-only / missed) is
+      agreed and applied consistently, with "detected" requiring an alert
+      in the working queue.
+- [ ] Every verdict in the latest report traces to telemetry evidence via
+      run identifier, host, and timestamp.
+- [ ] Agent allowlisting is registered, narrow, and periodically tested
+      to confirm the same behaviour outside the agent is still caught.
+- [ ] The abort / kill-switch path has been exercised, not just documented.
+- [ ] No simulation in use touches real credentials, real data, or real
+      external attacker infrastructure.
+- [ ] Announced versus blind status is recorded per run, and blind runs
+      carry leadership authorisation.
+- [ ] The baseline is frozen and every improvement claim compares against
+      it.
+- [ ] Every closed gap was closed by a passing retest of the same
+      technique on the same host class, with evidence.
+- [ ] The regression set contains every technique that has ever failed,
+      and nothing has drifted out of it silently.
+- [ ] Agent hosts represent the real fleet, including older and heavily
+      used machines, not only golden images.
+- [ ] Leadership reporting shows tested coverage, verdict trends, verified
+      fixes, and open gaps — not raw simulation counts.
+- [ ] Results are stored and distributed as the sensitive material they
+      are.
+- [ ] Every named technique in this file is real and sourceable; nothing
+      is invented for length.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

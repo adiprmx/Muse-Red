@@ -1124,6 +1124,74 @@ Retest rules:
 - Keep the original evidence pack attached to the retest record;
   a closure claim without the before/after pair is not auditable.
 
+## Sources & references
+
+Primary and authoritative references for the sink classes,
+proof discipline, and fixes in this skill. Vendor and
+project documentation is the authority for mechanism;
+OWASP and PortSwigger material is the authority for testing
+methodology. Check deployed versions against advisories
+before quoting any version-specific behaviour.
+
+- OWASP Cheat Sheet Series — *OS Command Injection Defense
+  Cheat Sheet*. Primary defences: avoid OS commands, escape
+  per-OS where unavoidable, parameterise plus allowlist
+  validation; argument injection treated explicitly.
+  https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md
+- OWASP Cheat Sheet Series — *Deserialization Cheat Sheet*.
+  Why untrusted deserialization is unsafe, integrity and
+  allowlist controls, safer data formats. Referenced via
+  the series index: https://cheatsheetseries.owasp.org/IndexTopTen.html
+- OWASP Web Security Testing Guide — injection testing
+  methodology, including command injection test objectives
+  and blind confirmation approach.
+  https://owasp.org/www-project-web-security-testing-guide/
+- PortSwigger Web Security Academy — *OS command
+  injection*, *Server-side template injection*, and
+  *Insecure deserialization* topic treatments: lab-backed
+  detection, blind channels, and gadget concepts.
+  https://portswigger.net/web-security
+- MITRE CWE-78 — *Improper Neutralization of Special
+  Elements used in an OS Command ('OS Command Injection')*.
+  Weakness definition findings map to.
+  https://cwe.mitre.org/data/definitions/78.html
+- MITRE CWE-88 — *Improper Neutralization of Argument
+  Delimiters in a Command ('Argument Injection')*. The
+  no-shell variant this skill tests separately.
+  https://cwe.mitre.org/data/definitions/88.html
+- MITRE CWE-502 — *Deserialization of Untrusted Data*.
+  Weakness definition for the deserialization routes.
+  https://cwe.mitre.org/data/definitions/502.html
+- MITRE CWE-94 — *Improper Control of Generation of Code
+  ('Code Injection')* and CWE-95 (eval injection): the
+  code-injection sink family.
+  https://cwe.mitre.org/data/definitions/94.html
+- Python documentation — `subprocess` module: argument
+  list versus `shell=True` semantics, the structural fix
+  for the Python sink class.
+  https://docs.python.org/3/library/subprocess.html
+- Node.js documentation — `child_process`: `exec` (shell)
+  versus `execFile`/`spawn` argument-array behaviour and
+  option handling.
+  https://nodejs.org/api/child_process.html
+- PHP Manual — `unserialize()` security warning and object
+  injection prerequisites; `escapeshellarg()` scope and
+  limits. https://www.php.net/manual/en/function.unserialize.php
+- Oracle Java documentation — serialization filtering
+  (JEP 290) and `ObjectInputFilter`: the platform control
+  for Java deserialization surfaces.
+  https://docs.oracle.com/javase/8/docs/api/java/io/ObjectInputFilter.html
+- MITRE ATT&CK — T1059 *Command and Scripting Interpreter*
+  and sub-techniques: adversary-behaviour framing for
+  execution findings. https://attack.mitre.org/techniques/T1059/
+
+Credibility order used for this file: (1) language/runtime
+vendor documentation for sink semantics, (2) MITRE CWE for
+weakness definitions, (3) OWASP guidance for defence and
+testing method, (4) PortSwigger Academy for lab-proven
+detection patterns. Tool documentation is cited for tool
+behaviour only, never as proof a target is vulnerable.
+
 ## Self-check
 
 - [ ] Target, scope, permission, proof ceiling, and callback setup

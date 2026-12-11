@@ -925,6 +925,192 @@ Remediation verification checklist for the retest:
 | Serving headers fixed | Retrieval responses show the safe type, attachment disposition where intended, and `nosniff`, through the CDN as well as at the origin |
 | Race closed | A marker upload requested continuously during processing is never returned before its validation verdict is recorded |
 
+## Worked walkthrough
+
+Local lab, standard library only: an upload endpoint in a deliberately
+weak mode and a fixed mode, exercised with benign marker files. The proof
+ceiling is a text marker read back — never code execution, never a real
+webshell, on any target.
+
+> [!CAUTION]
+> Run this only on your own machine or an authorised test environment.
+> On a client system the same matrix runs with agreed benign markers,
+> minimum requests, and verified cleanup.
+
+### Step 1 - Start the lab server
+
+```python
+#!/usr/bin/env python3
+"""Upload lab: MODE=weak trusts the client name and type;
+MODE=fixed allowlists extension, renames, and serves safely."""
+import os
+import re
+import secrets
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+MODE = os.environ.get("MODE", "weak")
+STORE = {}  # name -> (content_type, bytes)
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.path != "/upload":
+            return self.reply(404, b"not found", "text/plain")
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length)
+        # Minimal multipart parse for the single lab file field.
+        match = re.search(
+            rb'filename="([^"]*)"\r\nContent-Type: ([^\r\n]+)\r\n\r\n(.*?)\r\n--',
+            body, re.S)
+        if not match:
+            return self.reply(400, b"bad multipart body", "text/plain")
+        filename = match.group(1).decode()
+        declared = match.group(2).decode().strip()
+        data = match.group(3)
+        if MODE == "fixed":
+            ext = os.path.splitext(filename)[1].lower()
+            if ext not in {".txt", ".png", ".jpg"}:
+                return self.reply(400, b"extension not allowed", "text/plain")
+            if b"<script" in data.lower() or b"<?php" in data.lower():
+                return self.reply(400, b"active content rejected", "text/plain")
+            name = secrets.token_hex(8) + ext  # server-generated name
+            STORE[name] = ("application/octet-stream", data)
+        else:
+            name = filename  # weak: client controls the storage name
+            STORE[name] = (declared, data)  # weak: client controls type
+        return self.reply(201, f"/files/{name}".encode(), "text/plain")
+
+    def do_GET(self):
+        if not self.path.startswith("/files/"):
+            return self.reply(404, b"not found", "text/plain")
+        entry = STORE.get(self.path.removeprefix("/files/"))
+        if entry is None:
+            return self.reply(404, b"not found", "text/plain")
+        content_type, data = entry
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        if MODE == "fixed":
+            self.send_header("Content-Disposition", "attachment")
+            self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def reply(self, status, body, content_type):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+if __name__ == "__main__":
+    print(f"Upload lab on http://127.0.0.1:8792 mode={MODE}")
+    HTTPServer(("127.0.0.1", 8792), Handler).serve_forever()
+```
+
+```bash
+MODE=weak python3 upload_lab.py &
+printf 'MUSE-RED-LAB-MARKER\n' > marker.txt
+printf '<script>document.title="lab-marker"</script>\n' > marker.html
+```
+
+### Step 2 - Baseline and validation matrix (weak mode)
+
+```bash
+# Baseline legitimate upload and retrieval.
+curl -s -F "file=@marker.txt;type=text/plain" http://127.0.0.1:8792/upload
+curl -s http://127.0.0.1:8792/files/marker.txt
+
+# Active content under its real name: weak mode accepts and serves it
+# back with the client-declared type. Record status and headers.
+curl -s -F "file=@marker.html;type=text/html" http://127.0.0.1:8792/upload
+curl -s -D - http://127.0.0.1:8792/files/marker.html -o /dev/null
+
+# Same bytes, image name and declared type: name/type confusion check.
+curl -s -F "file=@marker.html;filename=avatar.png;type=image/png" \
+  http://127.0.0.1:8792/upload
+curl -s -D - http://127.0.0.1:8792/files/avatar.png -o /dev/null
+```
+
+### Step 3 - Identical requests against fixed mode
+
+```bash
+kill %1
+MODE=fixed python3 upload_lab.py &
+curl -s -F "file=@marker.txt;type=text/plain" http://127.0.0.1:8792/upload
+curl -s -w "\n%{http_code}\n" -F "file=@marker.html;type=text/html" \
+  http://127.0.0.1:8792/upload
+curl -s -w "\n%{http_code}\n" \
+  -F "file=@marker.html;filename=avatar.png;type=image/png" \
+  http://127.0.0.1:8792/upload
+kill %1
+```
+
+Fixed mode accepts the text marker under a generated name, rejects the
+HTML extension, and rejects script content hiding behind a `.png` name.
+Retrieval of the accepted file carries attachment disposition and
+`nosniff`, verified from response headers, not assumed from code.
+
+### Step 4 - Generalise and clean up
+
+Extend the matrix per endpoint: double extensions, case variants,
+archive entries with traversal names, oversized files, and retrieval by
+a second user. Each cell records accepted or rejected, stored name,
+served type, and headers. Delete every test file and verify deletion by
+requesting each stored path again; list any survivor in the report.
+
+| Case | Weak mode | Fixed mode | Layer proven |
+|---|---|---|---|
+| marker.txt, text/plain | Stored as named, served inline | Generated name, attachment + nosniff | Naming and serving |
+| marker.html, text/html | Accepted, served as text/html | 400 extension rejected | Extension allowlist |
+| HTML bytes as avatar.png | Accepted under image name | 400 active content rejected | Content check |
+| Retrieval headers | Client-declared type trusted | Safe type, disposition, nosniff | Serving controls |
+
+## Sources & references
+
+- OWASP Cheat Sheet Series, "File Upload":
+  https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+  — allowlists, content validation, storage, and serving controls; no
+  single technique is sufficient.
+- MITRE CWE-434 Unrestricted Upload of File with Dangerous Type — the
+  weakness classification, consequences, and mitigations for reports.
+- OWASP Web Security Testing Guide, business logic tests WSTG-BUSL-08
+  (unexpected file types) and WSTG-BUSL-09 (malicious files of allowed
+  types): https://wstg.owasp.org/latest/ — the test split this skill's
+  matrix follows.
+- Apache httpd mod_mime documentation — multiple-extension handling and
+  handler mapping behind double-extension behaviour.
+- nginx and PHP-FPM configuration documentation — path-info handling
+  that decides whether an uploaded file can be reached as code.
+- Microsoft IIS and ASP.NET documentation — handler mappings for
+  executable extensions and request filtering.
+- RFC 7578, "Returning Values from Forms: multipart/form-data" — the
+  upload encoding itself, including filename and Content-Type fields
+  the client controls.
+- RFC 9110, "HTTP Semantics" — Content-Type, Content-Disposition, and
+  the response-header basis for safe serving; pair with the
+  X-Content-Type-Options nosniff guidance in fetch standards.
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| CWE-434: Unrestricted Upload of File with Dangerous Type | https://cwe.mitre.org/data/definitions/434.html | Weakness classification, consequences and mitigations |
+| Apache Module mod_mime | https://httpd.apache.org/docs/current/mod/mod_mime.html | Extension-to-handler mapping and multiple-extension behaviour |
+| RFC 7578: Returning Values from Forms: multipart/form-data | https://www.rfc-editor.org/rfc/rfc7578 | Client-controlled filename/Content-Type in upload encoding |
+| RFC 9110: HTTP Semantics | https://www.rfc-editor.org/rfc/rfc9110 | Content-Type/Content-Disposition basis for safe serving |
+| File upload vulnerabilities — PortSwigger Web Security Academy | https://portswigger.net/web-security/file-upload | Extension/MIME/magic-byte bypass taxonomy |
+| nginx ngx_http_core_module | https://nginx.org/en/docs/http/ngx_http_core_module.html | Location/try_files handling deciding code reachability |
+| PHP Manual: Handling file uploads | https://www.php.net/manual/en/features.file-upload.php | $_FILES handling and move_uploaded_file semantics |
+| IIS Request Filtering — Microsoft Learn | https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/ | Executable-extension/handler request filtering |
+| OWASP WSTG (latest): Upload of Unexpected File Types (WSTG-BUSL-08) | https://wstg.owasp.org/latest/14-Business_Logic/08-Upload_of_Unexpected_File_Types/ | Unexpected-type upload test split |
+| CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal') | https://cwe.mitre.org/data/definitions/22.html | Archive/filename traversal on extraction and storage |
+
 ## Self-check
 
 - [ ] Target, scope, permission, and proof ceiling recorded before

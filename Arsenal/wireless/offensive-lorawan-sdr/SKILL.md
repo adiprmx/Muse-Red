@@ -1372,6 +1372,143 @@ Pair each finding with its fix:
   wrong symbol rate becomes a week of folklore. The method section
   exists to prevent exactly this.
 
+## Worked walkthrough
+
+Authorized lab only: tester-owned device and gateway, a local
+network server (for example the ChirpStack lab from the deep
+dive above), and receive-only SDR work unless transmission is
+explicitly licensed and in scope. The goal is one complete pass
+— provision, join, capture, decode, and judge frame-counter and
+key-handling behaviour from evidence.
+
+> [!NOTE]
+> All keys, DevEUIs, and payloads below are lab values with
+> marker bytes. Never reuse production root keys in a lab, and
+> never transmit on a band or power level your authorisation
+> and local regulation do not cover.
+
+### Step 1 — Provision the lab device
+
+In the lab network server, create a tenant, an application, and
+a device profile matching the device's LoRaWAN version and
+region, then register the device with lab-only OTAA credentials:
+
+| Field | Lab value pattern |
+|---|---|
+| DevEUI | Tester-assigned, recorded in the notes |
+| JoinEUI / AppEUI | Lab join server value |
+| AppKey (1.0.x) / NwkKey + AppKey (1.1) | Random lab keys, generated for this exercise |
+| Activation | OTAA (ABP only when the assessment specifically targets it) |
+| Frame-counter reset | Disabled unless the test is about reset handling |
+
+Record the exact profile settings — LoRaWAN version, regional
+parameters revision, RX1/RX2 defaults — because every later
+observation is judged against them.
+
+### Step 2 — Join and send a marker uplink
+
+Power the device in range of the lab gateway and watch the
+network server's device event log for the join request, join
+accept, and first uplink. Send a payload containing a marker,
+for example the ASCII bytes `LAB-LORA-001` on a chosen FPort,
+so the frame is identifiable in every capture and log.
+
+```bash
+# Follow application events on the lab MQTT broker
+# (topic template per the ChirpStack deep dive above;
+# adjust tenant/application IDs to the lab deployment)
+mosquitto_sub -h 127.0.0.1 -t 'application/+/device/+/event/up' -v
+```
+
+Confirm in order: join accepted with the expected DevAddr,
+uplink received with FCntUp starting where the profile says it
+should, payload decoded to the marker, and MIC valid. Any
+deviation is recorded before going further — it is either a
+provisioning error or the first finding.
+
+### Step 3 — Capture the same uplink on SDR (receive only)
+
+```bash
+# HackRF: 10 seconds centred on 868.1 MHz at 2 MSPS, int8 IQ.
+# Adjust centre frequency to the lab region/channel plan.
+hackrf_transfer -r lab-uplink.iq -f 868100000 -s 2000000 \
+  -n 20000000 -a 0 -l 32 -g 40
+ls -lh lab-uplink.iq
+sha256sum lab-uplink.iq
+```
+
+Decode the capture with the gr-lora / gr-lora_sdr flowgraphs
+from the tooling section, using the spreading factor, bandwidth,
+and coding rate the device profile declares. The decoded
+PHYPayload is the evidence artefact; the IQ file is its raw
+backing. File both with the capture settings and timestamp.
+
+### Step 4 — Parse the frame mechanically
+
+Save as `parse_phy.py`. It splits a PHYPayload hex string into
+MHDR, FHDR fields, FPort, and MIC so frame-counter and DevAddr
+claims come from parsing, not eyeballing.
+
+```python
+#!/usr/bin/env python3
+"""Split a LoRaWAN PHYPayload into its named fields."""
+import sys
+
+def parse(hex_payload: str) -> dict:
+    frame = bytes.fromhex(hex_payload)
+    if len(frame) < 1 + 7 + 4:
+        raise ValueError("frame too short for MHDR+FHDR+MIC")
+    mhdr = frame[0]
+    dev_addr = frame[1:5][::-1].hex()       # little-endian on air
+    fctrl = frame[5]
+    fcnt = int.from_bytes(frame[6:8], "little")
+    fopts_len = fctrl & 0x0F
+    rest = frame[8 + fopts_len:]
+    fport = rest[0] if len(rest) > 4 else None
+    mic = frame[-4:].hex()
+    return {"mtype": mhdr >> 5, "dev_addr": dev_addr,
+            "fctrl": f"{fctrl:02x}", "fcnt_up": fcnt,
+            "fopts_len": fopts_len, "fport": fport, "mic": mic}
+
+if __name__ == "__main__":
+    for item in sys.argv[1:]:
+        print(item, parse(item))
+```
+
+```bash
+# Replace with the PHYPayload hex from your lab decode/log
+python3 parse_phy.py 40a1b2c3d4000100014c41422d4c4f52412d30303111223344
+```
+
+### Step 5 — Frame-counter and replay judgement
+
+Send several marker uplinks and record FCntUp each time, then
+test the two behaviours that decide replay resistance:
+
+1. Restart the device without rejoining. If it resumes with a
+   reset frame counter under the same session keys and the
+   server accepts, that is a finding — counters must be
+   monotonic per session or the device must rejoin.
+2. In the lab only, replay a captured uplink frame through the
+   gateway path the authorisation covers (or re-inject the
+   decoded frame at the network-server test interface). A
+   correct server drops it as a duplicate / counter regression;
+   acceptance is the finding, with the server log as evidence.
+
+### Step 6 — Judge and clean up
+
+| Observation | Judgement |
+|---|---|
+| Join, marker uplink, MIC valid, counters monotonic | Baseline behaviour confirmed |
+| Counter reset accepted under same session | Replay-resistance failure |
+| Replayed frame accepted and delivered | Network-server validation failure |
+| ABP device with counters reset allowed | Known-risk configuration; severity by deployment context |
+| Root keys shared across lab devices | Provisioning failure; per-device keys required |
+
+Write Evidence -> Finding -> Path with capture hashes, parsed
+frames, and server logs; remove the lab device, keys, and
+captures from the server when the exercise ends.
+
 ## Self-check
 
 Before closing the engagement, confirm each item:
@@ -1475,6 +1612,26 @@ differs between revisions in ways this skill flags where they matter.
 - gqrx project documentation (gqrx.dk) - receiver control, FFT /
   waterfall configuration, gain and AGC handling, and IQ recording
   behaviour for survey work.
+
+- LoRa Alliance, *LoRaWAN® L2 1.0.4 Specification* (TS001-1.0.4,
+  October 2020) — direct PDF of the link-layer specification
+  cited above: MAC frame formats, join procedure, session-key
+  derivation, and device classes.
+  https://lora-alliance.org/wp-content/uploads/2021/11/LoRaWAN-Link-Layer-Specification-v1.0.4.pdf
+- ChirpStack, *Architecture* documentation — component model
+  (Concentratord, MQTT Forwarder, Gateway Bridge, network
+  server) behind the lab topology and provisioning assessment.
+  https://www.chirpstack.io/docs/architecture.html
+- Great Scott Gadgets, *HackRF documentation* — host tools
+  (`hackrf_transfer`, `hackrf_sweep`), gain stages, and IQ file
+  format for the capture workflow.
+  https://hackrf.readthedocs.io/
+- rpp0, *gr-lora* — GNU Radio LoRa receiver blocks and shipped
+  flowgraphs used for file-based and real-time decoding.
+  https://github.com/rpp0/gr-lora
+- tapparelj, *gr-lora_sdr* (EPFL) — GNU Radio 3.10 LoRa
+  transceiver blocks, oversampling and LDRO handling.
+  https://github.com/tapparelj/gr-lora_sdr
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

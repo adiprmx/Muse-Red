@@ -989,6 +989,7 @@ Every named technique in this file is real and sourceable; nothing is invented f
 - [ ] Test policies, test objects, test binaries and boot changes were reverted and the starting state verified at close.
 - [ ] Retest criteria are re-measurements of running state after reboot, not policy screenshots.
 
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
 ## Tooling
@@ -15992,6 +15993,19 @@ Reference discipline:
 - Cite the documentation family and the specific article title in a report's bibliography; do not cite a search result, a blog summary or another assessor's slide deck for a mechanism definition.
 - Where documentation and observed host behaviour disagree, report the behaviour as the finding and the documentation as the expectation. Both halves are required for the finding to be actionable.
 - Boundary and servicing claims age. Re-check the servicing criteria at the start of each engagement rather than carrying a previous engagement's copy forward.
+
+Verified entry points:
+
+- [Credential Guard (Microsoft Learn)](https://learn.microsoft.com/en-us/windows/security/identity-protection/credential-guard/credential-guard)
+- [How Credential Guard works (Microsoft Learn)](https://learn.microsoft.com/en-us/windows/security/identity-protection/credential-guard/how-it-works)
+- [Sysinternals Utilities (Microsoft Learn)](https://learn.microsoft.com/en-us/sysinternals/downloads/)
+- [Process Explorer - Sysinternals (Microsoft Learn)](https://learn.microsoft.com/en-us/sysinternals/downloads/process-explorer)
+- [Windows Security Servicing Criteria (Microsoft)](https://www.microsoft.com/en-us/msrc/windows-security-servicing-criteria)
+- [Configuring additional LSA protection (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/configuring-additional-lsa-protection)
+- [User Account Control (Microsoft Learn)](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/)
+- [Windows Defender Application Control (Microsoft Learn)](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/windows-defender-application-control/wdac)
+- [Secure Boot (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/oem-secure-boot)
+- [Credentials Protection and Management (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/credentials-protection-and-management)
 
 ## Self-check
 

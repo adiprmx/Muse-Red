@@ -515,6 +515,151 @@ Once a tester device is associated, the twin operator controls DHCP options, DNS
 | Portal now issues one-time vouchers only | Repeat the portal clone exercise and inspect the real portal flow | Field set and voucher lifecycle vs the original flow map |
 | User training delivered | Repeat the portal exercise with new tester users drawn from the trained population | Completion vs abandon/report behaviour, reported without overstating a small sample |
 
+### RSN information element byte anatomy
+
+"Twin matched the security type" is not a claim until the RSN element (element ID 48) of the real AP and the twin are compared field by field. The element layout, in order: version (2 octets, little-endian, normally 1), group cipher suite (4 octets), pairwise cipher suite count (2 octets) followed by that many 4-octet suites, AKM suite count (2 octets) followed by that many 4-octet suites, RSN capabilities (2 octets), and optionally PMKID count/list and the group management cipher suite. Every suite selector is a 3-octet OUI plus a 1-octet type; the IEEE OUI is `00-0F-AC`, while legacy WPA uses the vendor element with OUI `00-50-F2` — a twin answering with the wrong element family is fingerprintable before association.
+
+Cipher suite types under `00-0F-AC` that decide twin fidelity:
+
+| Type | Suite | Where it appears | Twin consequence |
+|---|---|---|---|
+| 2 | TKIP | Legacy WPA/WPA2 mixed mode | Advertising TKIP where the real AP dropped it changes which clients will join and signals a clone to a WIDS |
+| 4 | CCMP-128 | The WPA2/WPA3-Enterprise baseline pairwise and group cipher | The default expectation; absence is a mismatch, presence proves nothing alone |
+| 6 | BIP-CMAC-128 | Group management cipher when PMF is on | A PMF-claiming twin without a group management cipher is internally inconsistent |
+| 8 | GCMP-128 | WPA3-era pairwise/group option | Clients may prefer it; a twin offering only CCMP can still attract them, but the negotiated cipher in the association is the evidence |
+| 9 | GCMP-256 | WPA3-Enterprise 192-bit mode | Required with AKM 12; offering AKM 12 with CCMP-128 is a configuration no real deployment should produce |
+| 10 | CCMP-256 | 192-bit mode alternative | Same consistency check as GCMP-256 |
+| 11–13 | BIP-GMAC-128, BIP-GMAC-256, BIP-CMAC-256 | Group management ciphers for stronger PMF | Match the real AP's choice; PMF strength is part of the fingerprint |
+
+AKM suite types under `00-0F-AC` that decide what the client will attempt:
+
+| Type | AKM | Client behaviour the twin inherits |
+|---|---|---|
+| 1 | 802.1X (SHA-1 key derivation) | Full EAP exchange; the enterprise-twin surface |
+| 2 | PSK | 4-way handshake against the passphrase-derived PMK; a twin without the passphrase cannot complete it |
+| 3 / 4 | FT-802.1X / FT-PSK | Fast BSS Transition variants; roaming clients may attempt FT authentication instead of a full exchange |
+| 5 | 802.1X with SHA-256 | WPA3-Enterprise (non-192-bit) expectation; transition mode advertises 1 and 5 together |
+| 6 | PSK with SHA-256 | Management-frame-protection-capable PSK variant seen on some enterprise-grade PSK deployments |
+| 8 | SAE | WPA3-Personal; the twin must run the SAE commit/confirm exchange, and PMF is required |
+| 9 | FT-SAE | SAE with fast transition; roaming behaviour differs from plain SAE |
+| 12 | 802.1X, CNSA suite (SHA-384) | WPA3-Enterprise 192-bit; restricted EAP methods and ciphers, no transition fallback |
+| 18 | OWE | Enhanced Open; unauthenticated Diffie-Hellman, PMF required, no credential to capture — the finding class is interception position, not password theft |
+| 24 | SAE with variable hash (Wi-Fi 7 era) | Hash-to-element SAE variants; a twin built on older tooling may not even parse what the client expects |
+
+RSN capabilities bits worth quoting in run notes: bit 6 MFPR (PMF required) and bit 7 MFPC (PMF capable) decide whether forged deauthentication can work at all; bit 0 preauthentication and bit 9 peer-key are legacy features whose presence on a twin but not the real AP is a clone tell; bits 2–3 and 4–5 are the PTKSA/GTKSA replay-counter fields. The comparison discipline: extract the RSN element from a beacon of the real BSS and from the twin, decode both with the parser below, and attach the diff to the run record. Any field the twin could not match is listed as a known fidelity gap, so a client that refused the twin is interpreted correctly — refusal may prove the gap mattered, not that clients are safe.
+
+### Roaming assistance: 802.11k, 802.11v, 802.11r and the twin
+
+Modern clients do not roam on signal strength alone, and a twin exercise that ignores roaming assistance measures a network that no longer exists.
+
+| Mechanism | What it does | Twin-exercise implication |
+|---|---|---|
+| 802.11k neighbor report | The serving AP hands the client a list of neighbor BSSIDs with channels, so the client scans only plausible channels instead of sweeping every band | A twin on a channel the neighbor report never mentions may be discovered late or never; record whether the twin's channel was in the real AP's neighbor list before claiming clients "resisted" |
+| 802.11v BSS Transition Management (BTM) | The AP suggests candidate BSSs, optionally with a disassociation-imminent warning; the client decides whether to comply | Load-balancing and band-steering BTM requests from the real infrastructure can push tester clients around during a run; log BTM frames so a roam is not credited to the twin |
+| 802.11r Fast BSS Transition (FT) | Within a mobility domain, PMK-R0/PMK-R1 key hierarchy lets the client roam with a shortened exchange folded into authentication/reassociation, over-the-air or over-the-DS | An FT-capable client approaching a twin that cannot do FT falls back to a full authentication — or refuses; either outcome is a distinct test result from a non-FT client associating cleanly |
+| PMK caching / opportunistic key caching | The client reuses a cached PMK (identified by PMKID) with an AP it authenticated to before, skipping full EAP | A twin presenting the right BSSID may be offered a PMKID for a PMK it does not hold; the subsequent handshake failure pattern is evidence about cache behaviour, and PMKID exposure itself is recorded, not harvested beyond scope |
+| Client-side scoring | Drivers weigh RSSI, band, channel width, security type, prior success, and sometimes throughput history | Two tester devices at the same spot legitimately make different choices; report per-device, per-OS-build outcomes and never average them into a fleet claim |
+
+Test design that respects this: fix the tester client's starting association (which real BSS, which band), walk a defined path or attenuate in defined steps, and timestamp every scan, probe, BTM request, and association attempt. The question "did the twin attract the client" then decomposes into discoverable, considered, attempted, completed — four different verdicts with four different fixes.
+
+### Captive-portal API (RFC 8908 / RFC 8910): the modern portal surface
+
+Portal detection is no longer only "fetch a known URL and see if it redirects". RFC 8910 lets the network advertise a Captive Portal API endpoint through DHCPv4 option 114, DHCPv6 option 103, or the IPv6 Router Advertisement option type 37; the URI points at the RFC 8908 API, which the client queries over HTTPS and which answers JSON (`application/captive+json`) with fields including `captive` (boolean, required), `user-portal-url`, `venue-info-url`, `seconds-remaining`, `bytes-remaining`, and `can-extend-session`.
+
+What this changes for twin exercises:
+
+- A twin that clones the portal page but not the API discovery options produces a different client experience from the real network: supporting clients fall back to legacy probing, open the portal later, or show a different sign-in sheet. That divergence is a fidelity gap to record, and on the defence side it is a detection signal.
+- The API is HTTPS with normal certificate validation, so a twin cannot impersonate the real API endpoint without a certificate the client trusts; a twin advertising its own API URI is making a claim the client can check against the venue's expected domain only if the client or user knows it — most do not, which is precisely the social-engineering residue to report honestly.
+- Defence verification: confirm the legitimate network actually sends option 114/103/RA-37 consistently across DHCP servers and relays, that the API's `captive` state flips correctly after authentication, and that clients in the fleet consume it. A guest network still relying purely on HTTP interception in 2026 is leaving both usability and detection value on the table.
+- Evidence: capture the DHCP offer/ACK and RA the tester client received from both real and twin networks, plus the API response before and after the tester-credential sign-in. Option-level diffs belong in the run record beside the portal screenshots.
+
+### Detection engineering: joins that catch a twin
+
+Single-signal WIDS alerts ("duplicate SSID seen") drown in neighbouring networks. The joins below are what separate a twin from background RF; each is buildable from controller, DHCP, RADIUS, and client telemetry the client already owns.
+
+| Join | Logic | Why it discriminates |
+|---|---|---|
+| SSID + RSN fingerprint | Alert when a BSSID broadcasting a corporate SSID presents an RSN element (AKM set, cipher set, MFPC/MFPR) that matches no authorised AP profile | Neighbours reuse names; they rarely reuse your exact security profile, and a twin that cannot match it is caught by the mismatch |
+| BSSID inventory + first-seen | New BSSID for a known SSID, first seen inside the sensor footprint, sustained beyond a short threshold | Catches faithful clones too; the threshold and footprint keep drive-by hotspots out |
+| DHCP server identity | Clients on the corporate SSID receiving leases from a server/MAC outside the authorised DHCP set, or option 114 pointing at an unknown API URI | A twin must serve DHCP to be useful; its server identity is hard to make legitimate |
+| RADIUS authentication geography | Successful or failed EAP authentications for the corporate SSID that never touched the real RADIUS, inferred from client reports or missing accounting where association was observed | The enterprise twin's whole purpose leaves an accounting-shaped hole |
+| Client-reported BSSID vs controller view | MDM/endpoint agent reports association to a BSSID the controller has never managed, for a managed SSID | Ground truth from the victim side; works even where sensor coverage is thin |
+| Portal/API domain watch | Guest clients resolving or contacting portal domains outside the authorised portal set shortly after association | Catches portal clones that passed the RF checks |
+
+Tune each join on the exercise itself: the twin run is labelled ground truth, so report which joins fired, at what delay from twin-up, and which stayed silent. A detection section that only lists product features, without the exercise-derived firing record, has not been tested.
+
+### Offline evidence decoder: RSN element parser
+
+Feed it the RSN element value bytes (after element ID 48 and length) copied from a capture of an authorised BSS. It parses only; it transmits nothing.
+
+```python
+#!/usr/bin/env python3
+"""Decode an 802.11 RSN information element value from hex."""
+import sys
+
+CIPHERS = {0: "Use group cipher", 1: "WEP-40", 2: "TKIP", 4: "CCMP-128",
+           5: "WEP-104", 6: "BIP-CMAC-128", 7: "Group traffic not allowed",
+           8: "GCMP-128", 9: "GCMP-256", 10: "CCMP-256",
+           11: "BIP-GMAC-128", 12: "BIP-GMAC-256", 13: "BIP-CMAC-256"}
+AKMS = {1: "802.1X (SHA-1)", 2: "PSK", 3: "FT-802.1X", 4: "FT-PSK",
+        5: "802.1X (SHA-256)", 6: "PSK (SHA-256)", 7: "TDLS", 8: "SAE",
+        9: "FT-SAE", 12: "802.1X CNSA (SHA-384)", 18: "OWE",
+        24: "SAE variable hash"}
+
+def suite(raw: bytes, names: dict) -> str:
+    oui = "-".join(f"{b:02X}" for b in raw[:3])
+    return f"{oui}:{raw[3]} ({names.get(raw[3], 'unknown')})" if oui == "00-0F-AC" \
+        else f"{oui}:{raw[3]} (non-IEEE OUI)"
+
+def parse_rsn(data: bytes) -> dict:
+    if len(data) < 8:
+        raise ValueError("RSN element too short")
+    pos = 0
+    version = int.from_bytes(data[pos:pos + 2], "little"); pos += 2
+    group = suite(data[pos:pos + 4], CIPHERS); pos += 4
+    def suite_list(pos, names):
+        if pos + 2 > len(data):
+            raise ValueError("truncated suite count")
+        count = int.from_bytes(data[pos:pos + 2], "little"); pos += 2
+        if pos + 4 * count > len(data):
+            raise ValueError("truncated suite list")
+        out = [suite(data[pos + 4 * i:pos + 4 * i + 4], names) for i in range(count)]
+        return out, pos + 4 * count
+    pairwise, pos = suite_list(pos, CIPHERS)
+    akms, pos = suite_list(pos, AKMS)
+    caps = int.from_bytes(data[pos:pos + 2], "little") if pos + 2 <= len(data) else 0
+    return {"version": version, "group_cipher": group,
+            "pairwise_ciphers": pairwise, "akm_suites": akms,
+            "mfpr_pmf_required": bool(caps & 0x0040),
+            "mfpc_pmf_capable": bool(caps & 0x0080),
+            "preauthentication": bool(caps & 0x0001)}
+
+if __name__ == "__main__":
+    raw = bytes.fromhex(sys.argv[1].replace(":", "").replace(" ", ""))
+    for key, value in parse_rsn(raw).items():
+        print(f"{key}: {value}")
+```
+
+Example: `0100 000fac04 0100 000fac04 0100 000fac08 c000` decodes as version 1, CCMP-128 group and pairwise, AKM 8 (SAE), MFPC and MFPR both set — a WPA3-Personal-only profile. The same SSID decoded as AKM 2 with capabilities `0000` is a WPA2-PSK, PMF-off profile; a client that joins the second while configured for the first has demonstrated a downgrade acceptance that no screenshot of a network list could prove. Attach both decodings, real and twin, to every run record.
+
+### Measurement protocol: sample size and statistical honesty
+
+Twin results are behavioural statistics, and small samples lie confidently. One tester phone joining once proves that phone, that profile, that spot, that minute — nothing about a fleet. Design the run so the numbers can carry the claim:
+
+- **Define the unit before the run.** A trial is one tester device, with a named OS build and network profile, starting from a defined state (associated to a named real BSS, or unassociated with the SSID saved), exposed to the twin for a defined window. Changing any element mid-run starts a new trial series, not a continuation.
+- **Report denominators, always.** "3 of 12 trials associated, 2 of those completed the portal proof" is evidence; "clients were attracted" is marketing. Every rate in the report carries its numerator, denominator, and the device/profile mix behind it.
+- **Respect small-sample width.** With 5 trials and 1 association, the true rate is consistent with anything from rare to common; say so, or run more trials. As a floor, a fleet-level claim wants double-digit trials across at least two device classes and two OS builds — or the claim is scoped down to what was actually tested.
+- **Separate the funnel stages.** Discovered the twin, attempted association, completed association, obtained DHCP, reached the portal/API, submitted the tester credential, roamed back to the real network: each stage has its own count and its own fix. Collapsing the funnel into joined/did-not-join destroys the diagnostic value the exercise was bought for.
+- **Control the confounders you can, log the ones you cannot.** Twin transmit power, channel, distance/attenuation, real-AP load, and time of day are recorded per trial; neighbouring networks on the same channel, infrastructure BTM steering, and client battery-saver scan throttling are logged when observed. A result that flips between morning and afternoon runs is a finding about variability, not an embarrassment to average away.
+- **Pre-commit the stop rules.** Trial count, window length, and the incidental-association response are fixed in the authorization record before the twin transmits, so a dramatic early success cannot silently extend the exercise into unapproved scope.
+
+| Claim the client wants | Minimum honest evidence |
+|---|---|
+| "Our managed laptops resist the corporate twin" | Double-digit trials on the managed build/profile, funnel counts per stage, RSN diff attached, detection firing record |
+| "Guests will type credentials into a cloned portal" | Tester-credential submissions across device classes, portal/API fidelity gaps listed, time-to-portal per trial |
+| "The WIDS catches this" | Labelled twin-up timestamp vs each detection join's firing timestamp, plus the silent joins named |
+| "It only worked because of signal strength" | Attenuation/distance series showing where attraction starts and stops, per device class |
+
 ## Tooling
 > [!TIP]
 > Tooling is described by role and concept. Use the standard, well-known open-source wireless tooling your distribution provides; do not trust a tool list that hardcodes local paths, and verify every tool's monitor and injection capabilities against your adapter before the window opens.
@@ -760,6 +905,19 @@ Before closing the engagement, confirm every line honestly.
 - Vendor documentation for current client operating systems on Wi-Fi scanning, MAC randomization, and captive-portal handling, consulted per exact OS build under test.
 - SensePost and practitioner write-ups on the original KARMA work (mid-2000s) and the MANA refinement presented in 2014, used for lineage and applicability limits rather than current yield claims.
 - IEEE 802.11 standard family references for management-frame types, RSN information elements, and status/reason codes quoted in run notes.
+
+- Verified entry points: MITRE ATT&CK T1557.004, Evil Twin
+  https://attack.mitre.org/techniques/T1557/004/ · RFC 8110: Opportunistic Wireless Encryption
+  https://www.rfc-editor.org/info/rfc8110/ · RFC 3748: Extensible Authentication Protocol (EAP)
+  https://www.rfc-editor.org/info/rfc3748/ · RFC 5216: The EAP-TLS Authentication Protocol
+  https://www.rfc-editor.org/info/rfc5216/ · RFC 9190: EAP-TLS Authentication Protocol with TLS 1.3
+  https://www.rfc-editor.org/info/rfc9190/ · NIST SP 800-153, Guide to Wireless Local Area Network
+  Security https://csrc.nist.gov/pubs/sp/800/153/final · Wi-Fi Alliance, Wi-Fi CERTIFIED WPA3
+  Technology Overview
+  https://www.wi-fi.org/system/files/Wi-Fi_CERTIFIED_WPA3_Technology_Overview_202101.pdf · SensePost
+  hostapd-mana https://github.com/sensepost/hostapd-mana · EAPHammer
+  https://github.com/s0lst1c3/eaphammer · hostapd (w1.fi) https://w1.fi/hostapd/ · Dragonblood
+  https://dragonblood.mathyvanhoef.com/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

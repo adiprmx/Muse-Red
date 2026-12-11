@@ -1429,6 +1429,80 @@ matter:
   does not excuse an untested border router, a shared dataset, or a
   hub that bridges mesh events into the LAN without authentication.
 
+
+## Worked walkthrough
+
+End to end on a bench PAN you own: capture your own device
+joining, prove whether the network key was transported under a
+known key, and check frame-counter behaviour — the three
+questions a Zigbee assessment must answer from one capture.
+
+1. Capture the join. Identify the radio, then record on the
+   bench PAN's channel while you factory-reset and re-join your
+   own sacrificial device:
+
+```bash
+zbid                                   # list KillerBee radios
+zbdump -i /dev/ttyUSB0 -c 15 -w join-ch15.pcap
+# ... reset and re-join the bench device, then stop zbdump ...
+```
+
+2. Find the key-transport moment and test the candidate key.
+   APS command `0x05` is Transport Key; `zbdsniff` trial-decrypts
+   it with the default trust centre link key first:
+
+```bash
+tshark -r join-ch15.pcap -Y "zbee_aps.cmd.id == 0x05" \
+  -T fields -e frame.number -e zbee_nwk.src -e zbee_nwk.dst \
+  -e zbee_aps.cmd.key_type
+zbdsniff -f join-ch15.pcap -k ZigBeeAlliance09 -v
+```
+
+If `zbdsniff` prints a network key, the join finding is proven:
+anyone in radio range during that join could recover the same
+key. Redact the key itself in evidence; cite the frame number
+and the candidate that worked.
+
+3. Check replay posture from the same capture. Export secured
+   frames and verify each source's frame counter only moves
+   forward:
+
+```bash
+tshark -r join-ch15.pcap -Y "zbee_nwk.security == 1" \
+  -T fields -e frame.number -e zbee_nwk.src -e zbee.sec.counter \
+  > counters.tsv
+```
+
+```python
+# check_counters.py - flag counter reuse/regression per source.
+import collections, sys
+last, problems = {}, []
+for line in open("counters.tsv"):
+    parts = line.split()
+    if len(parts) != 3:
+        continue
+    frame, src, counter = parts[0], parts[1], int(parts[2], 0)
+    if src in last and counter <= last[src]:
+        problems.append((frame, src, last[src], counter))
+    last[src] = max(counter, last.get(src, counter))
+for frame, src, prev, now in problems:
+    print(f"frame {frame}: {src} counter {prev} -> {now} (reuse/regression)")
+print(f"{len(problems)} counter problem(s) across {len(last)} source(s)")
+sys.exit(1 if problems else 0)
+```
+
+```bash
+python3 check_counters.py; echo "exit=$?"
+```
+
+Expected result on a healthy bench PAN: one Transport Key frame
+from the coordinator, `zbdsniff` either recovering the key
+(default-key join — the finding) or reporting decrypt failure
+for that candidate (install-code join — record which candidate
+list was exhausted), and zero counter problems. A counter that
+repeats for the same source is the replay finding; confirm it
+is not a rejoin resetting state before claiming it.
+
 ## Self-check
 
 Before closing the engagement, confirm each item:
@@ -1517,6 +1591,44 @@ Where a claim in this skill and a source disagree, the source -
 in the order: specification, tool's own help/source, vendor
 documentation, research paper - wins, and the skill should be
 corrected.
+
+### Verified primary links
+
+> [!TIP]
+> Specification first, tool help second, vendor documentation
+> third, research paper fourth — the order already stated above,
+> now with the primary records linked.
+
+- Connectivity Standards Alliance, *Zigbee Specification*
+  (document 05-3474-23) — stack layering, trust centre model, key
+  hierarchy, and install codes.
+  https://csa-iot.org/wp-content/uploads/2023/04/05-3474-23-csg-zigbee-specification-compressed.pdf
+- CSA, *PRO Base Device Behavior Specification v3.1* —
+  commissioning, reset, and security procedures for Zigbee PRO
+  devices. https://csa-iot.org/wp-content/uploads/2025/11/22-65816-030-PRO-BDB-v3.1-Specification.pdf
+- CSA, *Zigbee Direct Specification 1.1* (document 20-27688-041) —
+  BLE commissioning and control of Zigbee devices.
+  https://csa-iot.org/wp-content/uploads/2025/11/20-27688-041-zigbee_direct_spec_v1.1.pdf
+- CSA, *Zigbee 4.0 and Suzi announcement* — current specification
+  direction, including sub-GHz PHY and Dynamic Link Key.
+  https://csa-iot.org/newsroom/the-connectivity-standards-alliance-announces-zigbee-4-0-and-suzi-empowering-the-next-generation-of-secure-interoperable-iot-devices/
+- River Loop Security, *ZigBee & Z-Wave Security Brief* — AES-CCM*
+  versus S2 AES-CCM-128 comparison and nonce/rolljam discussion.
+  https://riverloopsecurity.com/blog/2018/06/zigbee-zwave-part2/
+- KillerBee framework (River Loop Security) — the 802.15.4 tooling
+  whose argument parsers this skill follows.
+  https://github.com/riverloopsec/killerbee
+- Wireshark — display-filter reference for `wpan`, `zbee_nwk`, and
+  `zbee_aps` fields used in the dissection section.
+  https://www.wireshark.org
+- Zigbee2MQTT documentation — network-key handling and the
+  permit-join MQTT API. https://www.zigbee2mqtt.io
+- Home Assistant — ZHA and Z-Wave JS hub-side inclusion and
+  security-class behaviour. https://www.home-assistant.io
+- Silicon Labs — Z-Wave specification package, S2, SmartStart/DSK,
+  and Zniffer documentation. https://www.silabs.com
+- Z-Wave Alliance — certification and specification stewardship.
+  https://z-wavealliance.org
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

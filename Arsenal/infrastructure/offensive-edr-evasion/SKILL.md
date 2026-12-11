@@ -1449,5 +1449,20 @@ Retention for the evidence pack follows the authorisation record; when it expire
 - Vendor threat reporting: Cisco Talos and Trend Micro on Qilin / Warlock BYOVD operations (2026 reporting) and Trend Micro on Kasseika (January 2024, viragt64.sys, process-termination counts as reported); Druva and Prophet Security BYOVD detection analyses (2026) for the heartbeat-loss and sequence-analytic framing.
 
 
+
+Primary entry points (verified):
+
+- [MITRE ATT&CK, Impair Defenses: Disable or Modify Tools (T1562.001)](https://attack.mitre.org/techniques/T1562/001/) — technique page, procedure examples and detections.
+- [MITRE ATT&CK, Process Injection (T1055)](https://attack.mitre.org/techniques/T1055/) — injection sub-techniques cited above.
+- [MITRE ATT&CK, Native API (T1106)](https://attack.mitre.org/techniques/T1106/) — native-API execution technique page.
+- [MITRE ATT&CK, OS Credential Dumping: LSASS Memory (T1003.001)](https://attack.mitre.org/techniques/T1003/001/) — LSASS access technique page.
+- [Microsoft Learn, Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) — Sysmon event IDs and schema.
+- [Microsoft Learn, Antimalware Scan Interface reference](https://learn.microsoft.com/en-us/windows/win32/amsi/antimalware-scan-interface-reference) — AMSI enumerations, functions and interfaces.
+- [Microsoft Learn, Antimalware Scan Interface functions](https://learn.microsoft.com/en-us/windows/win32/amsi/antimalware-scan-interface-functions) — AmsiScanBuffer and related scan functions.
+- [Microsoft Learn, Event Tracing for Windows (ETW)](https://learn.microsoft.com/en-us/windows/win32/etw/event-tracing-portal) — ETW provider/session model behind ETW-TI telemetry.
+- [Microsoft Learn, PsSetCreateProcessNotifyRoutineEx](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/nf-ntddk-pssetcreateprocessnotifyroutineex) — kernel process-creation callback documentation.
+- [SigmaHQ, Sigma rule repository](https://github.com/SigmaHQ/sigma) — Sysmon Event 8/10/25 detection-pattern index.
+- [LOLDrivers](https://www.loldrivers.io/) — vulnerable/malicious driver catalogue for BYOVD analytics.
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

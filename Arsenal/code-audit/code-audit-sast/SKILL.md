@@ -756,22 +756,131 @@ layer, not the fix. The fix lives in the code path the audit traced.
 | Scanning generated and vendored code as first-party | Inflates counts, wastes triage, offends owners | Exclude with recorded reasoning; scan first-party code |
 | Forgetting fix verification | "Fixed" commits often move or narrow the bug | Re-run the originating query and require the regression test |
 
-## Self-check
+## Worked walkthrough
 
-- [ ] Authorization gate completed and scope record written before any scan ran.
-- [ ] Threat model ranked the modules; depth followed risk, not convenience.
-- [ ] Tool and rule-pack versions recorded; raw outputs preserved unchanged.
-- [ ] Semgrep edition and CodeQL API style stated wherever coverage is claimed.
-- [ ] Every scanner finding has a disposition with a one-sentence reason.
-- [ ] Every confirmed finding states a complete source-to-sink Path.
-- [ ] Sanitizer clearances name the sink context they clear for.
-- [ ] Authentication, authorization, and session checklists worked from code evidence, not interviews alone.
-- [ ] Stored flows, error paths, and export/admin twin endpoints explicitly considered.
-- [ ] ASVS and CWE identifiers verified against the versions named in the report.
-- [ ] Secrets encountered were routed for rotation and never copied into the report.
-- [ ] Fix verification re-ran the originating rule or query for each closed finding.
-- [ ] Coverage limits are stated plainly; nothing unreviewed is implied safe.
-- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+Goal: take one scanner hit in a tester-owned lab service from raw
+alert to confirmed finding to verified fix, using the exact discipline
+this skill requires — source, propagator, sink, sanitizer check, and a
+re-test that proves the fix rather than assuming it.
+
+### Step 1: the lab target
+
+Create a scratch directory (never inside the audited repo) with a
+deliberately vulnerable handler and a safe twin, so the rule must
+distinguish them:
+
+```python
+# lab_app.py — tester-owned lab code, not production
+import sqlite3
+
+DB = sqlite3.connect(":memory:")
+DB.execute("CREATE TABLE users (id INTEGER, name TEXT)")
+DB.execute("INSERT INTO users VALUES (1, 'lab-alice'), (2, 'lab-bob')")
+
+
+def get_user_vulnerable(user_id: str) -> list:
+    # String formatting puts attacker input inside the SQL grammar.
+    query = f"SELECT id, name FROM users WHERE id = {user_id}"
+    return DB.execute(query).fetchall()
+
+
+def get_user_safe(user_id: str) -> list:
+    # Parameter binding keeps input out of the grammar entirely.
+    return DB.execute(
+        "SELECT id, name FROM users WHERE id = ?", (user_id,)
+    ).fetchall()
+
+
+if __name__ == "__main__":
+    print("vulnerable, normal input:", get_user_vulnerable("1"))
+    print("vulnerable, injected input:", get_user_vulnerable("1 OR 1=1"))
+    print("safe, injected input:", get_user_safe("1 OR 1=1"))
+```
+
+Run `python3 lab_app.py`. The vulnerable path returns both lab rows
+for `1 OR 1=1`; the safe path returns none, because the whole string
+is bound as one value. That pair of behaviours is the ground truth the
+static analysis must reproduce.
+
+### Step 2: a taint rule that encodes the finding
+
+```yaml
+# rules/sql-format.yml
+rules:
+  - id: lab-sql-string-format
+    languages: [python]
+    severity: ERROR
+    message: >-
+      User-controlled data reaches SQL execution through string
+      formatting instead of parameter binding (CWE-89).
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: $FUNC(..., $PARAM, ...)
+          - pattern-inside: |
+              def $FUNC(..., $PARAM, ...):
+                  ...
+    pattern-sinks:
+      - patterns:
+          - pattern: $DB.execute($QUERY, ...)
+          - pattern: $DB.execute($QUERY)
+    pattern-sanitizers:
+      - pattern: int(...)
+```
+
+Run it the way a CI gate would, with JSON output kept as evidence:
+
+```bash
+semgrep --config rules/sql-format.yml --json --output semgrep-lab.json lab_app.py
+python3 -m json.tool semgrep-lab.json | head -60
+```
+
+Expected result: one finding on the `execute` call inside
+`get_user_vulnerable`, none inside `get_user_safe`. If both or neither
+fire, the rule is wrong, not the code — fix the rule before trusting
+it on the real codebase. This positive/negative pair is the minimum
+test fixture every custom rule in the engagement carries.
+
+### Step 3: manual confirmation, the part scanners cannot do
+
+For the real codebase, walk the reported flow by hand and record each
+hop with file and line:
+
+| Hop | Question to answer in writing |
+|---|---|
+| Source | Which request field, header, file, or queue message enters, and is it attacker-controlled at the trust boundary that matters? |
+| Propagators | Which assignments, formatting, concatenation, or helper calls carry it — and does any hop change its type or encoding? |
+| Sanitizer check | Is there validation, and is it an allow-list that constrains the value's grammar, or a block-list that merely removes known-bad substrings? |
+| Sink | What exactly executes, with which database account's privileges? |
+| Reachability | Which route and role reach this code, and is the feature flag on in production? |
+
+A finding is confirmed when every row has a concrete answer. A scanner
+hit whose source turns out to be a server-side constant is closed as a
+false positive with that reasoning recorded, not silently deleted.
+
+### Step 4: fix and re-test
+
+Apply the parameter-binding fix to the vulnerable function, then
+re-run both proofs:
+
+```bash
+python3 lab_app.py
+semgrep --config rules/sql-format.yml --error lab_app.py; echo "exit=$?"
+```
+
+Acceptance criteria, all three required: the injected input returns
+no extra rows, the scanner exits clean (`--error` makes findings fail
+the command, which is how the rule becomes a regression gate), and the
+normal input still returns its row, proving the fix did not break the
+feature. In the engagement report this becomes one evidence bundle:
+rule, before/after scanner output, manual flow table, and the fix
+diff — the same bundle shape for every confirmed SAST finding.
+
+> [!TIP]
+> A rule with no negative fixture is a hypothesis. The safe twin in
+> the lab is what turns "the scanner fired" into "the scanner
+> distinguishes vulnerable from safe", which is the claim the report
+> actually makes.
 
 ## Sources & references
 
@@ -797,6 +906,32 @@ Practitioner and research sources (used as indexes and corroboration, ranked bel
 - Trail of Bits Semgrep rules and differential-review methodology material — custom rule packs and diff-focused, risk-first review practice.
 - Public practitioner triage writing on SAST false positives (precision/recall trade-off, baseline suppression, per-rule tuning) — used for direction only; no single published percentage is treated as authoritative, and the skill instructs measuring local precision instead.
 - Semgrep community rules repository and registry — example rule structure and ruleset composition (repository material consulted as a learning index under its stated licensing; no rule text copied).
+- Verified entry points: OWASP ASVS https://asvs.owasp.org/ ·
+  OWASP Secure Code Review Cheat Sheet
+  https://cheatsheetseries.owasp.org/cheatsheets/Secure_Code_Review_Cheat_Sheet.html ·
+  CWE Top 25 (2024) https://cwe.mitre.org/top25/archive/2024/2024_top25_list ·
+  NIST SSDF project https://csrc.nist.gov/projects/ssdf ·
+  Semgrep taint-mode overview
+  https://docs.semgrep.dev/writing-rules/data-flow/taint-mode/overview ·
+  CodeQL data-flow analysis in Python
+  https://codeql.github.com/docs/codeql-language-guides/analyzing-data-flow-in-python/
+
+## Self-check
+
+- [ ] Authorization gate completed and scope record written before any scan ran.
+- [ ] Threat model ranked the modules; depth followed risk, not convenience.
+- [ ] Tool and rule-pack versions recorded; raw outputs preserved unchanged.
+- [ ] Semgrep edition and CodeQL API style stated wherever coverage is claimed.
+- [ ] Every scanner finding has a disposition with a one-sentence reason.
+- [ ] Every confirmed finding states a complete source-to-sink Path.
+- [ ] Sanitizer clearances name the sink context they clear for.
+- [ ] Authentication, authorization, and session checklists worked from code evidence, not interviews alone.
+- [ ] Stored flows, error paths, and export/admin twin endpoints explicitly considered.
+- [ ] ASVS and CWE identifiers verified against the versions named in the report.
+- [ ] Secrets encountered were routed for rotation and never copied into the report.
+- [ ] Fix verification re-ran the originating rule or query for each closed finding.
+- [ ] Coverage limits are stated plainly; nothing unreviewed is implied safe.
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

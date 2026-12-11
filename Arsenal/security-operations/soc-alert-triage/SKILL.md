@@ -758,6 +758,145 @@ Outdated or weak practice to flag, not to copy:
 | Assuming a closed peer case covers this alert | Distinct activity hides inside a similar-looking case | Link cases explicitly and state the relationship; close as duplicate only when it is one |
 | Skipping handover detail at shift end | Incoming analysts re-triage or miss watch items | Written handover artefact with explicit acknowledgement for high severities |
 
+## Worked walkthrough
+
+Authorized lab only: a synthetic alert set in a training tenant
+or exported JSON, test identities, and no production containment
+actions. The goal is one complete triage: alert in, disposition
+and escalation note out, with every claim tied to evidence.
+
+> [!NOTE]
+> The alert below is invented lab data with documentation-range
+> addresses. The script only reads a local file and prints a
+> triage worksheet; it touches no SIEM, EDR, or identity system.
+
+### Step 1 — Create the lab alert
+
+Save as `lab-alert.json`. It models an impossible-travel style
+authentication alert with the context fields triage needs.
+
+```json
+{
+  "alert_id": "LAB-2026-001",
+  "rule": "Impossible travel - successful sign-in",
+  "severity": "medium",
+  "user": "lab.user@example.test",
+  "events": [
+    {"time": "2026-01-01T09:00:00Z", "src_ip": "192.0.2.10",
+     "country": "ID", "result": "success", "mfa": "push-approved"},
+    {"time": "2026-01-01T09:20:00Z", "src_ip": "198.51.100.20",
+     "country": "NL", "result": "success", "mfa": "push-approved"}
+  ],
+  "asset": {"host": "LAB-WS-01", "criticality": "standard"},
+  "known_benign": ["corporate VPN egress in NL since 2025-11"]
+}
+```
+
+### Step 2 — Assemble context mechanically first
+
+Save as `triage_worksheet.py`. It computes the time gap, lists
+what is known, and — more importantly — what is still missing
+before a disposition is defensible.
+
+```python
+#!/usr/bin/env python3
+"""Build a triage worksheet from one lab alert JSON file."""
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+def parse(ts: str) -> datetime:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+def main(path: str) -> int:
+    alert = json.loads(Path(path).read_text())
+    events = sorted(alert["events"], key=lambda e: e["time"])
+    gap_min = (parse(events[-1]["time"]) - parse(events[0]["time"])
+               ).total_seconds() / 60
+    countries = {e["country"] for e in events}
+    print(f"alert {alert['alert_id']}: {alert['rule']}")
+    print(f"user={alert['user']} severity={alert['severity']}")
+    print(f"events={len(events)} gap_minutes={gap_min:.0f} "
+          f"countries={sorted(countries)}")
+    print("known benign context:")
+    for item in alert.get("known_benign", []):
+        print(f"  - {item}")
+    print("still to verify before disposition:")
+    for question in [
+        "Does the second source IP belong to the documented VPN egress range?",
+        "Was the MFA push approved on the user's enrolled device?",
+        "Any mailbox rule, token grant, or password change after sign-in?",
+        "Does EDR on the asset show matching logon activity?",
+        "Has the user confirmed travel or VPN use via a known channel?",
+    ]:
+        print(f"  [ ] {question}")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "lab-alert.json"))
+```
+
+```bash
+python3 triage_worksheet.py lab-alert.json
+```
+
+Expected shape: a 20-minute gap across two countries, which is
+the alert's claim — and a checklist that prevents closing it on
+that claim alone.
+
+### Step 3 — Corroborate in a second source
+
+In the lab tenant, check the same user and window in one
+independent source: identity sign-in logs for the MFA device and
+result, VPN gateway logs for the NL egress address, and EDR for
+logon activity on `LAB-WS-01`. Record each result verbatim with
+its timestamp; "checked, nothing found" is evidence only when
+the query and window are written down.
+
+| Check | Benign outcome | Escalating outcome |
+|---|---|---|
+| Source IP ownership | Documented VPN egress range | Unknown hosting or residential proxy range |
+| MFA result | Approved on enrolled device, number match | Push approved with no device match, or MFA fatigue pattern |
+| Post-sign-in actions | None | Mailbox rule, OAuth grant, password or MFA change |
+| Endpoint corroboration | Logon matches user activity | No endpoint activity, or token use from a second host |
+| User confirmation | Confirms via known channel | Denies, or unreachable within the SLA |
+
+### Step 4 — Disposition and escalation note
+
+Write the disposition from the table, not from the alert title:
+
+- All benign outcomes: **benign true positive** — the travel was
+  real in the data, explained by VPN egress. Tuning action:
+  allow-list the documented egress range in the rule, with the
+  change ticket referenced.
+- Any escalating outcome: **true positive** (or undetermined if
+  checks are still pending), escalate with the note below.
+- Rule fired on wrong data (stale geo-IP, duplicated event):
+  **false positive**, with the data defect named for detection
+  engineering.
+
+```text
+Escalation note — LAB-2026-001
+User: lab.user@example.test  Asset: LAB-WS-01
+Claim: successful sign-ins ID 09:00Z and NL 09:20Z, MFA push both.
+Verified: <source IP ownership result, MFA device result,
+post-sign-in action check, EDR result, user contact result —
+each with query window and timestamp>
+Disposition: <true positive / benign true positive /
+false positive / undetermined> because <evidence, not severity>
+Requested action: <session revoke / password reset / monitor>
+```
+
+### Step 5 — Close the loop
+
+File the worksheet, queries, and note with the case; record the
+tuning action or the reason none was taken; and confirm no lab
+artefact (test user session, exported alert) remains in any
+production queue. The walkthrough is complete when a second
+analyst can re-derive the disposition from the filed evidence
+without asking the first analyst anything.
+
 ## Self-check
 
 - [ ] Mandate confirmed: queues, closure authority, escalation paths, and approval-gated actions known for this shift
@@ -798,6 +937,30 @@ Outdated or weak practice to flag, not to copy:
 - CrowdStrike, Microsoft Defender for Endpoint, and SentinelOne product documentation: documented EDR telemetry (process trees, command lines, network connections) and response actions (host isolation, quarantine) relied on in the Tooling section.
 - AWS CloudTrail, Microsoft Entra ID, Okta System Log, Azure Activity Log, and Google Cloud Audit Logs documentation: documented audit record fields (principal, action, resource, source, result) relied on for identity and cloud control-plane triage.
 - Vendor-neutral SOC practice literature on disposition taxonomy: the true positive / benign true positive / false positive distinction as used across SIEM and detection-engineering practice, where a benign true positive denotes activity that occurred as the rule describes but was authorised, and a false positive denotes a rule or data defect.
+
+- NIST, *Incident Response Recommendations and Considerations for
+  Cybersecurity Risk Management* (SP 800-61 Rev. 3) — canonical DOI
+  landing page for the current lifecycle guidance cited above.
+  https://doi.org/10.6028/NIST.SP.800-61r3
+- NIST, *The NIST Cybersecurity Framework (CSF) 2.0* (CSWP 29) —
+  Govern/Identify/Protect/Detect/Respond/Recover structure that
+  Rev. 3 maps triage and escalation onto.
+  https://doi.org/10.6028/NIST.CSWP.29
+- MITRE, *11 Strategies of a World-Class Cybersecurity Operations
+  Center* (2nd edition) — SOC structure, metrics, and analyst
+  workflow practice behind the tuning and metrics sections.
+  https://www.mitre.org/news-insights/publication/11-strategies-world-class-cybersecurity-operations-center
+- MITRE ATT&CK, *Enterprise Matrix* — tactic/technique IDs used
+  for behaviour mapping in severity and escalation notes.
+  https://attack.mitre.org/matrices/enterprise/
+- SigmaHQ, *Sigma Rules* documentation — the `falsepositives`
+  field convention: known benign triggers documented per rule to
+  help analysts triage, not parsed by converters.
+  https://sigmahq.io/docs/basics/rules.html
+- Regulation (EU) 2016/679 (GDPR), Articles 33–34 — 72-hour
+  breach-notification clock that bounds escalation timing where
+  personal data is involved.
+  https://eur-lex.europa.eu/eli/reg/2016/679/oj
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

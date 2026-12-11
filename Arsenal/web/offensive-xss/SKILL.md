@@ -1208,5 +1208,21 @@ Authoritative references the expanded content is anchored to:
 - CVE records: CVE-2020-11022 and CVE-2020-11023 (jQuery htmlPrefilter XSS, fixed in 3.5.0); CVE-2020-15174 (Electron/Notable XSS-to-RCE class); CVE-2022-27926 (Zimbra); CVE-2023-43770 (Roundcube); CVE-2023-5631 (Roundcube).
 - DOMPurify and framework documentation: React, Angular (DomSanitizer security contexts), Vue, and Svelte documentation on raw-HTML escape hatches.
 
+- Verified entry points: OWASP Cross Site Scripting Prevention Cheat Sheet
+  https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html ·
+  OWASP DOM based XSS Prevention Cheat Sheet
+  https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html · OWASP
+  HTML5 Security Cheat Sheet
+  https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html · CWE-79: Improper
+  Neutralization of Input During Web Page Generation https://cwe.mitre.org/data/definitions/79.html
+  · PortSwigger Web Security Academy, Cross-site scripting
+  https://portswigger.net/web-security/cross-site-scripting · MDN, Content Security Policy (CSP)
+  https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP · MDN, Content-Security-Policy:
+  require-trusted-types-for directive
+  https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/require-trusted-types-for
+  · W3C, Trusted Types https://www.w3.org/TR/trusted-types/ · DOMPurify (cure53)
+  https://github.com/cure53/DOMPurify · MITRE ATT&CK T1185, Browser Session Hijacking
+  https://attack.mitre.org/techniques/T1185/
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

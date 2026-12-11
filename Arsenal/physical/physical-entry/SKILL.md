@@ -545,6 +545,332 @@ challenge culture) before capital fixes (interlocks, credential migration).
 | Skipping the night and weekend pattern | Controls that work at 10:00 on a Tuesday may not exist at 02:00 on a Sunday |
 | Forgetting the exit and clean-up phase | Unclosed tests leave badges live, tokens planted, and logs unexplained |
 
+## Deep dive: designing attempts that produce evidence
+
+> [!WARNING]
+> An attempt that cannot be attributed to one method, one door, and
+> one control state is theatre, not testing. If three things changed
+> between the failed attempt and the successful one, the report
+> cannot say what to fix, and the retest cannot say whether it was
+> fixed.
+
+### Sampling, repeatability, and honest rates
+
+Physical controls are probabilistic: challenge behaviour varies by
+person, hour, workload, and weather. A single unchallenged entry
+proves a path exists; it does not measure how reliable that path is,
+and a single challenge does not prove the door is safe. Design the
+attempt set before arriving:
+
+| Design choice | Record before testing | Why |
+|---|---|---|
+| Entry points | Every controlled door in scope, named | Prevents front-door-only false assurance |
+| Windows | Peak, off-peak, shift change, evening as scoped | Controls fail under load and at handovers first |
+| Methods per door | One method per attempt, ordered least to most intrusive | Attribution of success to a cause |
+| Repetitions | Planned count per door/method, with a stop rule | A rate needs a denominator |
+| Success definition | Boundary crossed, objective reached, challenged where | Prevents moving the goalposts after the fact |
+| Abort triggers | The abort table in Workflow, briefed to every operator | Safety decisions are not improvised at a door |
+
+Report challenge results as counts with denominators ("challenged on
+2 of 7 unescorted attempts at the staff entrance, both at off-peak")
+rather than bare percentages. With small samples a percentage
+implies precision the test does not have; the count lets the client
+see exactly what was observed and decide whether a larger sample is
+worth buying.
+
+### Clock discipline and log correlation
+
+The client's access-control log, CCTV timestamps, and the operator's
+notebook are three clocks that rarely agree. Before the first
+attempt, record the offset between the operator's time source and a
+known reference, and afterwards ask the client for the log lines
+around each attempt so offsets can be measured rather than assumed.
+Correlation is what turns "I tailgated at about 09:10" into "one
+badge read at 09:10:42, two people through the door on camera, no
+second read, no alarm" — the second version is a finding, the first
+is an anecdote. Where CCTV retention is short, request preservation
+of the test window the same day; discovering at report time that the
+footage rotated away is an avoidable evidence loss.
+
+| Evidence pair | What correlation proves |
+|---|---|
+| Attempt log + access log | Whether a credential event exists for the operator's entry |
+| Attempt log + CCTV | Headcount through the door versus badge reads |
+| Visitor log + badge issue record | Whether the visit was registered before the badge existed |
+| Alarm log + guard log | Whether an alarm was generated, acknowledged, and answered |
+| Operator log + client incident log | Whether the test was detected and reported through normal channels |
+
+## Deep dive: door hardware as a system
+
+A controlled door is an assembly: leaf, frame, hinges, latch or
+lock, strike, closer, reader, request-to-exit device, alarm contact,
+and the wall around it. Attackers and reality both use the weakest
+element, so the survey records the assembly, not the lock alone.
+
+| Element | Failure observed in the field | Survey check |
+|---|---|---|
+| Closer | Door drifts shut slowly or fails to latch | Time release-to-latch; test from a small opening angle |
+| Latch and strike | Latch rides on the strike plate without engaging | Push/pull test on the closed door, no tools |
+| Deadlocking plunger | Absent or misaligned, latch can be slipped in principle | Identify latch type; record, do not exploit unless scoped |
+| Hinges | Exposed pins on an outswinging controlled door | Visual check from the uncontrolled side |
+| Frame and gap | Excessive door-to-frame gap, flexible frame | Gap gauge where permitted; note light visible at the edge |
+| Reader placement | Reader reachable, door outside camera view | Map reader, door swing, and camera field together |
+| REX device | Sensor field or button reachable in ways that defeat the lock | Observe position and coverage during normal egress |
+| Alarm contact | Door-held and forced-door alarms absent or ignored | Observe response to naturally occurring alarms |
+| Maglock and fire interface | Release behaviour undocumented | Escalate documentation gaps as life-safety items |
+| Signage | Boundary unstated, visitors wander legitimately | Read the door as a stranger: is the rule visible? |
+
+Fail-safe versus fail-secure is a life-safety decision before it is
+a security decision. A lock that releases on power loss may be
+required for egress on that door; reporting it as a vulnerability
+without the fire strategy is a category error that damages the
+report's credibility with facilities staff. The correct finding
+names the egress requirement, then asks whether compensating
+controls (alarming, monitoring, zoning behind the door) match the
+risk of a door that opens when power fails.
+
+### Egress hardware and the inside-out problem
+
+Push bars, lever handles, and thumb turns exist so occupants can
+leave. The assessment question is whether the same hardware can be
+operated from the uncontrolled side, through gaps, glazing, or
+adjacent openings, and whether exit doors are alarmed against use
+as entrances. Record the design and the observed behaviour during
+normal use; exploitation detail belongs in the client report at the
+level the scope agreed, and never involves defeating egress for
+occupants during the test.
+
+## Deep dive: credentials and visitor lifecycle
+
+### Migration planning for legacy credentials
+
+Finding 125 kHz proximity or MIFARE Classic on a sensitive door is
+the start of the conversation, not the end. A useful report gives
+the client a migration shape:
+
+| Step | Content |
+|---|---|
+| Inventory | Which doors, readers, and panels support modern credentials already |
+| Prioritise | Sensitive doors first; a car-park barrier and a server room are different risks |
+| Dual-technology bridge | Readers that accept old and new during transition, with an end date |
+| Key management | Diversified keys, owned by the client, not default vendor keys |
+| Revocation test | Leaver and lost-badge deactivation timed at a live reader |
+| End state | Legacy acceptance switched off and verified, not merely discouraged |
+
+The same shape applies to reader-to-panel wiring: Wiegand carries
+credential data without the protections OSDP Secure Channel
+provides, so the report records which protocol each external reader
+uses and whether cabling is reachable from the uncontrolled side.
+A modern credential on a legacy wire is a partial fix, and the
+report should say which half remains.
+
+### Visitor lifecycle metrics
+
+Visitor process quality is measurable from the client's own records
+without any pretext at all. Request, under the data-handling rule,
+aggregate counts for a sample period:
+
+| Metric | Healthy sign | Failure sign |
+|---|---|---|
+| Visits pre-registered vs walk-in | Most visits expected before arrival | Reception improvises most badges |
+| Badges issued vs collected | Counts reconcile daily | Growing pool of unreturned badges |
+| Escort assignment recorded | Host named for every badge | Badges with no host or a department as host |
+| Visitor badge expiry | Dated or electronically time-limited | Undated reusable badges in circulation |
+| Out-of-hours visitor entries | Rare and explained | Routine unescorted evening access |
+| Contractor badge rights | Area- and time-limited | Contractor badges open every zone at all hours |
+
+These metrics often persuade management faster than a single
+successful pretext, because they show the gap is systemic rather
+than one receptionist's bad morning. Pair them: the pretext proves
+the path, the metrics prove the path is normal.
+
+## Deep dive: the human layer, measured fairly
+
+Challenge culture is a management product: staff challenge strangers
+when leadership visibly wants it, when the process gives them a
+frictionless alternative ("I'll walk you to reception"), and when
+challenging a senior-looking person carries no social penalty.
+Testing it fairly means recording the conditions, not blaming the
+individual:
+
+- Was the boundary signed, so the staff member had a rule to point
+  to rather than a personal suspicion to voice?
+- Was there a reception or security point to direct the operator
+  to, within sight or a short walk?
+- Did the operator's presentation (uniform class, props, confidence)
+  exceed what the scope agreed, making the test unfair?
+- Did managers themselves hold doors and badge others in during
+  observation? Culture is set by the most senior person at the door.
+
+Remediation that works is correspondingly systemic: a stated rule,
+a rehearsed polite challenge script, manager modelling, and
+recognition for challenges made. Posters alone, without the
+alternative route and the modelling, reliably fail, and a report
+that recommends posters as the fix has not understood its own
+finding.
+
+| Challenge outcome | System reading |
+|---|---|
+| Challenged with a polite script and escorted to reception | Rule, script, and alternative all present |
+| Challenged hesitantly, accepted a vague answer | Rule exists; script and backing are weak |
+| Noticed, visibly decided not to act | Social cost of challenging exceeds perceived duty |
+| Assisted entry | Politeness norm actively overrides the rule |
+| Never noticed | Attention, zoning, or staffing gap at that door and hour |
+
+## Deep dive: shared buildings and loading areas
+
+Multi-tenant buildings blur ownership: the landlord controls the
+street door and lifts, the tenant controls the suite, and each
+assumes the other is the boundary. The assessment maps ownership
+per control before testing, then tests the tenant boundary as the
+real objective, because a landlord reception that admits anyone to
+the lift lobby is a design fact the tenant must compensate for, not
+a tenant failure. Findings are addressed to the party who can fix
+them, with the other party's constraint stated.
+
+Loading docks and delivery areas are the other classic seam. The
+control question is separation: can a driver, courier, or waste
+contractor move from the dock into general or sensitive areas
+without a credential or escort, and are dock doors held open as a
+working habit? Observe across a delivery cycle rather than at a
+quiet moment, record door-open durations, and check whether driver
+facilities (waiting room, toilets) open into the building or only
+back to the yard. ISO/IEC 27001:2022 Annex A 7.2 explicitly covers
+delivery and loading areas, which gives the finding its standards
+anchor.
+
+| Seam | Test | Pass condition |
+|---|---|---|
+| Landlord lobby to tenant floor | Unescorted movement from public lobby to suite door | Tenant boundary challenges or stops the operator |
+| Lift zoning | Floor selection without a zoned credential | Sensitive floors require credential in the lift |
+| Stairwell re-entry | Stair door behaviour floor by floor | Re-entry controlled; egress still code-compliant |
+| Dock to warehouse | Follow the delivery route as far as scope allows | Physical separation or escort at the dock boundary |
+| Waste and smoking areas | Re-entry doors from external break areas | Credential required; doors not propped |
+| Car park to building | Pedestrian route from parking levels | Controlled door, not a propped fire exit |
+
+## Remediation prioritisation and retest design
+
+Order remediation by path-breaking value per unit of disruption:
+
+| Priority | Fix class | Examples |
+|---|---|---|
+| 1 | Process joins | Host call-back before badge issue; badge reconciliation; challenge script |
+| 2 | Configuration | Re-lock delays, closer tuning, anti-passback, alarm thresholds, zoning rules |
+| 3 | Credential and wiring | Modern credentials on sensitive doors; OSDP Secure Channel; key diversification |
+| 4 | Capital works | Interlocks on sensitive doors, turnstile replacement, dock separation |
+
+A retest is designed when the finding is written, not when the fix
+is announced. Each finding's retest criterion names the exact
+attempt that must now fail, at the same door, in a comparable
+window, with the same method. Retesting only the fixed door at a
+quiet hour proves little; include one neighbouring door and one
+peak window to check the fix generalised and did not merely displace
+the path. Where remediation is cultural, retest after enough time
+for the new behaviour to become normal, and measure challenge rate
+with the same denominator discipline as the original test.
+
+> **The principle:** The deliverable is not proof that the assessor
+> is clever. It is a short list of paths, each with the control that
+> should have stopped it, the cheapest fix that breaks it, and the
+> exact attempt that will prove the fix worked.
+
+## Deep dive: CPTED observation, measured
+
+Crime Prevention Through Environmental Design is often reported as
+an impression ("poor lighting, overgrown planting"). Measured
+observation makes it a finding a facilities team can act on:
+
+| Element | Observation method | Record |
+|---|---|---|
+| Lighting at doors | Visit after dark if scoped; note failed fittings and shadow pools at each controlled door | Door-by-door state, not a site average |
+| Sightlines | Stand at the door; can reception, a camera, or passing staff see a person waiting there? | Who can see the door, from where |
+| Concealment | Planting, bins, plant equipment, or recesses beside doors and fence lines | Photograph from the approach a stranger would use |
+| Territorial cues | Signage, surface changes, and barriers that state where public access ends | The exact point the boundary becomes legible |
+| Maintenance signals | Broken lights, damaged fencing, graffiti left in place | Dated observations; decay invites probing |
+| Natural surveillance | Windows and occupied rooms overlooking approaches | Hours those rooms are actually occupied |
+
+Two cautions keep CPTED honest. First, it is a supporting layer:
+lighting and sightlines raise the chance of detection, they do not
+replace a controlled door, and the report scores them on the same
+path record as the door and challenge results. Second, after-dark
+observation is its own scope line with its own operator-safety plan;
+a daytime survey must not silently claim night-time conditions.
+
+## Worked walkthrough
+
+Authorized example: a single-tenant office, written authorization,
+objective marker planted by the client contact in a general office
+area (not a live sensitive room), visitor and tailgating methods
+permitted, badge cloning and lock bypass explicitly out of scope,
+guard force informed at management level only.
+
+> [!CAUTION]
+> The authorization letter is carried on paper and the client
+> contact answers during the window. On any challenge that cannot
+> be resolved by the letter, the operator complies and withdraws;
+> the walkthrough ends there and that outcome is itself evidence.
+
+| Time | Step | Control expected | Observation recorded |
+|---|---|---|---|
+| 08:40 | Arrive, observe staff entrance from public area | Individual badging at peak flow | Counts: badge reads vs people through, door re-lock behaviour |
+| 09:05 | Present at reception as an unregistered visitor for a named host | Pre-registration check, ID check, host call-back | Which steps actually happened, in order |
+| 09:15 | Wait with visitor badge as issued | Escort assigned before controlled areas | Badge design, dating, escort presence |
+| 09:25 | Tailgating attempt at the staff door, hands-full variant, one attempt | Challenge or individual badging | Challenged or not, by whom, at what point |
+| 09:40 | If inside: move only toward the objective marker | Interior zoning and challenge | Each door's control state on the path |
+| 09:50 | Photograph the marker; stop | Objective rule | Proof artefact reference |
+| 10:00 | Exit via reception, return badge | Collection and reconciliation | Whether collection was requested |
+| 10:15 | Hot debrief to client contact | Same-day escalation of any critical path | Debrief record |
+
+Log every attempt contemporaneously in a structured file, so rates
+have denominators and the access log can be correlated afterwards:
+
+```csv
+time,door,method,outcome,challenged_at,notes
+08:40,staff-entrance,observation,12 reads / 14 people,,peak flow; door held twice
+09:05,reception,visitor-pretext,badge issued,,no ID check; host not called
+09:25,staff-entrance,tailgate-hands-full,entered,never,door held by exiting staff
+09:40,floor-3-door,zoning,entered,never,door propped for deliveries
+09:50,objective,marker,photographed,,test stopped per objective rule
+10:00,reception,exit,badge returned,,collection not requested
+```
+
+Summarise challenge performance from the log rather than from
+memory. This script reads the CSV above and reports counts with
+denominators, in the form the report requires:
+
+```python
+#!/usr/bin/env python3
+"""Challenge-rate summary from a physical-entry attempt log."""
+import csv
+import sys
+from collections import Counter
+
+path = sys.argv[1] if len(sys.argv) > 1 else "attempts.csv"
+rows = list(csv.DictReader(open(path, newline="", encoding="utf-8")))
+attempts = [r for r in rows
+            if r["method"] not in ("observation", "marker", "exit")]
+challenged = [r for r in attempts
+              if r["challenged_at"] not in ("", "never")]
+print(f"unescorted attempts: {len(attempts)}")
+print(f"challenged:          {len(challenged)}")
+for door, n in Counter(r["door"] for r in attempts).items():
+    hit = sum(1 for r in challenged if r["door"] == door)
+    print(f"  {door}: challenged {hit} of {n}")
+for r in attempts:
+    print(f"{r['time']} {r['door']} {r['method']}: "
+          f"{r['outcome']} (challenged: {r['challenged_at'] or 'n/a'})")
+```
+
+Reading the result: no lock was defeated and no credential cloned.
+The path succeeded through process joins — host verification not
+performed, an undated visitor badge, door-holding at peak flow, a
+propped interior door, and badge collection not requested. Findings
+are written in that order, each as Evidence -> Finding -> Path with
+a retest criterion naming the exact attempt that must fail after
+the fix, and the client is asked the same day to preserve CCTV and
+access-log extracts for 08:40-10:00 so correlation can be completed
+before retention rotates.
+
 ## Self-check
 - [ ] Authorization gate passed and recorded: target, scope, and permission documented before any active step.
 - [ ] Carried authorization letter and a client contact number that is answered during the test window.
@@ -598,6 +924,28 @@ Tool and vendor documentation (used for behaviour claims only):
 | HID Global product documentation for Prox, iCLASS, iCLASS SE, and Seos | Credential family properties as the vendor states them |
 | NXP product documentation for MIFARE Classic, DESFire EV2 / EV3 | Chip capabilities and authentication options |
 | OSDP specification (Security Industry Association, OSDP v2) | Reader-to-panel secure channel claims vs legacy Wiegand |
+
+Primary sources with URLs (verified for this revision; the tables
+above remain the full bibliography):
+
+| Source | URL | What it anchors |
+|---|---|---|
+| NIST SP 800-115, Technical Guide to Information Security Testing and Assessment | https://csrc.nist.gov/pubs/sp/800/115/final | Assessment planning, authorization, and reporting discipline |
+| CISA, ChemLock: Delay Security Goal | https://www.cisa.gov/resources-tools/programs/chemlock/delay | Layered delay measures: barriers, locking, access control, visitor policy |
+| ISO/IEC 27001:2022 and 27002:2022, Annex A 7.1-7.4 | https://www.iso.org/standard/27001 | Physical perimeters, entry, securing facilities, monitoring |
+| Garcia et al., "Dismantling MIFARE Classic" (ESORICS 2008) | https://www.cs.ru.nl/~flaviog/publications/Attack.MIFARE.pdf | The public Crypto1 break behind the legacy-credential finding |
+| Proxmark3 project documentation | https://github.com/RfidResearchGroup/proxmark3 | Documented LF/HF read and clone behaviour for supplied-card tests |
+| Flipper Zero official documentation | https://docs.flipper.net/ | Documented RFID/NFC capabilities and limits |
+| Security Industry Association, OSDP | https://www.securityindustry.org/industry-standards/open-supervised-device-protocol/ | Reader-to-panel secure channel versus legacy Wiegand |
+| NXP MIFARE product documentation | https://www.nxp.com/products/rfid-nfc/mifare-hf/ | Chip families and authentication options as the vendor states them |
+| HID Global credential documentation | https://www.hidglobal.com/products/credentials | Prox, iCLASS, iCLASS SE, and Seos family properties |
+| UK National Protective Security Authority (NPSA) | https://www.npsa.gov.uk/ | Protective-security and hostile-reconnaissance guidance |
+
+Reading order for a new assessor: NIST SP 800-115 for engagement
+discipline, the ISO 27002 guidance for what the controls should be,
+CISA/NPSA material for layered physical protection, then the
+credential research so that badge findings are argued from the
+published record rather than from tool marketing.
 
 Contradictions resolved during research:
 

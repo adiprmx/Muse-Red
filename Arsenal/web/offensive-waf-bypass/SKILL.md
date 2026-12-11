@@ -999,5 +999,49 @@ segments after decoding.
 - [ ] Negative results for major transform families included
 - [ ] Defence notes prioritise the application fix over the WAF rule fix
 
+
+## Sources & references
+
+Authoritative references for the inspection-pipeline, rule-engine,
+and normalisation material in this skill. Vendor and project
+documentation is the authority for product behaviour; the OWASP
+material is the authority for the defensive model.
+
+- OWASP — ModSecurity Core Rule Set (CRS) project. Anomaly scoring,
+  paranoia levels, and the rule categories (protocol, SQL injection,
+  XSS, file inclusion) behind the rule-engine discussion.
+  https://owasp.org/www-project-modsecurity-core-rule-set/
+- OWASP — Web Security Testing Guide. Testing methodology authority,
+  including configuration and input-validation testing that frames
+  WAF evaluation as a compensating control, not a fix.
+  https://owasp.org/www-project-web-security-testing-guide/
+- OWASP Cheat Sheet Series — SQL Injection Prevention Cheat Sheet.
+  Parameterization as the application fix the WAF can only shield
+  temporarily. https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+- OWASP Cheat Sheet Series — Cross-Site Scripting Prevention Cheat
+  Sheet. Output encoding and context handling behind the XSS class
+  examples. https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+- RFC 9110 — HTTP Semantics. Field syntax, content negotiation, and
+  message framing rules that parser-differential tests probe.
+  https://www.rfc-editor.org/rfc/rfc9110
+- RFC 9112 — HTTP/1.1. Message parsing, chunked transfer coding, and
+  request-smuggling-relevant framing requirements.
+  https://www.rfc-editor.org/rfc/rfc9112
+- WHATWG — URL Standard. The parsing and percent-encoding rules that
+  decide what a decoded path or query actually means downstream.
+  https://url.spec.whatwg.org/
+- CWE-444 — Inconsistent Interpretation of HTTP Requests (HTTP
+  Request/Response Smuggling). MITRE. The weakness definition for
+  framing differentials between front-end and back-end parsers.
+  https://cwe.mitre.org/data/definitions/444.html
+- CWE-436 — Interpretation Conflict. MITRE. The general weakness
+  class for components disagreeing on the meaning of the same input,
+  which is the layer diagnosis every bypass finding must name.
+  https://cwe.mitre.org/data/definitions/436.html
+- PortSwigger Web Security Academy — SQL injection and cross-site
+  scripting. Lab-backed treatment of the underlying vulnerability
+  classes whose reachability through a WAF this skill tests.
+  https://portswigger.net/web-security/sql-injection
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

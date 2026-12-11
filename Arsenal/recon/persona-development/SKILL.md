@@ -843,6 +843,100 @@ packages than on suspicions, and your own incident record will need the same mat
 - **Reporting activity instead of exposure.** "We made 40 connections" is not a finding. What the client needs is what that access proved about their
   people's susceptibility and their detection gaps.
 
+## Worked walkthrough
+
+A complete Phase 5 pre-engagement verification — red-teaming your own
+persona — run entirely on paper and in the dossier, before any
+account is used for contact. The persona is fictional and
+engagement-owned: "Maya R.", a 34-year-old conference-operations
+coordinator, built for a collection-only objective under a signed
+RoE. No real person is impersonated, no target is contacted in this
+walkthrough, and every artefact checked is one the engagement
+created.
+
+**Step 1 — freeze the dossier.** Export the master timeline as JSON
+exactly as the dossier states it. Verification runs against the
+frozen export, so fixes are made in the dossier first and re-exported,
+never patched in the checker input to make it pass.
+
+```json
+{
+  "birth_year": 1992,
+  "events": [
+    {"label": "BA completed", "type": "education", "start": 2010, "end": 2014},
+    {"label": "Events assistant, venue group", "type": "job", "start": 2014, "end": 2018},
+    {"label": "Conference coordinator, trade association", "type": "job", "start": 2018, "end": 2023},
+    {"label": "Senior coordinator, events agency", "type": "job", "start": 2023, "end": null}
+  ]
+}
+```
+
+```bash
+python3 persona_timeline_check.py dossier_timeline.json
+echo "exit=$?   # 0 = arithmetic clean, 1 = findings to resolve"
+```
+
+The checker from the dossier deep-dive derives ages from the birth
+year (BA at 18–22, first job at 22, senior role at 31) and flags
+overlaps or unexplained gaps. A clean run proves arithmetic only.
+The human read that follows is where this persona actually fails or
+passes: does a trade-association coordinator plausibly move to an
+agency at 31, in the claimed city, with the claimed connection
+clusters? Judgement, recorded in writing, not vibes.
+
+**Step 2 — artefact-by-artefact audit.** Each public artefact is
+checked against the timeline and against itself, by an operator who
+did not build the persona:
+
+| Artefact | Check | Pass condition | Failure action |
+|---|---|---|---|
+| Profile photo set | Reverse image search on two engines; zoom inspection for generator artefacts | No match to a real person or stock catalogue; no anatomical tells | Replace photo strategy per design brief; re-audit |
+| Name + claimed employer | Exact-match web search, quoted | No real namesake in same field/city; no collision with a real employee | Rename before any further aging |
+| Employment section | Dates/titles vs frozen timeline, character for character | Exact match | Fix artefact or dossier — one source of truth, then re-export |
+| Content history | Oldest posts vs what was true then (employer, city, opinions) | No post contradicts its own period | Remove or rewrite the post; log the contradiction |
+| Social graph | Cluster shape, growth shape, reciprocity | Clusters match backstory; growth in bursts/plateaus, not linear | Extend aging; do not buy or bulk-add connections |
+| Metadata | ExifTool on every image/document to be posted | No operator device, GPS, author, or software IDs | Strip and re-inspect before anything is uploaded |
+
+```bash
+# Metadata gate: nothing crosses into the persona environment unchecked.
+exiftool -time:all -GPSPosition -Author -Creator -Software persona_photo.jpg
+# After stripping in the persona environment, re-inspect the copy:
+exiftool -all= -o persona_photo_clean.jpg persona_photo.jpg
+exiftool persona_photo_clean.jpg | grep -Ei 'gps|author|creator|software' \
+  || echo "metadata gate: clean"
+```
+
+**Step 3 — voice and knowledge read.** The verifying operator reads
+the last twenty public posts cold and answers three questions in the
+dossier: Could I pick this voice out of a line-up of the operator's
+other personas? Does the persona know anything its backstory cannot
+teach? Does it claim a language, city, or employer it cannot sustain
+in live conversation? Any "yes" is a finding with a named fix, not a
+discussion.
+
+**Step 4 — burn-signal baseline.** Before active use, record the
+healthy baseline so later drift is measurable: platform friction
+(challenges per week, trending down), graph growth rate, reach of
+ordinary posts, and zero provenance questions from community members.
+Soft-burn assessment during active use compares against this
+baseline; without it, "friction feels higher" is unfalsifiable.
+
+**Step 5 — verdict.** The verifier signs one of three outcomes in
+the dossier: *Verified* (cleared for the collection objective as
+designed), *Verified with fixes* (named artefacts corrected and
+re-audited, with dates), or *Retire and rebuild* (a hard failure —
+photo collision, real-namesake collision, timeline that cannot be
+made plausible — where patching would leave a datable seam). For
+Maya R. the worked result is *Verified with fixes*: arithmetic
+clean, photo set clean on both engines, one 2019 post naming the
+wrong employer for that period removed and logged, metadata gate
+passed after stripping. Aging continues for the period in the design
+brief; collection begins only after the fixes are re-audited by the
+same verifier. The effort ledger — design hours, aging weeks,
+backstopping depth — is recorded beside the verdict, because that
+ledger is what lets the client calibrate the threat honestly in the
+final report.
+
 ## Self-check
 
 Before a persona moves from Verified to Active, the operator confirms every item, in writing, in the dossier:
@@ -875,5 +969,23 @@ Before a persona moves from Verified to Active, the operator confirms every item
 - TinEye reverse image search: https://tineye.com/
 - This Person Does Not Exist (StyleGAN-generated faces), referenced in the photo-sourcing discussion: https://thispersondoesnotexist.com/
 - C2PA (Coalition for Content Provenance and Authenticity) — content credentials standard referenced in the provenance discussion: https://c2pa.org/
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| MITRE ATT&CK® — Resource Development (TA0042) | https://attack.mitre.org/tactics/TA0042/ | Tactic placement for persona/resource-development work |
+| MITRE ATT&CK® — Establish Accounts (T1585) | https://attack.mitre.org/techniques/T1585/ | ATT&CK's own persona-development definition: public information, presence, history, affiliations |
+| MITRE ATT&CK® — Establish Accounts: Social Media Accounts (T1585.001) | https://attack.mitre.org/techniques/T1585/001/ | Social-media persona cultivation and procedure examples |
+| MITRE ATT&CK® — Compromise Accounts (T1586) | https://attack.mitre.org/techniques/T1586/ | Planning-level contrast: inherited trust vs built persona |
+| MITRE ATT&CK® — Star Blizzard (G1033) | https://attack.mitre.org/groups/G1033/ | Recorded T1585.001/T1585.002 use for fraudulent profiles |
+| MITRE ATT&CK® — Pre-compromise (M1056) | https://attack.mitre.org/mitigations/M1056/ | Why defence concentrates on detection, corroboration and takedown |
+| ExifTool by Phil Harvey | https://exiftool.org/ | Metadata inspection/stripping before artefacts enter a persona environment |
+| TinEye Reverse Image Search | https://tineye.com/ | One of the reverse-search engines for the Phase 5 self-audit |
+| C2PA — Coalition for Content Provenance and Authenticity | https://c2pa.org/ | Content-credentials direction that shortens generated-photo half-life |
+| This Person Does Not Exist | https://thispersondoesnotexist.com/ | Generated-face example discussed only for its detection surface |
 
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

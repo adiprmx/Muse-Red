@@ -576,6 +576,141 @@ the ADS quality bar, Sigma portability, atomic validation and Navigator honesty.
 | Chain detection | Use `temporal` correlation across rules for different tactics from one host to raise priority only when the chain appears together |
 
 
+### ATT&CK detection strategies, analytics and data components
+
+ATT&CK's defensive model changed materially in v18 (October 2025):
+detections attached to techniques were replaced by **Detection
+Strategies**, **Analytics** were added as their platform-specific
+implementations, **Data Components** were substantially updated, and
+**Data Sources** were deprecated. Material written against the older
+model — technique pages listing data sources and free-text detection
+notes — describes a retired structure, and coverage work that still
+keys off deprecated data-source names will drift from the knowledge
+base it claims to map to.
+
+| Object | What it is | How detection engineering uses it |
+|---|---|---|
+| Detection Strategy (DETxxxx) | The behaviour-focused approach for detecting a technique or sub-technique | The requirement statement: what behaviour, in principle, distinguishes this technique; cite it in the ADS Goal and Categorization |
+| Analytic (ANxxxx) | A platform-specific implementation of a strategy, with detection logic described against named log sources | The design input for a rule: translate its logic into Sigma or native query, then test — an analytic is a specification, not a deployable rule |
+| Data Component (DCxxxx) | The event or artefact type the analytic consumes, such as process creation or host status | The telemetry requirement: check collection against components, not product names |
+| Log source reference | The named source and channel carrying the component, in forms such as a Sysmon or cloud audit channel | The collection plan: aggregate references across priority techniques to see which channels carry the most detection weight |
+| Mutable element | A parameter the analytic expects each environment to set, such as a time window or user context | The tuning backlog, declared in advance: every mutable element becomes a named local decision in the ADS, with the chosen value and its evidence |
+
+Migration discipline for an existing rule estate:
+
+| Step | Action |
+|---|---|
+| 1 | Pin the ATT&CK version every coverage claim was mapped against; strategies and analytics are added, revised and deprecated between releases |
+| 2 | Re-map each production rule from technique-only tagging to technique plus, where one exists, the detection strategy and analytic it implements |
+| 3 | Replace deprecated data-source labels in telemetry inventories with data components and their log source references, verifying each channel is actually collected and parsed |
+| 4 | Extract mutable elements from adopted analytics into the ADS Blind Spots and False Positives sections; an unexamined default is an unmade tuning decision |
+| 5 | Treat a technique with a strategy but no analytic for your platform as a design task, and a technique with no strategy as a research task — neither is coverage |
+
+The model also sharpens gap language: "we collect the data component
+but have implemented no analytic" and "we implemented the analytic but
+the log source channel is not forwarded from this segment" are
+different gaps with different owners, and the coverage states above
+(Logged only, Partial, Blind) should be annotated with which of the
+two applies.
+
+### Data-source quality scoring and normalisation contracts
+
+Coverage claims inherit the quality of the telemetry beneath them.
+DeTT&CT, the open framework from Rabobank's cyber defence centre,
+scores that quality explicitly instead of assuming it: each data
+source is rated across device completeness, data field completeness,
+timeliness, consistency and retention, and visibility and detection
+are then scored per technique against that foundation. Adopt the
+dimensions even without adopting the tool:
+
+| Dimension | Measurement, not impression | Failure it exposes |
+|---|---|---|
+| Device completeness | Reporting hosts divided by inventoried hosts in the segment, per source | The rule works on the hosts that report; the silent third of the estate is unmeasured, not covered |
+| Data field completeness | Null or placeholder rate for every field the rule conditions on | A selection on a field that is empty in 40% of events has a 40% blind spot inside its own logic |
+| Timeliness | Event time to searchable time, as a distribution per source | Correlation windows and TTD claims built on assumed-real-time data |
+| Consistency | Same field, same meaning and format across producers and versions | One agent version logging full paths, another logging basenames, quietly splitting one detection into two half-detections |
+| Retention | Searchable history per source against investigation and replay needs | Historical replay and slow-intrusion hunts that cannot reach the relevant window |
+
+Field completeness is cheap to measure and should be a CI-adjacent
+check on sampled telemetry before a rule is promoted:
+
+```python
+#!/usr/bin/env python3
+"""Field-completeness audit for sampled JSONL telemetry.
+
+Usage: python3 field_audit.py events.jsonl Image ParentImage CommandLine
+Reports, per required field, the share of events where it is present
+and non-empty. A rule conditioning on a sparse field inherits that
+sparsity as a blind spot, whatever its logic says.
+"""
+import json
+import sys
+from collections import Counter
+
+def audit(path: str, fields: list[str]) -> dict[str, float]:
+    total = 0
+    present = Counter()
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            event = json.loads(line)
+            total += 1
+            for field in fields:
+                value = event.get(field)
+                if value is not None and str(value).strip() not in ("", "-"):
+                    present[field] += 1
+    if total == 0:
+        raise ValueError(f"no events in {path}")
+    return {field: present[field] / total for field in fields}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    for field, rate in audit(sys.argv[1], sys.argv[2:]).items():
+        flag = "  <-- sparse: rule logic will miss these events" if rate < 0.95 else ""
+        print(f"{field}: {rate:.1%} populated{flag}")
+```
+
+Normalisation is the other half of the contract. Whether the estate
+normalises to Elastic Common Schema, the Open Cybersecurity Schema
+Framework (OCSF — categories, event classes, objects and attributes
+with numeric identifiers, now a Linux Foundation project) or a local
+model, the detection-relevant rules are the same:
+
+| Rule | Reason |
+|---|---|
+| Map to the schema's semantics, not its field names alone | Dumping vendor fields into an unmapped bucket produces normalised storage and unnormalised detection |
+| Preserve the raw event beside the normalised form | Mapping errors are inevitable; raw retention makes them correctable and replays honest |
+| Version the mapping and pin the schema version | Attribute meanings change between schema releases; a silent remap is a silent detection change |
+| Test detections against each producer after mapping | Two sources mapped to one class can still populate different attributes; the rule must fire on both |
+| Record unmapped-but-needed fields as telemetry gaps | A field the schema cannot yet express is a known blind spot, not a reason to abandon the schema or to pretend the field is covered |
+
+### Statistical baselining without self-deception
+
+Some behaviours have no fixed signature: beacon regularity, data
+volume per principal, authentication geography. Baselining analytics
+compare an entity against its own history or a peer group, and they
+fail in characteristic ways that fixed rules do not:
+
+| Failure mode | Mechanism | Countermeasure |
+|---|---|---|
+| Training-window contamination | The baseline period already contains the adversary, so malicious behaviour defines normal | Exclude known incident windows; prefer peer-group comparison where the entity's own history is suspect |
+| Seasonality mistaken for anomaly | Weekly, monthly and business-cycle rhythms dwarf the signal | Baseline per comparable period (same weekday, same business phase) or model the rhythm explicitly |
+| Mean-and-standard-deviation fragility | A few extreme benign events inflate both, hiding real outliers | Use robust statistics — median and median absolute deviation — which resist the outliers they are meant to find |
+| Threshold without an alert budget | A statistically sound threshold still produces more alerts than analysts can work | Derive the threshold from the verdict capacity backwards, and state the expected alert rate in the ADS Priority section |
+| Backtest leakage | Tuning on the same window used to claim precision | Split history: tune on one window, report precision on a later, untouched window |
+| Slow drift normalisation | Gradual adversary or business change is absorbed into a rolling baseline | Cap baseline adaptation, review baseline movement itself as a signal, and re-anchor periodically against peer groups |
+
+A baselining detection earns `stable` the same way a fixed rule does:
+stored true-positive and benign sets, historical replay with a
+precision estimate, and a validation that the behaviour it targets
+actually moves the statistic it watches. "Anomaly" is a hypothesis
+about a distribution, and the ADS must name the distribution, the
+window and the entity key — otherwise the alert is unexplainable and
+will be closed unread.
+
 ## Tooling
 
 | Tool class | Real documented behaviour | Use in this skill |
@@ -675,6 +810,84 @@ Use the Evidence -> Finding -> Path structure for detection work.
 | Editing converted queries instead of the Sigma source | Divergence lost at the next conversion | The repository rule is canonical; native variants are explicit and linked |
 | Never retiring rules | Alert fatigue and a coverage map full of fossils | Lifecycle gates with deprecated-then-removed discipline |
 
+
+## Worked walkthrough
+
+End to end in a lab: one Sigma rule for a benign marker binary,
+validated, converted, and exercised against a positive and a
+negative event before it is allowed near production. The marker
+stands in for a real technique; nothing here runs on a system
+you do not own.
+
+1. Write the rule. The selection is deliberately narrow — one
+   image name — so the walkthrough tests the pipeline, not the
+   analyst's optimism:
+
+```yaml
+title: Lab Marker Binary Execution
+id: 7c9e2b41-5a6d-4f08-9b3c-1d2e3f405162
+status: test
+description: Detects execution of the benign lab marker binary used for detection validation.
+references:
+    - https://attack.mitre.org/techniques/T1059/001/
+author: Muse-Red lab
+date: 2026/12/11
+logsource:
+    product: windows
+    category: process_creation
+detection:
+    selection:
+        Image|endswith: '\lab_marker.exe'
+    condition: selection
+falsepositives:
+    - Authorized detection-validation runs in the lab
+level: medium
+tags:
+    - attack.execution
+    - attack.t1059.001
+```
+
+2. Validate and convert with sigma-cli. `sigma check` runs the
+   specification checks; `sigma convert` renders the rule for a
+   backend through a processing pipeline — the pipeline, not the
+   rule, owns field-name mapping:
+
+```bash
+sigma check lab_marker.yml
+sigma convert -t splunk -p sysmon lab_marker.yml
+sigma convert -t elasticsearch -p ecs_windows lab_marker.yml
+```
+
+3. Exercise the logic offline against synthetic events. This is
+   the unit test that must pass before any live atomic runs:
+
+```python
+# test_lab_marker.py - mirrors the rule's single selection.
+def matches(event: dict) -> bool:
+    return event.get("Image", "").lower().endswith("\\lab_marker.exe")
+
+positive = {"Image": r"C:\Lab\lab_marker.exe", "CommandLine": "lab_marker.exe --check"}
+negative = {"Image": r"C:\Windows\System32\notepad.exe", "CommandLine": "notepad.exe"}
+near_miss = {"Image": r"C:\Lab\lab_marker.exe.bak", "CommandLine": "lab_marker.exe.bak"}
+assert matches(positive)
+assert not matches(negative)
+assert not matches(near_miss), "endswith must anchor at the image name"
+print("positive fires; negative and near-miss stay silent")
+```
+
+4. Only now run the live validation in the lab (the marker
+   binary, or the mapped Atomic Red Team test for the real
+   technique), confirm the alert arrives with the rule's title
+   and level, and record time-to-alert. Then tune: if the
+   near-miss class appears in production telemetry, the
+   selection grows a second condition — it does not get a
+   suppression entry as a first resort.
+
+Expected result: `sigma check` reports no errors, both
+conversions render a query naming the marker image, the Python
+test prints its pass line, and the lab run produces exactly one
+alert. Any other combination stops promotion to production.
+
 ## Self-check
 
 - [ ] Are target, scope, permission and the separate validation authorisation recorded before any active step?
@@ -714,6 +927,45 @@ Use the Evidence -> Finding -> Path structure for detection work.
 | Practitioner detection-engineering guidance (Vectra, Deepwatch, SenseOn and similar published lifecycle guides) | Lifecycle stage naming, detection-as-code practice, tuning and retirement discipline, cross-checked against the primary sources above |
 | David J. Bianco, The Pyramid of Pain (2013, updated 2014) | Durability ranking used to prioritise behaviour over indicators |
 | Lockheed Martin, Cyber Kill Chain (Hutchins, Cloppert and Amin, 2011) | The sequence model referenced for interruption points, with ATT&CK preferred for detailed mapping |
+| MITRE ATT&CK v18 release notes (October 2025) | Detection Strategies and Analytics replacing technique detections; Data Components updated; Data Sources deprecated |
+| Rabobank, DeTT&CT (Detect Tactics, Techniques and Combat Threats) | Data-source quality dimensions and per-technique visibility/detection scoring |
+| Open Cybersecurity Schema Framework (OCSF), Linux Foundation project | Vendor-neutral event categories, classes, objects and attributes for normalisation |
+
+### Verified primary links
+
+> [!TIP]
+> The specification outranks every blog post about it. When a rule
+> behaves differently in a backend than the specification promises,
+> the backend's pipeline documentation is the next primary source.
+
+- SigmaHQ, *Sigma Rules Specification* (v2.1.0) — required fields,
+  logsource, detection, condition, status and level values.
+  https://sigmahq.io/sigma-specification/specification/sigma-rules-specification.html
+- SigmaHQ, *Sigma Taxonomy* — allowed log sources and field names
+  for rules shared in the official repository.
+  https://sigmahq.io/sigma-specification/specification/sigma-appendix-taxonomy.html
+- SigmaHQ, *Sigma Rules* documentation — rule components and
+  detection patterns. https://sigmahq.io/docs/basics/rules.html
+- SigmaHQ, *SigmaHQ Rule Conventions* — repository structure,
+  filenames, titles, and reference requirements.
+  https://sigmahq.io/sigma-specification/sigmahq/sigmahq-rule-convention.html
+- SigmaHQ rule repository — the community rule corpus and its
+  licence files. https://github.com/SigmaHQ/sigma
+- MITRE ATT&CK — tactics, techniques, sub-techniques, and data
+  sources used for coverage mapping. https://attack.mitre.org
+- MITRE Cyber Analytics Repository (CAR) — analytic structure with
+  ATT&CK coverage, data-model fields, and unit tests.
+  https://car.mitre.org
+- MITRE D3FEND — defensive-technique knowledge graph referenced by
+  CAR analytics. https://d3fend.mitre.org
+- Red Canary Atomic Red Team — atomic test structure and executors
+  used for detection validation.
+  https://github.com/redcanaryco/atomic-red-team
+- Palantir Alerting and Detection Strategy framework — the ADS
+  sections completed before a detection reaches production.
+  https://github.com/palantir/alerting-detection-strategy-framework
+- FIRST Traffic Light Protocol — handling labels for shared
+  detections. https://www.first.org/tlp/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

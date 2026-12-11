@@ -1128,5 +1128,23 @@ Finish the missing step, or state the gap plainly in the report.
 - Assessor note on currency: platform trigger semantics, token defaults, and cache behaviour changed materially during 2025-2026. Every platform-behaviour claim in a report must name the platform version or documentation date it was checked against, and any behaviour that could not be rechecked in the test window is marked as documentation-based, not observed.
 - End of skill. Retest, cleanup, and owner closure are part of the technique, not administrative extras.
 
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| Securely using pull_request_target — GitHub Docs | https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target | Privileged trigger risks and untrusted-checkout protections |
+| Secure use reference — GitHub Docs | https://docs.github.com/en/actions/reference/security/secure-use | Script injection, token permissions and self-hosted runner hardening |
+| CI/CD Security Cheat Sheet — OWASP Cheat Sheet Series | https://cheatsheetseries.owasp.org/cheatsheets/CI_CD_Security_Cheat_Sheet.html | CICD-SEC-1..10 taxonomy and mitigations |
+| SLSA | https://slsa.dev/ | Build/Source track levels and provenance requirements |
+| Sigstore documentation | https://docs.sigstore.dev/ | Cosign/Fulcio/Rekor keyless signing concepts |
+| sigstore/cosign | https://github.com/sigstore/cosign | Signing/verification client and identity-pinned verification |
+| Supply Chain Compromise: Compromise Software Supply Chain (T1195.002) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1195/002/ | Build/supply-chain compromise technique |
+| Poisoned Pipeline Execution (T1677) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1677/ | Pipeline-execution poisoning technique |
+| GitLab CI/CD job token (CI_JOB_TOKEN) | https://docs.gitlab.com/ee/ci/jobs/ci_job_token.html | Job-token scope and allowlist behaviour |
+| Jenkins Pipeline | https://www.jenkins.io/doc/book/pipeline/ | Pipeline trust model and shared-library surface |
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

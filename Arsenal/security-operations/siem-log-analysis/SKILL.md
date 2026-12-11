@@ -1020,6 +1020,131 @@ The same fluency that finds attacks also shows defenders where collection and de
 - Writing findings as impressions without the query, window, and counts, so nobody can rerun or challenge them.
 - Expanding a hunt into telemetry the mandate does not cover because the workspace made it reachable.
 
+## Worked walkthrough
+
+One detection question answered three ways: in a local lab with
+synthetic logs, then as Splunk SPL and Microsoft Sentinel KQL. The
+question: "Which accounts had many failed logons followed by a
+success from the same source?" — the password-spraying shape,
+ATT&CK T1110.003. All data is synthetic; the marker account is
+`lab.user@example.org`.
+
+> [!NOTE]
+> The lab version exists so the logic can be run and checked before
+> it is translated. A query that has never met data is a hypothesis,
+> not a detection.
+
+### Step 1 — Generate synthetic authentication logs
+
+```python
+#!/usr/bin/env python3
+"""Synthetic auth log: one spray pattern, one benign user, one typo burst."""
+import csv
+import io
+
+rows = []
+# Spray: 12 failures then a success, same source, one account.
+for minute in range(12):
+    rows.append((f"2026-12-01T09:{minute:02d}:00Z", "lab.user@example.org",
+                 "192.0.2.50", "failure"))
+rows.append(("2026-12-01T09:13:00Z", "lab.user@example.org",
+             "192.0.2.50", "success"))
+# Benign: two failures (typos) then success from the usual source.
+rows += [
+    ("2026-12-01T09:20:00Z", "other.user@example.org", "192.0.2.60", "failure"),
+    ("2026-12-01T09:21:00Z", "other.user@example.org", "192.0.2.60", "failure"),
+    ("2026-12-01T09:22:00Z", "other.user@example.org", "192.0.2.60", "success"),
+]
+out = io.StringIO()
+writer = csv.writer(out)
+writer.writerow(["time", "user", "src", "result"])
+writer.writerows(rows)
+open("lab-siem/auth.csv", "w").write(out.getvalue())
+print(out.getvalue())
+```
+
+Source addresses are from TEST-NET-1 (RFC 5737): documentation
+space that can never be a real attacker or a real user.
+
+### Step 2 — Run the detection logic locally
+
+```python
+#!/usr/bin/env python3
+"""Flag (user, src) pairs with >=10 failures before a success."""
+import csv
+from collections import defaultdict
+
+failures = defaultdict(int)
+for row in csv.DictReader(open("lab-siem/auth.csv")):
+    key = (row["user"], row["src"])
+    if row["result"] == "failure":
+        failures[key] += 1
+    elif row["result"] == "success" and failures[key] >= 10:
+        print(f"ALERT {key[0]} from {key[1]}: "
+              f"{failures[key]} failures then success at {row['time']}")
+        failures[key] = 0
+print("done")
+```
+
+Expected output: exactly one alert, for `lab.user@example.org` from
+`192.0.2.50` with 12 failures. The typo burst stays silent — that
+negative case is half the test. A threshold of ten is a starting
+judgement to tune against the tenant's own failure distribution,
+not a constant of nature.
+
+### Step 3 — Translate to Splunk SPL
+
+```spl
+index=auth sourcetype=lab:auth
+| bin _time span=1h
+| stats count(eval(result="failure")) AS failures,
+        count(eval(result="success")) AS successes,
+        min(_time) AS first_seen, max(_time) AS last_seen
+        BY _time, user, src
+| where failures >= 10 AND successes >= 1
+| table _time, user, src, failures, successes
+```
+
+`stats` with `count(eval(...))` keeps failures and successes in one
+row per account/source/hour, so the threshold test is a single
+`where`. In production, prefer `tstats` over the accelerated data
+model for the same shape at volume, and state the index and time
+bounds in the saved search so cost is predictable.
+
+### Step 4 — Translate to Microsoft Sentinel KQL
+
+```kusto
+SigninLogs
+| where TimeGenerated >= ago(24h)
+| extend Result = iff(ResultType == 0, "success", "failure")
+| summarize Failures = countif(Result == "failure"),
+            Successes = countif(Result == "success"),
+            FirstSeen = min(TimeGenerated),
+            LastSeen = max(TimeGenerated)
+        by bin(TimeGenerated, 1h), UserPrincipalName, IPAddress
+| where Failures >= 10 and Successes >= 1
+| project TimeGenerated, UserPrincipalName, IPAddress,
+          Failures, Successes, FirstSeen, LastSeen
+```
+
+`ResultType == 0` is a successful sign-in in `SigninLogs`; every
+other code is a failure whose specific reason belongs in triage,
+not in the detection threshold. The KQL and SPL versions must be
+kept semantically identical — same window, same grouping, same
+threshold — or the two platforms will disagree about the same
+incident.
+
+### Step 5 — Triage and tune
+
+For each alert: is the source known egress (VPN, NAT) shared by
+many users? Did the success satisfy MFA, and was it the user's
+usual device? What did the session do next? Tune from answers:
+allow-list verified shared egress with an expiry and an owner,
+raise the threshold only with the distribution that justifies it,
+and record the ATT&CK mapping (T1110.003 Password Spraying) plus
+the data source in the rule so coverage reporting stays honest.
+
+
 ## Self-check
 
 - [ ] The framed question, decision it drives, and mandate reference were recorded before querying.
@@ -1038,16 +1163,21 @@ The same fluency that finds attacks also shows defenders where collection and de
 
 ## Sources & references
 
-- Splunk documentation: SPL Search Reference and Search Manual, including the command reference for `stats`, `eventstats`, `streamstats`, `tstats`, `transaction`, `rex`, and `eval`, time modifiers, data models, and Splunk Enterprise Security notable events and correlation searches.
-- Microsoft Learn: Kusto Query Language reference, including tabular operators (`where`, `project`, `project-away`, `extend`, `summarize`, `join`, `parse`, `mv-expand`), scalar functions (`ago()`, `bin()`), and aggregation functions (`count()`, `dcount()`, `arg_max()`).
+- Splunk documentation: SPL Search Reference and Search Manual, including the command reference for `stats`, `eventstats`, `streamstats`, `tstats`, `transaction`, `rex`, and `eval`, time modifiers, data models, and Splunk Enterprise Security notable events and correlation searches. `stats`: https://help.splunk.com/en/splunk-enterprise/spl-search-reference/9.0/search-commands/stats ; `tstats`: https://help.splunk.com/en/splunk-cloud-platform/spl-search-reference/9.3.2408/search-commands/tstats
+- Microsoft Learn: Kusto Query Language reference, including tabular operators (`where`, `project`, `project-away`, `extend`, `summarize`, `join`, `parse`, `mv-expand`), scalar functions (`ago()`, `bin()`), and aggregation functions (`count()`, `dcount()`, `arg_max()`). Sentinel KQL tasks: https://learn.microsoft.com/en-us/kusto/query/tutorials/common-tasks-microsoft-sentinel
 - Microsoft Learn: Microsoft Sentinel documentation and table references for `SecurityEvent`, `SigninLogs`, `AuditLogs`, `AzureActivity`, and `CommonSecurityLog`, and Microsoft Defender XDR advanced hunting schema for `DeviceProcessEvents` and `DeviceNetworkEvents`.
 - Microsoft documentation: Windows security auditing event reference for event IDs 4624, 4625, 4648, 4672, 4688, 4720, 4732, 4740, 4776, 5140, and 5145, including logon type values.
 - Microsoft Sysinternals: Sysmon documentation, including the event ID schema for ProcessCreate, NetworkConnection, ImageLoad, CreateRemoteThread, ProcessAccess, FileCreate, registry, pipe, DNS query, and file delete events.
 - SwiftOnSecurity Sysmon configuration: a widely used community reference configuration for Sysmon collection, cited at survey level as a baseline many estates adapt.
-- Elastic documentation: Kibana Query Language syntax, Event Query Language (EQL) syntax and sequence queries, ES|QL reference including `FROM`, `WHERE`, `STATS`, `EVAL`, and `MV_EXPAND`, and the Elastic Common Schema (ECS) field reference.
-- MITRE ATT&CK: technique and sub-technique pages for T1110 Brute Force, T1110.003 Password Spraying, T1078 Valid Accounts, T1059 Command and Scripting Interpreter, and T1055 Process Injection.
+- Elastic documentation: Kibana Query Language syntax, Event Query Language (EQL) syntax and sequence queries, ES|QL reference including `FROM`, `WHERE`, `STATS`, `EVAL`, and `MV_EXPAND`, and the Elastic Common Schema (ECS) field reference. EQL: https://www.elastic.co/guide/en/elasticsearch/reference/8.7/eql.html
+- MITRE ATT&CK: technique and sub-technique pages for T1110 Brute Force, T1110.003 Password Spraying, T1078 Valid Accounts, T1059 Command and Scripting Interpreter, and T1055 Process Injection. Example: https://attack.mitre.org/techniques/T1110/003/
 - SANS Institute reading room papers on SIEM, log management, and log analysis practice, for source coverage, normalisation, and detection engineering hygiene at survey level.
 - Cloud provider documentation: AWS CloudTrail event reference, Microsoft Azure Activity Log overview, and Google Cloud audit logs documentation, for the cloud audit source descriptions.
+
+- NIST SP 800-92, Guide to Computer Security Log Management:
+  log generation, collection, storage, analysis, and prioritisation
+  foundations beneath the platform-specific query craft above.
+  https://doi.org/10.6028/NIST.SP.800-92
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

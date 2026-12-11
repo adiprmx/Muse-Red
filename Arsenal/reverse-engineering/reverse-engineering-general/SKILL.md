@@ -1009,5 +1009,23 @@ That continuity - case to case, analyst to analyst - is the real product of the 
 - Microsoft and Apple platform documentation on PE TLS callbacks, Mach-O code signing, and the dyld shared cache, for the platform reading notes.
 - Linux man-pages and ABI supplements for ptrace, process status, and ELF auxiliary-vector behaviour referenced in anti-analysis handling.
 
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| NationalSecurityAgency/ghidra | https://github.com/NationalSecurityAgency/ghidra | Official Ghidra SRE framework, loaders/decompiler/Version Tracking |
+| Binary Ninja documentation | https://docs.binary.ninja/ | IL families (LLIL/MLIL/HLIL) and decompilation model |
+| angr documentation | https://docs.angr.io/en/latest/ | Project/SimState/SimProcedures and exploration strategies |
+| Frida documentation | https://frida.re/docs/ | Interceptor/Stalker dynamic instrumentation model |
+| PE Format — Microsoft Learn | https://learn.microsoft.com/en-us/windows/win32/debug/pe-format | PE/COFF headers, sections and TLS directory |
+| Obfuscated Files or Information (T1027) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1027/ | Packing/obfuscation incl. Software Packing T1027.002 |
+| Deobfuscate/Decode Files or Information (T1140) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1140/ | Decode-then-execute behaviour model |
+| Virtualization/Sandbox Evasion (T1497) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1497/ | Anti-analysis checks catalogue anchor |
+| mandiant/capa | https://github.com/mandiant/capa | Capability identification rules for triage |
+| radareorg/radare2 | https://github.com/radareorg/radare2 | CLI RE framework used in triage-specialist comparisons |
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -552,6 +552,399 @@ Report structure for every finding — Evidence -> Finding -> Path:
 | Reporting a Jeep-class result as if it applies to the tested vehicle | Historical exploits justify test design; findings require evidence on the item under test |
 | Leaving the vehicle with new DTCs, a flat battery, or a changed configuration | Restore state, clear only test-induced artefacts with client agreement, and record the final health check (repeat the Phase 3 OBD baseline) |
 
+## Deep dive: CAN XL and CANsec — the next generation on the bench
+
+CAN XL is the third generation of the CAN data-link layer,
+standardised in ISO 11898-1:2024 alongside Classical CAN
+(CAN CC) and CAN FD. The CAN in Automation (CiA) CAN XL
+specification series (CiA 610 and companions) defines the
+protocol features around the standard.
+
+| Property | CAN CC | CAN FD | CAN XL |
+|---|---|---|---|
+| Data field | 0–8 bytes | 0–64 bytes | 1–2048 bytes |
+| Arbitration | 11/29-bit identifier | Same identifier space | 11-bit priority field, plus virtual CAN network ID (VCID) |
+| Data-phase rate | Same as arbitration, to 1 Mbit/s | Commonly 2 or 5 Mbit/s | Designed for rates well above FD; transceiver-dependent |
+| Content typing | None in the frame | None in the frame | Service data unit type (SDT) and acceptance field |
+| Security add-on | None in the protocol | None in the protocol | CANsec add-on service (CiA 613-2): authenticated, optionally encrypted communication |
+
+Assessment consequences:
+
+- The 2048-byte payload ends the "one signal per frame"
+  intuition. Ethernet tunnelling and service-oriented
+  traffic can ride inside XL frames, so the assessor must
+  decode the SDT and acceptance field before claiming to
+  know what a frame carries.
+- VCID segmentation is logical, not physical. Whether the
+  gateway or switch enforcing VCID boundaries actually
+  isolates them is a testable claim, in the same way CAN
+  gateway filtering is.
+- CANsec changes the injection calculus where it is
+  deployed: authenticated frames reject the classic replay
+  and spoofing tests, and the assessment shifts to key
+  provisioning, VCID policy, and downgrade paths to
+  unauthenticated CC/FD frames on the same segment.
+- Mixed-generation segments are the realistic case. An XL
+  node, FD nodes, and CC nodes can share a topology, and
+  the weakest accepted frame format defines the real
+  security boundary.
+
+> **The principle:** A new frame format does not retire the old attack surface. The assessment question is always which formats the receiver still accepts, from which segment, under which authentication.
+
+## Deep dive: SecOC in depth
+
+AUTOSAR Secure Onboard Communication (SecOC) is the
+standardised answer to unauthenticated CAN traffic. The
+sender appends a truncated freshness value and a truncated
+message authentication code (MAC) to the authentic payload;
+the MAC is computed over the Data ID, the authentic
+payload, and the complete freshness value, even though only
+part of that value is transmitted. The receiver rebuilds
+the full freshness value from its own state, recomputes
+the MAC, and rejects frames that fail either check.
+
+| Profile | MAC | Transmitted freshness | Transmitted MAC | Intended bus |
+|---|---|---|---|---|
+| Profile 1 (24Bit-CMAC-8Bit-FV) | CMAC-AES-128 | 8 bits | 24 bits | Classical CAN |
+| Profile 2 (24Bit-CMAC-No-FV) | CMAC-AES-128 | None | 24 bits | Cases with no synchronised freshness |
+| Profile 3 (JASPAR) | CMAC-AES-128 | 4 bits | 28 bits | Classical CAN, tight payloads |
+
+What the assessor evaluates, beyond presence:
+
+| Question | Why it decides the finding |
+|---|---|
+| Which PDUs are secured? | SecOC on comfort traffic while torque or braking PDUs stay plain is decoration |
+| Key scope | One fleet-wide key means one extracted ECU compromises every vehicle |
+| Key storage | Keys in readable flash fall to the firmware-extraction routes in this skill |
+| Freshness recovery | Resynchronisation after reset or sleep is where replay windows reopen |
+| Verification failure handling | A receiver that logs and still actuates has detection, not protection |
+| Truncation budget | A 24-bit MAC is a deliberate bandwidth trade; attempt visibility and rate behaviour decide whether guessing is practical |
+| Gateway translation | A gateway that strips SecOC and re-originates plain frames moves the trust boundary to the gateway |
+
+SecOC authenticates; it does not encrypt. Payloads remain
+readable to anyone on the segment, so confidentiality
+claims for SecOC-protected traffic are a reporting error.
+
+## Deep dive: XCP and calibration access
+
+XCP (Universal Measurement and Calibration Protocol, ASAM
+standard, successor to CCP) is the engineering protocol for
+measuring and calibrating ECU internals: reading and
+writing memory, flashing, and data acquisition (DAQ) of
+internal variables. CaringCaribou ships an `xcp` module
+with discovery, which is why XCP belongs in the enumeration
+plan even on production-intent vehicles.
+
+| XCP surface | Assessment note |
+|---|---|
+| Discovery | An ECU answering XCP CONNECT on a production vehicle is a finding until explained |
+| Seed-and-key (GET_SEED / UNLOCK) | Same evaluation as UDS SecurityAccess: seed entropy, attempt limits, algorithm exposure |
+| Memory read/write (UPLOAD / DOWNLOAD, SHORT_DOWNLOAD) | Direct memory access where unlocked; gating is the whole question |
+| Programming commands | Flash erase/write through XCP bypasses the UDS programming path's controls if left enabled |
+| DAQ lists | High-rate internal-variable streaming; data exposure and bus-load effects |
+
+Production ECUs should ship with XCP disabled, locked, or
+absent. Engineering samples, calibration builds, and
+aftermarket tuning all blur that line, so the report states
+the build identity evidenced on the item under test rather
+than assuming production configuration.
+
+## Deep dive: error confinement and bus-off as a denial-of-service surface
+
+CAN error handling is a designed-in availability trade:
+a node that keeps transmitting errors accumulates transmit
+error counter (TEC) increments and eventually goes bus-off,
+silencing itself to protect the bus. Published research on
+bus-off attacks shows a synchronised attacker can drive a
+victim ECU's TEC upward by corrupting its frames at the
+right bit, forcing it off the bus without flooding.
+
+For the assessor, the defensive reading matters more than
+the attack mechanics:
+
+- Bus-off is observable. Error frames, TEC progression
+  where tooling exposes it, and a node disappearing from
+  the ID census are the telemetry; a bench capture that
+  shows none of these during active testing is evidence
+  the test stayed inside safe bounds.
+- Recovery behaviour is a design choice: automatic bus-off
+  recovery, recovery only after ignition cycle, and
+  application-level degradation (limp modes, fallback
+  signals) produce very different safety outcomes from the
+  same induced fault.
+- Flooding tests belong on a bench for exactly this
+  reason. On a complete vehicle, pushing ECUs bus-off
+  creates real faults, stored DTCs, and possibly a vehicle
+  that will not restart cleanly.
+- Intrusion detection that watches error-frame rates and
+  bus-off events catches the noisy end of this class;
+  the synchronised, low-rate variant is why detection
+  claims must state which attack shape they cover.
+
+> [!WARNING]
+> Never induce bus-off, error storms, or flooding on a complete vehicle outside a bench or a closed facility under a separate safety case. Availability testing on safety buses is safety testing.
+
+## Deep dive: in-vehicle intrusion detection, assessed honestly
+
+Vehicle IDS products and research systems generally combine
+three detection families. Each has a known blind spot the
+assessor should probe rather than take on faith.
+
+| Family | Catches | Blind spot |
+|---|---|---|
+| ID and period allowlists | New IDs, flooding, gross period changes | Spoofed frames using a legitimate ID at the legitimate period |
+| Payload plausibility | Out-of-range values, impossible transitions, counter/checksum breaks | In-range, well-formed lies from a compromised legitimate ECU |
+| Sequence and timing models | Replay, injection fights, diagnostic sessions in odd states | Slow, low-rate manipulation inside learned variance |
+
+Assessment method:
+
+1. Establish the baseline capture first; every IDS claim
+   is relative to what normal traffic on this item looks
+   like.
+2. On the bench, replay recorded traffic and confirm the
+   IDS stays silent — false positives on legitimate
+   replay predict alert fatigue in the fleet.
+3. Inject one change at a time (new ID, changed period,
+   modified payload with correct counter and checksum,
+   diagnostic session) and record which family fires,
+   with what latency, and where the alert goes.
+4. Check the alert path end to end: a detection that never
+   leaves the vehicle, or leaves only at next service, is
+   a logging feature, not a response capability.
+5. Map coverage to the finding paths in the report. An IDS
+   that cannot see the OBD-to-safety-bus path does not
+   mitigate a gateway finding on that path.
+
+## Deep dive: OTA and update architecture review
+
+Over-the-air update is where UN Regulation No. 156 (SUMS)
+meets the bench. The assessor reviews the update path as
+an attack path: whoever can write firmware owns the ECU.
+
+| Review item | Evidence to demand |
+|---|---|
+| Package signature | Algorithm, key custody, verification point (download, install, or boot) |
+| Rollback protection | Monotonic version counters, and whether they survive the programming path |
+| Target binding | Package bound to vehicle/ECU identity, or installable across the fleet |
+| Failure recovery | Interrupted update leaves a bootable ECU or a brick; A/B partitions or recovery bootloader |
+| Delta updates | Delta applied to a verified base image, not to whatever is in flash |
+| Campaign control | Who can authorise a campaign, staged rollout, halt criteria |
+| Audit trail | RXSWIN / software-version identification recorded per UN R156 expectations |
+
+The Jeep Cherokee case remains the canonical lesson in
+miniature: the path ran through an externally connected
+head unit to a gateway chip whose firmware could be
+reflashed without signature verification. Every element of
+that sentence — external interface, gateway position,
+unsigned reflash — is a checklist line on a modern item.
+
+## Deep dive: telematics, dongles, and keyless entry — survey boundaries
+
+Three surfaces sit at the edge of this skill's scope and
+are surveyed, not assumed:
+
+- Telematics and infotainment units are externally
+  connected ECUs with bus access. The assessment records
+  their bus segments, gateway position, and update path;
+  deep exploitation of the unit itself belongs to the
+  embedded and wireless skills.
+- OBD dongles (insurance, fleet, tuning) are permanent
+  bridges between a wireless interface and the diagnostic
+  port. Gateway filtering must be evaluated assuming a
+  hostile dongle, because the dongle's own security is
+  rarely in the vehicle maker's control.
+- Keyless entry and immobiliser systems are RF and
+  cryptographic systems whose assessment is a separate
+  specialism. This skill records their presence, their
+  bus connection (which ECU grants start authorisation,
+  and over which segment), and nothing more. Relay,
+  cloning, or bypass work is outside this skill, and
+  theft-enabling work is outside the authorization gate
+  entirely.
+
+## Lab practice on virtual CAN
+
+Tooling and scripts are validated on a virtual bus before
+they touch hardware. SocketCAN provides `vcan` interfaces;
+python-can provides an in-process `virtual` interface that
+needs no kernel module and is the right default for unit
+tests of enumeration and decoding logic.
+
+```bash
+# Kernel virtual CAN for can-utils practice (Linux, root):
+sudo modprobe vcan
+sudo ip link add dev vcan0 type vcan
+sudo ip link set dev vcan0 up
+candump vcan0 &
+cansend vcan0 123#11223344
+```
+
+The same exchange in python-can, with a benign marker ID
+and payload, runnable anywhere python-can is installed:
+
+```python
+#!/usr/bin/env python3
+"""Virtual-bus smoke test: send one marker frame, read it back.
+
+Uses python-can's in-process virtual interface; no hardware,
+no vehicle, no kernel module. Two bus objects on the same
+channel see each other's frames.
+"""
+import can
+
+
+def main() -> int:
+    sender = can.interface.Bus("lab-marker", interface="virtual")
+    receiver = can.interface.Bus("lab-marker", interface="virtual")
+    marker = can.Message(
+        arbitration_id=0x123,
+        data=[0x11, 0x22, 0x33, 0x44],
+        is_extended_id=False,
+    )
+    sender.send(marker)
+    received = receiver.recv(timeout=1.0)
+    assert received is not None, "marker frame not received"
+    assert received.arbitration_id == 0x123
+    assert list(received.data) == [0x11, 0x22, 0x33, 0x44]
+    print("virtual CAN marker round-trip OK")
+    sender.shutdown()
+    receiver.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+Bench rules that carry over from virtual to physical:
+
+- A script that cannot state which interface it will open,
+  and refuse unexpected ones, does not run against
+  hardware. Interface name, bit rate, and listen-only
+  state are printed and logged before any transmission.
+- Listen-only is configured at the interface
+  (`ip link set can0 type can bitrate 500000 listen-only on`)
+  and verified, not assumed from the adapter's marketing.
+  A normal-mode node acknowledges frames; on a two-node
+  bench that acknowledgement may be the only reason the
+  transmitter is not erroring, which changes what the
+  capture proves.
+- Every transmitted frame in a script carries a comment
+  naming the test it belongs to, so the attempt log can be
+  reconstructed from the script plus its output.
+
+## Mapping findings to ISO/SAE 21434 and the Auto ISAC matrix
+
+A finding that cannot be placed in the client's own
+framework will not be fixed. Two mappings cover most
+vehicle programmes:
+
+| Finding class in this skill | ISO/SAE 21434 reading | Auto ISAC ATM reading |
+|---|---|---|
+| OBD port reaches safety ECUs | Item boundary and interface exposure in the TARA | Aftermarket / dealer equipment access as initial access |
+| Weak SecurityAccess | Cybersecurity goal failure: diagnostic access control | ECU reprogramming for lateral movement |
+| Unsigned gateway firmware | Update integrity goal; SUMS evidence gap | Firmware modification persistence |
+| Plaintext signal spoofing path | Authenticity goal for the affected function | CAN message injection techniques |
+| DTC clearing by any client | Evidence and monitoring goal | Defence evasion through diagnostic control |
+
+The mapping is stated per finding, with the damage
+scenario argued from the function actually affected —
+safety, financial, operational, or privacy impact in
+21434 terms — never copied from a historical exploit
+against a different vehicle.
+
+## Worked walkthrough
+
+Scenario: a bench rig with one tester-owned ECU (or, for
+tool validation, no ECU at all) and a question — does a
+diagnostic client get a TesterPresent response, and can the
+team prove it from a capture? Everything below runs on a
+virtual bus first; the same steps move to the bench only
+after the virtual run is clean.
+
+**Step 1 — virtual bus up, baseline capture running.**
+
+```bash
+sudo modprobe vcan
+sudo ip link add dev vcan0 type vcan
+sudo ip link set dev vcan0 up
+candump -l vcan0 &
+```
+
+Expected: an empty log. That emptiness is the baseline;
+any frame after this point is attributable to the test.
+
+**Step 2 — simulate the ECU responder.** A python-can
+virtual-bus responder answers TesterPresent
+(`3E 00` on request ID `0x7E0`) with the positive response
+(`7E 00` on `0x7E8`), ISO-TP single-frame PCI included.
+This is a tester-owned marker service, not vehicle code.
+
+```python
+#!/usr/bin/env python3
+"""Simulated bench ECU: answers UDS TesterPresent on a virtual bus."""
+import can
+
+REQ_ID, RESP_ID = 0x7E0, 0x7E8
+
+def main() -> int:
+    ecu = can.interface.Bus("bench-lab", interface="virtual")
+    tester = can.interface.Bus("bench-lab", interface="virtual")
+    # Tester sends: ISO-TP single frame, length 2, SID 0x3E, sub 0x00
+    tester.send(can.Message(arbitration_id=REQ_ID,
+                            data=[0x02, 0x3E, 0x00], is_extended_id=False))
+    req = ecu.recv(timeout=1.0)
+    assert req is not None and list(req.data) == [0x02, 0x3E, 0x00]
+    # ECU replies: length 2, positive response SID 0x7E, sub 0x00
+    ecu.send(can.Message(arbitration_id=RESP_ID,
+                         data=[0x02, 0x7E, 0x00], is_extended_id=False))
+    resp = tester.recv(timeout=1.0)
+    assert resp is not None and resp.arbitration_id == RESP_ID
+    assert list(resp.data) == [0x02, 0x7E, 0x00]
+    print("TesterPresent round-trip OK: 7E0 02 3E 00 -> 7E8 02 7E 00")
+    ecu.shutdown(); tester.shutdown()
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+**Step 3 — the same exchange with can-utils** on `vcan0`,
+watching the baseline capture fill:
+
+```bash
+cansend vcan0 7E0#023E00
+# candump shows: vcan0  7E0   [3]  02 3E 00
+# (no responder on vcan0 yet, so no 7E8 reply — the honest negative)
+```
+
+**Step 4 — move to the bench.** Adapter in listen-only
+first, bit rate from documentation, baseline capture, then
+one diagnostic probe, logged with vehicle/bench state:
+
+```bash
+sudo ip link set can0 type can bitrate 500000 listen-only on
+sudo ip link set can0 up
+candump -l can0            # baseline: ID census, no transmission
+# Only after the authorization gate and safety case:
+sudo ip link set can0 down
+sudo ip link set can0 type can bitrate 500000 listen-only off
+sudo ip link set can0 up
+caringcaribou uds discovery -autoblacklist 10
+caringcaribou uds services 0x7E0 0x7E8
+```
+
+**Step 5 — write the finding.** Evidence: capture file,
+discovery output pairing request/response IDs, service map
+row for `0x3E`. Finding: diagnostic reachability as
+measured, with session state. Path: entry point (bench
+harness / OBD port) to ECU to service, plus the retest
+criterion — the same discovery run must return no pair
+once gateway filtering is applied.
+
+> [!CAUTION]
+> The virtual and bench steps are the walkthrough. Transmitting the same frames on a complete, moving, or public-road vehicle is outside this skill, full stop.
+
 ## Self-check
 - [ ] Authorization gate passed: target (VIN / bench), scope, and permission recorded before any transmission.
 - [ ] Safety case in place: stationary / bench, no public-road testing, high-voltage precautions where relevant.
@@ -623,6 +1016,39 @@ research record agree that NRC behaviour reveals session and security design fas
 service presence alone; the gateway reachability matrix combines the Koscher / Checkoway /
 Miller-Valasek entry-point taxonomy with ISO/SAE 21434 item-boundary thinking, so a finding is
 always stated as a path across a boundary, never as a bus-local observation alone.
+
+
+Verified primary links for the sources above:
+
+- Linux kernel documentation, "SocketCAN - Controller Area
+  Network" — socket API, interface model, error frames.
+  https://docs.kernel.org/networking/can.html
+- Linux kernel documentation, "ISO 15765-2 (ISO-TP)" —
+  kernel ISO-TP stack and addressing modes.
+  https://docs.kernel.org/networking/iso15765-2.html
+- CAN in Automation (CiA), "CAN XL" — third-generation CAN,
+  1–2048 byte data field, ISO 11898-1:2024, CiA 610 series.
+  https://can-cia.org/can-knowledge/can-xl
+- CaringCaribou documentation, "UDS - Unified Diagnostics
+  Services" — discovery, services, security_seed, dump_dids
+  modes and flags.
+  https://github.com/CaringCaribou/caringcaribou/blob/master/documentation/uds.md
+- python-can documentation, "Virtual" interface and "Bus"
+  API — in-process virtual bus used for lab smoke tests.
+  https://python-can.readthedocs.io/en/stable/interfaces/virtual.html
+- AUTOSAR, Secure Onboard Communication (SecOC)
+  specification (Classic Platform SWS SecOC; Foundation
+  PRS SecOC) — MAC over Data ID, payload, and complete
+  freshness value; Profiles 1–3. https://www.autosar.org/
+- Koscher, K., et al., "Experimental Security Analysis of a
+  Modern Automobile", IEEE Symposium on Security and
+  Privacy, 2010. https://www.autosec.org/
+- Checkoway, S., et al., "Comprehensive Experimental
+  Analyses of Automotive Attack Surfaces", USENIX Security,
+  2011. https://www.usenix.org/conference/usenix-security-11
+- Auto ISAC, Automotive Threat Matrix (ATM) — technique
+  framing for aftermarket/dealer access and ECU
+  reprogramming. https://automotiveisac.com/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

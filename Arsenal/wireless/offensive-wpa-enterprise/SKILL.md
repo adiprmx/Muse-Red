@@ -574,6 +574,111 @@ research, with wild-vs-lab honesty:
   a given WLAN to any group, and assessors must not upgrade it
   into one.
 
+### EAP and EAPOL wire anatomy: reading the negotiation, not the brochure
+
+Every verdict in this skill rests on frames an assessor can point to. EAPOL (EtherType `0x888E`) carries four packet types that matter here: `0` EAP-Packet, `1` Start, `2` Logoff, `3` Key. Inside an EAP-Packet, the EAP header is code (1 octet: `1` Request, `2` Response, `3` Success, `4` Failure), identifier (1 octet, matching response to request), length (2 octets), and — for Request/Response only — a type octet naming the method. Success and Failure carry no type and no proof; a capture showing EAP-Success proves the authenticator said yes, nothing about why.
+
+Negotiation details that change findings:
+
+- **Identity (type 1)** is the outer identity, sent before any tunnel exists. Record it verbatim for the test account: a real username here is a privacy observation; an anonymous outer identity (`anonymous@realm`) with the real identity inside the tunnel is the correct pattern. The realm half may be load-bearing for RADIUS proxy routing, so "remove the identity" is not automatically the fix.
+- **Nak (type 3)** is a Response-only refusal listing the method types the supplicant will accept. A supplicant that Naks a strong method and offers a weak one, or a server that accepts the Nak and downgrades, is the negotiation-layer version of the downgrade finding — quote the Nak's type list as evidence.
+- **Method types to name from the capture, not the design doc:** 13 EAP-TLS, 21 EAP-TTLS, 25 PEAP, 43 EAP-FAST, 53 EAP-pwd (type numbers per the IANA EAP registry; the catalogue earlier in this file gives the full properties). If the capture shows a type the design never approved, that is the finding, whatever the RADIUS policy document says.
+- **TLS-based methods fragment.** PEAP/TTLS/EAP-TLS payloads carry a flags octet (length-included, more-fragments, start) and optionally a 4-octet total length, because a certificate chain does not fit one EAP packet. Fragmentation behaviour is where supplicant and server implementations diverge: a rogue server that fragments pathologically is a robustness probe, and a client that mishandles reassembly is a client bug — keep both inside the agreed robustness scope and stop at first instability.
+- **Identifier and retransmission discipline:** repeated Requests with the same identifier are retransmissions, not new attempts. Counting them as separate credential guesses inflates a finding; deduplicate by identifier plus payload hash when reporting attempt counts.
+
+### After EAP-Success: PMK, the 4-way handshake, and what it does not prove
+
+EAP success produces keying material (the MSK exported by the EAP method; the PMK is derived from its first 256 bits in the classic construction), delivered from RADIUS to the authenticator inside vendor-specific attributes, and held independently by the supplicant. The 4-way handshake then proves both sides hold the same PMK and installs fresh session keys. It is a separate protocol from EAP, with separate failure modes, and conflating them produces wrong findings.
+
+| Message | Sender | Contents | What failure here means |
+|---|---|---|---|
+| 1/4 | Authenticator | ANonce, replay counter, no MIC | Client never answers: supplicant has no PMK (EAP actually failed, or PMKSA cache miss handled badly) |
+| 2/4 | Supplicant | SNonce, MIC over the frame, RSN element | Authenticator goes silent: MIC mismatch — the two PMKs differ, which on an enterprise network points at key delivery or caching, not a mistyped password |
+| 3/4 | Authenticator | ANonce, MIC, encrypted GTK (and IGTK where PMF is on), install instruction | Client rejects: GTK decryption or MIC failure, or RSN element mismatch with what was associated |
+| 4/4 | Supplicant | MIC, acknowledgement | Authenticator retransmits 3/4: message 4 lost or rejected; repeated cycles are the key-reinstallation risk pattern to flag for the client vendor, not to exploit beyond scope |
+
+The PTK is derived by a PRF over the PMK, both nonces, and both MAC addresses, then split into KCK (MIC key), KEK (key-encryption key), and TK (data cipher key); lengths grow with stronger AKMs (the CNSA/SHA-384 AKM derives a longer KCK/KEK). Three assessor consequences. First, a rogue authenticator that completed EAP with a captured inner credential still cannot complete the handshake unless it also holds the PMK the real method exported — which is why credential capture and session hijack are different findings with different severities. Second, PMKSA caching and opportunistic key caching let a returning client skip EAP entirely and start at message 1/4 with a PMKID; a capture with no EAP exchange is therefore not proof EAP was bypassed, and the PMKID's presence in message 1/4 or the association request is the tell. Third, FT (802.11r) replaces this with the PMK-R0/PMK-R1 hierarchy inside the mobility domain; an FT roam with no RADIUS traffic is normal, and the assessment question becomes how PMK-R1 material is distributed and protected between authenticators.
+
+### Authorization-result review: the attributes after Access-Accept
+
+Authentication is half the RADIUS decision; the Access-Accept's attributes are the authorization the network actually enforces. Review them with the test account, per population (managed, BYOD, guest, IoT), because a correct EAP method landing users on the wrong segment is a finding the radio work alone will never see.
+
+| Attribute (type) | What to verify | Failure pattern |
+|---|---|---|
+| Tunnel-Type (64) = VLAN (13), Tunnel-Medium-Type (65) = 802 (6), Tunnel-Private-Group-Id (81) | The VLAN the session is placed on, per population and per SSID | BYOD or guest test account lands on a corporate VLAN; or VLAN assignment silently absent, so the AP's default (often the most privileged) applies |
+| Filter-Id (11) / vendor ACL attributes | The named ACL exists on the authenticator and matches the intended policy | RADIUS returns a filter name the controller does not define; many platforms then apply no filter rather than denying |
+| Session-Timeout (27) + Termination-Action (29) | Reauthentication interval and whether expiry reauthenticates or disconnects | Timeout absent or effectively infinite on a BYOD SSID: a captured session outlives the credential that created it |
+| Idle-Timeout (28) | Idle sessions are torn down | Shared-device sessions persisting between users |
+| Acct-Interim-Interval (85) | Accounting updates flow at a sane cadence | No interim accounting means the NAC's view of who is on the network is stale by hours; detection joins built on it are fiction |
+| Called-Station-Id (30) / Calling-Station-Id (31) | Format (commonly AP MAC and SSID in Called-Station-Id) is consistent enough for policy and log joins | Inconsistent formats across controllers break location-based policy and every SIEM join that keys on them |
+| NAS-Port-Type (61), NAS-IP-Address (4) / NAS-Identifier (32) | The authenticator identity RADIUS policy keys on | Policy keyed on NAS IP ranges that no longer match the controller estate, so the permissive default policy fires |
+| Reply-Message (18), Class (25) | Class round-trips into accounting for session correlation | Missing Class breaks the auth-to-accounting join the detection section relies on |
+| EAP-Message (79) + Message-Authenticator (80) | Present and validated on EAP-carrying exchanges | Absence on non-EAP flows is the BlastRADIUS exposure pattern already covered; check per flow, not per server |
+
+Method: authenticate the test account on each SSID/population pair in scope, capture the full Access-Accept attribute set from RADIUS logs (not from the air — most attributes never reach the supplicant), then verify the enforced result on the client: IP subnet received, gateway, reachability to one allowed and one disallowed test destination. Attribute, enforcement, and reachability are three separate evidence items; a finding needs at least two of the three to disagree with policy.
+
+### TLS-in-EAP subtleties: resumption, client certificates, and identity exposure
+
+- **Session resumption.** TLS-based EAP methods may resume a previous TLS session, skipping the full certificate exchange. A capture with an abbreviated handshake is not proof the client skipped validation — but resumption tickets issued by a rogue server, or accepted across SSIDs, would be. Test with the lab rogue: complete one full exchange, then observe whether the supplicant offers resumption on the next association and to which server identity it binds the ticket.
+- **Client-certificate exposure.** In TLS 1.2 the client's certificate (EAP-TLS) travels in cleartext during the handshake, disclosing device/user identity to any passive listener; TLS 1.3 encrypts it. Record which version was negotiated before making a privacy claim — the same deployment is exposed or not depending on this one field. RFC 9190 covers EAP-TLS with TLS 1.3, including its key-derivation changes; a supplicant that negotiates 1.3 with the real server but accepts 1.2 from the rogue has a downgrade surface worth one line in the matrix.
+- **Certificate-request behaviour.** A rogue server can send a CertificateRequest naming acceptable CAs; the supplicant's choice of which client certificate to present (or whether to present one at all to an unvalidated server) leaks enrolment information and, in bad implementations, signs handshake material for the rogue. The signature is over the rogue's handshake transcript, so it is not directly replayable to the real server — report it as information disclosure and policy failure, not credential theft.
+- **Alert discipline.** A supplicant that aborts with a TLS alert (for example `bad_certificate` or `unknown_ca`) after rejecting the rogue certificate has behaved correctly and left clean evidence; one that silently disconnects or, worse, retries with validation relaxed has not. Quote the alert description from the capture where present.
+
+### Offline evidence decoder: RADIUS packet attributes
+
+Run against a hex RADIUS packet from lab captures or log exports (tester-owned traffic) to produce the attribute inventory the authorization review requires. It parses structure only and never needs the shared secret; User-Password and keying attributes are reported by length, never decoded.
+
+```python
+#!/usr/bin/env python3
+"""Decode RADIUS packet header and attribute TLVs from hex (no secret needed)."""
+import sys
+
+CODES = {1: "Access-Request", 2: "Access-Accept", 3: "Access-Reject",
+         4: "Accounting-Request", 5: "Accounting-Response",
+         11: "Access-Challenge", 40: "Disconnect-Request",
+         41: "Disconnect-ACK", 42: "Disconnect-NAK",
+         43: "CoA-Request", 44: "CoA-ACK", 45: "CoA-NAK"}
+ATTRS = {1: "User-Name", 2: "User-Password", 4: "NAS-IP-Address",
+         11: "Filter-Id", 18: "Reply-Message", 25: "Class",
+         27: "Session-Timeout", 28: "Idle-Timeout", 29: "Termination-Action",
+         30: "Called-Station-Id", 31: "Calling-Station-Id",
+         32: "NAS-Identifier", 61: "NAS-Port-Type", 64: "Tunnel-Type",
+         65: "Tunnel-Medium-Type", 79: "EAP-Message",
+         80: "Message-Authenticator", 81: "Tunnel-Private-Group-Id",
+         85: "Acct-Interim-Interval", 26: "Vendor-Specific"}
+OPAQUE = {2, 26, 79, 80}  # secret-bearing or binary: report length only
+
+def parse_radius(data: bytes) -> dict:
+    if len(data) < 20:
+        raise ValueError("RADIUS packet shorter than the 20-octet header")
+    length = int.from_bytes(data[2:4], "big")
+    if length != len(data):
+        raise ValueError(f"length field {length} != captured {len(data)} octets")
+    attrs, pos = [], 20
+    while pos < length:
+        atype, alen = data[pos], data[pos + 1]
+        if alen < 2 or pos + alen > length:
+            raise ValueError(f"malformed attribute at offset {pos}")
+        value = data[pos + 2:pos + alen]
+        shown = f"<{len(value)} octets, not decoded>" if atype in OPAQUE \
+            else value.decode("utf-8", "replace")
+        if atype in (27, 28, 61, 64, 65, 85) and len(value) == 4:
+            shown = str(int.from_bytes(value, "big"))
+        attrs.append(f"{ATTRS.get(atype, 'type-' + str(atype))} ({atype}): {shown}")
+        pos += alen
+    return {"code": CODES.get(data[0], f"code-{data[0]}"),
+            "identifier": data[1], "length": length, "attributes": attrs}
+
+if __name__ == "__main__":
+    raw = bytes.fromhex(sys.argv[1].replace(":", "").replace(" ", ""))
+    result = parse_radius(raw)
+    print(f"{result['code']} id={result['identifier']} len={result['length']}")
+    for line in result["attributes"]:
+        print(" ", line)
+```
+
+Example: an Access-Accept whose decode shows `Tunnel-Private-Group-Id (81): 40` beside `Session-Timeout (27): 28800` is a checkable authorization claim — VLAN 40, eight-hour session — that can be diffed against policy and against the subnet the test client actually received. Keep decodings with the RADIUS log extract they came from; the parser proves structure, the log proves provenance.
+
 ## Tooling
 
 > [!TIP]
@@ -812,6 +917,19 @@ Authoritative and primary sources the expanded content is anchored to:
 - MITRE ATT&CK: T1557.004 (Evil Twin), T1557 (Adversary-in-the-Middle), T1040 (Network Sniffing), T1110 (Brute Force), T1078 (Valid Accounts), T1200 (Hardware Additions).
 - HackTricks wireless / 802.1X chapters and DEF CON Wireless Village practice — practitioner indexes for rogue-RADIUS and NAC-bypass workflows, cross-checked against the standards and research above.
 - Android enterprise Wi-Fi documentation (certificate validation requirements and the removal of the casual do-not-validate flow in Android 11-era enterprise configuration) and vendor MDM/GPO profile documentation for Windows, Apple, and Linux wpa_supplicant (`ca_cert`, `altsubject_match`, `domain_suffix_match`) validation fields.
+
+- Verified entry points: RFC 3748: Extensible Authentication Protocol (EAP)
+  https://www.rfc-editor.org/info/rfc3748/ · RFC 5216: The EAP-TLS Authentication Protocol
+  https://www.rfc-editor.org/info/rfc5216/ · RFC 9190: EAP-TLS Authentication Protocol with TLS 1.3
+  https://www.rfc-editor.org/info/rfc9190/ · RFC 5281: Extensible Authentication Protocol Tunneled
+  Transport Layer Security Authenticated Protocol Version 0 (EAP-TTLSv0)
+  https://www.rfc-editor.org/info/rfc5281/ · RFC 2865: Remote Authentication Dial In User Service
+  (RADIUS) https://www.rfc-editor.org/info/rfc2865/ · RFC 6614: Transport Layer Security (TLS)
+  Encryption for RADIUS https://www.rfc-editor.org/info/rfc6614/ · RFC 7593: The eduroam
+  Architecture for Network Roaming https://www.rfc-editor.org/info/rfc7593/ · BlastRADIUS
+  https://www.blastradius.fail/ · FreeRADIUS https://freeradius.org/ · eduroam Configuration
+  Assistant Tool (CAT) https://cat.eduroam.org/ · hostapd-wpe
+  https://github.com/OpenSecurityResearch/hostapd-wpe
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

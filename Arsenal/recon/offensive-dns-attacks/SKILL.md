@@ -835,6 +835,127 @@ or repointing the record, or the client claiming the resource, closes it.
 - Grading every open transfer High regardless of content, which teaches the
     client to ignore the grade when the zone really does map the estate.
 
+## Worked walkthrough
+
+Proving and closing a dangling-CNAME subdomain takeover in a
+tester-owned lab zone. The zone `lab.example.org` and the provider
+name below are fictional; the marker is `LAB-MARKER-DNS-01`. The
+sequence mirrors a real engagement exactly, minus the real names:
+find, prove claimability, claim only in your own account, verify
+with a harmless marker, hand back, and fix the lifecycle gap.
+
+> [!CAUTION]
+> Claiming a name is an active, state-changing step. It happens only
+> where the authorisation record names the zone, the provider, and
+> the account you will claim in — and only with a benign marker page.
+> Never serve content that collects credentials or imitates the
+> owner's service.
+
+### Step 1 — Inventory the zone and spot the dangling record
+
+From the authorised zone export (or AXFR, if the scope permits it):
+
+```bash
+dig +noall +answer AXFR lab.example.org @ns1.lab.example.org \
+  | tee lab-dns/zone-export.txt
+grep -E '\sCNAME\s' lab-dns/zone-export.txt
+```
+
+Suppose the export contains:
+
+```text
+promo.lab.example.org. 3600 IN CNAME promo-lab.provider-example.net.
+```
+
+The marketing site behind it was decommissioned last quarter. The
+question is whether `promo-lab.provider-example.net` still exists
+in the provider account it was created in.
+
+### Step 2 — Resolve the chain and read the failure mode
+
+```bash
+dig +short CNAME promo.lab.example.org
+dig +short promo-lab.provider-example.net
+dig promo-lab.provider-example.net
+```
+
+Three outcomes matter. A live answer means the target exists — stop,
+it is not dangling. `NXDOMAIN` on the target means the provider name
+is unclaimed and the subdomain is takeover-shaped. A provider error
+page over HTTPS (the classic "no such app/site" fingerprint) is the
+third shape: DNS resolves to shared provider infrastructure, but no
+tenant owns the name. Record the full resolver output with a
+timestamp; provider fingerprints change, so the evidence is the
+response you actually observed, not a list you remembered.
+
+### Step 3 — Check claimability without claiming
+
+Before any active step, confirm from the provider's own
+documentation how names are claimed and whether domain verification
+(such as a TXT ownership record) prevents another account from
+binding the custom domain. Microsoft's dangling-DNS guidance and
+GitHub's custom-domain verification for Pages are the pattern:
+where verification exists and is enforced, a dangling record may be
+unclaimable, and the finding is "dangling but protected" — still
+worth removing, differently severe. This check is what separates a
+proven finding from a scanner's guess.
+
+### Step 4 — Claim in your own account and serve the marker
+
+With the claim step named in scope, register
+`promo-lab.provider-example.net` in the tester-owned provider
+account and bind `promo.lab.example.org` as its custom domain.
+Serve exactly one page:
+
+```html
+<!doctype html>
+<title>LAB-MARKER-DNS-01</title>
+<p>Authorised takeover proof for promo.lab.example.org.
+   No data is collected. Contact: security@example.org</p>
+```
+
+Then verify from outside your own resolver path:
+
+```bash
+dig +short promo.lab.example.org
+curl -s https://promo.lab.example.org/ | grep LAB-MARKER-DNS-01
+```
+
+A marker served under the owner's subdomain, from your account, is
+the proof. Screenshot it with the URL visible, keep the `dig` and
+`curl` transcripts, and note the exact times.
+
+### Step 5 — Hand back and fix the lifecycle
+
+1. Notify the owner through the agreed channel with the evidence
+   pack: zone record, NXDOMAIN transcript, claim timestamp, marker
+   screenshot.
+2. Owner removes the CNAME (the actual fix) or reclaims the name;
+   you then delete the provider resource and confirm the subdomain
+   no longer serves the marker:
+
+   ```bash
+   curl -s https://promo.lab.example.org/ | grep LAB-MARKER-DNS-01 \
+     || echo "marker gone"
+   ```
+
+3. The durable recommendation is lifecycle, not the single record:
+   decommissioning a service deletes its DNS in the same change;
+   periodic dangling-record scans compare zone exports against
+   provider inventories; custom-domain verification TXT records are
+   added wherever the provider supports them, so even a dangling
+   record cannot be bound by another account.
+4. Severity is argued from what the subdomain could have done —
+   cookie scope, trust in mail authentication alignment, user
+   belief — not from the marker page, which deliberately did
+   nothing.
+
+Evidence -> Finding -> Path closes the report: the transcripts are
+the evidence, the claimable dangling CNAME is the finding, and the
+path is the decommissioning gap that will recreate it unless the
+lifecycle changes.
+
+
 ## Self-check
 
 Before closing any run with this skill, confirm:
@@ -891,6 +1012,21 @@ Before closing any run with this skill, confirm:
   https://portswigger.net/web-security
 - BIND 9 Administrator Reference Manual — dig, TSIG, transfer ACLs.
   https://bind9.readthedocs.io/
+
+- Microsoft Learn — Prevent dangling DNS entries and avoid subdomain
+  takeover: dangling CNAME risk, `asuid` TXT domain verification,
+  alias records, and dangling-DNS detection in Azure.
+  https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover
+- GitHub Docs — Verifying your custom domain for GitHub Pages:
+  domain verification stops other users taking over the domain or its
+  immediate subdomains; wildcard DNS is strongly discouraged.
+  https://docs.github.com/en/enterprise-cloud@latest/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages
+
+> [!IMPORTANT]
+> Provider fingerprints and claim behaviour are volatile. A source
+> above tells you how claiming is supposed to work; the finding
+> still rests on the response you observed, timestamped, in the
+> authorised zone.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

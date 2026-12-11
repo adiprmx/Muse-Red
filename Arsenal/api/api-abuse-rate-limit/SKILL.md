@@ -503,6 +503,402 @@ Report hygiene:
 - Recommending "add rate limiting" without naming the layer, the key, the
   window, and the threshold the fix should implement.
 
+## Deep dive: limiter algorithms and what each one actually promises
+
+Naming the algorithm matters because each algorithm makes a different
+promise, fails in a different direction, and needs a different test to
+characterise. "100 requests per minute" is not a complete specification
+until the algorithm, the key, and the counting point are named.
+
+| Algorithm | State kept per key | Burst behaviour | Boundary behaviour | Typical failure |
+|---|---|---|---|---|
+| Fixed window counter | One counter, one window start | Full allowance can be spent instantly | Up to 2x allowance across a boundary (end of one window + start of next) | Boundary burst defeats the nominal rate |
+| Sliding window log | Timestamp of every accepted request | No burst beyond the true rolling rate | Smooth; allowance returns continuously | Memory cost per key; expensive at scale, so often approximated |
+| Sliding window counter | Current + previous window counters, weighted | Near-rolling behaviour, small approximation error | Mostly smooth | Approximation can over- or under-count near boundaries |
+| Token bucket | Token count + refill timestamp | Burst up to bucket capacity, then steady refill rate | No window boundary at all | Capacity set too large turns the limiter into a burst permit |
+| Leaky bucket (queue) | Queue depth, fixed drain rate | Requests are delayed, not rejected, until queue fills | Smooth output rate | Queueing hides overload as latency; timeouts stack up |
+| GCRA (generic cell rate algorithm) | One theoretical arrival time per key | Equivalent to token bucket with less state | Smooth | Implementation errors in the increment/limit arithmetic |
+| Concurrency limiter | In-flight count | No rate promise at all; caps parallelism | Allowance returns as requests complete | Slow requests hold slots; one slow client starves others |
+| Quota (long window) | Counter over hours/days/billing period | Whole quota can be spent in minutes | Hard stop until period resets | Confused with rate limiting; protects cost, not capacity |
+
+Characterisation tests per algorithm, all at proof-level volume:
+
+1. Fixed window: spend the allowance, note the reset header, then test
+   whether a second full allowance is accepted immediately after the
+   boundary. Acceptance of roughly double the nominal rate inside a few
+   seconds straddling the boundary confirms the fixed-window shape.
+2. Token bucket: spend until rejection, then send one request per second
+   and record when requests start succeeding again. The recovery cadence
+   reveals the refill rate; the initial spend reveals bucket capacity.
+   Capacity and refill are separate findings if either is oversized.
+3. Sliding window: spend the allowance in two halves separated by half
+   the window. A true sliding log frees the first half after half a
+   window; a fixed window frees everything at one instant.
+4. Concurrency: open a small number of slow test requests (for example a
+   report endpoint on a test account) and check whether a further
+   request is rejected, queued, or accepted. Never hold connections
+   open beyond the agreed small count.
+5. Quota: read the documented period and check whether any short-window
+   limiter exists alongside it. A daily quota with no per-minute limit
+   permits the whole day's abuse in the first minute.
+
+> [!NOTE]
+> A limiter can be working exactly as designed and still be the wrong
+> design. Report the algorithm, its parameters, and the abuse it permits
+> by construction — not only the bypasses that defeat it.
+
+### Counting point: where in the request lifecycle the charge lands
+
+| Counting point | What it protects | What it misses |
+|---|---|---|
+| On request receipt (before auth) | Edge capacity, connection floods | Authenticated abuse is charged to IP, not account |
+| After authentication | Per-account fairness | Unauthenticated floods reach the auth stack uncounted |
+| After validation | Only well-formed work consumes quota | Malformed floods are free; parser cost is uncounted |
+| On completion / success only | Successful operations (sends, exports) | Failed attempts (login, OTP guesses) are unlimited |
+| On downstream call | Third-party spend | Local CPU/memory abuse before the call |
+| On response bytes | Bandwidth and data extraction | Request-side cost (search, aggregation) |
+
+The classic composition bug is a success-only counter on a verification
+endpoint: correct codes are rare, so the counter almost never moves,
+while guesses are never charged. The mirror bug is charging on receipt
+for an endpoint whose expensive work happens in a background job, so the
+queue grows unbounded behind a compliant-looking limiter. For every
+priority endpoint, record the counting point explicitly; it is as much
+a part of the control as the threshold.
+
+### Distributed limiter consistency
+
+Production limiters are rarely one counter. The assessor's job is to
+establish which consistency model is in force, because the model sets
+the real ceiling:
+
+| Model | Real ceiling | Observable signal |
+|---|---|---|
+| Single central store, atomic increment | The nominal limit | Counter decrements exactly, from every region |
+| Per-node counters, no sharing | Limit x number of nodes | Threshold varies between runs as load balancing shifts |
+| Per-region counters | Limit x number of regions | Same key gets a fresh allowance per region |
+| Asynchronous replication of counters | Limit + replication-lag overshoot | Parallel bursts from two regions both pass |
+| Local cache with periodic sync | Limit + sync-interval overshoot | Short bursts exceed; sustained rate converges |
+| Fail-open on store outage | Unlimited during outage | Limit disappears when the store is unreachable (test only in staging, or from documented behaviour) |
+| Fail-closed on store outage | Zero during outage | Availability risk instead of abuse risk; report as design trade-off |
+
+Atomicity is the other half. A read-modify-write counter ("read count,
+compare, increment") admits a race: N parallel requests all read the
+same count and all pass. Atomic increment-and-check (for example a
+single atomic operation in the store, or a Lua/scripted check-and-set
+where the store supports it) closes that race. The proof-level test is
+the small parallel batch from the Techniques section: if ten simultaneous
+requests against a remaining allowance of one mostly succeed, the
+increment is not atomic, whatever the documentation claims.
+
+### Cost modelling: from request counts to resource units
+
+Mature APIs charge in cost units, not requests. Assessing a cost-based
+limiter means reverse-engineering the price list:
+
+| Cost driver | How to probe it safely | Finding shape |
+|---|---|---|
+| Result-set size | Request page sizes 10, 50, 100 on a test collection; compare counter decrement | Counter charges 1 regardless of page size |
+| Search breadth | Narrow vs broad filter on test data; compare decrement and latency | Broad scans priced as narrow lookups |
+| Export scope | Small vs medium date range on a test account | Export priced as a normal read |
+| Fan-out | Operation touching 1 vs 10 child objects (test objects) | Child work unpriced |
+| Model/compute tier | Cheapest vs most expensive option on a test key | Premium compute priced as basic |
+| Cache miss vs hit | Repeat identical request, then vary one parameter | Cache-busting requests priced as hits |
+| Write vs read | Equivalent read and write on test data | Writes priced as reads despite replication cost |
+
+Worked arithmetic for the report: if one request can return 10,000
+records and the limit is 100 requests/minute, the data ceiling is
+1,000,000 records/minute for that key — state the derived ceiling, not
+just the two inputs. Derived ceilings are what make an API4-style
+resource-consumption finding concrete: requests/minute x records/request
+x bytes/record, or operations/request x downstream cost/operation.
+
+### GraphQL cost analysis in depth
+
+GraphQL collapses many endpoints into one, so route-based limiting sees
+a single POST. The controls that replace it, and how to test each at
+small scale:
+
+| Control | What it bounds | Small-scale test | Weak form to watch for |
+|---|---|---|---|
+| Depth limit | Nesting levels | Query nested one level past the documented depth on test data | Depth counted from the operation, not from fragments; fragments hide depth |
+| Breadth / field count | Total fields selected | Aliased repetition of a cheap field, modest count | Aliases deduplicated in counting but executed repeatedly |
+| Complexity / cost scoring | Weighted resolver cost | Two queries of equal field count, one with an expensive resolver | Flat per-field cost that prices a search resolver as an ID lookup |
+| Alias limit | Repetitions of one field | Same field aliased a modest number of times | Limit applied per field name, bypassed by fragment spread |
+| Batch limit | Operations per HTTP request | Array of a few operations | Batch counted as one request by the gateway limiter |
+| Pagination caps | List sizes inside the query | `first:` argument above the documented cap | Cap enforced on top-level lists, not nested lists |
+| Timeout + partial results | Wall-clock execution | Moderately expensive query on test data; observe timeout behaviour | Timeout returns partial data after doing the expensive work anyway |
+| Persisted / allowlisted queries | Which documents may run at all | Send a non-allowlisted document | Allowlist enforced in production but a debug endpoint accepts arbitrary documents |
+
+Fragment handling deserves its own probe: a fragment spread inside
+itself through other fragments, or the same expensive fragment spread
+many times, is where naive depth/field counters undercount. Keep the
+probe small — the question is whether the counter sees the expansion,
+not how large an expansion the server survives.
+
+### Streaming, WebSocket, and long-lived connection abuse
+
+Request/response limiting does not describe connection-oriented surfaces:
+
+| Surface | Abuse shape | What to check |
+|---|---|---|
+| WebSocket | One upgrade, unlimited messages; subscription fan-out | Per-connection message rate, subscription count cap, idle timeout |
+| Server-Sent Events | Many held connections; expensive per-connection filters | Connection cap per account, filter cost priced at subscribe time |
+| gRPC streaming | Long-lived streams carrying unbounded message volume | Stream count, message rate, and deadline enforcement |
+| HTTP long polling | Poll frequency as a covert request rate | Poll interval enforced server-side, not by client politeness |
+| File download / range requests | Repeated range reads re-serving the same bytes | Byte quota, not request quota; presigned URL lifetime and reuse |
+| Presigned upload URLs | URL minted once, reused for many uploads | Single-use or size-bound signatures, expiry, content-length conditions |
+
+For each, the assessment question is identical to the REST case — what
+is counted, keyed on what, over what window — but the unit changes from
+requests to messages, bytes, subscriptions, or connection-minutes. A
+limiter that counts only the upgrade request counts almost nothing.
+
+### Upload and download surfaces
+
+- Declared vs actual size: a `Content-Length` the server trusts without
+  enforcing during streaming lets a client declare small and send large.
+  Test with a modest overshoot on a test account, never with a huge body.
+- Multipart part count: per-file limits without a part-count or total
+  limit multiply storage and processing per request.
+- Decompression ratio: reason from documented limits and a tiny benign
+  archive; never send an actual decompression bomb.
+- Image/media dimensions: a small file declaring enormous dimensions
+  forces large allocations in decoders; probe with a modest dimension
+  step and measure, per the cost-curve rules.
+- Download amplification: one request generating a large export, a
+  transcoded file, or a signed URL that can be fetched repeatedly by
+  anyone holding it. Check expiry, single-use, and whether the URL is
+  bound to the requesting account.
+- Range-request re-reads: byte-range support without byte accounting
+  turns one authorised download into unlimited bandwidth.
+
+### Retries, idempotency, and self-inflicted load
+
+Abuse controls interact with legitimate client behaviour:
+
+| Interaction | Failure mode | Assessment note |
+|---|---|---|
+| Client retries on 429 without backoff | Retry storm multiplies load exactly when the server is shedding it | Check whether `Retry-After` is present and whether official SDKs honour it |
+| Retry of non-idempotent POST | Duplicate sends, charges, or messages | Idempotency keys: are they required, scoped per account, and expired safely? |
+| Idempotency key reuse across accounts | One account replays another's key to suppress or duplicate an operation | Keys must be namespaced to the authenticated account |
+| Webhook redelivery | Receiver retries cause duplicate processing downstream | Signature + event-ID deduplication on the receiving side |
+| Queue redrive / dead-letter replay | Poison jobs loop, consuming worker capacity | Attempt caps and backoff on the job system, visible in config or docs |
+| Cache stampede | Many clients miss cache simultaneously and hit origin together | Request coalescing / stale-while-revalidate behaviour, from docs or timing |
+
+A finding here is usually phrased as amplification by design: the
+system's own retry machinery converts one attacker request into many
+units of work, so the effective limit is the nominal limit multiplied
+by the retry factor.
+
+### Identity economics: what a fresh bucket costs the attacker
+
+A per-identity limit is only as strong as the cost of a new identity.
+Record that cost explicitly:
+
+| Identity | Cost to mint another | What raises the cost |
+|---|---|---|
+| IP address (IPv4) | Low to moderate; cloud egress, VPNs, residential proxies | Per-prefix aggregation, reputation, ASN-aware rules |
+| IPv6 address | Near zero inside an allocated /64 | Aggregating by prefix (for example /64 or /48) instead of address |
+| Anonymous session / cookie | Zero; drop the cookie | Binding limits to something the client cannot discard freely |
+| Free account | An email address; minutes | Email/phone verification, CAPTCHA, trial restrictions |
+| Verified account | A phone number or payment instrument | Verification strength, velocity checks on signup itself |
+| API key under one account | Zero if key creation is unlimited | Per-account aggregate quota across all keys |
+| Tenant / workspace | Zero if tenant creation is self-serve | Per-owner aggregate limits across tenants |
+| Device fingerprint | Low; fingerprints are spoofable | Treating fingerprint as a signal, never as the sole key |
+
+The derived statement for the report: effective limit = nominal limit x
+identities an attacker can mint per unit time x cost tolerance. If
+signup itself is unthrottled, every per-account limit downstream is
+decorative. Test signup velocity only with test identities you control
+and within the agreed volume ceiling.
+
+### Detection and alerting: the defender's half of the finding
+
+Every abuse finding should name the telemetry that would have caught it:
+
+| Signal | Why it matters | Example threshold shape (tune locally) |
+|---|---|---|
+| 429 rate per endpoint | Limiter engaging at all | Alert on sustained elevation vs baseline, not single hits |
+| Identity churn | Many fresh keys/accounts from one source | New identities per source per hour |
+| Header anomalies | Forwarded-IP values changing per request | Distinct forwarded values per session |
+| Batch multiplier | Operations per HTTP request | p95 operations/request per endpoint |
+| Cost outliers | Accounts consuming far above peers | Cost units per account vs cohort percentile |
+| Verification failure velocity | OTP/login guessing | Failures per account and per source, both dimensions |
+| Signup velocity | Bucket-minting in progress | Accounts per source/ASN per hour |
+| Downstream spend | Third-party quota burn | Spend rate vs budget, alert before exhaustion |
+
+If none of these signals exist, that absence is part of the finding:
+the limit may hold today, but nobody would know the day it stops holding.
+
+## Worked walkthrough
+
+The harness below is complete and runnable. It starts a tiny local
+server with a deliberately naive limiter (per forwarded-IP header,
+fixed window), then probes it with a hard request budget and an
+automatic stop. Run it against localhost only; adapt the probe half —
+never the budget discipline — for an authorised target.
+
+```python
+#!/usr/bin/env python3
+"""Local rate-limit lab: naive limiter + counted probe. Localhost only."""
+import json
+import threading
+import time
+import urllib.request
+from collections import defaultdict
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+LIMIT = 5            # requests per window per key
+WINDOW = 60          # seconds, fixed window
+BUDGET = 40          # hard cap: the probe can never send more than this
+counts = defaultdict(int)
+window_start = [time.time()]
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        now = time.time()
+        if now - window_start[0] >= WINDOW:      # fixed-window reset
+            counts.clear()
+            window_start[0] = now
+        # Naive keying: trusts a client-supplied header. This is the bug
+        # the probe demonstrates; a real gateway must overwrite it.
+        key = self.headers.get("X-Forwarded-For", self.client_address[0])
+        counts[key] += 1
+        remaining = max(0, LIMIT - counts[key])
+        if counts[key] > LIMIT:
+            body = json.dumps({"error": "rate_limited"}).encode()
+            self.send_response(429)
+            self.send_header("Retry-After", str(int(WINDOW - (now - window_start[0]))))
+        else:
+            body = json.dumps({"ok": True, "marker": "lab-only"}).encode()
+            self.send_response(200)
+        self.send_header("X-RateLimit-Limit", str(LIMIT))
+        self.send_header("X-RateLimit-Remaining", str(remaining))
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):  # keep lab output readable
+        pass
+
+
+def probe(base, label, headers, n):
+    """Send at most n requests; stop early on repeated 5xx."""
+    sent = accepted = limited = errors = 0
+    for i in range(n):
+        if sent >= BUDGET:
+            print(f"[{label}] budget reached, stopping")
+            break
+        req = urllib.request.Request(base + "/lab/otp/verify", headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                status = resp.status
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+        sent += 1
+        accepted += status == 200
+        limited += status == 429
+        errors += status >= 500
+        print(f"[{label}] #{i + 1} -> {status}")
+        if errors >= 3:
+            print(f"[{label}] repeated 5xx, stopping per stop condition")
+            break
+        time.sleep(0.05)  # stay slow; proof needs counts, not speed
+    print(f"[{label}] sent={sent} accepted={accepted} limited={limited}")
+    return accepted
+
+
+def main():
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    print(f"lab server on {base}  limit={LIMIT}/{WINDOW}s  budget={BUDGET}")
+
+    # Baseline: one identity spends past the limit and is throttled.
+    probe(base, "baseline", {"X-Forwarded-For": "203.0.113.10"}, LIMIT + 3)
+    # Variation: change exactly one identity element. If the counter
+    # restarts, the limiter keys on a client-controlled value.
+    probe(base, "varied-header", {"X-Forwarded-For": "203.0.113.11"}, LIMIT + 3)
+    server.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Reading the result: the baseline run shows five acceptances then 429s
+with `Retry-After`; the varied-header run shows a fresh allowance,
+proving the counter keys on a spoofable header. That pair of transcripts
+— same endpoint, same count, one element changed — is the complete
+evidence shape for a keying finding. On a real engagement the same
+harness discipline applies: hard budget in code, stop on repeated 5xx,
+one variable per run, full ledger of what was sent.
+
+### Severity calibration for abuse findings
+
+| Scenario | Typical severity driver | Downgrade when |
+|---|---|---|
+| Unlimited OTP verification | Small code space + no lockout = account takeover | Codes are long, single-use, and expire in minutes with attempt caps elsewhere |
+| Unlimited login attempts | Credential stuffing at scale | MFA enforced, breached-password screening, per-account lockout verified |
+| Batch multiplier on a read endpoint | Data extraction rate multiplied | Data is public and cacheable; multiplier is small and capped |
+| Batch multiplier on a send endpoint | SMS/email cost + victim harassment | Recipients restricted to the account's own verified addresses |
+| Expensive search, no cost cap | Capacity exhaustion by few requests | Async execution with per-account concurrency cap verified |
+| Per-key limit, unlimited keys | Limit is decorative | Per-account aggregate quota verified across keys |
+| Fixed-window boundary burst | 2x nominal rate for seconds | Endpoint is low-risk and the doubled rate is still safe |
+| Shared-IP bucket exhaustion | Availability harm to innocent users | Account-level limits carry the real protection |
+
+Severity follows the derived ceiling and the value of what the ceiling
+protects, never the raw request count in the proof.
+
+## Sources & references
+
+> **The principle:** Cite the control's own specification before citing
+> commentary about it.
+
+- OWASP API Security Top 10 (2023), "API4:2023 Unrestricted Resource
+  Consumption" — the taxonomy home for this skill: missing limits on
+  operations per request (including GraphQL batching), records per page,
+  timeouts, and third-party spend.
+  https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/
+- OWASP Cheat Sheet Series, "Denial of Service Cheat Sheet" — layered
+  rate limiting, ingress rate and connection controls, load limits.
+  https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html
+- OWASP Cheat Sheet Series, "GraphQL Cheat Sheet" — depth and amount
+  limiting, pagination, timeouts, query cost analysis, batching attacks
+  against request-count limiters.
+  https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html
+- IETF RFC 6585, "Additional HTTP Status Codes", Section 4 — defines
+  429 Too Many Requests, the `Retry-After` guidance, and the rule that
+  429 responses must not be stored by a cache; deliberately does not
+  define how the user is identified or counted, which is why keying
+  must be tested, not assumed.
+  https://www.rfc-editor.org/info/rfc6585/
+- IETF RFC 9110, "HTTP Semantics", Section 10.2.3 — `Retry-After`
+  syntax: delay-seconds or HTTP-date.
+  https://www.rfc-editor.org/info/rfc9110/
+- IETF HTTPAPI Working Group, "RateLimit header fields for HTTP"
+  (Internet-Draft, draft-ietf-httpapi-ratelimit-headers) — the
+  standardising `RateLimit`/`RateLimit-Policy` fields; a draft, so
+  record the exact field spellings a target emits rather than assuming
+  the current draft text.
+  https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/
+- OWASP Cheat Sheet Series, "Authentication Cheat Sheet" — throttling
+  and lockout expectations for login and recovery endpoints assessed
+  in the authentication table above.
+  https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+- OWASP Application Security Verification Standard (ASVS) — anti-automation
+  and business-logic requirements used as the remediation anchor;
+  state the ASVS version cited, as numbering changes between versions.
+  https://asvs.owasp.org/
+- MITRE CWE-770, "Allocation of Resources Without Limits or Throttling",
+  and CWE-400, "Uncontrolled Resource Consumption" — weakness naming
+  for findings and scanner-rule mapping.
+  https://cwe.mitre.org/data/definitions/770.html
+
 ## Self-check
 
 - [ ] Target, scope, permission, volume ceiling, and stop condition recorded

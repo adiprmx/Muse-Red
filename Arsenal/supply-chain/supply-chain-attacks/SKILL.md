@@ -883,6 +883,190 @@ claims into evidence, stage by stage, until every stage of the
 lifecycle has at least one control that has been seen to work —
 and at least one that has been seen to fail closed.
 
+## Worked walkthrough
+
+End-to-end dependency-integrity audit of a tester-owned lab
+project: inventory what the lockfile actually pins, prove whether
+hashes are enforced, and catch a dependency-confusion-shaped name
+before it reaches a public registry. Everything is local; nothing
+is published, and no package name is registered anywhere.
+
+> [!CAUTION]
+> **Authorization gate.** Never register a lookalike or private
+> package name on a public registry to "prove" confusion without
+> explicit written permission covering that registry. This
+> walkthrough proves the exposure from the project's own files.
+
+### Step 1 — Build the lab project
+
+```bash
+mkdir -p supply-lab && cd supply-lab
+cat > requirements.txt <<'EOF'
+requests==2.32.3
+acme-internal-utils==1.4.0
+EOF
+cat > pip.conf <<'EOF'
+[global]
+extra-index-url = https://pypi.org/simple
+index-url = https://packages.lab.example/simple
+EOF
+ls -l
+```
+
+Two planted weaknesses: no hashes anywhere, and a private-sounding
+package (`acme-internal-utils`) resolved with a public index as
+`extra-index-url` — pip will happily take the highest version
+from either index, which is the dependency-confusion shape.
+
+### Step 2 — Audit mechanically
+
+Save as `audit_supply.py`. It checks pinning, hash enforcement,
+index configuration, and flags names that look private while a
+public index is in play.
+
+```python
+import configparser
+import re
+import sys
+
+PRIVATE_HINTS = ("internal", "private", "corp", "acme-")
+
+def audit_requirements(path):
+    findings = []
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    if "--hash=" not in text:
+        findings.append("no --hash= entries: integrity not enforced")
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(("#", "-")):
+            continue
+        name = re.split(r"[=<>!~ ]", line)[0]
+        if "==" not in line:
+            findings.append(f"{name}: not pinned with ==")
+        if any(hint in name for hint in PRIVATE_HINTS):
+            findings.append(
+                f"{name}: private-looking name, check index scoping")
+    return findings
+
+def audit_pip_conf(path):
+    findings = []
+    parser = configparser.ConfigParser()
+    parser.read(path)
+    extra = parser.get("global", "extra-index-url", fallback="")
+    if "pypi.org" in extra:
+        findings.append(
+            "extra-index-url points at public PyPI: "
+            "dependency-confusion exposure")
+    return findings
+
+def main():
+    findings = audit_requirements("requirements.txt")
+    findings += audit_pip_conf("pip.conf")
+    for finding in findings:
+        print(f"[GAP] {finding}")
+    print(f"{len(findings)} findings")
+    return 1 if findings else 0
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+```bash
+python3 audit_supply.py
+echo "exit code: $?"
+```
+
+Expected: three findings — missing hashes, the private-looking
+name, and the public extra index — and exit code 1.
+
+### Step 3 — Fix and re-audit
+
+Apply the standard remediation shape and prove the audit closes:
+
+```bash
+cat > pip.conf <<'EOF'
+[global]
+index-url = https://packages.lab.example/simple
+EOF
+python3 - <<'PY'
+import hashlib
+# Stand-in hash for the lab; real hashes come from the lock tool.
+digest = hashlib.sha256(b"lab-marker").hexdigest()
+with open("requirements.txt", "w", encoding="utf-8") as fh:
+    fh.write(f"requests==2.32.3 --hash=sha256:{digest}\n")
+    fh.write(f"acme-internal-utils==1.4.0 --hash=sha256:{digest}\n")
+print("requirements rewritten with hashes")
+PY
+python3 audit_supply.py
+echo "exit code: $?"
+```
+
+Expected now: only the private-name advisory remains (it is a
+prompt to verify scoping, not a failure), the confusion and
+integrity gaps are gone. In a real project the hashes come from
+`pip-compile --generate-hashes` or the lockfile tool of record,
+never from a hand-computed stand-in.
+
+### Step 4 — Finding and retest
+
+| Stage | Content |
+|---|---|
+| Evidence | `audit_supply.py` output before/after, pip.conf, lockfile |
+| Finding | Public extra index + unhashed private package name |
+| Path | Attacker publishes higher version publicly → build resolves it → code execution in CI and product |
+
+Retest criterion: audit exits with no confusion or integrity
+findings on the committed configuration, and the private index
+is the only index the build can reach.
+
+## Sources & references
+
+Primary specifications, standards, and project documentation
+behind this skill. Consult the source, not a summary, before
+relying on any control behaviour in a report.
+
+- SLSA project, *Provenance* (specification v1.0) — the in-toto
+  predicate describing where, when, and how an artifact was
+  produced, and what a verifier must check.
+  https://slsa.dev/spec/v1.0/provenance
+- NIST, *SP 800-218: Secure Software Development Framework
+  (SSDF) Version 1.1* — practices for protecting software,
+  verifying third-party components, and release integrity.
+  https://doi.org/10.6028/NIST.SP.800-218
+- OWASP, *CycloneDX* project — the bill-of-materials standard
+  (ECMA-424) for SBOM, VEX, and attestation formats.
+  https://owasp.org/projects/cyclonedx
+- Sigstore, *Verifying Signatures* (Cosign documentation) —
+  keyless and key-based verification, certificate identity and
+  OIDC issuer pinning, attestation verification.
+  https://docs.sigstore.dev/cosign/verifying/verify/
+- Sigstore, *Cosign Quickstart* — signing and verifying blobs
+  and container images end to end.
+  https://docs.sigstore.dev/quickstart/quickstart-cosign/
+- OpenSSF, *Scorecard* — automated checks for repository supply
+  chain posture (branch protection, pinned dependencies, tokens).
+  https://github.com/ossf/scorecard
+- PyPA, *pip documentation: Secure installs* — hash-checking
+  mode, index configuration, and why `extra-index-url` is a
+  dependency-confusion hazard.
+  https://pip.pypa.io/en/stable/topics/secure-installs/
+- npm, *package-lock.json* documentation — lockfile integrity
+  fields and resolved-URL pinning for JavaScript dependencies.
+  https://docs.npmjs.com/cli/v10/configuring-npm/package-lock-json
+- GitHub, *About artifact attestations* — build provenance
+  attestations for Actions-built artifacts and their verification.
+  https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds
+- CISA, *Defending Continuous Integration/Continuous Delivery
+  (CI/CD) Environments* — joint guidance on build-system
+  hardening, secrets, and pipeline integrity.
+  https://www.cisa.gov/resources-tools/resources/defending-cicd-environments
+
+> [!NOTE]
+> A provenance or SBOM document proves what its producer
+> claimed. Verification — signature, identity, digest match —
+> is the step that turns the claim into evidence.
+
 ## Self-check
 Before marking an assessment complete, confirm each item:
 - [ ] Sponsor, targets, ecosystems, and namespaces are recorded.

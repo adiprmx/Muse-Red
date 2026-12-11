@@ -1366,6 +1366,126 @@ disassembly listing before the payload is run. If a row cannot be
 written, that instruction is not understood yet, and running the
 payload anyway is guessing.
 
+### Running it end to end (Linux x86-64 lab)
+
+The table above is the reading; this is the execution. Everything
+runs locally on tester-owned code: assemble the marker, inspect the
+bytes, run them in a harness that maps them executable, and check
+the returned value. No target process, no network, no capability
+beyond returning 42.
+
+Assembly source, `marker.s` (GNU assembler syntax):
+
+```asm
+    .text
+    .globl _start
+_start:
+    push $0x2a
+    pop %rax
+    ret
+```
+
+Harness, `harness.c` -- reads a payload file, maps it
+read/write/execute in its own process, calls it, and reports the
+return value:
+
+```c
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+int main(int argc, char **argv) {
+    if (argc != 2) { fprintf(stderr, "usage: %s marker.bin\n", argv[0]); return 2; }
+    FILE *f = fopen(argv[1], "rb");
+    if (!f) { perror("fopen"); return 2; }
+    unsigned char buf[4096];
+    size_t n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    if (n == 0) { fprintf(stderr, "empty payload\n"); return 2; }
+    void *mem = mmap(NULL, 4096, PROT_READ|PROT_WRITE|PROT_EXEC,
+                     MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+    if (mem == MAP_FAILED) { perror("mmap"); return 2; }
+    memcpy(mem, buf, n);
+    long (*fn)(void) = (long (*)(void))mem;
+    long result = fn();
+    printf("marker=%ld bytes=%zu\n", result, n);
+    return result == 42 ? 0 : 1;
+}
+```
+
+Build, inspect, and run:
+
+```sh
+as --64 -o marker.o marker.s
+objcopy -O binary -j .text marker.o marker.bin
+od -An -tx1 marker.bin
+objdump -D -b binary -m i386:x86-64 marker.bin
+gcc -Wall -Wextra -O2 -o harness harness.c
+./harness marker.bin; echo "exit=$?"
+```
+
+Expected output:
+
+```text
+ 6a 2a 58 c3
+marker.bin:     file format binary
+
+Disassembly of section .data:
+
+0000000000000000 <.data>:
+   0:	6a 2a               	push   $0x2a
+   2:	58                  	pop    %rax
+   3:	c3                  	ret
+marker=42 bytes=4
+exit=0
+```
+
+Three checks close the loop. The byte dump matches the table
+(`6A 2A 58 C3`) and contains no `00`, `0A`, or `0D`. The
+disassembly of the final bytes -- not the source -- reads as the
+three intended instructions. The harness returns the marker and
+exits 0, and re-running it is deterministic. That is the complete
+proof this payload can offer: controlled bytes executed in an
+executable context and returned cleanly. Anything beyond it --
+API resolution, syscalls, mitigation behaviour -- is a later
+phase, added one capability at a time and re-walked the same way.
+
+## Sources & references
+
+- MITRE ATT&CK T1055, Process Injection (and sub-techniques):
+  the shared vocabulary for where payload execution sits in an
+  intrusion, and its detection data sources.
+  https://attack.mitre.org/techniques/T1055/
+- Intel 64 and IA-32 Architectures Software Developer's Manual:
+  instruction encodings, push/pop/ret semantics, and the
+  system-call instruction behaviour behind the x86-64 material.
+  https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+- Arm Architecture Reference Manual for A-profile architecture:
+  A64 instruction encoding and exception model behind the ARM64
+  fundamentals section.
+  https://developer.arm.com/documentation/ddi0487/latest/
+- Linux man-pages project: `mmap(2)`, `mprotect(2)`,
+  `ptrace(2)`, and the syscall references used by the harness
+  and Linux deep dive. https://man7.org/linux/man-pages/
+- System V Application Binary Interface, AMD64 Architecture
+  Processor Supplement: calling convention, stack alignment,
+  and red-zone rules the payload must respect.
+  https://gitlab.com/x86-psABIs/x86-64-ABI
+- Microsoft Learn, Windows x64 calling convention and PEB/TEB
+  structure documentation: the register and loader-structure
+  facts behind the Windows deep dive.
+  https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention
+- NASM documentation: assembler syntax and output formats for
+  flat-binary payload assembly. https://www.nasm.us/doc/
+- GNU Binutils documentation (`as`, `objcopy`, `objdump`): the
+  assemble-extract-disassemble loop used in the walkthrough.
+  https://sourceware.org/binutils/docs/
+- GDB documentation: breakpoint, register, and memory
+  inspection workflow for payload debugging.
+  https://sourceware.org/gdb/documentation/
+- CWE-119 / CWE-121 (buffer errors) and CWE-94 (code
+  injection), MITRE CWE: weakness vocabulary for the
+  vulnerability side of the proof. https://cwe.mitre.org/
+
 ## Self-check
 
 Before closing the work, confirm each item:

@@ -666,6 +666,79 @@ A retest is a diff, not a rerun of everything. For each original finding, retest
 | Backup exclusion added | Both Android rule paths (cloud and device transfer) and the iOS restore path retested |
 | Attestation enforced server-side | Replay and missing-verdict cases rejected; legitimate older devices in the user base are not locked out contrary to policy |
 
+### Dynamic code loading, OTA bundles, and remote configuration
+The signed package is not necessarily the code that runs. Treat every post-install code or behaviour channel as a second release pipeline and audit it with the same suspicion as the store build, because whoever controls it controls the app's permissions, tokens, and data without ever touching the store listing.
+| Channel | Where it hides | Test |
+|---|---|---|
+| Android DEX/JAR loading (`DexClassLoader`, `PathClassLoader`, in-memory loaders) | Plugin frameworks, hotfix SDKs, ad SDKs, "modular feature" loaders | Trace the loader's path argument at runtime; record whether the file sits in app-private storage or a location another app or the user can write, and whether a signature or hash check runs before load |
+| Native library loading from writable paths | `System.load()` on a downloaded `.so`, extracted archives | Same provenance question as DEX, plus architecture selection: a fallback path that loads from shared storage is a finding even if the primary path is private |
+| Cross-platform OTA bundles (React Native / Expo-style updates, Flutter patches, Lua/JS rule engines) | Update manifests fetched at launch, staged bundle directories | Capture the manifest and bundle URL, the signing key or hash the client verifies, and whether a failed verification falls back to running the bundle anyway |
+| Remote configuration and feature flags | Config endpoints returning JSON that gates screens, endpoints, or crypto behaviour | Flip each security-relevant flag in a test build or via interception and record what the client enables; a flag that can disable pinning, attestation, or a paywall client-side is server-trust evidence |
+| Server-driven UI | Layout/action payloads rendered by a generic interpreter in the app | Send a test payload (own backend or intercepted response) containing an action type the UI should never honour, such as opening an arbitrary URL or invoking a bridge method, and see if the interpreter executes it |
+| Play Feature Delivery / on-demand modules | Split APKs delivered after install | Confirm modules arrive through the store channel with store integrity, and that the app does not accept a sideloaded module of the same name |
+
+Evidence discipline for this family:
+1. Record the full provenance chain per artefact: URL or path, transport, integrity check observed (algorithm, where the expected value comes from), storage location and its permissions, and the moment of first execution.
+2. An integrity check whose expected hash is fetched from the same origin over the same channel as the artefact proves only self-consistency, not publisher intent; say so explicitly rather than crediting it as signing.
+3. Downgrade and replay matter: serve yesterday's signed bundle or config to the test build and record whether version monotonicity is enforced, because a validly signed old bundle with a known flaw is still a rollback path.
+4. Kill-switch behaviour is part of the finding: if the update server is unreachable or returns garbage, does the app fail closed on the shipped code or fail open on the last downloaded artefact indefinitely?
+5. Rate by reachability of the write primitive. Another app on a stock device being able to plant the loaded file is a different severity from a compromised update server, and both differ from a rooted-device-only path; label the precondition in the finding title.
+Detection note for the defence side: runtime-loaded code defeats store review and static scanning of the shipped package, so the report should name the monitoring that would catch a malicious bundle — bundle-signing key custody, manifest change alerting, and client telemetry reporting the loaded bundle version per session.
+
+### Non-HTTP transports: WebSocket, gRPC, QUIC, and raw sockets
+Interception proxies see HTTP. A growing share of mobile traffic — chat, live location, trading, game state, telemetry — rides transports the proxy either mangles or never sees, and an assessment that only reports the REST surface has silently scoped itself.
+| Transport | What changes for the tester | What to prove |
+|---|---|---|
+| WebSocket (`wss://`) | Long-lived frames after an HTTP upgrade; pinning and auth often checked only at upgrade | Whether the session token is revalidated during the connection's life, whether frames from a second test account can join the first account's channel/room identifier, and whether message-level authorisation exists or only connection-level |
+| gRPC over HTTP/2 | Binary protobuf bodies; method names in `:path`, payloads opaque without the schema | Recover message structure from the app (generated stubs name every field), then apply the same tampering matrix as REST: object identifiers, role fields, and amount fields inside the protobuf, not just headers |
+| QUIC / HTTP/3 | UDP-based; TCP proxies and many pinning bypasses simply do not apply, and the connection can migrate across networks | Whether the app falls back to TCP when UDP is blocked (and whether the fallback is weaker), and whether certificate validation on the QUIC path matches the TCP path — test both, they are often different code |
+| MQTT / custom binary over TLS or plain TCP | Broker credentials frequently embedded or shared across installs; topic ACLs are the authorisation layer | Whether one test device can subscribe to another test account's topic, publish to command topics, or connect with the embedded credential from off-device |
+| Raw sockets with app-level crypto | The app invented its own framing/encryption over a socket, outside ATS and network-security-config reach | Key provenance (embedded vs negotiated), replay protection (nonce/sequence), and whether the custom layer authenticates the server at all or only encrypts toward whoever answers |
+
+Method that keeps this honest:
+- Start from a packet capture, not the proxy, for one full feature walk; list every destination, port, and protocol the app actually uses, then reconcile against the proxy log. Destinations in the capture but not the proxy are the non-HTTP surface, quantified.
+- For each such flow record: transport security (TLS version, validation behaviour under a test CA), authentication material and its scope, and whether the flow survives logout — a socket that keeps streaming after logout is a session finding regardless of protocol.
+- Message-level tampering needs a frame-aware tool or instrumentation at the send/receive call site; mutating ciphertext proves nothing. Hook above the crypto layer so plaintext frames are the evidence.
+- Long-lived connections hide expiry bugs: hold a connection open past token expiry and past a server-side password change on the test account, and record whether the server cuts it or honours it indefinitely.
+- Report coverage explicitly per transport. "Network testing complete" while the chat socket was never decoded is the mobile equivalent of an unchecked surface, and the coverage matrix should say so.
+
+### Passkeys and platform credential flows
+Passkeys move the credential into the platform, which removes whole classes of phishing and credential-stuffing risk — and moves the failure modes into association files, relying-party configuration, and account-recovery design. Test the seams, not the cryptography.
+| Seam | Failure to look for | Evidence |
+|---|---|---|
+| App-to-domain association (Android Digital Asset Links `assetlinks.json` with `delegate_permission/common.get_login_creds`; iOS associated domains `webcredentials:` plus the AASA file) | Association lists the wrong signing fingerprint (upload key instead of Play app-signing key), stale bundle IDs, or domains the organisation no longer controls | Fetch both files from the relying-party domain, diff the listed package/bundle and fingerprints against the shipped build, and flag any entry nobody can account for |
+| Relying party ID choice | RP ID set to a parent domain broader than intended, so a passkey minted for one property is usable across sibling subdomains and apps | Register a passkey with a test account on one property and attempt authentication on the sibling property; record whether the server accepts the assertion |
+| Server-side assertion verification | Challenge not single-use or not bound to the session, origin / `android:apk-key-hash` origin not checked, signature counter ignored where the platform provides one | Replay a captured assertion from the test account; submit an assertion with a mismatched challenge; both must fail server-side, and the failure must be the server's, not the client's |
+| Fallback and recovery | Passkey login is strong, but "trouble signing in" falls back to SMS OTP, email link, or a password that was supposed to be retired — the fallback is the real authentication strength | Walk every recovery path with the test account and rate the account's security by the weakest path that reaches a full session |
+| Credential lifecycle | Passkey remains valid after password reset, account closure, or device removal; no way for the user to enumerate or revoke registered passkeys | Register, revoke server-side (or close the test account), then attempt authentication; also check the account page lists each credential with creation date and last use |
+| Cross-device and sync assumptions | Synced passkeys mean the credential is only as safe as the user's platform account; device-bound keys mean loss handling differs | State in the report which model the product assumes, and whether step-up authentication is required for sensitive actions regardless of passkey freshness |
+
+Two rating rules: a passkey implementation flaw that still requires the victim's unlocked device is not equivalent to one exploitable from the network, and the report must not blur them; and absence of passkeys is not a finding by itself — the finding, if any, is the strength of what exists instead, measured through the fallback row above.
+
+### Nearby and hardware interfaces: NFC, Bluetooth LE, and local-network discovery
+Apps that talk to badges, locks, medical devices, payment terminals, vehicles, or peer phones carry an attack surface no proxy will ever show. Scope it explicitly: the peripheral is either in the engagement or it is not, and "the app" alone does not silently include a client's door lock.
+| Interface | App-side questions | Test shape (own hardware only) |
+|---|---|---|
+| NFC (reader and card-emulation modes) | Does the app validate what it reads, or trust tag contents as identity/payment input? Is card emulation gated behind unlock or biometric confirmation? | Write malformed and replayed records to a test tag; present the phone to a test reader while locked and record what the emulation exposes |
+| Bluetooth LE | Are characteristics readable/writable without pairing or bonding? Is the pairing method Just Works where the data warrants passkey entry? Does the app verify the peripheral's identity or connect to the first advertiser with the right service UUID? | Stand up a test peripheral advertising the same service and see whether the app connects, what it sends, and whether it warns; enumerate the real peripheral's GATT table with a generic BLE tool and compare against what the app uses |
+| Wi-Fi Direct / local-network (mDNS, SSDP, raw LAN sockets) | Does the app trust anything on the LAN that answers discovery? Are local APIs authenticated, or is network adjacency the only control? | Join the test LAN with a second device, answer the app's discovery, and record what it will send to or accept from an unauthenticated peer |
+| USB / wired accessories | Does the app auto-trust attached accessories or parse their descriptors/files without validation? | Attach a test device presenting crafted identifiers and malformed payloads within the agreed hardware scope |
+| Sensors as input (camera QR, microphone, location) | QR/deep-link payloads parsed without origin checks; location accepted from mocked providers where the product's integrity depends on it | Feed crafted QR payloads through the in-app scanner (not just the OS camera path — they often parse differently) and record which actions a scan can trigger without confirmation |
+
+Evidence and rating: capture the over-the-air exchange or the peripheral-side log, not just the phone screen; state the attacker's required proximity and pairing state in the finding, because "within BLE range, unpaired" and "after bonding with user confirmation" are different risks; and check the permission story — an app holding nearby-devices or location permission for a feature that does not need it is privacy surface the permission matrix should already have flagged, now with a demonstrated data flow behind it.
+
+### Screen capture, overlay, and tapjacking posture
+Sensitive screens leak through the display pipeline as well as through storage. Test what the app lets the platform and neighbouring apps do with its pixels, on the stock profile first, because these controls are meant to work without root or jailbreak.
+| Surface | Check | Pass condition |
+|---|---|---|
+| Recents / app-switcher snapshot | Background the app on each sensitive screen and inspect the snapshot; repeat after a cold start straight into that screen | Snapshot is blanked or blurred for screens showing balances, messages, codes, or documents |
+| Screenshot and screen recording | Capture each sensitive screen; start a recording and navigate through the flow | Android `FLAG_SECURE` (or the iOS equivalent content-hiding on capture) blocks or blanks the capture where the product claims protection |
+| Overlay windows (Android draw-over-other-apps) | With a test overlay app, draw a translucent layer over a confirmation or PIN screen | The app detects obscured touches (`filterTouchesWhenObscured`) or refuses input while obscured on high-value confirmations |
+| Tapjacking via toast/accessibility-adjacent tricks | Present a look-alike prompt from a test app timed with a real in-app confirmation | The real confirmation cannot be completed by taps the user believes are aimed elsewhere; amounts and recipients are shown inside the trusted surface |
+| Accessibility service exposure | With a test accessibility service enabled, read the view tree of sensitive screens | Password and code fields expose no readable text to accessibility beyond what assistive technology legitimately needs, and custom PIN pads do not leak digits as content descriptions |
+
+Rate by data sensitivity and by whether the product advertises the protection: a banking app whose balance and one-time codes screenshot freely has a finding; a photo app that allows screenshots of the user's own pictures does not. Record the exact screen and OS version for each result, since snapshot and capture behaviour varies across platform releases and OEM skins.
+
 ## Tooling
 > [!TIP]
 > Use tools on your own workstation and test devices. Record name and version for every tool whose output you cite, and never invent local paths: install locations vary, so refer to tools by name and role.
@@ -811,6 +884,21 @@ Before claiming this assessment is complete, confirm each item honestly:
 - Apple Developer and Apple Platform Security documentation: Keychain accessibility classes and `SecAccessControl`, Data Protection classes, App Transport Security, universal links and the AASA file, App Attest, and required-reason APIs / privacy manifests.
 - Practitioner sources used as learning indexes only (checked against the primary sources above, never copied): published Android pentesting checklists derived from the MASTG, WebView hardening write-ups summarising MASWE-0033/0034/0035, and root/jailbreak-detection explainers summarising MASVS-RESILIENCE and server-verified attestation practice.
 - Vendor mobile threat reporting (platform security bulletins and mobile malware family write-ups) was used only to corroborate the ATT&CK Mobile behaviour rows; where a vendor claim could not be matched to ATT&CK or a platform document, it was left out.
+
+
+Primary entry points (verified):
+
+- [OWASP Mobile Application Security (MAS)](https://mas.owasp.org/) — MASVS/MASTG/MASWE project hub.
+- [OWASP MASVS](https://mas.owasp.org/MASVS/) — control groups and IDs cited above.
+- [OWASP MASTG](https://mas.owasp.org/MASTG/) — test catalogue (MASTG-TEST IDs cited above).
+- [OWASP MASWE](https://mas.owasp.org/MASWE/) — weakness catalogue (MASWE IDs cited above).
+- [MITRE ATT&CK for Mobile, Matrix](https://attack.mitre.org/matrices/mobile/) — mobile tactics/techniques anchor taxonomy.
+- [Android Developers, Network security configuration](https://developer.android.com/privacy-and-security/security-config) — cleartext, trust anchors and pin-set configuration.
+- [Android Developers, Play Integrity API](https://developer.android.com/google/play/integrity) — server-verified integrity verdicts.
+- [Android Developers, App Links](https://developer.android.com/training/app-links) — verified links and assetlinks.json.
+- [Apple Developer, Security](https://developer.apple.com/security/) — ATS, Keychain and App Attest entry point.
+- [Apple Developer, Validating apps that connect to your server](https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server) — App Attest server-side validation.
+- [Apple Developer, Keychain Services](https://developer.apple.com/documentation/security/keychain-services) — keychain accessibility classes.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -999,6 +999,84 @@ A compact finding, as a model:
 - Blocking a CDN address on a destination-rarity argument. Shared
   infrastructure makes the address the least identifying field
   available.
+
+## Worked walkthrough
+
+End to end on synthetic lab telemetry: generate a Zeek-style
+connection log containing one regular beacon and one long DNS
+query among ordinary traffic, then detect both with a small
+analyzer. The same logic then points at real sensor output
+unchanged.
+
+1. Generate the lab log. Timestamps are epoch seconds; the
+   beacon host connects every 60 seconds with almost no jitter,
+   which is the shape beacon analysis looks for:
+
+```python
+# make_lab_conn.py - synthetic conn.log-style records (TSV).
+rows = []
+base = 1_767_225_600  # fixed lab epoch, reproducible output
+for i in range(12):   # beacon: 60s interval, tiny jitter
+    rows.append((base + i * 60 + (i % 2), "10.0.0.9", "203.0.113.7", 443, "ssl"))
+for i, gap in enumerate([17, 240, 55, 900, 31, 480]):  # human-ish
+    rows.append((base + sum([17, 240, 55, 900, 31, 480][:i + 1]),
+                 "10.0.0.10", "198.51.100.4", 443, "ssl"))
+rows.append((base + 300, "10.0.0.9", "10.0.0.53", 53, "dns"))
+with open("conn.tsv", "w") as fh:
+    fh.write("ts\torig\tresp\tresp_port\tservice\n")
+    for r in sorted(rows):
+        fh.write("\t".join(map(str, r)) + "\n")
+print(f"wrote {len(rows)} records")
+```
+
+2. Analyze it. Beacon score here is the coefficient of
+   variation of inter-arrival times — near zero means machine
+   regularity. (The long-DNS-query check runs against the
+   capture in step 3.)
+
+```python
+# analyze_conn.py - beacon regularity + long-DNS checks.
+import csv, statistics, collections
+by_pair = collections.defaultdict(list)
+for row in csv.DictReader(open("conn.tsv"), delimiter="\t"):
+    by_pair[(row["orig"], row["resp"], row["resp_port"])].append(float(row["ts"]))
+findings = []
+for pair, stamps in by_pair.items():
+    if len(stamps) < 6:
+        continue
+    gaps = [b - a for a, b in zip(sorted(stamps), sorted(stamps)[1:])]
+    cv = statistics.pstdev(gaps) / statistics.mean(gaps)
+    if cv < 0.10:
+        findings.append((pair, round(cv, 4), len(stamps)))
+for pair, cv, n in findings:
+    print(f"BEACON {pair[0]} -> {pair[1]}:{pair[2]} cv={cv} conns={n}")
+assert findings and findings[0][0][0] == "10.0.0.9"
+assert all(f[0][0] != "10.0.0.10" for f in findings)
+print("beacon host flagged; irregular host stayed silent")
+```
+
+```bash
+python3 make_lab_conn.py && python3 analyze_conn.py
+```
+
+3. Point the same questions at real sensor output. Zeek
+   replays a capture into logs; `tshark` extracts DNS query
+   names for the length check; Suricata validates a rule file
+   before it ever touches a live interface:
+
+```bash
+zeek -r lab.pcap                      # writes conn.log, dns.log, ...
+tshark -r lab.pcap -Y dns -T fields -e dns.qry.name \
+  | awk '{ if (length($0) > 50) print length($0), $0 }'
+suricata -T -S lab.rules -l ./suricata-out   # -T = test mode only
+```
+
+Expected result: the analyzer prints one `BEACON` line for
+`10.0.0.9` with a coefficient of variation near zero and stays
+silent on the irregular host. If both hosts flag, the threshold
+is wrong for that network's baseline — tune against known-good
+telemetry, never against the alert you wanted to see.
+
 ## Self-check
 
 - [ ] The monitoring mandate, in-scope segments, inspection depth,
@@ -1045,6 +1123,41 @@ A compact finding, as a model:
 - Security Onion documentation: the integrated Zeek, Suricata, and Elastic-based NSM platform.
 - Cisco NetFlow v9 specification (RFC 3954) and the IETF IPFIX standard (RFC 7011) with the IANA IPFIX information-element registry: flow record fields, the template model, and the distinction between fixed-format v5 and template-based v9/IPFIX.
 - MITRE ATT&CK Enterprise: T1071 Application Layer Protocol (including T1071.004 DNS), T1105 Ingress Tool Transfer, T1048 Exfiltration Over Alternative Protocol, T1568 Dynamic Resolution (including T1568.002 Domain Generation Algorithms), and T1090 Proxy.
+
+### Verified primary links
+
+> [!TIP]
+> Field names come from the record definitions, not from memory.
+> Check `Conn::Info` and the EVE output reference for the version
+> your sensor actually runs.
+
+- Zeek, `base/protocols/conn/main.zeek` — `Conn::Info` fields,
+  `conn_state` values, and `history` letters for `conn.log`.
+  https://docs.zeek.org/en/lts/scripts/base/protocols/conn/main.zeek.html
+- Book of Zeek — logging framework and the full log-file catalogue.
+  https://docs.zeek.org
+- Suricata, *Eve JSON Output* — EVE record types and output
+  configuration. https://docs.suricata.io/en/suricata-7.0.15/output/eve/eve-json-output.html
+- Suricata documentation — rule format, rule options, and
+  threshold/suppression configuration. https://docs.suricata.io
+- Wireshark — display-filter reference and `tshark` field
+  extraction. https://www.wireshark.org
+- tcpdump / libpcap — BPF capture-filter syntax and primitives.
+  https://www.tcpdump.org
+- RFC 7011, *Specification of the IP Flow Information Export
+  (IPFIX) Protocol* — template-based flow records.
+  https://www.rfc-editor.org/rfc/rfc7011
+- RFC 3954, *Cisco Systems NetFlow Services Export Version 9* —
+  the template model IPFIX generalised.
+  https://www.rfc-editor.org/rfc/rfc3954
+- RITA (Active Countermeasures) — beacon, long-connection, and DNS
+  analysis over Zeek logs. https://github.com/activecm/rita
+- FoxIO JA4+ — TLS client fingerprinting family succeeding JA3.
+  https://github.com/FoxIO-LLC/ja4
+- Security Onion — integrated Zeek/Suricata NSM platform
+  documentation. https://securityonion.net
+- MITRE ATT&CK — application-layer protocol, DNS, and proxy
+  technique framing. https://attack.mitre.org
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

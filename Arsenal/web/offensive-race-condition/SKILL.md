@@ -1044,6 +1044,210 @@ repetition harmless.
 | Locking in application memory (per-process mutex) | Multiple application instances each hold their own mutex; the race survives horizontally scaled deployments |
 | Checking the affected-row count nowhere | Conditional updates whose result is ignored are indistinguishable from no control |
 
+## Worked walkthrough
+
+> [!IMPORTANT]
+> One invariant, one lab, one burst. The walkthrough proves a
+> limit-overrun against a tester-owned local application, then proves
+> the fix with the identical burst. Nothing here touches a third-party
+> system, real value, or a production account.
+
+### Lab setup
+
+The lab is a single-use coupon: one account, one coupon, redeemable
+once. The vulnerable handler checks `redeemed = 0`, sleeps briefly to
+widen the window the way real handlers widen it with ORM round-trips
+and template rendering, then writes. The fixed handler makes the
+check-and-act a single conditional update and checks the row count.
+
+```python
+# lab_race.py -- tester-owned lab, stdlib only (sqlite3 + http.server)
+import sqlite3, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DB = "lab_race.db"
+lock = threading.Lock()
+
+def db():
+    conn = sqlite3.connect(DB, timeout=10)
+    conn.execute("CREATE TABLE IF NOT EXISTS coupon "
+                 "(id INTEGER PRIMARY KEY, redeemed INTEGER)")
+    return conn
+
+def reset():
+    with lock, db() as c:
+        c.execute("INSERT OR REPLACE INTO coupon VALUES (1, 0)")
+
+def redeem_vulnerable() -> bool:
+    with db() as c:
+        row = c.execute("SELECT redeemed FROM coupon WHERE id=1").fetchone()
+        if row[0]:
+            return False
+        time.sleep(0.05)          # the check-then-act window
+        c.execute("UPDATE coupon SET redeemed=1 WHERE id=1")
+        return True
+
+def redeem_fixed() -> bool:
+    with db() as c:
+        cur = c.execute(
+            "UPDATE coupon SET redeemed=1 WHERE id=1 AND redeemed=0")
+        return cur.rowcount == 1  # atomic: exactly one winner
+
+class H(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.path == "/reset":
+            reset(); body = b"reset"
+        elif self.path == "/redeem-vuln":
+            body = b"OK" if redeem_vulnerable() else b"USED"
+        elif self.path == "/redeem-fixed":
+            body = b"OK" if redeem_fixed() else b"USED"
+        else:
+            self.send_response(404); self.end_headers(); return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+
+if __name__ == "__main__":
+    reset()
+    ThreadingHTTPServer(("127.0.0.1", 8766), H).serve_forever()
+```
+
+### Baseline: sequential behaviour first
+
+```bash
+python3 lab_race.py &
+curl -s -X POST http://127.0.0.1:8766/reset; echo
+curl -s -X POST http://127.0.0.1:8766/redeem-vuln; echo   # OK
+curl -s -X POST http://127.0.0.1:8766/redeem-vuln; echo   # USED
+```
+
+The sequential baseline matters: the second request is refused, so
+any later multi-success burst is a concurrency defect, not a missing
+check. Record this pair before bursting; a report without it cannot
+distinguish "no limit" from "limit raced".
+
+### The burst
+
+Release N requests from a barrier so they start together; count
+successes exactly. Start small (5), then 20, staying inside the load
+budget agreed for the lab.
+
+```python
+# burst.py -- stdlib only; usage: burst.py <path> <n>
+import sys, threading, urllib.request
+
+path, n = sys.argv[1], int(sys.argv[2])
+barrier = threading.Barrier(n)
+results = []
+
+def hit():
+    barrier.wait()                      # synchronised release
+    req = urllib.request.Request(
+        f"http://127.0.0.1:8766{path}", method="POST")
+    with urllib.request.urlopen(req, timeout=10) as r:
+        results.append(r.read().decode())
+
+threads = [threading.Thread(target=hit) for _ in range(n)]
+for t in threads: t.start()
+for t in threads: t.join()
+print(f"{path} n={n} OK={results.count('OK')} USED={results.count('USED')}")
+```
+
+```bash
+curl -s -X POST http://127.0.0.1:8766/reset >/dev/null
+python3 burst.py /redeem-vuln 20
+# Expected on the vulnerable handler: OK > 1 (limit is 1).
+# Repeat the reset+burst at least twice; record every run, not the best.
+```
+
+### Verify end state through a separate read path
+
+Do not trust the burst responses alone. Read the database directly —
+the independent path the methodology requires — and confirm the
+invariant violation in stored state, not just in status codes:
+
+```bash
+python3 - <<'PY'
+import sqlite3
+print(sqlite3.connect("lab_race.db").execute(
+    "SELECT id, redeemed FROM coupon").fetchall())
+PY
+```
+
+In a real engagement the equivalent read path is a fresh session, an
+admin view, or an API read that does not pass through the raced
+handler. Quantify exactly: limit 1, achieved N successes, N-1 excess
+redemptions, each with its response recorded.
+
+### Prove the fix with the identical burst
+
+```bash
+curl -s -X POST http://127.0.0.1:8766/reset >/dev/null
+python3 burst.py /redeem-fixed 20
+# Expected: OK=1 USED=19, every run.
+curl -s -X POST http://127.0.0.1:8766/reset >/dev/null
+python3 burst.py /redeem-fixed 20
+kill %1
+```
+
+The fix is the conditional update plus the row-count check: the
+database evaluates `redeemed=0` and writes in one statement, so
+exactly one concurrent caller can observe `rowcount == 1`. The same
+pattern generalises — unique constraint for one-per-account records,
+`UPDATE ... WHERE balance >= amount` for debits, serializable
+transaction where several rows must move together. A mutex in one
+process, a rate limit, or a faster check would each leave the race
+alive under horizontal scaling or a synchronised burst.
+
+### What to write in the report
+
+| Field | Walkthrough value |
+|---|---|
+| Invariant | Coupon 1 redeemable at most once |
+| Sequential baseline | First `OK`, second `USED` |
+| Burst | 20 barrier-released POSTs, repeated twice |
+| Result | `OK` count per run, stated exactly |
+| End state | Stored row read via separate path |
+| Fix proven | Conditional update + row count; identical burst yields `OK=1` |
+| Cleanup | Lab process stopped, database file deleted, no external calls made |
+
+Primary technique references: PortSwigger Research, *Smashing the
+state machine: the true potential of web race conditions* (2023),
+https://portswigger.net/research/smashing-the-state-machine and
+*The single-packet attack: making remote race-conditions 'local'*
+(2023),
+https://portswigger.net/research/the-single-packet-attack-making-remote-race-conditions-local
+— for widening real network windows beyond this lab's barrier release.
+
+## Sources & references
+
+- James Kettle, PortSwigger Research, *Smashing the state machine:
+  the true potential of web race conditions* (2023) — sub-states,
+  race windows, single-packet attack, methodology and case studies.
+  https://portswigger.net/research/smashing-the-state-machine
+- James Kettle, PortSwigger Research, *The single-packet attack:
+  making remote race-conditions 'local'* (2023) — HTTP/2 last-byte
+  synchronisation and protocol applicability.
+  https://portswigger.net/research/the-single-packet-attack-making-remote-race-conditions-local
+- PortSwigger Web Security Academy, *Race conditions* — lab-based
+  limit-overrun and multi-endpoint race practice.
+  https://portswigger.net/web-security/race-conditions
+- MITRE CWE-362, *Concurrent Execution using Shared Resource with
+  Improper Synchronization ('Race Condition')*.
+  https://cwe.mitre.org/data/definitions/362.html
+- MITRE CWE-367, *Time-of-check Time-of-use (TOCTOU) Race
+  Condition*. https://cwe.mitre.org/data/definitions/367.html
+- PostgreSQL Documentation, *Transaction Isolation* — read committed,
+  repeatable read, serializable semantics behind database races.
+  https://www.postgresql.org/docs/current/transaction-iso.html
+- SQLite Documentation, *Atomic Commit In SQLite* and locking model
+  — the conditional-update behaviour the walkthrough relies on.
+  https://www.sqlite.org/atomiccommit.html
+- IETF RFC 9110, *HTTP Semantics* — method safety/idempotency
+  properties relevant to replaying raced requests.
+  https://www.rfc-editor.org/rfc/rfc9110
+
 ## Self-check
 
 - [ ] Target, scope, permission AND load/value limits recorded before testing.

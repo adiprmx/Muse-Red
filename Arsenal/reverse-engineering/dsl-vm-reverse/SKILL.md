@@ -761,6 +761,142 @@ Design guidance:
 | Guessing a bit-packed layout | Similar VMs use different splits | Prove the layout from decode code plus traces |
 | Stopping at a working reimplementation for one input | Fragile match hides wrong semantics | Test across branch and edge inputs |
 
+## Worked walkthrough
+
+Build your own tiny VM, virtualize a known function into it, then reverse
+it blind. Owning the target makes the exercise authorised, and knowing
+the original semantics makes your opcode map checkable — the two things
+real engagements never give you, which is exactly why the lab matters.
+
+### Step 1 - Write the lab VM
+
+A stack machine with eight opcodes is enough to practise every phase:
+fetch, decode, dispatch, handler analysis, bytecode disassembly, and
+equivalence proof.
+
+```python
+#!/usr/bin/env python3
+"""Lab stack VM: the 'protected' program is a bytecode list."""
+OPCODES = {0x01: "PUSH", 0x02: "ADD", 0x03: "XOR", 0x04: "DUP",
+           0x05: "STORE", 0x06: "LOAD", 0x07: "JNZ", 0xFF: "HALT"}
+
+def run(bytecode, inputs):
+    stack, memory, pc = [], {}, 0
+    while pc < len(bytecode):
+        op = bytecode[pc]; pc += 1
+        if op == 0x01:      # PUSH imm8
+            stack.append(bytecode[pc]); pc += 1
+        elif op == 0x02:    # ADD
+            b, a = stack.pop(), stack.pop(); stack.append((a + b) & 0xFF)
+        elif op == 0x03:    # XOR
+            b, a = stack.pop(), stack.pop(); stack.append(a ^ b)
+        elif op == 0x04:    # DUP
+            stack.append(stack[-1])
+        elif op == 0x05:    # STORE addr
+            memory[bytecode[pc]] = stack.pop(); pc += 1
+        elif op == 0x06:    # LOAD addr (0 = first input byte)
+            addr = bytecode[pc]; pc += 1
+            stack.append(inputs[0] if addr == 0 else memory.get(addr, 0))
+        elif op == 0x07:    # JNZ addr: pop, jump if non-zero
+            addr = bytecode[pc]; pc += 1
+            if stack.pop() != 0:
+                pc = addr
+        elif op == 0xFF:    # HALT, result on stack top
+            return stack[-1] if stack else None
+        else:
+            raise ValueError(f"unknown opcode {op:#04x} at {pc - 1}")
+    return stack[-1] if stack else None
+
+# Program: result = (input + 0x2A) XOR 0x5C, computed in the VM.
+PROGRAM = [0x06, 0x00,        # LOAD input
+           0x01, 0x2A,        # PUSH 0x2A
+           0x02,              # ADD
+           0x01, 0x5C,        # PUSH 0x5C
+           0x03,              # XOR
+           0xFF]              # HALT
+
+if __name__ == "__main__":
+    for value in (0x00, 0x10, 0xFF):
+        expected = ((value + 0x2A) & 0xFF) ^ 0x5C
+        got = run(PROGRAM, [value])
+        print(hex(value), hex(got), "ok" if got == expected else "MISMATCH")
+```
+
+### Step 2 - Reverse it as if unknown
+
+Cover the opcode table. From the dispatcher alone, enumerate handlers,
+note each handler's stack effect and operand width, and rebuild the map
+in the worked opcode-map format from the techniques section. Then write
+a disassembler from your recovered map — not from the source — and check
+it decodes `PROGRAM` to a listing whose semantics you can state.
+
+### Step 3 - Trace and prove equivalence
+
+Instrument your copy of the dispatcher to log pc, opcode, and stack top
+per step. Run the three test inputs, confirm the trace matches your
+static listing, then prove equivalence: your lifted expression
+`((x + 0x2A) & 0xFF) ^ 0x5C` must match VM output for all 256 input
+bytes, which is a complete proof for this input width.
+
+```python
+# Exhaustive equivalence for the lab program's one-byte input.
+for value in range(256):
+    assert run(PROGRAM, [value]) == ((value + 0x2A) & 0xFF) ^ 0x5C
+print("equivalence proven for all 256 inputs")
+```
+
+### Step 4 - Scale one dimension
+
+Repeat with one complication at a time: opcode values permuted per build,
+operands XOR-encoded with a rolling key, a superoperator fusing ADD+XOR,
+or a second VM layer interpreting the first. Each variant teaches which
+phase of the workflow absorbs it — handler analysis, trace engineering,
+or synthesis — before a commercial protector teaches you under deadline.
+
+| Lab stage | Skill proven | Failure it prevents |
+|---|---|---|
+| Dispatcher-only handler enumeration | Opcode map from evidence | Guessing semantics from names |
+| Disassembler from recovered map | Bytecode listing you can defend | Hand-decoding errors at scale |
+| Trace versus static listing | Dynamic validation | Dead-code and decoy-handler traps |
+| Exhaustive equivalence | Proof, not sampling | "Looked right on three inputs" |
+
+
+## Sources & references
+
+- Rolles, R. "Unpacking Virtualization Obfuscators", USENIX Workshop on
+  Offensive Technologies (WOOT), 2009 — foundational handler analysis
+  and bytecode translation applied to VMProtect.
+- Blazytko, T., Contag, M., Aschermann, C. and Holz, T. "Syntia:
+  Synthesizing the Semantics of Obfuscated Code", USENIX Security
+  Symposium, 2017:
+  https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/blazytko
+  — program synthesis of VMProtect and Themida handler semantics.
+- Coogan, K., Lu, G. and Debray, S. "Deobfuscation of
+  Virtualization-Obfuscated Software", ACM CCS, 2011 — trace
+  simplification for virtualized code.
+- Yadegari, B. et al. "A Generic Approach to Automatic Deobfuscation of
+  Executable Code", IEEE Symposium on Security and Privacy, 2015 —
+  taint analysis plus semantics-preserving transforms.
+- Xu, D., Ming, J., Fu, Y. and Wu, D. "VMHunt: A Verifiable Approach to
+  Partially Virtualized Binary Code Simplification", ACM CCS, 2018 —
+  trace boundaries plus symbolic simplification.
+- Salwan, J., Bardin, S. and Potet, M.-L. "Symbolic Deobfuscation: From
+  Virtualized Code Back to the Original", DIMVA, 2018 — Triton-based
+  recovery of Tigress-virtualized code to LLVM IR.
+- "Devirtualization Methods for VM-Based Obfuscation", Devirt:
+  https://devirt.re/research/devirtualization — five method families,
+  static versus dynamic coverage, and their limits.
+- Tigress project documentation: https://tigress.wtf — Virtualize
+  transform, dispatch methods, and superoperators; reference for
+  building lab VMs.
+- Oreans Technologies, Code Virtualizer:
+  https://www.oreans.com/CodeVirtualizer.php — vendor description of
+  per-application virtual machines and virtual opcodes.
+- MITRE ATT&CK T1027 Obfuscated Files or Information and T1027.002
+  Software Packing — packing-versus-virtualization boundary.
+- Tool documentation for Triton, angr, Miasm, Frida, QBDI, Unicorn, and
+  Qiling — consult each project for flags and licences before use.
+
 ## Self-check
 - [ ] Authorization, target, scope and permission recorded before active steps.
 - [ ] Every sample hashed and pristine copies preserved.
@@ -784,23 +920,21 @@ Design guidance:
 - [ ] No token, account or service used outside the recorded scope.
 - [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
 
-## Sources & references
-- Rolles, R. "Unpacking Virtualization Obfuscators", USENIX Workshop on Offensive Technologies (WOOT), 2009. Foundational handler-analysis and bytecode-translation method for VMProtect.
-- Blazytko, T. et al. "Syntia: Synthesizing the Semantics of Obfuscated Code", USENIX Security Symposium, 2017. Program synthesis of VMProtect and Themida handler semantics.
-- Coogan, K., Lu, G. and Debray, S. "Deobfuscation of Virtualization-Obfuscated Software", ACM Conference on Computer and Communications Security (CCS), 2011. Trace simplification.
-- Yadegari, B., Johannesmeyer, B., Whitely, B. and Debray, S. "A Generic Approach to Automatic Deobfuscation of Executable Code", IEEE Symposium on Security and Privacy, 2015. Taint analysis plus semantics-preserving transforms.
-- Xu, D., Ming, J., Fu, Y. and Wu, D. "VMHunt: A Verifiable Approach to Partially Virtualized Binary Code Simplification", ACM CCS, 2018. Trace boundaries plus symbolic simplification.
-- Salwan, J., Bardin, S. and Potet, M.-L. Work on symbolic deobfuscation of Tigress-protected code, DIMVA, 2018. Triton-based recovery to LLVM IR.
-- Kochberger, P. et al. Systematization of virtualization-obfuscation deobfuscation methods, 2021. Five method families and their limits.
-- Collberg, C. and the Tigress project, University of Arizona. Tigress documentation and recipes at tigress.wtf: Virtualize transform, dispatch methods (switch, direct, indirect, call, ifnest, linear, binary, interpolation), superoperators, EncodeArithmetic, EncodeData, JitDynamic and Flatten transforms.
-- Oreans Technologies. Code Virtualizer and Themida documentation: per-application unique virtual machines and virtual opcodes; Themida VM families named in vendor help.
-- VMProtect documentation and research notes: virtualization of selected functions, per-build handler diversity, performance cost of virtualized code.
-- Devirt research notes on devirtualization methods, devirt.re: five method families, static versus dynamic coverage, per-function proof states, threaded dispatch in current commercial protectors.
-- ESET Research. Analyses of FinFisher / FinSpy and Wslink documenting small custom malware VMs, including handler counts and native passthrough handlers.
-- javascript-obfuscator project documentation: string array, rotation and encoding (base64, RC4), control-flow flattening, dead code injection, self-defending and VM bytecode options in the commercial obfuscator.io line.
-- Practitioner analyses of JavaScript VM obfuscation and anti-bot scripts: Crawlex blog on JavaScript VM obfuscation (dispatcher, VPC, handler table, stack versus register machines, Kasada polymorphism, a register-style VM with roughly sixty handlers in a 2023 Nike.com analysis); Status403 on reversing anti-bot JavaScript and VM obfuscation (signal collection, payload encryption, token posting, Babel-based AST peeling, Restringer).
-- Tool documentation and research repositories used as learning indexes only: Triton (dynamic symbolic execution), angr, Miasm, Remill, VTIL-Core, NoVmp and NoVmpy (version-bound VMProtect devirtualization), VMHunt, Frida, QBDI, Unicorn, Qiling, D-810 and d810-ng, webcrack, REstringer and synchrony. Licences noted per project in the report accompanying this file.
-- MITRE ATT&CK: T1027 Obfuscated Files or Information and T1027.002 Software Packing, for the packing-versus-virtualization boundary.
+
+
+Primary entry points (verified):
+
+- [MITRE ATT&CK, Obfuscated Files or Information (T1027)](https://attack.mitre.org/techniques/T1027/) — packing-versus-virtualization boundary.
+- [MITRE ATT&CK, Software Packing (T1027.002)](https://attack.mitre.org/techniques/T1027/002/) — software-packing sub-technique page.
+- [Triton documentation](https://triton-library.github.io/) — concolic/symbolic execution library cited for handler semantics.
+- [angr documentation](https://docs.angr.io/) — symbolic execution and CFG recovery.
+- [Miasm (cea-sec/miasm)](https://github.com/cea-sec/miasm) — reverse-engineering framework and IR lifting.
+- [Frida documentation](https://frida.re/docs/home/) — dynamic instrumentation for handler tracing.
+- [QBDI documentation](https://qbdi.quarkslab.com/) — dynamic binary instrumentation framework.
+- [Unicorn Engine](https://www.unicorn-engine.org/) — CPU emulation for isolated handler execution.
+- [Qiling documentation](https://docs.qiling.io/) — OS-aware emulation framework.
+- [VMProtect (VMPSoft)](https://vmpsoft.com/) — vendor entry point for the virtualization protector cited above.
+- [Oreans Technologies, Themida](https://www.oreans.com/Themida.php) — vendor description of the protector cited in Syntia work.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

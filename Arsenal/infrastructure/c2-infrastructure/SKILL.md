@@ -9887,6 +9887,98 @@ the instrument.
 Teardown is verified, never asserted — and what
 cannot be verified is reported as open.
 
+## Worked walkthrough
+
+An authorized-lab, defence-side pass end to end: plant known
+beacon-shaped traffic in synthetic logs, detect it with interval
+analytics, and package the ground truth defenders need. No C2
+framework is deployed, no implant runs, and no live infrastructure
+is built -- the "beacon" is planted timestamps in tester-owned
+data, which is exactly how a purple team validates a detection
+before any exercise traffic exists.
+
+> [!CAUTION]
+> This walkthrough is detection validation on synthetic data.
+> Building or operating real C2 infrastructure belongs only inside
+> a recorded authorization naming systems, operators, transports,
+> and time window, per the gate at the top of this skill -- and
+> nothing in this section extends that scope.
+
+**Setup.** Generate proxy-style logs: one lab host contacting a
+rare destination every ~60 seconds with small jitter (the planted
+marker), against irregular benign browsing to common destinations.
+Save as `c2_lab.py` and run `python3 c2_lab.py`:
+
+```python
+#!/usr/bin/env python3
+"""Defence lab: find periodic beaconing in synthetic proxy logs.
+No C2 is deployed; the 'beacon' is planted timestamps in test data."""
+import collections, random, statistics
+logs = []  # (timestamp_s, host, destination)
+t = 0
+for i in range(40):   # planted marker: ~60s period, +/-1s jitter
+    logs.append((t, "lab-ws-01", "marker.example.invalid"))
+    t += 60 + (i % 3) - 1
+random.seed(7)
+for i in range(300):  # benign browsing: irregular, common destinations
+    logs.append((random.randint(0, 2400), f"lab-ws-{i % 20:02d}",
+                 random.choice(["news.example", "docs.example",
+                                "mail.example"])))
+by_pair = collections.defaultdict(list)
+for ts, host, dst in logs:
+    by_pair[(host, dst)].append(ts)
+print(f"{'host':12} {'destination':26} {'n':>3} "
+      f"{'median gap':>10} {'gap stdev':>9}")
+for (host, dst), times in sorted(by_pair.items()):
+    if len(times) < 8:
+        continue
+    times.sort()
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    med, sd = statistics.median(gaps), statistics.pstdev(gaps)
+    flag = "  <-- beacon-like" if sd < 5 and med > 10 else ""
+    print(f"{host:12} {dst:26} {len(times):3d} "
+          f"{med:10.1f} {sd:9.2f}{flag}")
+```
+
+Expected output (benign rows vary with the seed; the marker row
+is the verdict):
+
+```text
+host         destination                  n median gap gap stdev
+lab-ws-01    docs.example                 8      260.0    295.63
+lab-ws-01    marker.example.invalid      40       60.0      0.82  <-- beacon-like
+lab-ws-03    news.example                 8      296.0    110.14
+...
+```
+
+**Reading the result.** Periodicity alone is not the detection:
+update checks and telemetry agents beacon legitimately across any
+estate. The marker stands out on the conjunction this skill's
+detection chapters prescribe -- tight interval variance (stdev
+under a second against a 60-second median), a destination no peer
+host uses, and a count (40) far above the benign pairs. Each
+property is weak alone; together they are the candidate a hunter
+corroborates in DNS, TLS, and endpoint telemetry before calling
+it C2.
+
+**Ground-truth pack.** The walkthrough closes the way an exercise
+must: record the planted parameters (host, destination, period,
+jitter, window, seed), the analytic and its thresholds, the
+output table, and the disposition. Defenders receive that pack so
+the detection can be regression-tested after tuning; the lab data
+is deleted on the retention schedule in the authorization record.
+If the analytic had missed the marker, that miss -- with the
+parameters that caused it -- would be the finding, and the fix
+would be measured by re-running this same script.
+
+| Step | Artefact |
+|---|---|
+| Plant | Synthetic logs with known period/jitter/destination |
+| Detect | Interval median + stdev per host-destination pair |
+| Corroborate | Rarity across peers, second telemetry source |
+| Package | Parameters, thresholds, output, disposition |
+| Regress | Same script re-run after every detection change |
+
 ## Sources & references
 
 This skill was written from the public
@@ -10017,6 +10109,39 @@ must re-verify it against the edition actually
 deployed.
 Documentation is the authority; this skill is
 the map to it.
+
+Verified locators for the primary entries above:
+
+- MITRE ATT&CK, Command and Control tactic (T1071, T1102,
+  T1105 and peers): https://attack.mitre.org/tactics/TA0011/
+- IETF RFC 9110, HTTP Semantics:
+  https://www.rfc-editor.org/rfc/rfc9110
+- IETF RFC 9112, HTTP/1.1: https://www.rfc-editor.org/rfc/rfc9112
+- IETF RFC 9113, HTTP/2: https://www.rfc-editor.org/rfc/rfc9113
+- IETF RFC 9114, HTTP/3: https://www.rfc-editor.org/rfc/rfc9114
+- IETF RFC 6455, The WebSocket Protocol:
+  https://www.rfc-editor.org/rfc/rfc6455
+- IETF RFC 8484, DNS Queries over HTTPS:
+  https://www.rfc-editor.org/rfc/rfc8484
+- IETF RFC 7858, DNS over Transport Layer Security:
+  https://www.rfc-editor.org/rfc/rfc7858
+- IETF RFC 8446, TLS 1.3: https://www.rfc-editor.org/rfc/rfc8446
+- IETF RFC 6962, Certificate Transparency:
+  https://www.rfc-editor.org/rfc/rfc6962
+- IETF RFC 8555, ACME: https://www.rfc-editor.org/rfc/rfc8555
+- IETF RFC 9000, QUIC: https://www.rfc-editor.org/rfc/rfc9000
+- Sliver (Bishop Fox): https://github.com/BishopFox/sliver
+- Mythic: https://github.com/its-a-feature/Mythic
+- Havoc: https://github.com/HavocFramework/Havoc
+- Apache HTTP Server documentation (mod_rewrite, mod_proxy):
+  https://httpd.apache.org/docs/current/
+- nginx documentation: https://nginx.org/en/docs/
+- HAProxy documentation: https://www.haproxy.org/#docs
+- Terraform documentation: https://developer.hashicorp.com/terraform/docs
+- Zeek documentation: https://docs.zeek.org/
+- Suricata user guide: https://docs.suricata.io/
+- SigmaHQ Sigma: https://github.com/SigmaHQ/sigma
+- RITA (Active Countermeasures): https://github.com/activecm/rita
 
 ## Self-check
 

@@ -1026,5 +1026,30 @@ Before closing an engagement using this skill, confirm every item:
 - [ ] Effective controls credited where they blocked or detected an attempt.
 - [ ] No finding asserts privilege, reuse, or movement beyond what was proven.
 
+## Sources & references
+
+> [!NOTE]
+> Primary sources first: MITRE ATT&CK for technique taxonomy,
+> Microsoft documentation for signing/channel-binding/EPA behaviour,
+> and RFCs for the protocols being poisoned, relayed, or downgraded.
+> Tool behaviour is cited to the tool's own project.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| MITRE ATT&CK® — Adversary-in-the-Middle (T1557) | https://attack.mitre.org/techniques/T1557/ | MITM family taxonomy, including LLMNR/NBT-NS poisoning and SMB relay (T1557.001) |
+| MITRE ATT&CK® — Adversary-in-the-Middle: LLMNR/NBT-NS Poisoning and SMB Relay (T1557.001) | https://attack.mitre.org/techniques/T1557/001/ | Poisoning-to-relay chain and its detection guidance |
+| Microsoft Learn — Control SMB signing behavior | https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing | SMB signing states, defaults, and why required signing breaks relay |
+| Microsoft Learn — LDAP signing for Windows Server | https://learn.microsoft.com/en-us/windows-server/security/windows-authentication/ldap-signing | LDAP signing requirements and audit events for unsigned binds |
+| Microsoft Security Advisory ADV190023 — Guidance for enabling LDAP channel binding and LDAP signing | https://msrc.microsoft.com/update-guide/vulnerability/ADV190023 | Channel-binding token requirements ("when supported" vs "always") |
+| Microsoft Learn — Extended Protection for Authentication overview | https://learn.microsoft.com/en-us/windows-server/security/windows-authentication/extended-protection-for-authentication-overview | EPA binding of authentication to the TLS channel (IIS, AD CS enrollment) |
+| Microsoft KB5005413 — Mitigating NTLM Relay Attacks on Active Directory Certificate Services (AD CS) | https://support.microsoft.com/en-us/servicing/os/windows-server/2021/07/kb5005413-mitigating-ntlm-relay-attacks-on-active-directory-certificate-services-ad-cs | PetitPotam/ESC8 mitigation checklist: EPA, SMB signing, NTLM restrictions |
+| RFC 826: An Ethernet Address Resolution Protocol | https://www.rfc-editor.org/rfc/rfc826.html | ARP's unauthenticated cache-update behaviour behind ARP spoofing |
+| RFC 4795: Link-Local Multicast Name Resolution (LLMNR) | https://www.rfc-editor.org/rfc/rfc4795.html | LLMNR query/answer model that poisoning answers exploit |
+| RFC 6762: Multicast DNS | https://www.rfc-editor.org/rfc/rfc6762.html | mDNS responder behaviour and link-local scope |
+| RFC 2131: Dynamic Host Configuration Protocol | https://www.rfc-editor.org/rfc/rfc2131.html | Unauthenticated DHCP offer model behind rogue-server position |
+| RFC 6797: HTTP Strict Transport Security (HSTS) | https://www.rfc-editor.org/rfc/rfc6797.html | Why classic sslstrip fails after a secure visit; first-visit boundary |
+| Responder (lgandx) | https://github.com/lgandx/Responder | Poisoner toggles, analyze mode (`-A`), and fake-server behaviour |
+| Impacket (Fortra) | https://github.com/fortra/impacket | ntlmrelayx target modules, `-smb2support`, interactive (`-i`) relay mode |
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

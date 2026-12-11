@@ -930,5 +930,23 @@ was used only for durable concepts, never for current API or menu
 facts. Pre-9.0 batch guides assuming separate 32/64-bit executables
 are likewise outdated.
 
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| Hex-Rays Docs | https://docs.hex-rays.com/ | IDA user/developer/admin guides, FLIRT loading and Lumina entry points |
+| ida_hexrays — IDAPython references documentation | https://python.docs.hex-rays.com/ida_hexrays/index.html | Microcode (mba_t) and ctree representations behind decompiler work |
+| ida_typeinf — IDAPython references documentation | https://python.docs.hex-rays.com/ida_typeinf/index.html | tinfo_t/til_t type system and UDT vocabulary |
+| ida_funcs — IDAPython references documentation | https://python.docs.hex-rays.com/ida_funcs/index.html | Function chunks/tails and function-level automation |
+| ida_ua — IDAPython references documentation | https://python.docs.hex-rays.com/ida_ua/index.html | Instruction decoding (ana/emu/out) for processor-module work |
+| Hex-Rays IDA C++ SDK reference | https://cpp.docs.hex-rays.com/ | SDK headers incl. microcode maturity enumeration |
+| Microcode in pictures | https://hex-rays.com/blog/microcode-in-pictures | Vendor visualisation of microcode maturity/optimisation |
+| Hex-Rays decompiler primer | https://hex-rays.com/blog/hex-rays-decompiler-primer | Vendor primer on pseudocode generation and correction |
+| HexRaysSA/ida-sdk | https://github.com/HexRaysSA/ida-sdk | Official SDK/IDAPython source layout (ida_* modules) |
+| IDA Pro | https://hex-rays.com/ida-pro/ | Product/decompiler/Teams/Lumina positioning and editions |
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

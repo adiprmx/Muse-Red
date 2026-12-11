@@ -752,6 +752,221 @@ For the client's remediation team; each note maps to a class tested above.
 - **For GraphQL over WebSocket**, validate the `connection_init` credentials before acknowledging, enforce the protocol's refusal close codes (`4401`, `4403`, `4408`), and apply the same operation-level authorization as the HTTP endpoint — parity, verified by test, not assumed from shared code.
 - **Verify against ASVS.** OWASP ASVS 5.0 devotes §V4.4 to WebSocket security — transport over TLS, origin verification, dedicated socket tokens where standard session management cannot be used, and obtaining those tokens through the already-authenticated HTTPS session. Mapping each defence above to its ASVS requirement gives the remediation plan an auditable target instead of a list of opinions.
 
+## Deep dive: detection and telemetry — seeing socket abuse at all
+
+Socket traffic is invisible to the controls most organisations actually run:
+the handshake is one HTTP log line, and everything after it bypasses HTTP
+access logs, most WAF rules, and request-rate dashboards. A detection
+programme for sockets therefore has to be built deliberately, and assessing
+whether it exists is part of the engagement — a CSWSH or per-message
+authorization flaw on an unlogged channel is worse than the same flaw on a
+logged one, because exploitation leaves no trace to hunt.
+
+**What to log.** Three event families cover the classes in this skill:
+
+| Event family | Minimum fields | Classes it makes visible |
+|---|---|---|
+| Handshake outcome | Timestamp, endpoint, account identity (or anonymous), `Origin` value, credential placement used, accept/reject and reject reason, subprotocol and extensions negotiated, source address as seen by the application | CSWSH probing (foreign origins), ticket guessing (reject spikes), origin-matrix scanning, compression negotiation the real client never requests |
+| Authorization decision | Connection ID, account, message type, object/room/tenant identifier touched, allow/deny | Per-message and per-subscription authorization failures, identifier substitution, cross-tenant subscription attempts |
+| Connection lifecycle | Connection ID, account, open/close timestamps, close code and who initiated it, message count and byte count per direction, subscription count peak | Connection exhaustion, idle-connection hoarding, oversized-message attempts (close `1009`), abnormal-close patterns from framing probes (`1002`, `1007`) |
+
+Two disciplines keep this telemetry safe and useful. First, **log decisions
+and identifiers, not message bodies**: bodies carry user content, credentials
+in first-message authentication designs, and personal data, and a socket log
+that becomes a content archive creates the breach it was meant to detect.
+Where a message type is security-relevant, log its type and the object it
+touched; sample or hash bodies only under an explicit retention decision.
+Second, **give every connection an ID at handshake time and stamp it on every
+subsequent event**, including the HTTP request that minted its ticket. Without
+that join key, the handshake log and the authorization log cannot be
+correlated, and the most valuable detection — an accepted handshake from a
+foreign origin followed by privileged message types — cannot be written.
+
+**Detections worth writing**, in the order they usually pay off:
+
+- Handshake accepted with an `Origin` outside the allowlist, or with no
+  `Origin` where browser clients are expected — this should be impossible if
+  the control works, so any occurrence is either a bypass or a control that
+  was never deployed to that endpoint. Alert, do not dashboard.
+- Handshake rejection rate per account or source address crossing a
+  baseline-derived threshold — ticket guessing and credential stuffing
+  against the socket route, which HTTP-focused rate limiting often misses.
+- Authorization denials clustered on one connection, especially denials
+  naming object IDs in sequence — identifier enumeration over the socket,
+  the message-layer analogue of forced browsing.
+- Subscriptions to rooms or topics whose names embed another account's or
+  tenant's identifier, denied or (worse) allowed.
+- Close-code anomalies: repeated `1009` from one source (message-size
+  probing), `1002`/`1007` clusters (framing or UTF-8 fuzzing), and
+  server-initiated closes immediately after authentication messages
+  (first-message credential guessing).
+- Connections that outlive their session: socket open at logout, password
+  change, or role reduction and still active afterwards. This detection
+  requires joining socket lifecycle events against identity events, and it
+  converts the long-lived-session gap from an assessment observation into a
+  monitored invariant.
+- Message-rate or byte-rate per connection far outside the distribution for
+  its message type — the observable edge of both abuse and a compromised
+  client, and the trigger for the per-connection limits in the defence notes.
+
+**Assessing the telemetry.** Ask for the handshake log of your own test
+connections and check that your CSWSH proof, your origin-matrix probes, and
+your cross-account replays are visible in it, attributed to the test accounts,
+with the foreign origin recorded. If the client's own monitoring cannot see
+the assessor's proof, it cannot see an attacker's either, and that sentence —
+with the log excerpt, or its absence, as evidence — belongs in the report
+next to the underlying flaw.
+
+## Deep dive: backpressure and the slow consumer
+
+WebSocket has no flow control of its own. TCP flow control protects kernel
+buffers, but above TCP every layer queues in user-space memory: the browser
+queues bytes passed to `send()` that have not yet been transmitted (exposed
+to page script as `bufferedAmount`, which counts queued application bytes and
+explicitly excludes framing overhead and operating-system buffers), server
+libraries queue outbound messages per connection, and pub/sub brokers queue
+per subscriber. A consumer that reads slowly — or never — therefore converts
+a broadcast feature into a memory-exhaustion vector aimed at the server: one
+stalled subscriber on a busy channel accumulates every message the channel
+publishes, at the publisher's rate, for as long as the connection stays open.
+
+The testable questions, approval-gated like the other availability classes:
+
+- **Is there a per-connection outbound queue bound?** Subscribe a test
+  connection to a channel the tester can publish to (a private test channel,
+  never a production broadcast), stop reading from it, publish at a measured
+  rate, and observe — via server metrics the client provides, or via the
+  connection's eventual fate — whether the server drops messages, closes the
+  slow connection, or queues without limit. Stop at the agreed ceiling.
+- **What is the drop policy, and is it signalled?** Dropping the oldest
+  queued message, dropping the newest, and closing the connection are all
+  defensible; silently dropping while the client believes delivery is
+  reliable is an integrity flaw in features that carry state (balances,
+  orders, collaborative edits), because the client renders a state the server
+  never sent in full. Check for sequence numbers or gap signalling the client
+  can detect.
+- **Does one slow consumer stall the channel for everyone?** In fan-out
+  designs that iterate subscribers synchronously, a single blocked write can
+  delay delivery to every other subscriber — head-of-line blocking at the
+  application layer. Measure delivery latency to a healthy test subscriber
+  with and without a stalled one, at small scale, under the same approval.
+- **Client-side queue discipline.** The mirror flaw in the legitimate client:
+  page script that calls `send()` in a loop without watching `bufferedAmount`
+  can queue unboundedly in the browser when the network stalls. This is a
+  robustness note for the client's own code, and the fix pattern below is
+  the reference implementation to recommend.
+
+```js
+// Backpressure-aware sender: bounded queue, explicit overflow policy.
+// Works against the browser WebSocket API; `socket.bufferedAmount` is the
+// bytes queued by send() but not yet transmitted to the network.
+function createBoundedSender(socket, { maxQueuedBytes = 1 << 20,
+                                       highWaterBytes = 1 << 18 } = {}) {
+  const queue = [];
+  let queuedBytes = 0;
+  let timer = null;
+
+  function pump() {
+    timer = null;
+    while (queue.length > 0 && socket.bufferedAmount < highWaterBytes) {
+      const next = queue.shift();
+      queuedBytes -= next.bytes;
+      socket.send(next.data);
+    }
+    if (queue.length > 0 && socket.readyState === WebSocket.OPEN) {
+      timer = setTimeout(pump, 25);
+    }
+  }
+
+  return {
+    // Returns false when the message was refused by policy, so the caller
+    // decides whether to drop, coalesce, or surface an error — silently
+    // queueing forever is the failure mode being prevented.
+    send(data) {
+      const bytes = typeof data === 'string'
+        ? new TextEncoder().encode(data).length
+        : data.byteLength;
+      if (socket.readyState !== WebSocket.OPEN) return false;
+      if (queuedBytes + socket.bufferedAmount + bytes > maxQueuedBytes) {
+        return false;
+      }
+      queue.push({ data, bytes });
+      queuedBytes += bytes;
+      if (timer === null) pump();
+      return true;
+    },
+    get pendingBytes() { return queuedBytes + socket.bufferedAmount; },
+  };
+}
+```
+
+Note what `bufferedAmount` cannot tell the sender: it reaches zero when bytes
+have been handed to the operating system, not when the peer has received or
+processed them. Delivery assurance still needs application-level
+acknowledgements; backpressure only bounds memory. Reports should keep the
+two properties separate, because a fix that bounds the queue does not make
+delivery reliable, and a design that acknowledges every message can still
+exhaust memory if its queues are unbounded.
+
+## Deep dive: reconnection, resume, and replay
+
+Real-time clients reconnect — after network drops, deploys, and load-balancer
+recycling — and the reconnection path is a second authentication and
+authorization surface that is tested far less than the first connection.
+
+| Mechanism | What to test | Failure shape |
+|---|---|---|
+| Automatic reconnect with the same credential | Does the reconnect re-run the full handshake checks (origin, ticket freshness, account state), or resume on trust? | A revoked or expired credential that cannot open a *new* socket can still *resume* an old one indefinitely |
+| Resume / session tokens | Is the resume token bound to the account, single-use or rotating, and short-lived? Present account A's resume token on account B's connection | Cross-account resume: B's socket inherits A's subscriptions and identity |
+| Last-seen sequence / replay buffers | Request replay from an old sequence number, from another account's stream position, or with a fabricated position | Replay delivers events addressed to another account, or history the account joined too late to see |
+| Missed-message catch-up | Disconnect, generate events in a private test channel, reconnect, compare what is delivered | Catch-up that over-delivers (other tenants' events) or silently under-delivers state the client then renders as current |
+| Duplicate delivery on reconnect | Send an action, drop the connection before the acknowledgement, reconnect and let the client retry | The action executes twice: no idempotency key, or the key is scoped per connection instead of per account |
+| Reconnect storms | Many clients reconnecting simultaneously after a deploy or outage — assess by design review and agreed small-scale test only | No jitter/backoff in the client, no handshake rate limit per account, ticket-minting endpoint saturated by the reconnect wave it exists to serve |
+| Subscription restoration | Client re-subscribes automatically on reconnect; server restores prior subscriptions automatically | Restored subscriptions skip the per-subscription authorization check that a fresh subscribe would face — including subscriptions the account has since lost access to |
+
+The duplicate-delivery row deserves emphasis because it is where socket
+design meets money: any message that moves value, sends a communication, or
+mutates state needs an idempotency key generated by the client per *action*,
+remembered by the server per *account*, for longer than the client's retry
+window. Test it directly: perform the action on a test account, kill the
+connection at the moment of sending, reconnect, replay the identical message
+bytes, and count executions server-side. Two executions is the finding;
+exactly one, with the replay acknowledged as a duplicate, is the control
+working.
+
+## Deep dive: binary messages and opcode confusion
+
+Text frames carry a UTF-8 validity requirement (invalid UTF-8 in a text
+message is a protocol failure, close `1007`); binary frames carry no such
+requirement, which makes the text/binary distinction itself a test surface.
+Applications that accept both opcodes on one endpoint frequently route them
+to different handlers with different validation, or — worse — route both to
+the same handler after a lossy conversion.
+
+- **Opcode substitution.** Send the legitimate JSON message as a binary frame
+  instead of a text frame, and vice versa. Positive: one opcode path skips
+  schema validation, authorization, or logging that the other enforces.
+- **Encoding smuggling in binary.** Place text-protocol content (JSON, or a
+  delimiter-bearing string) inside a binary frame where a downstream consumer
+  decodes it as text without the checks the text path applies. The reverse —
+  binary content in a text frame with invalid UTF-8 — tests whether the
+  server fails the connection (`1007`, conformant), replaces bytes silently,
+  or passes them to a handler that interprets them differently.
+- **Browser-side type handling.** Page script receives binary messages as
+  `Blob` or `ArrayBuffer` depending on `binaryType`. A client that assumes
+  text and calls string methods on binary data, or that renders decoded
+  binary content as HTML, converts a server-side binary channel into a
+  client-side injection sink. Check what the legitimate client does with an
+  unexpected binary message on a text channel, using test accounts only.
+- **Structured binary formats.** Where messages are protobuf, MessagePack, or
+  a hand-rolled TLV format, the injection battery changes shape: unknown
+  field numbers, oversized length prefixes, deeply nested embedded messages,
+  and duplicate singular fields (where parsers differ on first-wins versus
+  last-wins, exactly as in parameter pollution). The authorization questions
+  do not change — a binary message naming another account's object is the
+  same finding as a JSON one, and the evidence transcript must include the
+  decoded form alongside the raw bytes so a reviewer can read it.
+
 ## Common mistakes
 
 - **Claiming CSWSH from a raw client.** `websocat` or `curl`-style handshakes can set any `Origin`; acceptance there proves nothing. CSWSH is proven from a browser, cross-origin, with the victim's cookies doing the work — or not at all.

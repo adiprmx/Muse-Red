@@ -1035,5 +1035,23 @@ flowchart TD
   conflicts with current platform behaviour, the newer behaviour
   is stated and the older source is flagged as era-bound.
 
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| Notarizing macOS software before distribution — Apple Developer Documentation | https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution | Developer ID, hardened runtime, timestamp and Gatekeeper ticket rules |
+| Hardened Runtime — Apple Developer Documentation | https://developer.apple.com/documentation/security/hardened-runtime | Runtime protections vs code injection/DLL hijacking/memory tampering |
+| Configuring the hardened runtime — Apple Developer Documentation | https://developer.apple.com/documentation/xcode/configuring-the-hardened-runtime | Runtime-exception entitlements (JIT, DYLD vars, library validation) |
+| Entitlements — Apple Developer Documentation | https://developer.apple.com/documentation/bundleresources/entitlements | Entitlements embedded in the code signature |
+| Hijack Execution Flow: Dylib Hijacking (T1574.004) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1574/004/ | Dylib hijack classes and macOS procedure examples |
+| Create or Modify System Process: Launch Agent (T1543.001) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1543/001/ | LaunchAgent persistence review |
+| Create or Modify System Process: Launch Daemon (T1543.004) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1543/004/ | LaunchDaemon persistence review |
+| Boot or Logon Autostart Execution: Plist Modification (T1547.011) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1547/011/ | Plist-based autostart modification |
+| swiftlang/swift — include/swift/ABI/Metadata.h | https://github.com/swiftlang/swift/blob/main/include/swift/ABI/Metadata.h | Swift context/conformance descriptor layouts |
+| Objective-See: DylibHijackScanner | https://github.com/objective-see/DylibHijackScanner | Practitioner scanner for dylib-hijackable binaries |
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

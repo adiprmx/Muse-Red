@@ -625,6 +625,228 @@ Recommendations to offer the client, ordered by leverage:
 - **Assuming WPA3 closes the issue.** Transitional modes and vendor WPS implementations on WPA3 networks behave inconsistently. Survey and test what is actually advertised.
 - **Skipping the lab rehearsal.** WPS exchanges are timing- and driver-sensitive. Discovering your adapter cannot complete a registrar exchange on site wastes the authorized window.
 
+## Deep dive: measurement, RF reality, and lockout taxonomy
+
+> **The principle:** WPS results are measurements of one
+> BSSID, one firmware, one RF position, and one attempt
+> budget. Generalising any of the four without re-measuring
+> is how WPS reports lose credibility.
+
+### RF and adapter reality checks
+
+Wireless testing fails physically before it fails logically.
+Record and control these variables before interpreting any
+exchange result:
+
+| Variable | How it corrupts results | Control |
+|---|---|---|
+| Signal strength / distance | Retransmissions, malformed M3 captures, inconsistent NACK behaviour read as AP resistance | Record RSSI per phase; reposition and re-capture before concluding |
+| Channel width and band | Adapter locked to 20 MHz or wrong band misses or garbles exchanges on wide/5 GHz BSSIDs | Fix channel and band per BSSID; survey both bands of dual-band units separately |
+| Channel contention | Neighbouring networks on the same channel inflate attempt time and loss | Note channel utilisation from survey; calibration rate already includes it — say so |
+| Adapter driver / firmware | Monitor mode works, injection/association fails or rate-limits silently | Lab rehearsal with the exact adapter proves the full registrar exchange before site work |
+| AP load | A busy AP answers registrar attempts slowly or drops them under client load | Calibrate at a representative time; note client count if observable |
+| Regulatory domain | Adapter refuses channels/power the AP uses | Confirm domain settings match the site before the window, in the lab |
+
+A Pixie Dust negative from a capture taken at weak signal
+is not a negative. Capture integrity — complete M1–M3,
+hashes present, no truncation — is checked before leaving
+the target, and the check is recorded.
+
+### Lockout taxonomy: name the mechanism you measured
+
+"Lockout" covers at least five different mechanisms, with
+different security values and different retest recipes:
+
+| Mechanism | Observable signature | Security value | Retest must show |
+|---|---|---|---|
+| Global attempt counter + timed lock | Locked flag in beacons after N failures; clears after T | Real rate limit if N small and T long; arithmetic decides | N, T, and projected full-space duration including lock waits |
+| Per-registrar (per-MAC) lock | Lock applies to the tester's MAC; a different registrar identity is accepted | Weak against a determined attacker; still stops naive tooling | Whether scope authorised testing the per-MAC property at all — measuring it and evading it are different permissions |
+| Progressive delay | Attempt rate decays without a hard lock | Equivalent to a lock if the integral of delay makes the space infeasible | Rate curve over attempts, not a single rate |
+| Permanent lock until reboot/admin action | WPS stays locked; owner intervention required | Strong, but an availability hazard: anyone in RF range can deny enrolment | Owner recovery procedure documented; DoS implication reported |
+| Crash / reboot under attempt load | AP restarts, clients drop | Not a control — a robustness defect | Availability observation; stop and notify per scope |
+
+Projected duration arithmetic must include every term:
+
+```text
+attempts_worst      = 10,000 (first half) + 1,000 (second half)
+attempt_time        = attempts / measured_rate
+lock_waits          = floor(attempts / attempts_per_lock) * lock_seconds
+projected_worst     = attempt_time + lock_waits
+projected_average   = roughly half the attempt space, same lock term
+                      scaled to attempts actually made
+```
+
+Report worst and average with the measured rate, the lock
+threshold, and the lock duration that produced them. A
+projection without its inputs is an opinion.
+
+### PIN checksum and candidate hygiene
+
+The eighth digit is a checksum of the first seven
+(alternating weights 3 and 1, tens complement). Any
+candidate generator, default-PIN list, or derived-PIN
+algorithm output that fails checksum validation is
+defective and wastes lockout budget. Validate candidates
+offline before spending attempts:
+
+```python
+#!/usr/bin/env python3
+"""Validate WPS PIN checksum and project online attack duration.
+
+Usage:
+  ./wps_math.py check 12345670
+  ./wps_math.py project RATE_PER_SEC [LOCK_EVERY LOCK_SECONDS]
+Example:
+  ./wps_math.py project 0.21 100 300
+"""
+
+import sys
+
+def checksum_digit(first_seven: str) -> int:
+    total = 0
+    for i, ch in enumerate(first_seven):
+        digit = int(ch)
+        total += digit * 3 if i % 2 == 0 else digit
+    return (10 - (total % 10)) % 10
+
+def valid_pin(pin: str) -> bool:
+    return (len(pin) == 8 and pin.isdigit()
+            and checksum_digit(pin[:7]) == int(pin[7]))
+
+def project(rate: float, lock_every: int = 0,
+            lock_seconds: float = 0.0) -> None:
+    for label, attempts in (("worst", 11_000), ("average", 5_500)):
+        attempt_time = attempts / rate
+        waits = (attempts // lock_every) * lock_seconds \
+            if lock_every else 0.0
+        total_h = (attempt_time + waits) / 3600
+        print(f"{label}: {attempts} attempts, "
+              f"attempt time {attempt_time/3600:.1f} h, "
+              f"lock waits {waits/3600:.1f} h, "
+              f"total {total_h:.1f} h")
+
+def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "check":
+        pin = sys.argv[2]
+        print(f"{pin}: {'valid checksum' if valid_pin(pin) else 'INVALID'}")
+        return 0 if valid_pin(pin) else 1
+    if len(sys.argv) in (3, 5) and sys.argv[1] == "project":
+        rate = float(sys.argv[2])
+        if len(sys.argv) == 5:
+            project(rate, int(sys.argv[3]), float(sys.argv[4]))
+        else:
+            project(rate)
+        return 0
+    print(__doc__)
+    return 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+Note the weighting convention must match the specification
+algorithm for the candidate class in use; if a vendor
+derivation produces PINs your validator rejects yet the AP
+accepts, the AP's behaviour is the evidence and the
+discrepancy is recorded, not argued with.
+
+### Chipset-family reasoning without folklore
+
+Pixie Dust susceptibility is a property of specific SDK
+random-number generation, not of brands. Discipline:
+
+- Attribute by chipset/SDK family and firmware branch from
+  inventory data and survey fields, never by logo alone;
+  the same brand ships multiple chipsets across models.
+- A pattern match offline is a candidate PIN until the
+  single authorised validation exchange confirms it.
+- A pattern non-match after a verified clean capture and
+  the full known mode list is evidence of resistance to
+  known patterns — worded exactly that way, with the mode
+  list attached, because new patterns are published over
+  time and the claim expires.
+- Realtek-family captures have a documented tooling
+  interaction with small-DH options in Reaver-style
+  tooling; record the DH option used with every capture so
+  a negative can be audited for that artefact.
+- Firmware updates change RNG behaviour; a Pixie Dust
+  verdict is dated and firmware-stamped, and retest after
+  update requires a fresh capture, not a changelog reading.
+
+### False-disable and settings-UI distrust, systematised
+
+The settings page is a claim; the beacon is evidence; the
+association attempt is proof. Verification ladder:
+
+| Level | Check | What it proves |
+|---|---|---|
+| 1 | Admin UI shows WPS off | Owner intent only |
+| 2 | Survey: no WPS element, or element without PIN methods, on every BSSID and band | Radio no longer advertises PIN enrolment |
+| 3 | One authorised registrar association does not progress to PIN validation | Registrar path actually dead, not merely unadvertised |
+| 4 | Repeat survey after reboot and after firmware update | Disable survives the events that resurrect defaults |
+
+Report the level reached. "Disabled (level 2, association
+check not authorised)" is an honest sentence; "disabled"
+alone, from level 1, is the defect this skill exists to
+catch. The same ladder applies to extenders, mesh nodes,
+and printers rebroadcasting or joining the SSID — each
+BSSID climbs it separately.
+
+### Detection engineering for owners
+
+What an owner can actually detect, by telemetry source:
+
+| Source | Signal | False-positive shape |
+|---|---|---|
+| AP / controller logs | Repeated WPS registrar associations, EAP failure bursts, locked-state transitions | Legitimate enrolment attempts by users; rare and usually successful quickly |
+| Wireless IDS / survey | WPS element present where policy says absent; unknown BSSID advertising the SSID with PIN methods | Neighbour networks — scope by BSSID inventory, not SSID |
+| DHCP / NAC | New client joining shortly after WPS activity | Normal device churn; correlate by time and segment |
+| Asset inventory diff | Extender/printer BSSID not in inventory, or firmware drift | Replacement hardware not yet registered — a process signal worth having |
+
+Pixie Dust itself is effectively undetectable owner-side:
+one exchange resembles a failed join. The control is
+prevention (PIN method dead, verified at level 3) plus
+inventory discipline, and the report should say so plainly
+instead of promising detection that physics does not allow.
+
+### Migration path: Easy Connect / DPP and WPA3, honestly
+
+Wi-Fi Easy Connect (Device Provisioning Protocol) is the
+Wi-Fi Alliance successor onboarding system, and WPA3
+certification does not include WPS PIN enrolment. Neither
+fact remediates an installed AP by itself:
+
+- A WPA3-capable AP in WPA2/WPA3 transition mode may still
+  run WPS code paths; survey decides per BSSID.
+- DPP support on new hardware helps only when the fleet
+  actually turns over and legacy nodes are retired;
+  extenders are where fleets fail to turn over.
+- Procurement language that works: require PIN-method WPS
+  absent or verifiably disableable at ladder level 3,
+  require firmware update commitment, and survey on
+  arrival. A datasheet checkbox is level 1 evidence.
+
+### Budget-setting worked arithmetic
+
+Set the online budget from the decision the client must
+make, not from tool defaults. Three common decisions and
+the budget each actually needs:
+
+| Decision | Sufficient budget | Report wording at budget end |
+|---|---|---|
+| "Is lockout present at all?" | Calibration run plus attempts until first lock or a few hundred attempts | Threshold and duration measured, or "no lock observed within N attempts" |
+| "Could a patient attacker recover this PIN?" | Calibration rate plus lock behaviour; full-space projection computed, run itself may stop early | Projected worst/average duration with inputs shown |
+| "Is this PIN recoverable in our window?" | Full run to recovery or the agreed wall-clock cap | Recovered and validated once, or not recovered within cap with projection |
+
+Stopping early with a defensible projection is a complete
+result for the first two decisions. Burning the whole
+window to convert a projection into a recovery the client
+did not ask for spends lockout risk and goodwill for no
+decision value — and if the run does recover the PIN, the
+credential-handling and persistence reporting duties in
+this skill apply in full, which the scope must have priced
+in advance.
+
 ## Self-check
 
 Before closing an engagement using this skill, confirm each item:
@@ -661,6 +883,39 @@ Credibility order used for this file: (1) Wi-Fi Alliance specification history a
 - HackTricks, WPS methodology pages — practitioner procedure index only; no vulnerability claim in this file rests on it.
 - NVD record for CVE-2011-5053 (WPS PIN) — cross-check for the VU#723755 design-flaw record.
 - Wi-Fi Alliance, WPA2 / WPA3 transition-mode guidance — basis for the transition-mode verification rows.
+
+Annotated primary links for the entries above:
+
+- CERT/CC — Vulnerability Note VU#723755, *WiFi Protected
+  Setup (WPS) PIN brute force vulnerability* (2011,
+  revised 2012): split-validation design flaw, 11,000
+  attempt arithmetic, disable-WPS workaround, CVE-2011-5053.
+  https://www.kb.cert.org/vuls/id/723755
+- Stefan Viehböck — *Brute forcing Wi-Fi Protected Setup*
+  (December 2011): original disclosure of the PIN
+  split-validation error.
+- Dominique Bongard — Pixie Dust disclosure (2014): weak
+  E-S1/E-S2 generation in affected chipset SDKs; see the
+  pixiewps project for the maintained implementation and
+  chipset-family pattern descriptions.
+  https://github.com/wiire/pixiewps
+- Reaver (t6x community fork) — project documentation:
+  online split-half sequencing, `-K`/`--pixie-dust`
+  offline mode, `-g` max attempts, delay and lock-delay
+  options, wash survey usage.
+  https://github.com/t6x/reaver-wps-fork-t6x
+- Wi-Fi Alliance — Wi-Fi Easy Connect (Device Provisioning
+  Protocol) and WPA3 programme materials: successor
+  onboarding system; WPS PIN is not part of WPA3.
+  https://www.wi-fi.org/discover-wi-fi/wi-fi-easy-connect
+- CISA/NSA — *Best Practices for Securing Your Home
+  Network* (2023): WPS disabled as standing guidance.
+  https://www.cisa.gov/resources-tools/resources/best-practices-securing-your-home-network
+- MITRE ATT&CK — T1110 *Brute Force* framing for the
+  online PIN attack. https://attack.mitre.org/techniques/T1110/
+- NVD — CVE-2011-5053 record, cross-check for VU#723755.
+  https://nvd.nist.gov/vuln/detail/CVE-2011-5053
+
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

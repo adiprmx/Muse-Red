@@ -1326,30 +1326,220 @@ For the remediation conversation, the durable fixes are:
 - Assuming the discovery document describes enforced behaviour
   without testing a single advertised claim.
 
-## Self-check
-Before closing any OAuth or OIDC engagement, confirm each item:
-- [ ] Target, scope, permission, and test accounts were recorded
-      before the first active request was sent.
-- [ ] The discovery document was fetched and compared with
-      observed behaviour, and differences were written down.
-- [ ] A clean baseline flow was saved in full as evidence.
-- [ ] Every authorization parameter was inventoried.
-- [ ] Redirect URI mutations changed one element at a time.
-- [ ] Capture claims are backed by a controlled destination log.
-- [ ] PKCE was tested by omission, downgrade, and wrong verifier.
-- [ ] State and nonce were tested for presence, entropy, binding,
-      verification, and replay.
-- [ ] Code replay, substitution, and cross-client use were tested
-      with tester accounts only.
-- [ ] Token placement, storage, referer, and logging were traced.
-- [ ] Scope was tested at authorize, token, and refresh steps.
-- [ ] ID token validation checks were each tested or explicitly
-      marked out of scope with a reason.
-- [ ] Account linking, logout, and revocation were exercised.
-- [ ] Every finding follows Evidence -> Finding -> Path.
-- [ ] Preconditions and residual controls are stated honestly.
-- [ ] All captured codes and tokens were redacted and revoked.
-- [ ] No real user's account, code, or token was used or retained.
+## Worked walkthrough
+
+Goal: run a complete authorization-code-with-PKCE flow against a
+tester-owned lab authorization server, then probe the three classic
+failure modes — redirect-URI mutation, code replay, and PKCE verifier
+mismatch — and confirm each is rejected. The lab server is small
+enough to read in one sitting, which is the point: every check the
+walkthrough exercises is visible in the code.
+
+### Step 1: the lab authorization server
+
+```python
+#!/usr/bin/env python3
+"""Lab OAuth 2.0 authorization server: code flow + PKCE (S256).
+
+Deliberately minimal, standard library only. Implements exact
+redirect-URI matching, single-use codes, and verifier checking so
+the client probes below have something real to test against.
+"""
+import base64
+import hashlib
+import json
+import secrets
+import threading
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+CLIENTS = {
+    "lab-client": {
+        "redirect_uris": ["https://client.lab.example/callback"],
+    }
+}
+CODES = {}  # code -> {client_id, redirect_uri, challenge, used}
+
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _json(self, code: int, body: dict) -> None:
+        payload = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path != "/authorize":
+            return self._json(404, {"error": "not_found"})
+        q = dict(urllib.parse.parse_qsl(parsed.query))
+        client = CLIENTS.get(q.get("client_id", ""))
+        if client is None:
+            return self._json(400, {"error": "unknown_client"})
+        # Exact string match: no prefix, suffix, or wildcard logic.
+        if q.get("redirect_uri") not in client["redirect_uris"]:
+            return self._json(400, {"error": "redirect_uri_mismatch"})
+        if q.get("response_type") != "code" or not q.get("code_challenge"):
+            return self._json(400, {"error": "invalid_request"})
+        code = secrets.token_urlsafe(24)
+        CODES[code] = {
+            "client_id": q["client_id"],
+            "redirect_uri": q["redirect_uri"],
+            "challenge": q["code_challenge"],
+            "used": False,
+        }
+        location = q["redirect_uri"] + "?" + urllib.parse.urlencode(
+            {"code": code, "state": q.get("state", "")}
+        )
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self):
+        if urllib.parse.urlparse(self.path).path != "/token":
+            return self._json(404, {"error": "not_found"})
+        length = int(self.headers.get("Content-Length", 0))
+        form = dict(urllib.parse.parse_qsl(self.rfile.read(length).decode()))
+        record = CODES.get(form.get("code", ""))
+        if record is None or record["used"]:
+            return self._json(400, {"error": "invalid_grant"})
+        record["used"] = True  # single-use, burned even on later failure
+        if form.get("client_id") != record["client_id"]:
+            return self._json(400, {"error": "invalid_grant"})
+        if form.get("redirect_uri") != record["redirect_uri"]:
+            return self._json(400, {"error": "invalid_grant"})
+        verifier = form.get("code_verifier", "")
+        digest = b64url(hashlib.sha256(verifier.encode()).digest())
+        if not secrets.compare_digest(digest, record["challenge"]):
+            return self._json(400, {"error": "invalid_grant"})
+        return self._json(200, {
+            "access_token": secrets.token_urlsafe(24),
+            "token_type": "Bearer",
+            "expires_in": 300,
+        })
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def authorize(base: str, redirect_uri: str, challenge: str) -> tuple:
+    params = urllib.parse.urlencode({
+        "client_id": "lab-client",
+        "response_type": "code",
+        "redirect_uri": redirect_uri,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": "lab-state-123",
+    })
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(f"{base}/authorize?{params}", timeout=5) as resp:
+            return resp.status, resp.headers.get("Location", "")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers.get("Location", "") or exc.read().decode()
+
+
+def exchange(base: str, code: str, verifier: str,
+             redirect_uri: str = "https://client.lab.example/callback") -> int:
+    form = urllib.parse.urlencode({
+        "grant_type": "authorization_code",
+        "code": code,
+        "client_id": "lab-client",
+        "redirect_uri": redirect_uri,
+        "code_verifier": verifier,
+    }).encode()
+    req = urllib.request.Request(f"{base}/token", data=form)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
+def fresh_code(base: str, verifier: str) -> str:
+    challenge = b64url(hashlib.sha256(verifier.encode()).digest())
+    status, location = authorize(
+        base, "https://client.lab.example/callback", challenge)
+    assert status == 302, (status, location)
+    return dict(urllib.parse.parse_qsl(
+        urllib.parse.urlparse(location).query))["code"]
+
+
+def main() -> None:
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    verifier = secrets.token_urlsafe(48)
+    challenge = b64url(hashlib.sha256(verifier.encode()).digest())
+
+    # Happy path: code issued, exchanged once, token returned.
+    code = fresh_code(base, verifier)
+    print("happy-path exchange:", exchange(base, code, verifier), "(expect 200)")
+
+    # Probe 1: redirect-URI mutation must not yield a code.
+    for mutated in [
+        "https://client.lab.example/callback.evil.example/",
+        "https://client.lab.example/callback@evil.example/",
+        "https://client.lab.example.evil.example/callback",
+        "https://client.lab.example/callback/extra",
+    ]:
+        status, _ = authorize(base, mutated, challenge)
+        print(f"mutated redirect {mutated}: {status} (expect 400)")
+
+    # Probe 2: replaying a burned code must fail.
+    code = fresh_code(base, verifier)
+    print("first exchange:", exchange(base, code, verifier), "(expect 200)")
+    print("replay exchange:", exchange(base, code, verifier), "(expect 400)")
+
+    # Probe 3: wrong PKCE verifier must fail.
+    code = fresh_code(base, verifier)
+    print("wrong verifier:", exchange(base, code, "wrong-verifier-value"),
+          "(expect 400)")
+    server.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+### Step 2: run and read the verdicts
+
+Run `python3 oauth_lab.py`. Expected output: the happy path returns
+200, every mutated redirect URI returns 400 with no code issued, the
+replay returns 400, and the wrong verifier returns 400. Each probe
+maps to a named requirement — exact redirect matching and PKCE from
+RFC 9700's best-current-practice profile, single-use codes from
+RFC 6749 — so the lab doubles as a checklist for the real target:
+run the same four probes against the in-scope authorization server
+with a tester-owned client registration, and any deviation is a
+finding with the request/response pair already in evidence shape.
+
+| Probe | Secure result | Finding if not |
+|---|---|---|
+| Mutated redirect URI | 400, no code | Open redirector / code leakage to attacker URI |
+| Code replay | `invalid_grant` | Replay window; check code lifetime too |
+| Wrong PKCE verifier | `invalid_grant` | PKCE not enforced; intercepted codes are usable |
+| State mismatch at client | Client aborts | Login CSRF surface (client-side check) |
+
+> [!IMPORTANT]
+> Register the lab client with the exact redirect URI you will probe
+> around. Most redirect findings hide in the gap between the
+> registered value and what the server's matching logic tolerates —
+> suffixes, userinfo, path additions, and scheme downgrades are the
+> four mutations that find it.
 
 ## Sources & references
 Primary specifications and guidance this skill is built on:
@@ -1398,6 +1588,47 @@ Supporting specifications cited in the deep dives:
 - OpenID Connect Core 1.0 — ID token claims and validation
   rules, nonce, and the c_hash/at_hash binding claims for
   hybrid flows.
+- Verified entry point: IETF RFC 9700, "Best Current Practice for
+  OAuth 2.0 Security" (BCP 240, January 2025)
+  https://www.rfc-editor.org/info/rfc9700/
+
+## Self-check
+Before closing any OAuth or OIDC engagement, confirm each item:
+- [ ] Target, scope, permission, and test accounts were recorded
+      before the first active request was sent.
+- [ ] The discovery document was fetched and compared with
+      observed behaviour, and differences were written down.
+- [ ] A clean baseline flow was saved in full as evidence.
+- [ ] Every authorization parameter was inventoried.
+- [ ] Redirect URI mutations changed one element at a time.
+- [ ] Capture claims are backed by a controlled destination log.
+- [ ] PKCE was tested by omission, downgrade, and wrong verifier.
+- [ ] State and nonce were tested for presence, entropy, binding,
+      verification, and replay.
+- [ ] Code replay, substitution, and cross-client use were tested
+      with tester accounts only.
+- [ ] Token placement, storage, referer, and logging were traced.
+- [ ] Scope was tested at authorize, token, and refresh steps.
+- [ ] ID token validation checks were each tested or explicitly
+      marked out of scope with a reason.
+- [ ] Account linking, logout, and revocation were exercised.
+- [ ] Every finding follows Evidence -> Finding -> Path.
+- [ ] Preconditions and residual controls are stated honestly.
+- [ ] All captured codes and tokens were redacted and revoked.
+- [ ] No real user's account, code, or token was used or retained.
+
+Verified entry points:
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://datatracker.ietf.org/doc/html/rfc6749)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://datatracker.ietf.org/doc/html/rfc7636)
+- [RFC 8628: OAuth 2.0 Device Authorization Grant](https://datatracker.ietf.org/doc/html/rfc8628)
+- [RFC 9126: OAuth 2.0 Pushed Authorization Requests](https://datatracker.ietf.org/doc/html/rfc9126)
+- [RFC 9396: OAuth 2.0 Rich Authorization Requests](https://datatracker.ietf.org/doc/html/rfc9396)
+- [RFC 9449: OAuth 2.0 Demonstrating Proof of Possession (DPoP)](https://datatracker.ietf.org/doc/html/rfc9449)
+- [RFC 8252: OAuth 2.0 for Native Apps](https://datatracker.ietf.org/doc/html/rfc8252)
+- [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://datatracker.ietf.org/doc/html/rfc8705)
+- [OAuth2 Cheat Sheet (OWASP Cheat Sheet Series)](https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

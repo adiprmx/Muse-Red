@@ -547,6 +547,192 @@ when it is written in the record as accepted residual risk with an owner —
 the same record-and-triage discipline SSDF PW.7.2 requires for findings
 applies to coverage decisions as well.
 
+### Variant analysis: from one finding to its class
+
+One confirmed defect is evidence about a pattern, not only about a line.
+GitHub Security Lab popularised the term variant analysis for searching a
+codebase for siblings of a confirmed flaw; the manual equivalent belongs in
+every Tier 3 review and in every fix re-review.
+
+1. Abstract the defect to its shape: source type, missing control, sink type,
+   and the trust boundary crossed. "Invoice export lacks ownership check"
+   abstracts to "object fetch by client ID without ownership constraint".
+2. Search for the shape, not the string: every fetch-by-ID, every export,
+   every handler in the same controller family, every twin surface
+   (web, mobile API, GraphQL resolver, background job, admin tool).
+3. Classify each hit with the four Phase 6 confirmations. Do not bulk-file
+   pattern matches as findings; do not bulk-dismiss them either.
+4. Record the search itself (queries, scope, date, commit) in the review
+   record so a later reviewer can rerun it after refactors.
+5. Prefer a fix at the shared layer (data-access helper, base controller,
+   policy object) when variants share one; a per-handler patch leaves the
+   next handler to repeat the defect.
+6. Add a regression test per variant class, not only per instance, plus a
+   negative test proving the legitimate owner still succeeds.
+
+| Variant axis | Question to ask of the confirmed finding |
+|---|---|
+| Same sink, other sources | Which other entry points reach this query, renderer, or command? |
+| Same source, other sinks | Where else does this untrusted field flow (logs, exports, emails, caches)? |
+| Same control, other handlers | Which handlers were supposed to call this check and do not? |
+| Same data, other tenants | Does the twin path enforce tenant scope where this one did not? |
+| Same feature, other roles | Is the check present for users but absent for support or partner roles? |
+| Same code, other deployment | Does a feature flag, region, or legacy version expose an older copy? |
+
+### Authorization matrix construction
+
+Per-handler authorization fails by omission, and omission is invisible when
+reading handlers one at a time. Build the matrix explicitly:
+
+1. Enumerate routes from the framework's own route table where available,
+   not from documentation, which drifts.
+2. For each route record: method, authentication required, roles or scopes,
+   object-level check, tenant constraint, and rate or step-up requirement.
+3. Mark every cell that is empty, inherited, or "assumed from middleware"
+   and verify the assumption in the middleware mounting order.
+4. Diff the matrix against the intended policy. Every mismatch is either a
+   finding or a documented intentional exception.
+5. Re-run the diff on every diff review that adds a route; a new route with
+   no matrix row is a review blocker until classified.
+
+The mechanical part is small enough to script against an exported route
+list; the judgment (which routes *should* be protected) stays human:
+
+```python
+def unprotected_routes(routes, protected):
+    """Routes with no recorded protection decision.
+
+    routes: iterable of route identifiers from the framework route table.
+    protected: iterable of route identifiers with a verified check or a
+    documented intentional-public decision.
+    Returns the sorted gap list for reviewer triage; an empty list means
+    every route has a decision, not that every decision is correct.
+    """
+    return sorted(set(routes) - set(protected))
+```
+
+### OAuth, OIDC, and JWT review points
+
+Token-based flows concentrate subtle defects that generic checklists miss.
+Review against the OAuth 2.0 Security Best Current Practice (RFC 9700) and
+the OpenID Connect core specification where those protocols are in use:
+
+| # | Check | Fail signal |
+|---|---|---|
+| O1 | Authorization code flow uses PKCE (required for public clients under RFC 9700, recommended for confidential clients) | Code flow with no `code_challenge`, or `plain` method accepted |
+| O2 | `state` is unguessable, bound to the user session, and verified on callback | Missing, static, or unverified `state` (login CSRF, CWE-352) |
+| O3 | Redirect URIs are exact-matched against a registered allowlist | Prefix, substring, or wildcard matching; open redirector on an allowed host (CWE-601) |
+| O4 | ID tokens are validated for signature, issuer, audience, expiry, and nonce where present | Decode-without-verify libraries; audience unchecked so tokens for another client are accepted |
+| O5 | JWT algorithm is pinned server-side; `none` and key-confusion paths are impossible | Algorithm taken from the token header; HMAC secret used as RSA public key or vice versa |
+| O6 | Access tokens are short-lived, scoped, and audience-restricted; refresh tokens rotate with reuse detection where the BCP applies | Long-lived bearer tokens with full-account scope; refresh token reusable indefinitely after theft |
+| O7 | Tokens are not logged, not placed in URLs, and stored with the session checklist's protections | Bearer tokens in query strings, analytics events, or error reports |
+| O8 | Account linking requires proof of control of both accounts | Social login auto-links to an existing account by unverified email match |
+
+### WebSocket, GraphQL, and background-job surfaces
+
+Non-HTTP-request surfaces bypass controls written for request/response code:
+
+| Surface | Review focus |
+|---|---|
+| WebSocket | Authentication at upgrade *and* authorization per message or channel; origin checking on the handshake where cookies authenticate; message size and rate limits; subscription scope cannot be widened by client-supplied channel names |
+| GraphQL | Per-field and per-object authorization in resolvers (not only at the endpoint), query depth and complexity limits, batching and alias abuse against rate limits, introspection posture in production, error messages that leak schema or data |
+| Background jobs and queue consumers | Message payloads treated as untrusted input even from internal queues; job arguments cannot name arbitrary classes, files, or URLs; poison-message handling cannot loop or escalate; the job's identity is least-privilege, not the enqueuing user's full rights by default |
+| Scheduled and cron tasks | Inputs from files, feeds, or databases validated like request input; overlapping runs cannot double-apply value effects; credentials scoped to the task |
+| Webhooks received | Signature verified over the raw body before parsing or processing, timestamp tolerance enforced, replay and duplicate delivery handled idempotently, sender identity not taken from payload fields |
+
+### Parser differentials and canonicalization
+
+Many injection and bypass defects are disagreements between two parsers
+about the same bytes. Review every place data is parsed twice, or parsed
+by a different component than the one that enforces policy:
+
+| Differential | Example shape | Review move |
+|---|---|---|
+| URL parsing | Validator and fetcher disagree on host, scheme, or userinfo (SSRF allowlist bypass) | Use one parser; test the validator against the fetcher's interpretation, including `@`, fragments, and encoded slashes |
+| Path handling | Check sees `safe/../secret` differently from the filesystem; symlinks resolved after the check | Canonicalize, then contain, then open; re-check after symlink resolution where the platform allows |
+| Unicode and encoding | Overlong UTF-8, mixed encodings, or normalization differences between filter and sink | Decode once, validate the decoded form, encode for the sink context |
+| Duplicate parameters | Framework takes first, proxy or second handler takes last (parameter pollution) | Decide one winner explicitly; reject duplicates on security-relevant parameters |
+| Content-type confusion | Upload checked as image, served or processed as HTML or script | Validate by content, store outside executable paths, serve with a safe content type and disposition |
+| JSON and number handling | Duplicate keys, huge integers, `NaN`, or float rounding differ between validator and business logic | Schema-validate with strict types; money and quotas in integer minor units |
+| XML and document parsers | External entities, entity expansion, or external schema fetching enabled (CWE-611) | Disable DTDs and external access in parser configuration; verify in code, not defaults |
+
+### Concurrency and time-of-check/time-of-use review
+
+Race defects (CWE-362) hide in code that reads correctly line by line:
+
+1. Find check-then-act pairs on shared state: balance checks, quota counts,
+   coupon redemption, seat or stock reservation, one-time token use.
+2. Ask what two simultaneous requests do. If both can pass the check, the
+   control does not exist under load, however correct it looks serially.
+3. Prefer atomic primitives: conditional updates (`UPDATE ... WHERE
+   balance >= ?`), unique constraints, compare-and-swap, or serializable
+   transactions with retry handling, over application-level locks.
+4. Check file and path TOCTOU: existence or permission checked, then the
+   path opened later; an attacker who can swap a symlink between the two
+   wins. Open first, then check the opened handle where the platform allows.
+5. Check token and code redemption: a reset or one-time code must be
+   consumed atomically, so parallel redemption cannot create two sessions.
+6. Require a concurrency regression test for value-bearing fixes; a serial
+   test cannot prove a race fix.
+
+### Secrets, history, and dependency provenance review
+
+| Check | Method | Fail signal |
+|---|---|---|
+| Secrets in current tree | Secret-scanning output triaged by hand; config and test fixtures included | Live credential in code, fixture, or example that is actually deployed |
+| Secrets in history | History search on the reviewed paths; a removed secret is still a disclosed secret | "Removed in a later commit" treated as remediation without rotation |
+| Rotation evidence | For any exposed secret, confirm rotation, not only deletion | Finding closed on deletion alone |
+| New dependency provenance | Maintainer, release history, install scripts, typosquat check against the intended package name, transitive additions | Postinstall script fetching remote code; package name one character from a popular one |
+| Dependency pinning | Lockfile present, respected in CI, and updated deliberately | Floating ranges resolving differently in production than in review |
+| Build and CI changes | Workflow files reviewed as production code: trigger conditions, token permissions, third-party action pinning | `pull_request_target` with checkout of untrusted code; actions pinned to mutable tags on sensitive jobs; over-broad workflow token |
+
+### Test adequacy as a security control
+
+Review the tests for a changed control as part of the control:
+
+| Question | Why it matters |
+|---|---|
+| Is there a negative test (attacker case) as well as a positive one? | Positive-only tests pass when the check is deleted entirely |
+| Does the test use a second user or tenant, not only an unauthenticated caller? | Object-level defects need an authenticated wrong owner to surface |
+| Would the test fail if the check were removed? | Mutation-style reasoning: mentally delete the control and see which test turns red |
+| Are boundary values tested (zero, negative, maximum, expired, replayed)? | Business-logic defects live at boundaries (checklist B7) |
+| Are security tests run in CI on every change, not only nightly? | A control whose test runs rarely regresses silently between runs |
+| Do mocks bypass the real authorization layer in integration tests? | Green tests over a mocked-away control prove nothing about production wiring |
+
+### Evidence queries reviewers actually run
+
+Record the exact commands in the review record; adapt patterns per stack.
+These locate candidates for reading, never findings by themselves:
+
+```bash
+# Escape hatches and raw execution sinks (adjust extensions per stack)
+rg -n "dangerouslySetInnerHTML|v-html|\|safe|html_safe|raw\(|exec\(|eval\(" --type-add 'code:*.{py,js,ts,rb,php,java,go}' -t code
+# Authorization annotations present (diff against the route inventory)
+rg -n "PreAuthorize|login_required|permission_required|authorize|RequireRole" .
+# Removed controls in a change under review
+git diff <base>...<head> -- . | grep -E '^-[^-]' | grep -iE 'auth|permission|valid|escape|encode|verify|check'
+# History of a file whose control was deleted
+git log --oneline --follow -- <path>
+git blame -L <start>,<end> -- <path>
+```
+
+A grep hit becomes a finding only after the Phase 6 confirmations; a grep
+with no hits proves only that those spellings are absent, not that the
+defect class is. State that limit in the record when search was a coverage
+argument.
+
+### Reviewing AI-generated and heavily assisted code
+
+Generated code changes the reviewer's priors, not the standard:
+
+| Risk shape | Review move |
+|---|---|
+| Plausible but invented API calls, flags, or library behaviour | Verify every security-relevant call against the library's real documentation; invented verification that silently does nothing is a known failure shape |
+| Security controls present in form, absent in effect | Trace the control's return value: a check whose result is ignored, or a validator never wired into the route, is decoration |
+| Volume outrunning reading | Apply the depth tiers by risk, not by line count; generated boilerplate gets Tier 1, generated auth code gets Tier 3 |
+| Duplicated logic with divergent checks | Variant analysis across the duplicates; generated copies drift exactly like hand-copied ones |
+| Tests generated from the same misunderstanding as the code | Judge tests against the requirement and the negative case, not against the implementation they mirror |
+
 ## Tooling
 
 > [!TIP]
@@ -703,6 +889,21 @@ Practitioner and repository sources (learning indexes, corroboration below prima
 - GitHub Security Lab research — variant analysis as the bridge between one confirmed finding and its siblings.
 - Practitioner knowledge bases used as maps to primary sources: HackTricks and PayloadsAllTheThings (community-maintained, GPL-3.0 family licensing for PayloadsAllTheThings) — consulted to confirm which weakness classes practitioners actively test for; every technique retained here is anchored to an OWASP, CWE, NIST, or tool-documentation source above.
 - Public SAST-triage practitioner writing on precision, recall, and baseline suppression — used for the direction of the triage guidance only; this skill deliberately avoids quoting any single study's percentage as a general fact.
+
+
+Verified entry points for the primary sources named above
+(added so every load-bearing claim can be traced to its publisher):
+
+- OWASP — Application Security Verification Standard (ASVS). Current standard, levels, and requirement identifiers. https://asvs.owasp.org/
+- OWASP Cheat Sheet Series — Secure Code Review Cheat Sheet. Baseline vs diff-based review process and checklists. https://cheatsheetseries.owasp.org/cheatsheets/Secure_Code_Review_Cheat_Sheet.html
+- OWASP Cheat Sheet Series — Index ASVS. Cheat-sheet mapping per ASVS chapter. https://cheatsheetseries.owasp.org/IndexASVS.html
+- OWASP — Web Security Testing Guide. Testing methodology cross-reference for review findings. https://owasp.org/www-project-web-security-testing-guide/
+- MITRE — Common Weakness Enumeration (CWE). Weakness definitions for every CWE ID cited above. https://cwe.mitre.org/
+- MITRE — CWE Top 25 Most Dangerous Software Weaknesses. Prioritization list and scoring method. https://cwe.mitre.org/top25/
+- NIST — SP 800-218, Secure Software Development Framework (SSDF) v1.1. PW.7 review/analyze and PW.8 testing practices. https://csrc.nist.gov/pubs/sp/800/218/final
+- Semgrep — Documentation. Rule operators and diff-aware scanning behaviour. https://semgrep.dev/docs/
+- GitHub — CodeQL documentation. Database creation, queries, and data-flow analysis. https://codeql.github.com/docs/
+- OWASP — Code Review Guide. Methodology foundation referenced above (v2, 2017). https://owasp.org/www-project-code-review-guide/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

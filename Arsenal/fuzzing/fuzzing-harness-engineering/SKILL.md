@@ -1201,6 +1201,165 @@ One harness, three campaigns' worth of reachability: the
 unauthenticated branch fuzzes the handshake itself, while the other
 branches spend most of their budget behind it.
 
+## Worked walkthrough
+
+Building a harness for a small tester-owned TLV record parser, from
+target selection to a regression corpus. The parser and marker
+(`LAB-MARKER-FUZZ-01`) are lab code written for this walkthrough;
+nothing third-party is fuzzed.
+
+> [!NOTE]
+> The harness below compiles two ways: with libFuzzer where Clang is
+> available, and as a standalone file runner everywhere else. The
+> standalone mode is not a toy — it is how crashes are reproduced,
+> minimised, and regression-tested outside the fuzzing engine.
+
+### Step 1 — Pick the target surface
+
+The unit under test parses untrusted bytes: a type byte, a
+little-endian length, then payload. That is the classic harness
+shape — one entry point, byte input, no I/O, deterministic, fast.
+State is created and destroyed inside each call, so persistent,
+in-process execution cannot leak between inputs.
+
+```c
+/* lab_parser.h */
+#ifndef LAB_PARSER_H
+#define LAB_PARSER_H
+#include <stddef.h>
+#include <stdint.h>
+/* Returns payload length on success, -1 on malformed input. */
+static inline int lab_parse_record(const uint8_t *buf, size_t len) {
+    if (len < 3) return -1;
+    uint8_t type = buf[0];
+    uint16_t payload_len = (uint16_t)(buf[1] | (buf[2] << 8));
+    if (type < 1 || type > 4) return -1;
+    if (payload_len > len - 3) return -1;
+    return (int)payload_len;
+}
+#endif
+```
+
+Every length is checked before use; the fuzzer's job is to prove
+that claim, not to be told it.
+
+### Step 2 — Write the harness with a standalone fallback
+
+```c
+/* fuzz_lab_parser.c */
+#include <stddef.h>
+#include <stdint.h>
+#include "lab_parser.h"
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+    (void)lab_parse_record(data, size);
+    return 0;
+}
+
+#ifdef STANDALONE
+#include <stdio.h>
+#include <stdlib.h>
+int main(int argc, char **argv) {
+    if (argc != 2) { fprintf(stderr, "usage: %s FILE\n", argv[0]); return 2; }
+    FILE *f = fopen(argv[1], "rb");
+    if (!f) { perror(argv[1]); return 2; }
+    uint8_t buf[65536];
+    size_t n = fread(buf, 1, sizeof(buf), f);
+    fclose(f);
+    printf("LAB-MARKER-FUZZ-01 result=%d bytes=%zu\n",
+           lab_parse_record(buf, n), n);
+    return 0;
+}
+#endif
+```
+
+The harness obeys the entry-point contract: tolerates empty and
+malformed input, never calls `exit()`, returns 0, and does no file
+or network I/O in the fuzzing path.
+
+### Step 3 — Seed corpus and dictionary
+
+Seeds are small, valid, and branch-diverse — one per record type,
+plus boundary lengths:
+
+```bash
+mkdir -p lab-fuzz/corpus lab-fuzz/regressions
+python3 - <<'PY'
+import struct, pathlib
+corpus = pathlib.Path("lab-fuzz/corpus")
+for t in (1, 2, 3, 4):
+    (corpus / f"type{t}.bin").write_bytes(
+        struct.pack("<BH", t, 4) + b"TEST")
+(corpus / "empty-payload.bin").write_bytes(struct.pack("<BH", 1, 0))
+(corpus / "truncated.bin").write_bytes(b"\x01\x10")
+PY
+cat > lab-fuzz/lab.dict <<'EOF'
+kw1="\x01"
+kw2="\x02"
+kw3="\x03"
+kw4="\x04"
+EOF
+ls -l lab-fuzz/corpus
+```
+
+### Step 4 — Build both ways and smoke-test the seeds
+
+```bash
+# Standalone runner with sanitizers (any C compiler):
+cc -std=c11 -g -O1 -Wall -Wextra -DSTANDALONE \
+   -fsanitize=address,undefined -fno-sanitize-recover=all \
+   -o lab-fuzz/fuzz_lab_parser_standalone fuzz_lab_parser.c
+for seed in lab-fuzz/corpus/*.bin; do
+  ./lab-fuzz/fuzz_lab_parser_standalone "$seed"
+done
+
+# libFuzzer build (Clang):
+clang -std=c11 -g -O1 -Wall -Wextra \
+      -fsanitize=fuzzer,address,undefined \
+      -o lab-fuzz/fuzz_lab_parser fuzz_lab_parser.c
+```
+
+Expected standalone results: each `typeN.bin` reports `result=4`,
+`empty-payload.bin` reports `result=0`, and `truncated.bin` reports
+`result=-1` — malformed input rejected, not crashed on. If a seed
+crashes the standalone build, the harness or parser is wrong before
+fuzzing even starts; fix that first.
+
+### Step 5 — Run a bounded campaign
+
+```bash
+./lab-fuzz/fuzz_lab_parser lab-fuzz/corpus \
+    -dict=lab-fuzz/lab.dict \
+    -max_total_time=60 \
+    -max_len=4096 \
+    -artifact_prefix=lab-fuzz/regressions/
+```
+
+The bounds are deliberate: sixty seconds, inputs capped near the
+protocol's real size, artefacts landing in the regressions
+directory rather than the working tree. Watch executions per second
+and coverage growth; a flat coverage curve with a tiny corpus means
+the harness is not reaching new code — check that the parser is
+actually instrumented and that seeds pass the first length checks.
+
+### Step 6 — Triage, regress, and hand over
+
+1. Any crash artefact is reproduced first with the standalone
+   build: `./lab-fuzz/fuzz_lab_parser_standalone <artefact>`. A
+   crash that only reproduces inside the engine is a harness bug
+   until proven otherwise.
+2. Minimise with the engine's minimisation mode, then keep the
+   minimised input in `lab-fuzz/regressions/` permanently — it
+   joins the seed corpus for every future run.
+3. The finding handed over is Evidence -> Finding -> Path: the
+   artefact and sanitizer report, the root cause in the parser,
+   and the input path that reaches it.
+4. A clean sixty seconds proves little; the deliverable is the
+   harness, corpus, dictionary, and build commands committed
+   beside the parser so the campaign can run continuously, in
+   OSS-Fuzz or CI, long after this session ends.
+
+
 ## Self-check
 
 Before calling harness work or a pipeline ready, confirm each item:
@@ -1224,6 +1383,20 @@ Before calling harness work or a pipeline ready, confirm each item:
 - [ ] Campaign metrics and open findings were handed to the owner.
 - [ ] Crash artifacts are stored privately with access controls.
 - [ ] Nothing outside the recorded scope was fuzzed or pursued.
+
+## Sources & references
+
+- LLVM Project, libFuzzer — a library for coverage-guided fuzz testing: fuzz-target entry-point contract, `-fsanitize=fuzzer` builds, combining with AddressSanitizer/UndefinedBehaviorSanitizer, corpus and dictionary handling. https://llvm.org/docs/LibFuzzer.html
+- LLVM Project, AddressSanitizer (Clang documentation): memory-error classes detected, `-fsanitize=address` build and link requirements, stack-trace flags. https://releases.llvm.org/22.1.0/tools/clang/docs/AddressSanitizer.html
+- OSS-Fuzz, Setting up a new project: project structure, `project.yaml`, Dockerfile and `build.sh` contract, ClusterFuzz review flow. https://google.github.io/oss-fuzz/getting-started/new-project-guide/
+- OSS-Fuzz documentation home: supported engines (libFuzzer, AFL++, Honggfuzz, Centipede), sanitizers, and continuous-fuzzing architecture. https://google.github.io/oss-fuzz/
+- AFLplusplus project repository: AFL++ instrumentation modes, persistent-mode harness macros (`__AFL_FUZZ_INIT`, `__AFL_LOOP`), CmpLog and custom mutators. https://github.com/AFLplusplus/AFLplusplus
+- Honggfuzz usage documentation: persistent mode (`-P`), instrumentation (`-z`), corpus minimisation (`-M`), file and stdin input modes. https://github.com/google/honggfuzz/blob/HEAD/docs/USAGE.md
+- Google fuzzing documentation, Structure-aware fuzzing: custom mutators, compression-aware harnesses, and protobuf-based generation with libprotobuf-mutator. https://github.com/google/fuzzing/blob/master/docs/structure-aware-fuzzing.md
+- Google fuzzing documentation repository: dictionaries, glossary, and harness-writing guidance maintained beside OSS-Fuzz. https://github.com/google/fuzzing
+- MITRE, CWE-787: Out-of-bounds Write — the weakness class most parser harnesses exist to surface, with detection methods including fuzzing. https://cwe.mitre.org/data/definitions/787.html
+- OWASP, Fuzzing guidance in the Web Security Testing Guide: where fuzzing sits in an authorised test programme and how findings are reported. https://owasp.org/www-project-web-security-testing-guide/
+
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

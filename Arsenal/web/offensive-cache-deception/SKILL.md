@@ -622,6 +622,144 @@ A completed session produces the key map rows for one URL class, e.g.:
 
 Rows like these, per URL class, are the engagement's real working asset: they tell the tester exactly which three or four probes deserve the deliberate, buster-free confirmation — and they tell the client exactly which key decisions to change.
 
+## Deep dive: revalidation, staleness, and conditional requests
+
+Freshness is only half the cache contract. The other half is what
+happens when an entry goes stale: revalidation with validators
+(`ETag`/`If-None-Match`, `Last-Modified`/`If-Modified-Since`),
+stale-serving directives, and error behaviour. Each is a distinct
+test surface because each can resurrect content the origin has
+already changed or withdrawn.
+
+### Validators and the 304 path
+
+- A cache holding a stale entry revalidates by sending the stored
+  `ETag` in `If-None-Match`; a `304 Not Modified` refreshes the
+  stored response's headers without a body. Probe whether the
+  origin honours validators from *clients* on authenticated or
+  personalized URLs: if a guessed or leaked `ETag` for another
+  test account's resource yields `304` versus `200`, the validator
+  is an existence/change oracle even when the body stays private.
+- Check weak versus strong validators: a `W/`-prefixed weak `ETag`
+  must not be used where byte identity matters (range requests).
+  If the origin issues the same `ETag` for two different
+  personalized variants (for example the same `ETag` for both test
+  accounts' settings pages), a shared cache that keys correctly
+  can still serve a `304`-refreshed wrong variant after
+  revalidation — record the pair of responses as the evidence.
+- Header merging on `304` is a poisoning-adjacent surface: headers
+  in the `304` update the stored response. If an unkeyed input can
+  influence a header the origin emits on the revalidation response
+  (for example a reflected `Link` or `Location`), the stored entry
+  is mutated without a fresh `200` ever being stored. Test by
+  revalidating a bustered entry with the marker input present,
+  then fetching bare and diffing headers, not only the body.
+
+### Stale-serving directives
+
+RFC 5861 defines `stale-while-revalidate` (serve stale while
+refreshing in the background) and `stale-if-error` (serve stale
+when the origin errors). Both are legitimate performance tools;
+both extend the life of a poisoned or private entry beyond its
+nominal TTL, so measure them rather than assuming `max-age` is
+the whole story:
+
+| Directive observed | What to measure | Reporting consequence |
+|---|---|---|
+| `stale-while-revalidate=N` | Whether a request after `max-age` returns the stale body immediately (and whether the *next* request is refreshed) | Poisoned-entry lifetime is `max-age + N` for at least the first requester in each window |
+| `stale-if-error=N` | Behaviour when origin returns 5xx for a bustered URL with a stored entry (only where error induction is in scope) | An origin outage can extend exposure; state it as a bound, not a demonstrated outage |
+| `must-revalidate` / `proxy-revalidate` | Whether stale is ever served without successful revalidation | Its presence caps several findings; its absence on sensitive content is a hardening note |
+| `s-maxage` differing from `max-age` | Shared-cache lifetime versus browser lifetime, read separately | Deception exposure follows `s-maxage`; do not quote `max-age` as the shared-cache TTL |
+| `private` / `no-store` on personalized responses | Whether the shared layer honours it (probe with two test accounts) | Honoured `no-store` refutes deception for that URL class — record the negative |
+
+### Authorization, Set-Cookie, and Vary: * — the three hard rules
+
+- RFC 9111 §3.5: a shared cache must not store a response to a
+  request carrying `Authorization` unless the response explicitly
+  permits it (`Cache-Control: public`, `s-maxage`, or
+  `must-revalidate`). If a target emits `public` on an
+  authenticated API response, that single header converts every
+  deception variant into a plain store — test it directly with
+  two accounts before trying path tricks.
+- A response carrying `Set-Cookie` is storable by some caches and
+  stripped-or-refused by others; behaviour is implementation
+  defined in practice. If a personalized page sets a cookie *and*
+  is stored, later visitors may receive both the body and the
+  victim's cookie header — check the bare retrieval's headers for
+  `Set-Cookie`, not only the body for account data.
+- `Vary: *` means the stored response must never be reused
+  without revalidation. Its presence on a response that still
+  shows HIT behaviour is a cache-conformance finding worth
+  reporting plainly, because every keying assumption downstream
+  of it is void.
+
+### Method and range behaviour
+
+- **HEAD versus GET.** A `HEAD` response can update a stored
+  `GET` entry's headers in some caches. Probe: store a bustered
+  `GET`, send `HEAD` with an unkeyed marker header, then fetch
+  `GET` bare and diff. Conversely, a `HEAD`-only stored entry
+  must never satisfy a `GET` with an empty body presented as the
+  page.
+- **Range requests.** `Range: bytes=0-99` produces `206 Partial
+  Content`; caches may store partial responses and later assemble
+  or serve them for full requests. Test whether a ranged request
+  against a decorated authenticated path stores a slice of private
+  content retrievable without credentials, and whether a poisoned
+  slice (marker in the ranged region) is served inside an
+  otherwise clean full response. Record `Content-Range` and
+  `Accept-Ranges` in the evidence; a `206` served to a request
+  with no `Range` header is itself the anomaly to quote.
+- **Unsafe methods.** A successful `POST`/`PUT`/`DELETE` to a URL
+  should invalidate cached `GET` entries for that URL in a
+  conforming cache (RFC 9111 §4.4). If a test account updates its
+  profile via `POST` and the old profile page keeps serving from
+  cache to the bare request, invalidation is broken — that is both
+  a correctness bug and a deception amplifier, since it defeats
+  the victim's own remediation of changing the exposed data.
+
+### Variant negotiation as a key dimension
+
+`Vary` on `Accept-Encoding`, `Accept-Language`, or `Accept`
+creates one stored variant per value. Two failure shapes matter:
+the origin varies content on a header the cache does not key
+(classic poisoning, covered earlier), and the cache keys a header
+the origin ignores, fragmenting the cache (performance only —
+do not inflate it into a security finding). The subtle middle
+case is *normalization*: the cache keys `Accept-Language: en-US`
+and `en-us` as different variants while the origin treats them
+identically, or the reverse. Probe case and whitespace variants
+of a keyed header under one buster; whichever direction the
+mismatch runs determines whether it is a poisoning primitive or
+merely wasted storage, and the report must say which.
+
+```python
+def parse_cache_control(value: str) -> dict[str, str | None]:
+    """Split a Cache-Control header into directive -> argument/None."""
+    directives: dict[str, str | None] = {}
+    for part in value.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, sep, arg = part.partition("=")
+        directives[name.strip().lower()] = \
+            arg.strip().strip('"') if sep else None
+    return directives
+
+def shared_ttl_seconds(cc: dict[str, str | None]) -> int | None:
+    """Shared-cache freshness lifetime: s-maxage wins over max-age."""
+    for key in ("s-maxage", "max-age"):
+        if cc.get(key) is not None:
+            return int(cc[key])  # type: ignore[arg-type]
+    return None
+```
+
+Use the parser on every confirmation response and quote the
+directives verbatim in the finding; TTL claims derived from
+`Age` alone, without the directives that produced them, do not
+survive a defender's first question.
+
+
 ## Tooling
 
 > [!TIP]

@@ -572,6 +572,333 @@ Outdated or weak practice to flag, not to copy:
 | Measuring success only by intrusions found | Programmes look worthless in quiet periods and get cut | Measure verdicts, detections, and data gaps closed as well |
 | Copying community hunting rules into production unchanged | Noise, missed local context, and false confidence | Treat them as starting points and tune them locally |
 
+## Deep dive: telemetry engineering for hunts
+
+A hunt is bounded by telemetry that was decided months earlier,
+usually by someone optimising for cost. Treating telemetry as a
+hunt deliverable -- not a precondition someone else owns -- is
+what separates a programme from a series of clever queries.
+
+For each data source the programme depends on, maintain a
+telemetry record:
+
+| Field | Why it decides hunt quality |
+|---|---|
+| Collection mechanism | Agent, forwarder, API poll, or passive sensor; each fails differently |
+| Population covered | Hosts, tenants, regions actually reporting, not licensed |
+| Field completeness | Which fields are populated in practice, sampled, not documented |
+| Retention in hot storage | The real hunt window, whatever the contract says |
+| Ingest latency | Whether "not seen yet" can mean "not arrived yet" |
+| Clock discipline | Whether cross-source sequencing is evidence or fiction |
+| Tamper resistance | What a local administrator adversary can stop or alter |
+| Cost driver | Volume, cardinality, or query compute; what will be cut first |
+| Owner | Who can change collection, and how changes are requested |
+
+Verify coverage empirically before trusting it. Pick a known
+event -- a controlled logon, a scheduled task creation on a test
+host, a DNS query for a unique name -- and find it in the
+platform with the fields the hunt needs. A source that cannot
+produce a known event on demand cannot support a disproven
+hypothesis, and hunts planned on it should be reclassified as
+telemetry projects until it can.
+
+Silence is a signal class of its own. A host, tenant, or sensor
+that stops reporting is either broken, decommissioned, or being
+blinded, and the hunt programme should know which within a day.
+Build the heartbeat check before building exotic analytics:
+count distinct reporting hosts per source per day, alert on
+drops against a rolling baseline, and record explained drops so
+the check stays trusted.
+
+Field-level decay is quieter than source loss. A platform upgrade
+renames a field, an agent update stops populating command lines,
+a parser change empties the parent-process column. Hunts keep
+running and keep returning "nothing", and the nothing is
+meaningless. Guard with canary queries: a small set of saved
+searches with known non-zero results, run on a schedule, whose
+failure pages the telemetry owner rather than the hunter.
+
+> [!IMPORTANT]
+> Every disproven hypothesis silently asserts "our telemetry
+> would have shown it". That assertion needs its own evidence:
+> coverage numbers, a canary result, and a retention check for
+> the hunt window. Without them, the honest classification is
+> inconclusive.
+
+Retention deserves arithmetic, not adjectives. If realistic
+dwell time is measured in weeks and hot retention is measured in
+days, the programme can only hunt the recent past, and every
+report should state the window it actually searched. Where
+retention is short, hunt design changes: prioritise behaviours
+that leave durable artefacts (accounts created, tasks scheduled,
+rules added) over transient ones (a single process execution),
+because durable artefacts remain visible after the logs rotate.
+
+## Deep dive: statistical reasoning and base rates
+
+Most hunt analytics are counting exercises, and counting has
+failure modes that intuition handles badly.
+
+The base-rate problem governs every rare-event hunt. In a large
+estate, a behaviour that is 99.9 percent benign still produces a
+steady stream of benign instances, and the one malicious instance
+hides among them looking identical. Rarity is a triage ordering,
+not a verdict. The hunter's job is to add the discriminating
+context -- account role, host role, change record, sequence --
+that moves a candidate from "rare" to "explained" or
+"unexplained", and to record how many candidates were examined
+to find the one that mattered.
+
+Stacking has its own traps:
+
+| Trap | Mechanism | Counter |
+|---|---|---|
+| Cardinality explosion | Stacking by a near-unique field makes everything rare | Stack by behaviour fields, not identifiers |
+| Volume skew | One noisy host dominates every count | Normalise per host or per peer group first |
+| Time-window artefacts | Maintenance windows and patch days look anomalous | Annotate known operational rhythms |
+| Survivorship in baselines | Baseline built after compromise encodes the adversary | Validate baseline windows against incident history |
+| Feedback loops | Allow-listing rare-but-benign stacks hides the next malicious one | Allow-list with reasons and review dates |
+| Multiple comparisons | Testing enough slices guarantees an outlier somewhere | Decide slices from the hypothesis, not from the data |
+
+Periodicity analysis needs the same discipline. Beacon-like
+regularity is produced by update checks, telemetry agents,
+licence renewals, and monitoring probes across every estate.
+Regularity plus rarity plus a destination no peer uses is a
+candidate; regularity alone is a description of software.
+Measure interval variance rather than eyeballing timestamps, and
+compare against the peer group before escalating.
+
+Model-assisted hunting inherits all of this and adds opacity.
+An outlier score is a ranking of unusualness under the model's
+features, nothing more. Require the model to expose which
+features drove each candidate, review the top of the ranking
+with the same disposition discipline as a stack, and feed
+dispositions back as labels. A model whose candidates are never
+dispositioned is not assisting a hunt; it is generating
+unreviewed suspicion at scale.
+
+## Deep dive: identity-first hunting
+
+Modern intrusions increasingly arrive as valid authentication
+rather than as malware. Identity telemetry is therefore hunt
+material of the first rank, and it has structure endpoint data
+lacks: every event names a principal, a resource, an
+authentication method, and a result.
+
+Hunt shapes that identity data supports well:
+
+| Shape | Signal | Benign explanations to test |
+|---|---|---|
+| Dormant account revival | First logon after long inactivity | Return from leave, reactivated service |
+| New authentication method | First use of a factor, key, or certificate | Enrolment campaigns, device refresh |
+| Consent and grant changes | New OAuth grants, added credentials, role elevation | Approved application rollouts |
+| Session-context shift | Same session, new device, network, or geography | Travel, VPN egress changes, mobile networks |
+| Privilege without process | Rights exercised with no matching change record | Emergency administration, undocumented process |
+| Service principal drift | Machine identity touching new resources or regions | Deployment changes, autoscaling |
+| Mailbox rule creation | Forwarding, deletion, or filing rules, especially external | Legitimate delegation, migration tooling |
+| Token lifetime abuse | Refresh patterns inconsistent with client behaviour | Long-lived mobile sessions, offline clients |
+
+Two joins make identity hunts decisive. Join authentication to
+authorisation change: a logon is ordinary, a logon followed by a
+grant, a rule, or a credential addition is a story. Join identity
+to endpoint or cloud action: the same principal creating
+infrastructure, reading storage in bulk, or enumerating directory
+objects minutes after an unusual logon converts suspicion into a
+path.
+
+Service and machine identities need baselines of their own.
+They are predictable by design -- fixed sources, fixed
+destinations, fixed schedules -- so deviation is high-value
+signal, but only if the programme has recorded what each machine
+identity is for. An inventory of service principals with owners
+and expected behaviour is hunt infrastructure; without it, every
+machine-identity hunt starts by reverse-engineering legitimacy.
+
+## Deep dive: cloud control-plane hunting
+
+Cloud audit logs record the control plane: who asked the
+provider to create, change, share, or delete resources. That
+record is unusually complete and unusually literal, which makes
+it strong hunt material and also easy to misread.
+
+Principles that keep cloud hunts honest:
+
+- Hunt the principal, not the resource. Resources are created
+  and destroyed by automation constantly; a principal doing a
+  new class of action is the signal.
+- Separate human, workload, and provider-initiated activity
+  before counting anything. Automation volume will otherwise
+  bury the human-scale behaviour hunts usually seek.
+- Treat policy and identity changes as the highest-value
+  events: new credentials, attached policies, sharing changes,
+  logging changes. They are the cloud equivalent of account
+  manipulation and defence impairment combined.
+- Watch logging itself. A principal that stops, narrows, or
+  reroutes audit logging is either administering or blinding,
+  and the hunt must determine which before anything else.
+- Mind regions and accounts as peer groups. Activity in a
+  region or account the organisation does not use is rare by
+  construction and deserves review regardless of action type.
+- Remember data-plane gaps. Management events show that a
+  bucket policy changed; they may not show object reads.
+  State which plane the hunt searched.
+
+Cloud hunts also expose the cost dimension of telemetry:
+data-plane logging is often disabled for volume reasons, so the
+absence of read events is a configuration fact, not evidence
+that nothing was read. Record that distinction in every cloud
+hunt report.
+
+## Deep dive: hunt-to-detection testing pipeline
+
+Converting a hunt into a detection is an engineering change and
+deserves engineering discipline. The pipeline that keeps
+detections trustworthy:
+
+| Stage | Practice | Failure it prevents |
+|---|---|---|
+| Specification | One-sentence behaviour statement, ATT&CK mapping, data dependencies | Rules nobody can explain or maintain |
+| Positive test | The hunt evidence itself, replayed | Detections that never fire on the real thing |
+| Negative test | Benign windows and known-legitimate examples | Detections that fire on administration |
+| Atomic validation | Controlled technique execution in an authorised environment | Assuming telemetry exists because it should |
+| Shadow deployment | Run in monitor mode, measure volume and dispositions | Paging analysts with an unmeasured rule |
+| Promotion | Named owner, response guidance, review date | Orphaned rules that decay silently |
+| Regression | Re-run positive and negative tests on every rule or schema change | Silent breakage from field renames |
+| Retirement | Merge or delete rules that no longer earn their noise | Rule sets too large to review |
+
+Detection-as-code is the organisational form of this pipeline:
+rules in version control, reviewed like code, tested in
+continuous integration against stored positive and negative
+events, and deployed by automation rather than by console
+edits. The hunt programme's contribution is the test material:
+every hunt that produces a detection should also produce the
+events that prove it, preserved with the rule.
+
+Measure detections after promotion with the same honesty as
+hunts: alert volume, disposition breakdown, time to triage,
+and confirmed true positives. A detection that fires weekly
+and is always benign is not coverage; it is a recurring cost
+wearing coverage's clothing. Tune it, narrow it with verified
+benign patterns, or retire it -- and record which.
+
+> **The principle:** A hunt that ends in a tested detection has
+> changed the estate's future. A hunt that ends in a report has
+> changed only its past. Both are legitimate; only the first
+> compounds.
+
+## Deep dive: programme operating model
+
+Programmes fail organisationally more often than analytically.
+The operating choices that decide whether hunting survives
+contact with a busy security team:
+
+| Choice | Working pattern | Failure pattern |
+|---|---|---|
+| Time protection | Recurring hunt slots defended from triage | Hunting happens when the queue is quiet, i.e. never |
+| Backlog ownership | One prioritised backlog, reviewed on cadence | Topics chosen by whoever shouts loudest |
+| Skill rotation | Analysts rotate through hunt types and data sources | One hunter knows one source; absence ends the programme |
+| Pairing | Hunter paired with detection engineering on likely conversions | Detections written later, from memory, without test data |
+| Escalation clarity | Named incident-declaration path, rehearsed | Hunters improvising response or sitting on findings |
+| Stakeholder rhythm | Regular reporting of verdicts, gaps closed, coverage change | Reporting only intrusions found, so quiet periods look like waste |
+| Knowledge capture | Hunt records searchable by technique and data source | The same benign behaviour re-investigated every quarter |
+
+Metrics should reward the behaviours the programme wants.
+Counting hunts rewards trivial hunts. Counting intrusions
+rewards luck. Counting verdicts reached, detections shipped
+and measured, telemetry gaps closed, and repeat findings
+eliminated rewards the loop itself. Publish the metrics with
+their definitions, because a metric whose definition drifts
+is a story, not a measurement.
+
+Privacy and proportionality are operating constraints, not
+afterthoughts. Hunt data is employee behaviour data. The
+authorisation record names the purpose, the minimisation
+applied, who may see candidate-level detail, and how long hunt
+records are kept. A programme that cannot explain its handling
+of personal data will lose access to the telemetry it needs,
+and will deserve to.
+
+## Worked walkthrough
+
+One complete hunt on synthetic, tester-owned telemetry: hypothesis,
+stacking, tail review, classification, and the conversion decision.
+The data is generated in the script, so the loop runs anywhere with
+Python 3; on a real estate the same shape runs as a SIEM/EDR query
+over process-creation telemetry (Sysmon Event ID 1 or equivalent).
+
+**Hypothesis (falsifiable, ATT&CK-mapped).** A document application
+is spawning a command interpreter on user endpoints (T1204.002 User
+Execution: Malicious File, leading to T1059.001 PowerShell). Positive
+result: a parent->child stack of document-to-shell that change
+records and software inventory cannot explain. Negative result: all
+document child processes are the known rendering helpers. Inconclusive:
+process telemetry missing parent fields or covering only part of the
+fleet.
+
+Save as `hunt_lab.py` and run `python3 hunt_lab.py`:
+
+```python
+#!/usr/bin/env python3
+"""Synthetic hunt: stack process creations by parent->child, review tail."""
+import collections, json
+events = []
+# Benign baseline: office and browser spawning their usual children
+for i in range(400):
+    events.append({"host": f"ws-{i%40:02d}", "parent": "WINWORD.EXE",
+                   "child": "conhost.exe", "user": "alice"})
+for i in range(300):
+    events.append({"host": f"ws-{i%40:02d}", "parent": "chrome.exe",
+                   "child": "chrome.exe", "user": "bob"})
+for i in range(120):
+    events.append({"host": f"ws-{i%40:02d}", "parent": "svchost.exe",
+                   "child": "RuntimeBroker.exe", "user": "SYSTEM"})
+# Planted marker behaviour: document spawning a shell, one host, one user
+events.append({"host": "ws-17", "parent": "WINWORD.EXE",
+               "child": "powershell.exe", "user": "alice",
+               "marker": "LAB-HUNT-001"})
+stack = collections.Counter((e["parent"], e["child"]) for e in events)
+print("stacks rarest-first:")
+for (parent, child), n in sorted(stack.items(), key=lambda kv: kv[1]):
+    print(f"  {n:4d}  {parent} -> {child}")
+rare = [e for e in events if stack[(e["parent"], e["child"])] <= 2]
+print("tail candidates:", json.dumps(rare))
+assert rare and rare[0]["marker"] == "LAB-HUNT-001"
+print("classification: suspicious, unresolved -> corroborate in a "
+      "second source, then escalate or convert")
+```
+
+Expected output:
+
+```text
+stacks rarest-first:
+     1  WINWORD.EXE -> powershell.exe
+   120  svchost.exe -> RuntimeBroker.exe
+   300  chrome.exe -> chrome.exe
+   400  WINWORD.EXE -> conhost.exe
+tail candidates: [{"host": "ws-17", "parent": "WINWORD.EXE", "child": "powershell.exe", "user": "alice", "marker": "LAB-HUNT-001"}]
+classification: suspicious, unresolved -> corroborate in a second source, then escalate or convert
+```
+
+> [!NOTE]
+> Rarity ordered the review; it did not decide the verdict. The
+> candidate is *suspicious, unresolved* until a second source
+> speaks: PowerShell script-block logging (4104) for what ran,
+> file creation for the document's origin, proxy/DNS for what it
+> fetched. Only corroboration promotes it to confirmed malicious
+> (escalate to incident response) or confirmed benign (record the
+> explanation so the stack is allow-listed with a reason).
+
+Conversion decision, following the pipeline in the deep dive: the
+behaviour -- document application spawning a shell -- generalises
+cleanly, so it becomes a detection candidate. Restate it without
+the marker, keep the synthetic events as the positive test and the
+820 benign events as the negative test, deploy in monitor mode,
+and measure. The hunt record closes with the hypothesis, the query
+shape, counts at each stage (821 events, 4 stacks, 1 candidate),
+the classification, and the detection it produced. That record is
+what makes the next hunt start further down the tail instead of
+re-discovering this one.
+
 ## Self-check
 
 - [ ] Authorization gate completed: target, scope, and permission recorded before any active step
@@ -611,6 +938,33 @@ Outdated or weak practice to flag, not to copy:
 - Zeek documentation: structured network logs for connection, DNS, and protocol activity.
 - CERT.LV and Canadian Armed Forces Cyber Command, Threat Hunt Playbook: practitioner hunt methodology and Velociraptor-based hunt examples.
 - awesome-threat-detection and awesome-incident-response curated lists: used only as discovery maps to the primary repositories above.
+
+Verified locators for the entries above (checked against the
+publishers' own pages; framework PDFs move, so re-verify at each
+revision):
+
+- Splunk SURGe, "Introducing the PEAK Threat Hunting Framework":
+  https://www.splunk.com/en-us/blog/security/peak-threat-hunting-framework.html
+- FI-ISAC NL, TaHiTI Threat Hunting Methodology v1.0 (2018):
+  https://www.nvb.nl/media/wuyjffk0/def-tahiti-threat-hunting-methodology-1.pdf
+- MITRE ATT&CK (Enterprise matrix, techniques, data sources):
+  https://attack.mitre.org/ and https://attack.mitre.org/datasources/
+- MITRE Cyber Analytics Repository (CAR): https://car.mitre.org/
+- MITRE ATT&CK Navigator:
+  https://github.com/mitre-attack/attack-navigator
+- Microsoft Sysmon (Sysinternals) documentation:
+  https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon
+- SigmaHQ Sigma specification and rules:
+  https://github.com/SigmaHQ/sigma
+- Elastic detection-rules: https://github.com/elastic/detection-rules
+- Red Canary Atomic Red Team:
+  https://github.com/redcanaryco/atomic-red-team
+- MITRE Caldera: https://github.com/mitre/caldera
+- Velociraptor: https://github.com/Velocidex/velociraptor
+- osquery: https://osquery.io
+- Yamato Security Hayabusa: https://github.com/Yamato-Security/hayabusa
+- WithSecure Chainsaw: https://github.com/WithSecureLabs/chainsaw
+- Zeek documentation: https://docs.zeek.org/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

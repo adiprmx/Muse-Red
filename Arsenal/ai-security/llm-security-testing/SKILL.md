@@ -1011,5 +1011,18 @@ Before closing an engagement using this skill, confirm every item:
 - CWE entries consulted for sink mapping: CWE-79, CWE-89, CWE-78, CWE-200, and CWE-1427; verify each entry in the current CWE release before filing an engineering ticket.
 
 
+Verified entry points:
+
+- [OWASP Top 10 for LLM Applications (OWASP GenAI Security Project)](https://genai.owasp.org/llm-top-10/)
+- [OWASP GenAI Exploit Round-up Report Q1 2026](https://genai.owasp.org/2026/04/14/owasp-genai-exploit-round-up-report-q1-2026/)
+- [AML.T0051 LLM Prompt Injection (MITRE ATLAS)](https://atlas.mitre.org/techniques/AML.T0051)
+- [AML.T0054 LLM Jailbreak (MITRE ATLAS)](https://atlas.mitre.org/techniques/AML.T0054)
+- [Artificial Intelligence Risk Management Framework (AI RMF 1.0) (NIST)](https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-ai-rmf-10)
+- [garak: LLM vulnerability scanner (NVIDIA)](https://github.com/NVIDIA/garak)
+- [PyRIT: Python Risk Identification Tool for generative AI (Microsoft)](https://github.com/Azure/PyRIT)
+- [promptfoo Red Team documentation](https://www.promptfoo.dev/docs/red-team/)
+- [Great, Now Write an Article About That: The Crescendo Multi-Turn LLM Jailbreak Attack (arXiv:2404.01833)](https://arxiv.org/abs/2404.01833)
+- [Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection (arXiv:2302.12173)](https://arxiv.org/abs/2302.12173)
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

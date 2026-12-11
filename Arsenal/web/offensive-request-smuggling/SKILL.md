@@ -798,7 +798,7 @@ The Defence notes section lists the headline controls. This section expands them
 | Timing-only probable desync, unconfirmable within scope | Medium: schedule a controlled confirmation window |
 | Obfuscation accepted but no desync achieved | Low/informational: parser hardening recommendation |
 
-## Research landmarks and references
+## Sources & references — research landmarks
 
 The technique class has a documented public history. Knowing it helps an assessor judge which variants a given stack generation is likely to exhibit and defend a finding's plausibility in review.
 
@@ -821,6 +821,126 @@ Primary references for further study:
 | RFC 9110 (HTTP Semantics) | Header field definitions, `Content-Length` semantics |
 | PortSwigger Research desync publications and Web Security Academy request-smuggling labs | Worked examples, probe shapes, and safe lab practice |
 | Vendor release notes for the specific edge and origin in scope | Parser behaviour changes between versions; a variant may exist only in a version window |
+
+- Verified entry points: RFC 9112: HTTP/1.1 https://www.rfc-editor.org/info/rfc9112/ · RFC 9110:
+  HTTP Semantics https://www.rfc-editor.org/info/rfc9110/ · RFC 9113: HTTP/2
+  https://www.rfc-editor.org/info/rfc9113/ · RFC 9114: HTTP/3
+  https://www.rfc-editor.org/info/rfc9114/ · CWE-444: Inconsistent Interpretation of HTTP Requests
+  https://cwe.mitre.org/data/definitions/444.html · OWASP HTTP Request Smuggling Prevention Cheat
+  Sheet
+  https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.html
+  · PortSwigger Web Security Academy, Exploiting HTTP request smuggling vulnerabilities
+  https://portswigger.net/web-security/request-smuggling/exploiting · PortSwigger Research, HTTP
+  Desync Attacks: Request Smuggling Reborn
+  https://portswigger.net/research/http-desync-attacks-request-smuggling-reborn · PortSwigger
+  Research, HTTP/2: The Sequel is Always Worse https://portswigger.net/research/http2 · PortSwigger
+  Research, Browser-Powered Desync Attacks
+  https://portswigger.net/research/browser-powered-desync-attacks
+
+## Expect, interim responses, and bodies that arrive after rejection
+
+`Expect: 100-continue` splits a request into two acts: the client sends the
+header section and waits, and only sends the body after a `100 Continue`
+interim response — or after its own wait timer expires, which real clients
+do, so a server cannot assume a withheld body stays withheld. RFC 9110
+defines `100-continue` as the only expectation value; a server that cannot
+meet an expectation answers `417 Expectation Failed`, and a server that
+rejects the headers (authentication, size, media type) answers with that
+final error instead of `100`. The desync-relevant question is what each layer
+does with a body that arrives *after* a final response has already been sent
+for its headers. RFC 9112 is explicit about the obligation: a server must
+read the entire request body or close the connection after sending its
+response, because otherwise the remaining bytes on a persistent connection
+would be misinterpreted as the next request. Every layer in the chain owes
+that duty independently, and a layer that forwards the headers, receives the
+origin's rejection, returns it to the client, and then keeps the pooled
+origin connection open while the client's body is still in flight has built a
+CL.0-shaped desync out of entirely well-formed requests.
+
+| Geometry | What disagrees | Observable signal | Test discipline |
+|---|---|---|---|
+| Front-end answers `100` itself, origin would have rejected | Client sends the body to a front-end that already knows the origin will not read it | Body bytes surface as a spurious request at the origin, or the pooled connection errors on the next legitimate request | Self-directed follow-up only; the body content is a harmless marker request line, never a real action |
+| Origin rejects after headers, front-end keeps the pooled connection | Origin closes or drains; front-end assumes reuse is safe | Next request on the pool receives a `400` it did not earn, or a response offset by one | Three-sequence pattern: baseline, rejection-with-late-body, baseline again; anomaly only in the middle |
+| Client timer expires and body is sent anyway | Server expected no body after its final response; client was entitled to send it | Same signals as above, triggered without any malformed bytes | Vary the delay before sending the body; the race window is the finding's precondition and must be measured, not assumed |
+| Unknown expectation value | One layer returns `417`, another ignores the header and processes the request | Request succeeds through one path and is refused through another | Compare edge and origin error-page styles to attribute which layer answered |
+| `Expect` on a request with no body semantics (for example `GET`) | Layers differ on whether a body may follow at all | A body sent after `100` is read as a new request by one side | Keep the trailing bytes a marker; classify with the CL.0 family if the body is simply ignored |
+
+Interim responses more generally are a pairing hazard. A `1xx` response
+(except `101 Switching Protocols`, which is final for the upgraded protocol)
+is not the answer to a request; the client must keep waiting for the final
+response, and a front-end must not pair an interim response with the next
+request in a pipeline. A layer that treats `100` or `103 Early Hints` as
+final shifts every subsequent response on that connection by one position —
+response queue poisoning produced by status-code handling rather than by
+body framing. When a differential shows responses offset by one but request
+framing probes are all clean, test whether an interim response was present in
+the exchange before concluding the flaw is in CL/TE handling.
+
+## No-body responses: HEAD, 1xx, 204, 304, CONNECT, and Upgrade
+
+Response framing has its own rule that overrides header values: a response
+to `HEAD`, and any response with a `1xx`, `204`, or `304` status, ends at
+the blank line after the header section regardless of what its
+`Content-Length` says (RFC 9112 §6.3; RFC 9110 §6.4 states the same content
+rule). `Content-Length` on a `HEAD` or `304` response is metadata — the
+length the corresponding `GET`/`200` would have carried — not a byte count
+to read. RFC 9110 further forbids sending `Content-Length` at all in `1xx`
+and `204` responses and in a `2xx` response to `CONNECT`, where the
+connection becomes a tunnel and any counted body would be tunnel bytes
+misread as HTTP. Each of these is a place where two parsers can disagree
+about where a response ends, which desyncs the *response* stream even when
+request framing is perfect.
+
+| Case | Conformant behaviour | Divergence that desyncs | Where it bites |
+|---|---|---|---|
+| `HEAD` response with `Content-Length: N` | Read zero body bytes; `N` describes the hypothetical `GET` | A layer reads `N` bytes, consuming the start of the next response | Health checks and cache revalidation issue `HEAD` constantly, so the poisoned pairing is exercised by infrastructure, not only by attackers |
+| `204` with a body or a non-zero `Content-Length` | Response ends at the blank line; the header must not be sent | Origin emits body bytes a conformant front-end treats as the next response's start | APIs that return `204` from handlers that also wrote a body — a framework bug class, found by raw-socket inspection of the origin response |
+| `304` with `Content-Length` | Length describes the stored `200`; no bytes follow | A cache or client that reads the declared length desyncs its connection | Conditional requests are high-volume; one bad pairing corrupts a pooled connection for subsequent users |
+| `1xx` treated as final | Client keeps waiting for the final response | Response pairing shifts by one for the rest of the connection | `103 Early Hints` in front of a layer written before it existed |
+| `2xx` to `CONNECT` with framing headers | Tunnel begins immediately after the blank line | Bytes counted as a body are actually the first tunnel bytes, or vice versa | Proxy chains where one hop tunnels and another inspects |
+| `101` Upgrade (for example WebSocket) | HTTP framing ends; the upgraded protocol owns the byte stream | A layer keeps applying HTTP body rules, or forwards bytes that arrived with the handshake as if they were a body | Handshake requests carrying a body, or pipelined bytes after the upgrade request, are the probe shape; keep them markers |
+
+Assessment notes: these cases are primarily *response*-side, so the oracle is
+your own next response on the same connection arriving shifted, truncated, or
+headed by bytes from the previous exchange. They are also the cases most
+likely to be triggered accidentally by legitimate infrastructure (health
+checkers, revalidation, early hints), so when a target shows intermittent
+mismatched responses in normal use, check the no-body cases before assuming
+an attacker-shaped CL/TE flaw. Remediation is the same discipline as the
+request side: emit no framing headers that contradict the status, never emit
+a body the status forbids, and close — never reuse — a connection whose
+response boundary was ambiguous.
+
+## Detection and telemetry for desync
+
+Desync is unusually detectable after the fact, because a poisoned connection
+produces evidence in two places at once: the request stream and the response
+pairing. The minimum useful telemetry is per-hop, since a single layer's logs
+describe a self-consistent fiction.
+
+| Signal | Where it is visible | Why it matters | Tuning note |
+|---|---|---|---|
+| Requests carrying both `Content-Length` and `Transfer-Encoding` | Edge request log, if raw headers are preserved | The CL.TE/TE.CL precondition arriving at the door | Legitimate clients essentially never send both; alert rather than count |
+| `Transfer-Encoding` values that are not exactly `chunked` (whitespace, casing, codings, duplicates) | Edge header logging with values intact | Obfuscation probing, or a client library generating non-conformant framing | Baseline first: some legacy clients are merely sloppy, and the fix differs |
+| Duplicate `Content-Length` with differing values | Edge and origin logs | CL.CL precondition | Identical duplicates are a client bug; differing values are a probe |
+| Framing `400`s at the origin that the edge did not predict | Origin error log joined to edge log by connection or request ID | The origin's parser rejected what the edge forwarded — the disagreement, observed directly | Requires the join key; without it this signal is invisible |
+| Response status/length pairing anomalies on pooled connections (a request answered with the previous request's redirect or error style) | Front-end access log with upstream connection ID | Response queue offset in production, whether from attack or from a no-body framing bug | Log the upstream connection ID or this cannot be reconstructed |
+| Body bytes remaining after a final response to `Expect: 100-continue` rejections | Front-end and origin connection handling logs | The late-body desync geometry, exercised by real clients on timers | Correlate with `417`/rejection responses on the same connection |
+| Sudden `400` clusters from one pooled connection followed by recovery on recycle | Front-end pool metrics | A desynced connection serving errors until it is dropped | Distinguish from origin deploys, which produce the same shape once |
+
+Two architectural requirements underpin all of it. First, **preserve raw
+framing headers in logs**: a logging pipeline that normalises
+`Transfer-Encoding: chunked ` (trailing space) to `chunked`, or collapses
+duplicate `Content-Length` lines into one value, destroys exactly the bytes
+that distinguish a probe from a request. Second, **log a connection
+identifier for the upstream hop** alongside the client-facing request ID, so
+an assessor or incident responder can reconstruct which requests shared a
+pooled connection and in what order. With those two in place, the detections
+above are simple queries; without them, desync investigation is archaeology.
+During an assessment, ask whether your own probes are visible in this
+telemetry and correctly attributed — the same test as the WebSocket skill's
+handshake-log check, and for the same reason: monitoring that cannot see the
+assessor cannot see the attacker.
 
 ## Probe recording template
 

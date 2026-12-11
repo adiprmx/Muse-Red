@@ -543,6 +543,87 @@ Blocking the atomic form of an attack does not close the surface. For every conf
 | Share minting with no virtual offset and a permissionless donation path into the vault | T5 first-depositor/donation shapes |
 | Any sentence in design docs of the form "an attacker would need too much capital" | T2 — re-run the analysis with flash-loan funding assumed |
 
+### T17. Intent, solver, and RFQ systems
+
+An intent system inverts the usual trade: the user signs a desired
+outcome (an order) instead of a transaction, and a solver/filler
+executes it, often fronting its own inventory on a destination chain
+and claiming repayment from escrow on the origin chain. ERC-7683
+standardises the cross-chain form of this pattern — gasless orders
+signed off-chain and opened by a filler, on-chain orders opened by
+the user, an origin settler exposing `resolve`/`open` (and their
+`For` variants), and a destination settler exposing `fill`. The
+standard fixes the envelope, not the economics: `orderData` is opaque
+bytes whose meaning (auction decay, exclusivity, fees, partial-fill
+rules) is defined by each implementation, and settlement/repayment
+proofs are likewise implementation-defined. Audit the implementation,
+not the envelope.
+
+The broken-invariant candidates are different from AMM/lending:
+
+| Surface | Failure shape | What to test on a fork |
+|---|---|---|
+| Resolution mismatch | `resolve()` reports `maxSpent`/`minReceived` bounds that the opaque `orderData` does not actually enforce at fill time; a filler (or a compromised resolver) fills outside the signed bounds | Decode `orderData` independently, recompute the resolved bounds, and attempt fills one wei beyond each bound; every one must revert |
+| Deadline and clock skew | `openDeadline`/`fillDeadline` are wall-clock timestamps compared on two chains with different block times and sequencer clocks; an order fillable "in time" on one chain is expired on the other | Warp each fork independently across both deadlines; check the refund path, not only the fill path, at each boundary |
+| Refund/fill race | After `fillDeadline`, the user can reclaim escrow while a fill is in flight or unproven; both sides get paid (double-spend of the order) or neither does | Race a late fill proof against a refund in both orders; exactly one must succeed, and the loser must lose nothing beyond gas |
+| Partial-fill accounting | Orders that allow partial fills track filled amounts per filler; rounding or a second fill against the same `orderId` over-fills the order and over-claims escrow | Fill in dust increments from two filler accounts; assert cumulative filled never exceeds the signed amount and cumulative claimed never exceeds escrow |
+| Exclusivity-window griefing | A designated exclusive filler can sit on an order until its window lapses, extracting the decay (Dutch-auction price improvement) or letting the order die | Model the decay curve: who captures price improvement between signing and fill, and is a non-filling exclusive filler penalised or merely waited out? |
+| Replay across domains | The signed order omits chain ID, settlement contract, or a nonce, so it replays on another chain, another settler deployment, or after a refund | Replay the identical signature on a second fork/settler and after refund; both must fail (T5 discipline applied to orders) |
+| Solver inventory and reorg risk | The filler pays out on the destination before origin escrow is final; a destination reorg or an origin-side refund leaves the filler unrepaid — rational fillers then widen spreads or stop filling thin routes | State the finality assumption per route in the report; quantify filler exposure as fill size x (finality window), and check whether small routes are economically fillable at all |
+| Quote/RFQ staleness | Off-chain RFQ quotes are signed with an expiry but filled against moved markets; the market maker is picked off, or the user receives the stale side | Compare quote expiry against realistic inclusion latency; a quote that is only safe if filled instantly is a finding |
+
+Quantification discipline for intent findings:
+
+1. Express impact per order and per unit time: a bounds bug that
+   leaks 0.1% per fill is a slow bleed, not a drain, and severity
+   follows the fill rate the route actually sustains.
+2. Separate user loss, filler loss, and protocol loss (the loss
+   accounting table in Overview applies unchanged); intent bugs
+   frequently move value between user and filler with the protocol
+   untouched, which changes who must be made whole.
+3. Record which party can trigger the path. A filler-only path is
+   bounded by filler set size and reputation; a anyone-can-fill path
+   is bounded only by capital.
+4. For cross-chain orders, name the proof that releases escrow
+   (optimistic assertion, light-client proof, multisig attestation,
+   canonical bridge message) and audit that proof with the T7 bridge
+   checklist — an intent system is a bridge with a market maker in
+   front of it, and inherits bridge risk at settlement time.
+
+### T18. Restaking, shared security, and L2 sequencer dependence
+
+Two newer compositions concentrate risk in ways per-protocol review
+misses, because the loss arrives through a dependency's failure
+rather than the audited protocol's own code.
+
+Restaking / shared security (one stake securing several services,
+each with slashing rights):
+
+| Pattern | Mechanism | Review action |
+|---|---|---|
+| Correlated slashing | The same operator set secures many services; one operator fault (or one compromised key) is slashable by all of them at once, so total slash can exceed the stake backing any single service | Build the operator x service matrix; compute worst-case simultaneous slash per operator against its bonded stake, not per service in isolation |
+| Slashing-condition opacity | A service's slashable faults are defined off-chain or by a veto/committee process; stake is at risk for conditions the staker cannot verify in code | List every slashing trigger, who can initiate it, the veto window, and whether the fault is objectively provable on-chain; unprovable triggers are governance risk, priced as such |
+| Withdrawal-queue bank run | Unbonding takes days; adverse news makes everyone queue at once, the liquid restaking token depegs, and protocols accepting it as collateral inherit the depeg (T11 contagion) | Stress the collateral haircut against a queue-full depeg, not the spot peg; check whether liquidation of that collateral is even executable during the queue |
+| Operator concentration | Nominal operator count is high but stake concentrates in a few operators or one cloud/region; effective decentralisation is the Ronin lesson (T7) in staking form | Count stake-weighted control, shared infrastructure, and shared key management, exactly as for bridge signers |
+| Reward-funded security illusion | Services pay rewards exceeding the value they secure, or secure value vastly exceeding slashable stake; either direction breaks the security budget | Compare slashable stake securing a service against the value extractable by corrupting it, per service and in aggregate |
+
+L2 sequencer dependence (the protocol is correct, the chain under it
+is a single operator for ordering and liveness):
+
+| Pattern | Mechanism | Review action |
+|---|---|---|
+| Sequencer downtime | No transactions are ordered; liquidations, oracle updates, and intent fills stall while L1 prices move; positions cross into bad debt unliquidated | Check for a sequencer-uptime feed check and grace period before liquidations resume (Chainlink L2 pattern), and test the stall-and-resume sequence on a fork |
+| Soft vs hard finality | A sequencer confirmation is a promise, not L1 finality; bridges, fillers, and keepers acting on soft confirmations carry reorg/equivocation risk | State which finality each integration waits for; price the gap as counterparty exposure to the sequencer |
+| Forced inclusion and exit latency | Censorship resistance depends on the L1 forced-inclusion path and its delay; canonical withdrawals take the challenge period (days on optimistic rollups) | Measure both delays from the rollup's own contracts/docs; any defence that assumes same-day exit through the canonical bridge is wrong by construction |
+| Ordering monopoly | The sequencer sees and orders all flow: MEV (T3) with a single, identified extractor, plus the ability to delay a liquidation or oracle update selectively | Treat sequencer MEV and selective delay as residual risk with a named party; check whether sensitive flows have any ordering protection at all |
+| Upgrade-key concentration | Rollup proxy/upgrade keys held by a small multisig can rewrite bridge or sequencer contracts; the protocol's own audit says nothing about this | Record who can upgrade the chain contracts the protocol depends on, with what delay; report it beside the protocol's own admin surface (T14-style) |
+
+For both compositions the report must name the dependency, the
+failure that propagates, and the quantified exposure — "depends on
+restaking/L2" without numbers is the label-only finding this skill
+forbids.
+
+
 ## Tooling
 
 > [!TIP]
@@ -651,6 +732,114 @@ Economic honesty rule for defence work: a defence that makes the product unusabl
 | Copying incident figures from aggregator leaderboards without a primary source | Aggregators conflate loss conventions and occasionally misdate or misattribute; cross-check before citing |
 | Declaring a bridge safe because its cryptography is sound | Wormhole's cryptography was fine; the verification plumbing was not. Ronin's contracts behaved exactly as specified; the keys were the failure |
 
+## Worked walkthrough
+
+Authorized lab example: a local model of the Cream-shape defect —
+a vault whose share price is derived from its raw token balance, so
+a first depositor plus a direct donation can capture the next
+depositor's funds through rounding. Everything
+runs locally against tester-owned mock contracts or, as here, an
+exact integer model of the same accounting; nothing touches a live
+protocol.
+
+> [!CAUTION]
+> Fork and model work only. If the same shape is found in a live
+> protocol during an audit, stop and notify through the owner's or
+> bounty programme's stated channel; do not demonstrate on mainnet.
+
+The model below is deliberately small so every number can be
+checked by hand, and it uses the first-depositor (inflation) shape
+from T5 because its arithmetic is exact. The attacker is the first
+depositor: 1 wei in, 1 share out. A donation of 10,000 units then
+raises the raw balance backing that single share to 10,001, so the
+next depositor's 9,999 units mint
+`9999 * 1 // 10001 = 0` shares by integer rounding — the deposit is
+taken and no claim is issued. The attacker redeems the one share
+for the whole balance, 20,000, against a true outlay of 10,001.
+The defended variant uses the virtual shares/assets offset
+(OpenZeppelin ERC-4626 pattern): the same sequence mints the victim
+a fair claim and the attacker's redemption no longer captures the
+victim's deposit.
+
+```python
+#!/usr/bin/env python3
+"""First-depositor inflation model: raw balance vs virtual offset."""
+
+class Vault:
+    def __init__(self, virtual_offset: int = 0):
+        self.balance = 0
+        self.shares = 0
+        self.offset = virtual_offset  # virtual shares AND assets
+
+    def deposit(self, amount: int) -> int:
+        # ERC-4626-style conversion with a virtual offset defence.
+        if self.shares == 0 and self.offset == 0:
+            minted = amount  # empty vault: 1 share per unit
+        else:
+            minted = (amount * (self.shares + self.offset)
+                      // (self.balance + self.offset))
+        self.balance += amount
+        self.shares += minted
+        return minted
+
+    def donate(self, amount: int) -> None:
+        self.balance += amount  # no shares minted
+
+    def redeem(self, shares: int) -> int:
+        payout = (shares * (self.balance + self.offset)
+                  // (self.shares + self.offset))
+        self.balance -= payout
+        self.shares -= shares
+        return payout
+
+
+def run(offset: int) -> tuple[int, int]:
+    vault = Vault(virtual_offset=offset)
+    attacker_shares = vault.deposit(1)
+    vault.donate(10_000)
+    victim_shares = vault.deposit(9_999)
+    payout = vault.redeem(attacker_shares)
+    profit = payout - 10_001
+    label = "defended" if offset else "vulnerable"
+    print(f"{label}: victim_shares={victim_shares} "
+          f"attacker_payout={payout} profit={profit}")
+    return victim_shares, profit
+
+
+victim, profit = run(offset=0)
+assert victim == 0 and profit == 9_999
+victim, profit = run(offset=10**6)
+assert victim > 0 and profit <= 0
+print("invariant check passed: a deposit must mint a fair claim")
+```
+
+On a fork, the same sequence is expressed as a Foundry test
+against the audited contracts at a pinned block, with the profit
+assertion printed rather than implied:
+
+```bash
+# Local fork only; RPC is read for state, nothing is broadcast.
+forge test --match-contract InflationShapePoC -vvvv \
+  --fork-url "$LAB_RPC_URL" --fork-block-number "$PINNED_BLOCK"
+```
+
+| Step | Model | Fork PoC equivalent |
+|---|---|---|
+| Stake | `deposit(1)` | Attacker is first depositor, holds the only share |
+| Belief corruption | `donate(10_000)` | Direct transfer inflates raw-balance share price |
+| Consumption | Victim `deposit(9_999)` mints 0 | Next depositor's funds enter with no claim issued |
+| Extraction | `redeem` pays out 20,000 | Attacker redeems the single share for the whole balance |
+| Defence re-run | Virtual offset, victim mints fairly | Same test against patched build must fail to profit |
+
+The finding is written against the invariant — every deposit must
+mint a claim worth what was deposited, and no donation may move
+the share price against later depositors — with the model or fork
+output as evidence. The same raw-balance pricing defect underlies
+the Cream collateral case (October 2021) at lending scale, so the
+sweep continues from the vault into every consumer of its share
+price; residual risk after a virtual offset is stated in terms of
+the offset size versus the largest plausible first deposit.
+
 ## Self-check
 
 - [ ] Authorisation, target, scope, and environment (local fork/testnet only) are recorded before any active step.
@@ -717,6 +906,26 @@ Contradictions resolved explicitly:
 | Compound Nov 2020 counted among "hacks" | It was a liquidation cascade from a single-source feed print, with no attacker theft established; catalogued as an oracle-design incident, explicitly not a theft |
 
 Cross-source syntheses applied in this skill: (1) The Phase 2 invariant list is assembled by generalising one invariant per incident family (solvency from Euler, pricing from bZx/Cream/Mango, governance timing from Beanstalk, bridge conservation from Wormhole/Ronin/Nomad) into a single pre-sweep checklist — no single source states the combined list. (2) The T2 four-step pattern frame (capital -> belief corruption -> extraction -> repayment) is a synthesis of the PeckShield/CertiK per-incident walkthroughs and the Qin et al. taxonomy, applied uniformly so incidents become comparable. (3) The defence table pairs each surface with controls drawn from the *post-incident changes the protocols themselves adopted* (Cream suspending wrappable collateral, Aave-style isolation and caps, Beanstalk-class snapshot/timelock redesigns, Nomad-class initialisation diffing) rather than from generic best-practice lists.
+Primary sources with URLs (verified for this revision):
+
+| Source | URL | What it anchors |
+|---|---|---|
+| ERC-3156, Flash Loans | https://eips.ethereum.org/EIPS/eip-3156 | Flash-loan lender/borrower interfaces and callback discipline |
+| Chainlink, Data Feeds API Reference | https://docs.chain.link/data-feeds/api-reference | `latestRoundData`, `updatedAt` staleness, decimals handling |
+| Uniswap v3 documentation | https://docs.uniswap.org/contracts/v3/reference/core/libraries/TickBitmap | Concentrated-liquidity and oracle architecture entry points |
+| ethereum.org, Maximal Extractable Value | https://ethereum.org/en/developers/docs/mev/ | MEV definition and ordering-value framing |
+| OpenZeppelin Contracts, ERC-4626 | https://docs.openzeppelin.com/contracts/5.x/erc4626 | Virtual shares/assets offset against inflation attacks |
+| Foundry documentation | https://book.getfoundry.sh/ | Fork testing, invariant campaigns, pinned-block PoCs |
+| Daian et al., "Flash Boys 2.0" | https://arxiv.org/abs/1904.05234 | Foundational front-running/MEV formalisation |
+| Aave documentation, Flash Loans | https://aave.com/docs/developers/flash-loans | Production flash-loan interface and fee behaviour |
+| Balancer documentation | https://docs.balancer.fi/ | Weighted pools and spot-price oracle warnings |
+| Curve documentation | https://docs.curve.fi/ | StableSwap invariant behaviour |
+
+Incident figures remain governed by the loss-accounting convention
+in the Overview: protocol loss, attacker profit, and recovered
+funds are three different numbers, and each cited figure names its
+source class from the credibility ranking above.
+
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

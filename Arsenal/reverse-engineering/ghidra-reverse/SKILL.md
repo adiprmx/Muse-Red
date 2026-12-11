@@ -905,5 +905,19 @@ integration describes Jython as the only Python route; BSim material
 predating December 2023 cannot exist, since the feature shipped in
 Ghidra 11.0 - any older "BSim" claim is about a different tool.
 
+
+Primary entry points (verified):
+
+- [NSA, Ghidra (NationalSecurityAgency/ghidra)](https://github.com/NationalSecurityAgency/ghidra) — official source, releases and issue tracker.
+- [NSA, Ghidra releases](https://github.com/NationalSecurityAgency/ghidra/releases) — release artefacts and What's New per version.
+- [Ghidra official site](https://ghidra-sre.org/) — official entry point (redirects to the NSA repository).
+- [NSA, Ghidra](https://www.nsa.gov/ghidra) — NSA project page.
+- [Ghidra documentation (ghidradocs.com)](https://www.ghidradocs.com/) — hosted help, class material and API javadoc entry point.
+- [Ghidra, Getting Started](https://ghidradocs.com/11.4_PUBLIC/GettingStarted.html) — GUI/headless/PyGhidra/BSim modes and requirements.
+- [Ghidra, What's New (11.0, BSim introduction)](https://www.ghidradocs.com/11.0_PUBLIC/docs/WhatsNew.html) — BSim debut and Version Tracking changes.
+- [Ghidra API javadoc, All Classes and Interfaces](https://www.ghidradocs.com/12.1_PUBLIC/docs/GhidraAPI_javadoc/api/allclasses-index.html) — scripting/API surface index.
+- [PyGhidra on PyPI](https://pypi.org/project/pyghidra/) — CPython integration package entry point.
+- [NSA, Attention Ghidra Users: Full Source Code Released](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/1805182/attention-ghidra-users-full-source-code-released/) — official source-release announcement.
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

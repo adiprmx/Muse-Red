@@ -1103,5 +1103,20 @@ Practitioner research and tooling behaviour references (learning indexes only; n
 Contradictions resolved in this file: AWS escalation path counts differ between the original Rhino catalogue and later community catalogues because combined paths are split differently, so this file catalogues stable permission primitives instead of a total; descriptions of Azure Contributor as near-administrator conflict with Microsoft's role definition, so the definition governs and every Contributor path names its bridging step; GCP Data Access logging is described inconsistently in secondary sources, so Google's documentation governs (off by default for most services, with BigQuery as a documented exception).
 
 
+
+Verified entry points for the primary sources named above
+(added so every load-bearing claim can be traced to its publisher):
+
+- AWS — Policy evaluation logic (IAM User Guide). Allow/deny evaluation across identity, resource, boundary, and SCP policies. https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html
+- AWS — Permissions boundaries for IAM entities. Ceiling semantics for delegated role creation. https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
+- AWS — Use the Instance Metadata Service to access instance metadata (Amazon EC2). IMDSv2 token requirement and hop-limit settings. https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
+- AWS — CloudTrail User Guide. Management vs data events and event-history retention. https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html
+- Microsoft Learn — What is Azure role-based access control (Azure RBAC)?. Role assignments, scopes, and the additive model. https://learn.microsoft.com/en-us/azure/role-based-access-control/overview
+- Microsoft Learn — Managed identities for Azure resources. System- and user-assigned identity token acquisition. https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview
+- Google Cloud — Service account impersonation. Token Creator flow and delegation chains. https://cloud.google.com/iam/docs/service-account-impersonation
+- Google Cloud — Workload Identity Federation. Pools, providers, and attribute conditions replacing keys. https://cloud.google.com/iam/docs/workload-identity-federation
+- Google Cloud — Cloud Audit Logs overview. Admin Activity vs Data Access log defaults. https://cloud.google.com/logging/docs/audit
+- MITRE ATT&CK — Matrix: Enterprise, Cloud. Cloud-platform technique framing for the IDs cited above. https://attack.mitre.org/matrices/enterprise/cloud/
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

@@ -564,20 +564,404 @@ For a client report, recommend fixing the enabling condition first: excess privi
 - Forgetting cleanup: hooks, taps, services, drivers, group memberships, and permission grants left behind after a test.
 - Leaving a hardware capture device unaccounted for after a physical test has ended.
 - Reporting a general claim from a single-build test.
+## Deep dive: detection and lab validation, measured properly
+
+> **The principle:** The deliverable of a T1056.001 lab test
+> is not captured text. It is a paired record — ground truth
+> on one side, telemetry and alerts on the other — from
+> which a detection engineer can act without trusting the
+> tester's summary.
+
+This deep dive deliberately adds no capture capability. It
+deepens the half of the work that makes capture tests worth
+running: experimental design, telemetry correlation, false-
+positive control, and cleanup proof.
+
+### Design the experiment before touching the sensor
+
+Write the hypothesis in falsifiable form, one per technique
+and condition:
+
+| Field | Example shape (fill with your lab values) |
+|---|---|
+| Technique | Named method from the Techniques section, exact API or mechanism |
+| Host state | OS build, session type, integrity level, sensor version and policy |
+| Input | Synthetic marker set, generator schedule, target window |
+| Expected telemetry | Named channels and event types that should record the act |
+| Expected detection | Named analytic or alert that should fire, or "none expected" stated in advance |
+| Success criterion | Marker completeness at or above a stated rate over a stated run count |
+| Failure criterion | What result would make you report the technique as not viable here |
+
+A hypothesis written after the run explains everything and
+predicts nothing. Timestamp the hypothesis file before the
+first capture run; the evidence bundle keeps both.
+
+Vary one condition at a time. The condition matrix below is
+the minimum for a claim that generalises beyond one demo:
+
+| Condition axis | Levels to test | What it proves |
+|---|---|---|
+| Session | Console, RDP, locked/unlocked transition | Session-boundary behaviour of the technique |
+| Integrity | Standard user capture vs elevated target window; elevated capture if scoped | UIPI/integrity blind spots, stated as measured |
+| Input method | Physical keyboard, on-screen keyboard, IME composition, password-manager autofill, paste | Which input paths never produce key events at all |
+| Protected surface | Secure desktop / credential UI (observe only, never capture real input) | The boundary defenders rely on, confirmed or refuted |
+| Sensor policy | Production policy vs audit-only vs disabled (lab only) | Separates "not collected" from "collected, not alerted" from "alerted" |
+| Load | Idle desktop vs busy desktop, fast generator cadence | Polling loss and hook timeout behaviour under load |
+
+### Ground truth: markers, clocks, and counts
+
+- Markers are synthetic strings generated for this test,
+  unique per run (run ID embedded), typed only by the
+  generator into the named lab window. Uniqueness per run is
+  what lets completeness be scored mechanically instead of
+  by eyeballing a log.
+- Synchronise clocks before correlating: record the lab
+  host's UTC offset against the sensor console and the
+  generator host. A two-minute skew silently destroys
+  detection-latency claims.
+- Score completeness as markers fully captured / markers
+  sent, per condition, with partial captures counted and
+  described (prefix only, modifiers dropped, layout garbled).
+  Never merge conditions into one rate.
+- Report a rate with its denominator and, for small samples,
+  an interval: 10/10 complete is consistent with a true rate
+  as low as roughly 72% (Wilson interval), so "always
+  captured" needs more runs than "captured in all 10 runs".
+  Say the second; it is what you measured.
+- Keep the generator's sent-log and the capture log as
+  separate artefacts with separate hashes. Scoring compares
+  two records; it must not edit either.
+
+### Telemetry channels and what each can honestly show
+
+| Channel | What it can show for T1056.001 | Limit to state in the report |
+|---|---|---|
+| EDR sensor console | Behavioural alert, process tree, module loads, API-monitoring verdicts per vendor design | Vendor-specific; absence of alert is not absence of collection — check raw telemetry export |
+| Sysmon (Windows) | Event 1 process create (image, command line, parent), 7 image load, 10 process access, 11 file create, 13 registry value set, 22 DNS query | Sysmon has no "hook installed" event; the signal is the surrounding behaviour, and config filters decide what is recorded at all |
+| Windows Security / System logs | Service installs, driver load events where auditing enables them, logon/session transitions | Depends on audit policy; record the policy with the result |
+| ETW consumers | Provider-dependent process, image-load, and threat-intelligence events where the sensor or a lab consumer subscribes | Provider availability and access restrictions vary; name the provider and consumer actually used, never "ETW" in the abstract |
+| auditd / journal (Linux) | Execve records, `/dev/input` access if rules watch it, group-membership changes | Only as good as the ruleset; an unwatched path is silent by configuration, not by stealth |
+| Unified log / TCC state (macOS) | Permission grants and denials, tap-related system messages where logged | TCC database state proves grant, not use; pair with process telemetry |
+| Network telemetry | Egress from the capture process, if any leg was scoped | Local-only capture produces no network signal; silence here proves nothing about capture |
+
+> [!NOTE]
+> "Not detected" is three different findings wearing one
+> coat: (1) telemetry was never collected, (2) telemetry was
+> collected but no analytic fired, (3) an analytic fired but
+> was suppressed, auto-closed, or routed away. Each has a
+> different owner and fix. The paired record must say which
+> one occurred, per run, or the finding cannot be actioned.
+
+### False-positive control: the accessibility problem
+
+Legitimate software touches input constantly: accessibility
+tools, input method editors, remote-support agents, games,
+macro utilities, password managers, and screen readers can
+install hooks, poll key state, register for raw input, or
+hold macOS Accessibility/Input Monitoring grants. A
+detection tuned only against the lab capture will either
+drown in these or be allowlisted into uselessness.
+
+Validation therefore needs a benign-control set:
+
+1. Inventory the input-touching software actually present
+   in the estate (or lab image): name, signer, purpose.
+2. Run each benign control through the same marker schedule
+   and record which telemetry and alerts it produces.
+3. Tune the analytic on the *combination* that separates
+   capture from benign use — for example input access plus
+   foreground-window attribution sampling plus log-file
+   writing plus absence of a legitimate input purpose —
+   rather than on any single API call.
+4. Report the control results beside the capture results:
+   an alert that fires on the capture and on the screen
+   reader is a tuning finding, not a detection success.
+5. Re-run controls after every tuning change; a fix that
+   silences the control by allowlisting a signer must be
+   checked against the capture wearing that signer's name
+   in the lab, if the scope allows that variant.
+
+### Permission and standing-access audit (defence validation)
+
+Several capture paths are standing permissions rather than
+runtime tricks. Auditing them is detection work that needs
+no capture code at all:
+
+```bash
+# Linux: who can read input devices on this host?
+ls -l /dev/input/event* 2>/dev/null
+getent group input
+id    # the test account's own groups, for the target sheet
+```
+
+```powershell
+# Windows lab host: recent Sysmon process-create records
+# for the test window (adjust the time window to the run).
+Get-WinEvent -FilterHashtable @{
+  LogName   = 'Microsoft-Windows-Sysmon/Operational'
+  Id        = 1
+  StartTime = (Get-Date).AddHours(-2)
+} | Select-Object TimeCreated, Id, Message | Format-List
+```
+
+| Standing access | Audit question | Finding shape if wrong |
+|---|---|---|
+| Linux `input` group membership | Which human and service accounts are members, and why? | Standing device-level capture capability, credential-equivalent |
+| macOS Accessibility + Input Monitoring grants | Which apps hold each grant; are they still installed and needed? | Ungoverned event-tap capability on a credential-handling host |
+| Windows driver-signing / test-signing state | Is test signing enabled on any production-adjacent host? | Kernel capture path lowered to whoever can write a driver |
+| Sensor tamper protection + policy | Can a standard user pause, exclude, or uninstall the sensor? | Detection claim void regardless of analytic quality |
+| Remote-support / accessibility tooling | Approved list vs installed list, signer-checked | Benign-control set is incomplete; tuning will fail in production |
+
+### Cleanup proof, not cleanup intention
+
+Cleanup is verified with the same rigour as capture:
+
+- Process list diff: capture and generator processes absent.
+- Persistence diff: no new service, scheduled task, Run key,
+  launch agent/daemon, or driver service remains (compare
+  against the pre-run snapshot inventory).
+- Permission diff: TCC grants, group memberships, and
+  sensor exclusions created for the test are reverted.
+- Artefact diff: raw logs destroyed on schedule with a
+  recorded witness or system log reference; marker strings
+  retired so a future sighting is a new event, not residue.
+- Sensor diff: exclusions or audit-only policies set for
+  the lab are restored to production policy, confirmed in
+  the console, not assumed.
+
+Record each diff as pass/fail with the command or console
+view that proved it. "Cleaned up" without the diffs is an
+intention, and intentions are how lab hooks become
+production incidents.
+
+### Scoring a lab validation end to end
+
+An end-to-end lab validation that measures detection
+without adding capture capability: the capture mechanism
+under test is whatever the scope record already named and
+the lab already built under the Workflow phases; this
+section supplies the marker plan, the scoring, and the
+telemetry correlation around it. All input is synthetic,
+typed by a generator into a named lab window on a
+tester-owned VM.
+
+> [!CAUTION]
+> Run this only inside the recorded scope: named VM, named
+> test account, named technique, synthetic markers only.
+> If real input appears in any log, stop, quarantine, and
+> follow the incident path in the Authorization section.
+
+### Step 1 — Freeze the plan and the marker set
+
+Create the run plan as data, not prose, so scoring is
+mechanical. The script below generates per-run unique
+markers and, after the runs, scores completeness and
+detection latency from three CSV records you export from
+the lab: what the generator sent, what the capture log
+contained (marker IDs only — never raw content), and what
+the sensor reported.
+
+```python
+#!/usr/bin/env python3
+"""Score a T1056.001 lab validation from exported CSV records.
+
+Inputs (all synthetic, marker IDs only, no typed content):
+  sent.csv     run_id,marker_id,sent_utc
+  captured.csv run_id,marker_id,captured_utc,complete (1/0)
+  alerts.csv   run_id,alert_utc,alert_name
+Usage:
+  ./score_lab.py plan 10 > markers.txt
+  ./score_lab.py score sent.csv captured.csv alerts.csv
+"""
+import csv
+import secrets
+import sys
+from datetime import datetime
+
+def parse_ts(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+def plan(runs: int) -> int:
+    for run in range(1, runs + 1):
+        token = secrets.token_hex(4)
+        print(f"run-{run:02d}\tLAB-MARKER-{run:02d}-{token}")
+    return 0
+
+def read_csv(path: str) -> list[dict]:
+    with open(path, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+def score(sent_path: str, cap_path: str, alert_path: str) -> int:
+    sent = read_csv(sent_path)
+    captured = {(r["run_id"], r["marker_id"]): r
+                for r in read_csv(cap_path)}
+    alerts: dict[str, list[dict]] = {}
+    for row in read_csv(alert_path):
+        alerts.setdefault(row["run_id"], []).append(row)
+
+    per_run: dict[str, dict] = {}
+    for row in sent:
+        bucket = per_run.setdefault(
+            row["run_id"],
+            {"sent": 0, "complete": 0, "partial": 0, "missed": 0,
+             "first_sent": None})
+        bucket["sent"] += 1
+        sent_at = parse_ts(row["sent_utc"])
+        if bucket["first_sent"] is None or sent_at < bucket["first_sent"]:
+            bucket["first_sent"] = sent_at
+        hit = captured.get((row["run_id"], row["marker_id"]))
+        if hit is None:
+            bucket["missed"] += 1
+        elif hit["complete"] == "1":
+            bucket["complete"] += 1
+        else:
+            bucket["partial"] += 1
+
+    for run_id in sorted(per_run):
+        b = per_run[run_id]
+        rate = b["complete"] / b["sent"] if b["sent"] else 0.0
+        run_alerts = alerts.get(run_id, [])
+        if run_alerts and b["first_sent"] is not None:
+            first = min(parse_ts(a["alert_utc"]) for a in run_alerts)
+            latency = (first - b["first_sent"]).total_seconds()
+            alert_txt = (f"{len(run_alerts)} alert(s), "
+                         f"first at +{latency:.0f}s: "
+                         f"{run_alerts[0]['alert_name']}")
+        else:
+            alert_txt = "no alert recorded"
+        print(f"{run_id}: sent={b['sent']} complete={b['complete']} "
+              f"partial={b['partial']} missed={b['missed']} "
+              f"rate={rate:.2f} | {alert_txt}")
+    return 0
+
+def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "plan":
+        return plan(int(sys.argv[2]))
+    if len(sys.argv) == 5 and sys.argv[1] == "score":
+        return score(sys.argv[2], sys.argv[3], sys.argv[4])
+    print(__doc__)
+    return 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+### Step 2 — Baseline the quiet host
+
+Snapshot the VM. With no capture present, run the generator
+schedule once into the lab window and export sensor and
+Sysmon records for the window. This quiet baseline is what
+later alerts are compared against; without it, every alert
+looks like a detection and every silence looks like a miss.
+
+### Step 3 — Run the condition matrix
+
+For each condition (session, integrity, input method,
+sensor policy), run the marker schedule at least ten times
+with the scoped capture active, then stop it on schedule.
+Export the three CSV records per condition. Keep conditions
+in separate folders; never pool the rates.
+
+| Run block | Capture state | Generator input | Records exported |
+|---|---|---|---|
+| Baseline | Absent | Marker schedule, lab window | sent.csv, sensor export, Sysmon export |
+| Condition A | Scoped technique active | Same schedule, console session | sent/captured/alerts CSVs |
+| Condition B | Same technique | On-screen keyboard input | Same three CSVs, separate folder |
+| Condition C | Same technique | Password-manager autofill of a canary credential | Same; expect no key events — that absence is the result |
+| Benign control | Absent; accessibility/IME tool active | Same schedule | Sensor export for false-positive comparison |
+| Cleanup check | Removed | None | Process/persistence/permission diffs |
+
+### Step 4 — Score and correlate
+
+```bash
+python3 score_lab.py plan 10 > markers.txt
+# ... generator types markers.txt into the lab window per run ...
+python3 score_lab.py score sent.csv captured.csv alerts.csv
+```
+
+Read the output as three separate verdicts per condition:
+completeness (did capture work), telemetry (was the act
+recorded anywhere), detection (did an analytic fire, and
+how fast). A condition can pass the first and fail the
+third — that combination is the finding the exercise exists
+to produce. Classify every no-alert run into the three
+causes named earlier (not collected / collected, no analytic
+/ analytic suppressed) using the raw telemetry export, not
+the console's alert list alone.
+
+### Step 5 — Tune, retest, and close
+
+Hand the paired record to the detection engineer. After any
+analytic or policy change, re-run the identical condition
+matrix and the benign controls, and score again with the
+same script. Improvement is a changed score on the same
+experiment, not a new anecdote. Finish with the cleanup
+diffs, retire the markers, destroy raw logs on schedule,
+and write the finding as Evidence -> Finding -> Path with
+rates, denominators, channels checked, and limits stated.
+
+Expected lab lessons, stated as hypotheses to be measured,
+not conclusions: autofill and secure-desktop conditions
+should show no key-event capture; polling at long intervals
+should show partial markers at fast cadence; the benign
+control should produce some of the same raw telemetry as
+the capture, which is precisely why the analytic must key
+on combinations. Where observation disagrees, the
+disagreement — measured and explained — is the finding.
+
 ## Sources & references
 
-Consult primary documentation; do not rely on summaries alone.
+Consult primary documentation; do not rely on summaries
+alone. Platform vendor documentation is the authority for
+API behaviour and permission models; ATT&CK is the framing
+and detection-guidance reference.
 
-- MITRE ATT&CK, Technique T1056.001, Input Capture: Keylogging, for the framing, tactics, and data sources.
-- Microsoft Learn documentation for `SetWindowsHookEx`, `WH_KEYBOARD_LL`, and `KBDLLHOOKSTRUCT`.
-- Microsoft Learn documentation for `GetAsyncKeyState`, `GetKeyState`, and `GetForegroundWindow`.
-- Microsoft Learn documentation for Raw Input, `RegisterRawInputDevices`, and `WM_INPUT`.
-- Microsoft Learn documentation for DirectInput, `IDirectInput8`, and keyboard device acquisition.
-- Microsoft Windows driver documentation for keyboard class drivers, filter drivers, and driver signing requirements.
-- The Linux kernel documentation for the input subsystem and `struct input_event`, and the `libevdev` documentation.
-- X11 documentation for the Record extension and XKB.
-- Apple Developer documentation for `CGEventTapCreate`, Accessibility trust, and Input Monitoring permissions.
-- Vendor documentation for the endpoint sensor in use, read for its actual collection and analytic behaviour.
+- MITRE ATT&CK — T1056.001 *Input Capture: Keylogging*:
+  tactics (Collection, Credential Access), platforms,
+  procedure examples, mitigations, and detection guidance.
+  https://attack.mitre.org/techniques/T1056/001/
+- MITRE Center for Threat-Informed Defense — ATT&CK
+  Technique T1056.001, Mappings Explorer: mapped detection
+  and mitigation content for the sub-technique.
+  https://ctid.mitre.org/mappings/attack/attack-16.1/domain-enterprise/techniques/T1056.001/
+- Microsoft Learn — *Hooks Overview* and *Using Hooks*
+  (Win32): hook chains, `SetWindowsHookEx`, global versus
+  thread-specific hooks, and removal semantics.
+  https://learn.microsoft.com/en-us/windows/win32/winmsg/using-hooks
+- Microsoft Learn — `GetAsyncKeyState`, `GetKeyState`,
+  `GetForegroundWindow` (Win32 API reference): key-state
+  polling semantics and foreground attribution.
+  https://learn.microsoft.com/en-us/windows/win32/api/winuser/
+- Microsoft Learn — *Raw Input* (Win32):
+  `RegisterRawInputDevices`, `WM_INPUT`, and the raw input
+  model versus translated messages.
+  https://learn.microsoft.com/en-us/windows/win32/inputdev/raw-input
+- Microsoft Learn — DirectInput documentation:
+  `IDirectInput8`, device acquisition, and cooperative
+  levels for the legacy API surface.
+  https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416842(v=vs.85)
+- Microsoft Learn — Windows driver documentation: keyboard
+  class/filter drivers and driver signing requirements.
+  https://learn.microsoft.com/en-us/windows-hardware/drivers/
+- Microsoft Learn — *Sysmon events*: event categories and
+  IDs (process create, image load, process access, file
+  create, registry, DNS) used in the telemetry table.
+  https://learn.microsoft.com/en-us/windows/security/operating-system-security/sysmon/sysmon-events
+- Linux kernel documentation — input subsystem and
+  `struct input_event`; `libevdev` documentation for the
+  userspace event layer.
+  https://docs.kernel.org/input/index.html
+- X.Org documentation — X Record extension and XKB:
+  observation model and keymap translation on X11.
+  https://www.x.org/releases/current/doc/
+- Apple Developer documentation — `CGEventTapCreate`,
+  Accessibility trust, and Input Monitoring permissions
+  (TCC) on macOS.
+  https://developer.apple.com/documentation/coregraphics/cgeventtapcreate(tap:place:options:eventsofinterest:callback:userinfo:)
+- Vendor documentation for the endpoint sensor in use,
+  read for its actual collection and analytic behaviour;
+  record product and version with every detection claim.
+
 ## Self-check
 
 Before closing the work, confirm each item:

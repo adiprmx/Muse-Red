@@ -2036,6 +2036,55 @@ For developers and for validating fixes:
 - Encoding real data into out-of-band DNS names, leaking it to resolvers and logs along the path.
 - Hammering a time-based oracle without rate discipline and degrading the service for real users.
 
+
+## Worked walkthrough: the same probe against two query shapes
+
+> [!NOTE]
+> Tester-owned, in-memory, two synthetic rows. This is the smallest
+> complete demonstration of why parameterization is the fix: the
+> identical input is syntax in one query shape and data in the other.
+
+Save as `sqli_lab.py` and run it:
+
+```python
+#!/usr/bin/env python3
+"""Tester-owned SQLite lab: string-built query vs parameterized query."""
+import sqlite3
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE users (name TEXT, marker TEXT)")
+con.executemany("INSERT INTO users VALUES (?, ?)",
+                [("alice-lab", "MUSE-RED-LAB-ALICE"), ("bob-lab", "MUSE-RED-LAB-BOB")])
+probe = "alice-lab' OR '1'='1"
+vuln = con.execute(f"SELECT name FROM users WHERE name = '{probe}'").fetchall()
+safe = con.execute("SELECT name FROM users WHERE name = ?", (probe,)).fetchall()
+print("string-built rows:", vuln)
+print("parameterized rows:", safe)
+assert len(vuln) == 2 and safe == []
+print("verdict: parameterization treats the probe as one literal name")
+```
+
+Verified output:
+
+```text
+string-built rows: [('alice-lab',), ('bob-lab',)]
+parameterized rows: []
+verdict: parameterization treats the probe as one literal name
+```
+
+Read the result the way the workflow demands. The string-built query
+returned both lab rows: the probe changed the query's logic, which
+is the injection, proven at metadata depth on synthetic data. The
+parameterized query returned no rows because it searched for a user
+literally named with the whole probe string. On a real target the
+same discipline applies at larger scale: baseline first, one probe
+family at a time, negative control beside every positive, channel
+classified (error, union, boolean-blind, time-blind, out-of-band),
+engine claim labelled confirmed or inferred, and proof stopped at
+test-record depth. The remediation sentence writes itself from this
+lab: bind values as parameters, allow-list identifiers that cannot
+be bound, and retest by replaying the original probe plus its
+siblings in adjacent parameters and stored/second-order paths.
+
 ## Self-check
 
 Before closing any SQL injection work, confirm every item:

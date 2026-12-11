@@ -468,6 +468,435 @@ Design controls for legitimate communications:
 | Testing personal numbers by default | Crosses a boundary staff did not agree to | Use corporate numbers unless scope explicitly says otherwise |
 | One exercise, permanent conclusion | Behaviour varies by scenario, day, and workload | Report limits and plan periodic retesting |
 
+## Deep-dive: channel mechanics defenders must understand
+
+A simulation teaches the wrong lesson if it treats a call or a text
+as a neutral envelope. Each channel carries trust signals that real
+attackers abuse and that legitimate organisational communication
+often trains people to obey. Design scenarios and defences around
+the signals, not around the story.
+
+### Voice channel signals
+
+| Signal | Why people trust it | Defensive reality |
+|---|---|---|
+| Caller ID display | It looks like identity proof | Caller ID can be spoofed; CISA lists vishing as voice social engineering and warns against trusting unsolicited callers |
+| A confident human voice | Fluency feels like legitimacy | Fluency is performable; it proves preparation, not authority |
+| Knowledge of name or team | "They know who I am, so they are internal" | Names, teams and reporting lines are often public or guessable |
+| Live pressure | A call demands an answer now | Urgency is the mechanism, not evidence; ending the call is always available |
+| Callback number supplied on the call | It feels like a verification route | A supplied number verifies nothing; verification uses a number already known |
+| Voicemail persistence | A recorded message feels official and waits patiently | Voicemail is just another untrusted artefact; it needs the same independent check |
+
+Caller-ID authentication frameworks such as STIR/SHAKEN help
+providers verify that caller ID information matches the caller's
+number on IP networks, and the FCC requires voice providers to
+implement it in IP portions of their networks. That reduces illegal
+spoofing; it does not authenticate the caller's claimed role,
+employer or intent. Teach the distinction explicitly: an
+authenticated number is not an authenticated request.
+
+### SMS and messaging channel signals
+
+| Signal | Why people trust it | Defensive reality |
+|---|---|---|
+| Short, official tone | Brevity reads as system-generated | Brevity is also how a lure avoids scrutiny |
+| Sender name or short code | It resembles legitimate brand messaging | Sender presentation varies by network and can be imitated; appearance is not proof |
+| A single link | One tap feels like the designed next step | The link is the payload; the official app is the safe route |
+| Thread continuity | A message inside an existing thread feels contextual | Thread placement can mislead; verify inside the official app, not the thread |
+| One-time-code arrival | The code feels like proof the request is real | A code proves a sign-in attempt exists, not that the caller is entitled to it |
+| Reply keyword (YES/STOP) | Replying feels harmless and reversible | A reply confirms a live number and can start a conversation the sender controls |
+
+### Legitimate-communication hygiene
+
+Organisations train susceptibility every time their real messages
+look like lures. Audit legitimate voice and SMS patterns before
+blaming participants:
+
+| Legitimate pattern to retire | Replacement |
+|---|---|
+| SMS containing a credential or payment link | "Open the official app" with no link, or no SMS at all |
+| Cold calls asking staff to confirm identity details | Published callback number; staff initiate the call |
+| Urgent "act today" internal texts | In-app or intranet notice with a calm deadline |
+| Sender names that change between campaigns | One consistent, published sender pattern |
+| Requests that exist only in the message | Every request also visible inside the official system |
+| Help desk asking for codes "to verify you" | A written rule that codes are never requested, by anyone |
+
+> **The principle:** If a genuine message and a simulated lure are
+> indistinguishable by design, the finding belongs to the
+> communication design, not to the participant who engaged.
+
+## Deep-dive: procedure testing versus susceptibility testing
+
+Two different exercises hide under one name. Mixing their
+populations, scripts or results produces numbers that mean nothing.
+
+| Dimension | Susceptibility simulation | Procedure test |
+|---|---|---|
+| Question | Will a person engage, and will they report? | Will the desk follow its verification procedure under pressure? |
+| Population | Named staff sample | Named desk or team acting in role |
+| Unit of analysis | Behaviour rates in aggregate | Procedure steps followed or waived |
+| Requested action | Simulated acknowledgement or report | A simulated change the procedure must refuse or verify |
+| Success | Reporting rate and time to report rise | Verification is completed or the request is refused |
+| Failure language | "Engaged with the simulation" | "Verification step 3 was waived under deadline wording" |
+| Debrief | Education for participants | Procedure redesign with the desk owner |
+
+Procedure-test design rules:
+
+- Test the procedure as written, including its escalation path. A
+  desk that escalates correctly has passed, even if the caller was
+  persuasive.
+- Vary one pressure at a time — deadline, seniority claim,
+  familiarity — so the waiver cause is identifiable.
+- Never complete the real change. The simulated request stops at
+  the point where the procedure would have acted, and the tester
+  records the decision, not a transaction.
+- Interview the desk afterwards about where the procedure was hard
+  to follow. Friction in the honest path is a design finding.
+- Retest the desk, not the individuals, after redesign. Procedure
+  findings close on observed procedure behaviour.
+
+High-value procedures that voice testing exists to prove:
+
+| Procedure | Control being proven | Waiver to watch for |
+|---|---|---|
+| Help-desk identity verification | Verification before any account action | "Just this once" exceptions for senior callers |
+| Payment bank-detail change | Out-of-band callback to a known number | Callback to a number supplied in the request |
+| Password or MFA reset | Identity proofing that a caller cannot talk past | Reset based on knowledge a colleague would know |
+| Executive request handling | Independent confirmation through a known channel | Seniority treated as verification |
+| Facilities or access request | Authorisation checked in the official system | Access granted on a plausible story |
+| Supplier change request | Dual control and callback | Single-person approval under deadline |
+
+## Deep-dive: measurement design and honest statistics
+
+A simulation result is a measurement with error, not a verdict on a
+workforce. Design the measurement before contact, and report its
+limits in the same breath as its headline.
+
+### Denominators and event definitions
+
+| Stage | Definition to pre-register | Common distortion |
+|---|---|---|
+| Attempted | Contact initiated to a named person inside the window | Counting undelivered texts as attempts reached |
+| Reached | Call answered by the named person, or text delivered | Treating voicemail or a gatekeeper as reached |
+| Engaged | Participant took the simulated step (link arrival, reply, callback, acknowledgement) | Counting a report as engagement |
+| Reported | Participant used the official reporting route | Counting post-debrief reports as in-window detection |
+| Challenged | Participant questioned identity or asked to verify | Ignoring challenges because they complicate the rate |
+| Declined | Participant refused, hung up, or did not reply | Retrying decliners to "complete the sample" |
+
+Rules that keep the arithmetic honest:
+
+- Every rate names its denominator in the same sentence.
+- Small cells are suppressed; a team of four cannot be reported as
+  a percentage without identifying people.
+- One exercise, one scenario family, one window: state all three
+  limits wherever the headline number appears.
+- Compare like with like across exercises. A harder scenario with a
+  higher engagement rate may show better training, not worse.
+- Pre-register what improvement would look like — usually reporting
+  rate and time to report — so engagement alone cannot be spun.
+
+### Timing measurement
+
+| Measure | Definition | Why it matters |
+|---|---|---|
+| Time to first report | Window start to first official report | Detection speed for the organisation, not the individual |
+| Median time to report | Middle value across reporters | Robust to one fast or slow outlier |
+| Report clustering | Reports before versus after debrief notice | Separates detection from debrief-prompted reporting |
+| Engagement-to-report gap | First engagement to first report | The exposure window a real campaign would enjoy |
+
+### Bias and confounds to record
+
+| Confound | Effect | Mitigation |
+|---|---|---|
+| Workload peaks | Busy people engage more and report later | Record window context; avoid known peak periods |
+| Scenario realism variance | One family is simply more plausible | Pilot for comparable difficulty; report per scenario |
+| Prior warning leaks | Warned teams report everything | Record any leak; treat results as a different exercise |
+| Channel access differences | Some staff rarely receive work texts | Segment by channel exposure, not by person |
+| Language and accessibility | Comprehension differences masquerade as susceptibility | Provide scenarios and debrief in participants' working languages; record accommodations |
+| Shift and time-zone spread | Out-of-hours contact feels more alarming | Contact only inside agreed local hours per participant |
+
+## Deep-dive: ethics, consent and welfare governance
+
+Consent in this skill is layered. The sponsor consents to the
+exercise; that does not erase the participant's interests, and it
+never licenses distress as a measurement tool.
+
+| Layer | What it covers | Evidence |
+|---|---|---|
+| Sponsor authority | The sponsor may authorise testing of this population | Written permission with authority basis |
+| Population fairness | Selection does not target a person or a vulnerable group | Sampling rationale recorded before contact |
+| Scenario bounds | Topics, urgency and authority claims stay inside approved limits | Frozen, approved script versions with hashes |
+| Welfare route | Distress ends the attempt and triggers support | Support contact named in scope and in debrief |
+| Data minimisation | Events recorded, secrets never captured, identity protected | Event schema reviewed before execution |
+| Debrief duty | Every participant learns it was a simulation, promptly | Debrief completion confirmed by sponsor |
+| Non-retaliation | Results never feed discipline by the back door | Aggregate reporting; private coaching only |
+
+Scenario topics that remain out of bounds regardless of sponsor
+enthusiasm: threats of dismissal or legal action, medical or family
+emergencies, personal financial distress, impersonation of a real
+named private individual, and any request for a real password,
+one-time code or payment. If a sponsor asks for one of these, the
+correct deliverable is a reshaped exercise and a written explanation,
+not a quieter version of the same harm.
+
+Accessibility and inclusion checks before execution:
+
+- Participants who use hearing, vision or language support receive
+  an equivalent exercise, not exclusion by default and not a harder
+  one by accident.
+- Debrief material is readable on a phone, in plain language, in
+  the participant's working language.
+- Timing avoids religious observance, known bereavement, and
+  organisational crisis periods recorded by the sponsor.
+- Anyone may decline further contact at any point; a decline is a
+  recorded outcome and a full stop, not a prompt to persuade.
+
+## Deep-dive: simulation infrastructure safety
+
+The infrastructure is part of the ethics. A landing page that could
+collect secrets will eventually be asked to, and an orphaned number
+will eventually be abused or mistaken for a real channel.
+
+| Component | Safe design | Verification before execution |
+|---|---|---|
+| Landing page | Event-only acknowledgement; no credential field | Submit test values; confirm nothing sensitive is stored or transmitted |
+| Scenario token | Opaque, per-scenario, expires at window end | Expired and guessed tokens record no event |
+| Callback number | Routes to the test team with an approved handling script | Test call reaches the team, never a business system |
+| SMS reply handling | Records reply event type only | Reply content beyond scope is not retained |
+| Allow-list | Only named numbers can be contacted | Attempt to an out-of-list test number is blocked |
+| Shutdown switch | One action stops all outbound contact | Rehearsed in the pilot, timed, and logged |
+| Log store | Access-limited, retention-dated, identity-protected | Access list matches the engagement record |
+| Teardown | Pages, numbers and accounts disabled at closure | Post-window probe confirms nothing still answers |
+
+Data-handling specifics:
+
+- Store the controlled population list separately from event logs;
+  join them only inside the analysis step, under access control.
+- Hash approved script files and record the hashes, so "we stayed
+  inside the approved script" is provable rather than asserted.
+- If a participant volunteers a real secret despite interruption,
+  evidence records only that an interruption occurred. The value is
+  never written down, and the participant is advised through the
+  approved line.
+- Delete or archive on the recorded schedule, and confirm deletion
+  to the sponsor. Retention "just in case" is a scope breach.
+
+## Deep-dive: overlap with real incidents
+
+Simulations run in a world where real campaigns also arrive. The
+exercise must never become camouflage for a real attack, or a reason
+to dismiss one.
+
+| Situation | Required handling |
+|---|---|
+| Report describes a message outside the simulation | Treat as a potential real incident; hand to response immediately |
+| Participant reports a real loss or disclosure | Pause the exercise for that population; sponsor and response lead |
+| Real campaign imitates the simulation theme | Halt and re-plan; continuing would contaminate both measurements |
+| Media or regulator enquiry during the window | Sponsor owns the response; testers stop contact until directed |
+| Participant distress beyond the expected range | End attempts, trigger support, review scenario bounds before any resumption |
+
+Pre-agree the distinguishing markers response teams can use —
+sending numbers, landing domain, scenario tokens, window times —
+and share them with the response team before execution, under the
+same confidentiality as the exercise itself. A report that matches
+no marker is real until proven otherwise.
+
+## Deep-dive: debrief curriculum that changes behaviour
+
+Debrief is where the measurement becomes defence. A debrief that
+only reveals "it was a test" wastes the exercise and can breed
+cynicism about future warnings.
+
+| Element | Content | Format rule |
+|---|---|---|
+| Reveal | It was a simulation, who authorised it, and that no secret was captured | Prompt, plain, from a trusted sender |
+| Cues | The specific signals present in this scenario family | Concrete to the channel, not generic phishing advice |
+| Correct action | End the call or ignore the text; verify independently; report | One action sequence, rehearsed in the message |
+| Reporting route | Exactly where and how to report a call or text | One tap or one number, tested from a phone |
+| Reassurance | Engagement is common, coaching is private, no discipline follows | Stated explicitly, in writing |
+| Feedback | Realism, distress and clarity questions | Voluntary, aggregate, acted upon visibly |
+
+Teach the verification habit, not the lure catalogue. Lures change;
+the habit — refuse the channel the message supplies, verify through
+a channel already known, report even when unsure — transfers across
+voice, SMS, email and messaging apps. CISA's public guidance makes
+the same point for individuals: verify identity directly with the
+organisation, and do not use contact information supplied by the
+suspicious message itself.
+
+Manager briefing rules:
+
+- Managers receive aggregate results and the education plan, never
+  a named engagement list.
+- A manager who asks who engaged is refused politely and the
+  request is logged; the refusal protects future reporting.
+- Teams with high engagement get more support and better legitimate
+  communication design, not scrutiny.
+
+## Deep-dive: programme maturity and repeat exercises
+
+One exercise is a baseline. A programme is a sequence that varies
+channel and scenario while holding measurement definitions steady.
+
+| Maturity stage | Characteristics | Next step |
+|---|---|---|
+| Baseline | One channel, one scenario family, honest denominators | Fix reporting route friction found in debrief |
+| Channel transfer | Email lesson tested on voice and SMS | Publish channel-specific reporting guidance |
+| Procedure focus | Desk and finance procedures tested in role | Redesign waived steps; retest the procedure |
+| Design feedback | Legitimate communication patterns audited against lures | Retire lure-like legitimate patterns |
+| Continuous | Varied scenarios, steady metrics, welfare monitored | Trend reporting rate and time to report, not engagement alone |
+
+Programme anti-patterns:
+
+| Anti-pattern | Why it fails |
+|---|---|
+| Escalating realism until everyone engages | Measures tester skill, destroys trust, teaches nothing transferable |
+| Ranking teams against each other | Suppresses reporting and invites gaming |
+| Reusing the identical scenario | Measures memory of the exercise, not recognition |
+| Reporting engagement without reporting rate | Punishes the behaviour the programme most needs |
+| Skipping debrief to preserve "surprise" for next time | Leaves participants believing a real attack occurred |
+
+## Consent-based tabletop example (no live contact)
+
+A complete low-risk variant for a first engagement: a facilitated
+tabletop using synthetic scenario cards and lab accounts only. No
+calls are placed and no texts are sent; participants discuss what
+they would do, and the facilitator records decisions against the
+procedure.
+
+1. **Record scope.** Sponsor, named participant group, scenario
+   families at concept level, welfare route, and the rule that no
+   real contact occurs.
+2. **Prepare cards.** Each card states channel, claimed role,
+   requested action and pressure type — without verbatim deception
+   wording. Example card: "SMS, delivery theme, link supplied,
+   same-day deadline."
+3. **Run decisions.** For each card, participants state their first
+   action, verification route and reporting route. The facilitator
+   records choices against the event taxonomy above.
+4. **Test the procedure.** Desk participants walk the verification
+   procedure aloud; every waiver or ambiguity is logged as a
+   procedure finding.
+5. **Debrief in the room.** Cues, correct action sequence and the
+   reporting route are taught immediately; feedback is collected.
+6. **Report.** Aggregate decision rates with denominators, procedure
+   findings in Evidence -> Finding -> Path form, and a dated plan
+   for whether a live simulation is justified at all.
+
+| Evidence | Finding | Path |
+|---|---|---|
+| 7 of 12 tabletop participants chose the supplied callback number over the published number | Verification-route guidance is not memorable under discussion, let alone pressure | Publish one callback number, rehearse it in onboarding, retest by tabletop |
+| Desk walkthrough waived step 3 when seniority was claimed | Procedure permits discretion exactly where pressure applies | Make the step non-waivable; add supervisor escalation; retest the desk |
+
+## Worked walkthrough
+
+End-to-end authorised example using synthetic lab participants only:
+measure a consent-based simulation from an event log, with honest
+denominators, and turn it into findings. No calls are placed and no
+texts are sent in this walkthrough; the input is a lab event file
+such as a tabletop or pilot would produce.
+
+> [!CAUTION]
+> Lab markers only. Participant IDs below are synthetic (`lab-a`
+> and friends), the data is invented for the exercise, and no real
+> person is contacted, deceived or recorded.
+
+### Step 1 — Record scope
+
+| Field | Lab value |
+|---|---|
+| Sponsor | Named owner of the awareness programme |
+| Population | 3 synthetic lab participants for the harness test |
+| Channels | Event-log analysis only in this walkthrough |
+| Data rule | Events only; no secrets, no message content |
+| Success measure | Engagement and reporting rates, each with its denominator |
+
+### Step 2 — Create the synthetic event log
+
+```bash
+cat > events.csv <<'EOF'
+user,attempted,reached,engaged,reported
+lab-a,1,1,1,0
+lab-b,1,1,0,1
+lab-c,1,0,0,0
+EOF
+```
+
+### Step 3 — Analyse with denominators
+
+Save as `analyse.py`:
+
+```python
+#!/usr/bin/env python3
+"""Aggregate a synthetic simulation event log with honest denominators."""
+import csv
+import sys
+
+def main(path):
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    attempted = sum(int(r["attempted"]) for r in rows)
+    reached = sum(int(r["reached"]) for r in rows)
+    engaged = sum(int(r["engaged"]) for r in rows)
+    reported = sum(int(r["reported"]) for r in rows)
+    print(f"attempted: {attempted}")
+    print(f"reached: {reached}")
+    if reached:
+        print(f"engaged: {engaged}/{reached} reached ({engaged / reached:.0%})")
+        print(f"reported: {reported}/{reached} reached ({reported / reached:.0%})")
+    print("note: synthetic lab data; small cells must be suppressed in real reports")
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "events.csv")
+```
+
+```bash
+python3 -m py_compile analyse.py
+python3 analyse.py events.csv
+```
+
+Expected output:
+
+```text
+attempted: 3
+reached: 2
+engaged: 1/2 reached (50%)
+reported: 1/2 reached (50%)
+note: synthetic lab data; small cells must be suppressed in real reports
+```
+
+### Step 4 — Findings and closure
+
+| Evidence | Finding | Path |
+|---|---|---|
+| 1 of 2 reached lab participants engaged; 1 reported | The harness separates engagement from reporting and never mixes denominators | Keep pre-registered event definitions for any live, consented exercise |
+| 1 attempted participant was not reached | Attempted and reached are different bases | Report both; never count undelivered contact as resistance |
+
+Delete `events.csv` and `analyse.py` outputs per the retention rule,
+confirm debrief material exists before any live exercise, and close
+only when the sponsor confirms scope, welfare route and data
+handling. A walkthrough that cannot show its denominator has not
+measured anything.
+
+## Sources & references
+
+| Source | What it establishes here | URL |
+|---|---|---|
+| CISA, *Avoiding Social Engineering and Phishing Attacks* | Definitions of vishing and smishing; verify identity directly; do not use contact information supplied by the suspicious message | https://www.cisa.gov/tips/ST04-014 |
+| CISA, *Teach Employees to Avoid Phishing* | Training and reporting-culture guidance; verify through known contact methods, report and delete | https://www.cisa.gov/secure-our-world/teach-employees-avoid-phishing |
+| CISA, *Recognize and Report Phishing* | Individual recognition and reporting behaviour, including typing the known address directly | https://www.cisa.gov/secure-our-world/recognize-and-report-phishing |
+| FCC, *Combating Spoofed Robocalls with Caller ID Authentication* | STIR/SHAKEN scope: provider verification of caller ID on IP networks, and its limits as identity proof | https://www.fcc.gov/call-authentication |
+| MITRE ATT&CK, *Phishing* (T1566) | Technique identity and sub-techniques for mapping simulation families in reports | https://attack.mitre.org/versions/v8/techniques/T1566/ |
+| CISA, *Phishing: What's in a Name?* | Credential versus malware phishing separation; messaging channels escape email scanning | https://www.cisa.gov/news-events/news/phishing-whats-name |
+| MITRE ATT&CK, *Initial Access* tactic (TA0001) | Tactic context when a voice or SMS simulation is mapped in a report | https://attack.mitre.org/versions/v14/tactics/TA0001/ |
+| NIST Cybersecurity Framework 2.0 | Govern and Protect context for awareness-programme ownership and reporting culture | https://www.nist.gov/cyberframework/faqs |
+
+> [!NOTE]
+> Public guidance describes the threat and the defensive habit. It
+> does not authorise contact with any person. Authorisation comes
+> only from the recorded sponsor, population and script approval in
+> the gate at the top of this skill.
+
 ## Self-check
 Before marking an engagement complete, confirm each item:
 - [ ] Sponsor, authority basis, and written permission are recorded.

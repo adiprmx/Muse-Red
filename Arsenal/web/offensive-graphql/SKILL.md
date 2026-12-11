@@ -602,6 +602,168 @@ Use this table at retest to distinguish a real control from a claimed one.
 | Altair / GraphiQL (target-exposed or local) | Interactive query construction; a target-exposed instance in production is itself a hardening finding (schema exploration surface) | Distinguish the tester's local client from a target-hosted playground in the report |
 | DVGA (Damn Vulnerable GraphQL Application) and vendor labs | Deliberately vulnerable practice targets for rehearsing every technique here offline | Lab behaviour proves technique, never target behaviour; all findings require target-side reproduction |
 
+### Null propagation and partial data — reading errors precisely
+
+GraphQL execution is not all-or-nothing. When a field declared
+non-null (`String!`) errors or returns null, the null propagates
+to the nearest nullable parent, and the response carries partial
+`data` alongside an `errors` array whose entries name the `path`
+of the failing field. This semantics is a testing instrument:
+
+- **Authorization oracles in partial data.** Request a list field
+  mixing objects the test account owns with objects it does not
+  (where the schema accepts a list of IDs). If unauthorized items
+  return as nulls *with* an error path while nonexistent IDs
+  return as nulls *without* one — or the reverse — existence of
+  other tenants' objects is enumerable from the error shape alone,
+  even though no field value leaks. Compare three cases side by
+  side: owned, other-tenant (second test account), and random ID.
+- **List nullability as a denial shape.** In a `[Item!]!` field,
+  one erroring item nulls the whole list; in `[Item]` it nulls
+  only itself. If a single poisoned record (created by a test
+  account with an extreme value in a field other clients render)
+  can null a shared list for everyone, that is an availability
+  finding whose proof is the before/after pair of responses, not
+  a claim about scale.
+- **Error `path` and `extensions.code` calibration.** Record the
+  exact `extensions` content for validation errors, coercion
+  errors, and resolver errors separately. Codes that distinguish
+  "not found" from "forbidden" from "unauthenticated" are an
+  enumeration oracle; stack traces, SQL fragments, or internal
+  hostnames in `extensions` are information disclosure. Masking
+  that covers `message` but leaves `extensions` intact is the
+  common half-fix — test all three error classes after any fix.
+
+### Interfaces, unions, and inline fragments
+
+Polymorphic fields hide authorization gaps because the guard is
+often written on the concrete type the client normally receives:
+
+- Query an interface field (for example `node(id:)` or a search
+  field returning an interface) and spread inline fragments for
+  *every* implementing type the schema lists, including types the
+  UI never renders. A field authorized on `PublicProfile` may be
+  unguarded on `AdminProfile` reached through the same interface.
+- `__typename` on every item of a polymorphic list tells the
+  tester which concrete types actually occur for other tenants'
+  objects; a type name that reveals an internal state (draft,
+  flagged, suspended variants) is itself a small disclosure to
+  note, not to inflate.
+- Fragment type conditions that never match still cost validation;
+  more usefully, a fragment on a type the account should not know
+  exists confirms schema knowledge — keep that in the coverage
+  note rather than reporting schema knowledge as a vulnerability.
+
+### Pagination arguments as a cost and enumeration surface
+
+Connection-style fields (`first`/`after`, `last`/`before`, or
+offset/limit arguments) concentrate three distinct tests:
+
+| Argument shape | Test | Flaw it proves |
+|---|---|---|
+| `first: 100000` | Request far beyond the UI page size; measure items returned, bytes, and time against `first: 10` baseline | Missing server-side page-size cap (resource consumption) |
+| `first: -1` / `first: 0` | Negative and zero page sizes | Coercion gaps: error, empty page, or (the finding) an unbounded result |
+| Cursor replay across accounts | Take `endCursor` from account A's page, present it as account B | Cursors that encode a raw offset/ID without binding to the authorized filter leak position or skip authorization filtering |
+| Cursor tampering | Base64-decode a cursor (many implementations encode plain IDs/offsets), alter, re-encode | Unsigned cursors accepted as authority rather than as a hint the server re-checks |
+| `totalCount` on filtered connections | Compare counts between accounts with different visibility | Count computed before authorization filtering discloses other tenants' volume |
+
+Cursors are opaque by contract; decoding one for testing is
+legitimate, but the finding is never "the cursor is base64" — it
+is what the server *accepts* when the decoded value is changed.
+
+### Variable coercion and input-object edges
+
+Variables are coerced against declared types before execution,
+and the coercion rules create testable edges:
+
+- **Single value where a list is declared** is coerced to a
+  one-element list by the specification; a resolver that assumes
+  the client always sends a list may behave differently for the
+  coerced shape. Test both shapes on ID-list fields.
+- **Null versus absent.** An explicitly null variable for an
+  argument with a default value does *not* trigger the default —
+  the argument receives null. Fields where null means "no filter"
+  (return everything) while absent means "default filter" invert
+  the safe behaviour; test absent, null, and explicit values as
+  three separate cases on every filter argument.
+- **Input objects with extra or missing fields.** Unknown fields
+  in an input object are a validation error in spec-conforming
+  servers; a server that silently ignores them may also ignore a
+  misspelled authorization-relevant field the client believes it
+  sent. Missing non-null input fields must error before the
+  resolver runs — if the mutation partially applies, record the
+  persisted state, not only the error.
+- **Enum and ID coercion.** IDs accept both strings and integers
+  by specification; an ID argument that reaches a database layer
+  typed differently per shape (string `"1"` versus integer `1`)
+  can bypass a comparison the resolver performs in one shape
+  only. Test both shapes against the second account's object.
+
+### Operation selection and document-level edges
+
+- A document may contain several operations; `operationName`
+  selects one. If an allowlist or cost check inspects the first
+  operation while execution runs the named one, a benign first
+  operation can front for an expensive or unauthorized second.
+  Send a two-operation document both ways (with and without
+  `operationName`) and compare what executed.
+- Unused variables and unused fragments are validation errors in
+  strict servers. A server that executes despite them is not
+  thereby vulnerable — but it tells the tester validation is
+  relaxed, which raises the prior on other validation-dependent
+  controls (depth limits implemented as validation rules among
+  them). Record it as a fingerprinting observation.
+- Field merging: requesting the same field twice with different
+  arguments under one alias is a validation conflict; under two
+  aliases it executes twice. Cost accounting that counts unique
+  field names instead of executed fields undercounts alias
+  multiplication — the alias test in Phase 5 doubles as the
+  accounting test when timings are recorded per alias count.
+
+### Incremental delivery (`@defer` / `@stream`)
+
+Where the server supports incremental delivery, `@defer` on a
+fragment and `@stream` on a list field return an initial payload
+followed by patches (typically `multipart/mixed`). Test whether
+authorization and cost controls apply to deferred fragments with
+the same strength as to the initial payload: a deferred fragment
+containing another tenant's field, delivered after an authorized
+initial response, is the same authorization gap with a transport
+twist — prove it with the second account's object and quote both
+payload parts. Also record whether a client that disconnects
+mid-stream leaves resolver work running; that is a cost-accounting
+observation to state with timings, not an outage claim.
+
+### DataLoader and per-request cache cross-talk
+
+Batching loaders cache per request by design. The flaw shape is a
+loader cache that outlives the request or is keyed without the
+viewer: account A's authorized fetch populates a cache that
+account B's request then reads. Test sequentially — fetch the
+object as its owner, then immediately as the non-owner, then
+again after a pause — and compare against the non-owner fetching
+first in a fresh session. Order-dependent authorization is the
+signature; a single non-owner fetch that fails proves nothing
+about the cache, so the sequence *is* the evidence and must be
+reported in order with timestamps.
+
+```python
+def alias_cost(field_cost: int, alias_count: int) -> int:
+    """Executed-field cost when one field is aliased N times.
+
+    A cost limiter that charges field_cost once regardless of
+    alias_count undercounts by (alias_count - 1) * field_cost.
+    """
+    if alias_count < 1:
+        raise ValueError("alias_count must be >= 1")
+    return field_cost * alias_count
+
+def page_size_capped(requested: int, returned: int, cap: int) -> bool:
+    """True when a connection honoured its page-size cap."""
+    return returned <= cap or returned < requested
+```
+
+
 ## Tooling
 
 > [!TIP]
@@ -757,6 +919,24 @@ Before submitting work from this skill, confirm every item:
 - MITRE ATT&CK — T1190 Exploit Public-Facing Application; T1110 Brute Force; T1078 Valid Accounts; T1499 Endpoint Denial of Service (T1499.002 Service Exhaustion Flood); T1595 Active Scanning; T1005 Data from Local System; T1213 Data from Information Repositories.
 - Tool documentation — graphw00f (implementation fingerprinting), graphql-cop (configuration audit checklist), InQL (Burp extension and standalone), Clairvoyance (suggestion-based schema reconstruction), BatchQL and CrackQL (batch/alias brute-force shapes), GraphQL Voyager (schema visualisation), Damn Vulnerable GraphQL Application (practice target).
 - HackTricks and PayloadsAllTheThings GraphQL pages — used as practitioner indexes for coverage cross-checking only; every technique retained here was verified against the primary sources above.
+
+### Verified primary sources (annotated)
+
+> [!NOTE]
+> Each entry below was checked against the publisher's own page or repository. Use the exact title and URL when citing; a homepage alone is not evidence for a specific claim.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| GraphQL Cheat Sheet — OWASP Cheat Sheet Series | https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html | Introspection off, depth/amount limits, batching and access control |
+| OWASP WSTG: Testing GraphQL (WSTG-APIT-01) | https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/12-API_Testing/01-Testing_GraphQL/ | Introspection/injection/batching test objectives |
+| GraphQL API vulnerabilities — PortSwigger Web Security Academy | https://portswigger.net/web-security/graphql | __typename probing, alternate transports, alias brute-force |
+| GraphQL Specification (October 2021) | https://spec.graphql.org/October2021/ | __schema/__type/__typename meta-fields and validation rules |
+| GraphQL: Introspection | https://graphql.org/learn/introspection/ | Introspection system behaviour |
+| OWASP API Security Project | https://owasp.org/www-project-api-security/ | API1/API4/API5 categories applied to GraphQL |
+| Apollo GraphQL Docs: Supergraph Security with GraphOS Router | https://www.apollographql.com/docs/graphos/routing/security | Persisted queries and CSRF prevention in the router |
+| Escape-Technologies/graphql-armor | https://github.com/Escape-Technologies/graphql-armor | Max-depth/aliases/cost-limit/block-suggestions plugins |
+| Exploit Public-Facing Application (T1190) — MITRE ATT&CK | https://attack.mitre.org/techniques/T1190/ | Public GraphQL endpoint exploitation technique |
+| dolevf/graphql-cop | https://github.com/dolevf/graphql-cop | Configuration audit checklist tooling |
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

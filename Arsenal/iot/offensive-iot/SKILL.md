@@ -496,6 +496,400 @@ Note the manufacturing principle: most embedded controls are decided at build an
 - Claiming fleet-wide impact from one device when credential scope
   was never checked against a second unit.
 
+## Deep dive: bench setup and electrical measurement protocol
+
+Most destroyed test units die in the first ten minutes, from a lead landed
+on the wrong rail or an adapter left at 5 V from the previous board. The
+bench protocol below exists so that electrical facts are measured once,
+written down, and never re-guessed mid-session.
+
+> [!WARNING]
+> A logic analyser, a serial adapter, and a debug probe are all power
+> sources as well as instruments. Any one of them can back-power a board
+> through a signal pin, hold it in a half-reset state, or fight the board's
+> own regulator. Connect ground first, signals second, and power last —
+> and disconnect in the reverse order.
+
+| Step | Action | Record produced |
+|---|---|---|
+| 1 | Photograph the board as found, both sides, with a scale reference | As-found evidence and restoration reference |
+| 2 | Identify the main processor, flash, RAM, regulator, and crystal from markings; look up each datasheet before powering | Chip list with datasheet voltage limits |
+| 3 | Power off: continuity from a known ground (shield, mounting hole, USB shell) to every candidate pad | Ground pads confirmed, not assumed |
+| 4 | Power from a current-limited bench supply at the board's rated input; note idle current | Baseline current; a short or runaway draw stops the session here |
+| 5 | Measure every candidate rail and pad voltage against ground | Pin map v1: pad, volts, inferred role, confidence |
+| 6 | Watch candidate serial pads on a logic analyser or oscilloscope during boot | TX activity, idle level, and baud estimate before any adapter is attached |
+| 7 | Set the adapter to the measured logic level, connect ground and receive only, capture a cold boot | Passive boot log, the baseline for all later interaction |
+| 8 | Only then connect transmit, and only if the scope allows interaction | First interactive session, logged with its settings |
+
+Measurement discipline that separates evidence from anecdote:
+
+- A pad idling at the rail voltage and bursting at boot is a UART TX
+  candidate; a pad sitting at ground is not a TX no matter what the
+  silkscreen implies. Silkscreen is a hint from a previous board revision
+  as often as it is a label for this one.
+- Baud rates are found, not guessed: measure the shortest pulse width on
+  the TX line and invert it. A 8.68 µs bit cell is 115200 baud; a
+  104 µs cell is 9600. Garbage at every standard rate with a clean
+  waveform usually means inverted logic or a non-UART protocol, not
+  encryption.
+- Current draw is a free side channel for state: boot, radio transmit,
+  flash write, and sleep each have a signature. A device that claims to
+  reject an update while drawing flash-write current for two seconds is
+  telling a different story with its power rail than with its log.
+- Every adapter setting (voltage, baud, parity, flow control) goes in the
+  session log. A console result that cannot be reproduced because nobody
+  recorded the settings is not a result.
+
+## Deep dive: firmware unpacking pipeline, offline
+
+Offline analysis is where most findings are actually found, and it is
+also where evidence is most often ruined — by analysing the only copy,
+by executing extracted binaries on the workstation, or by trusting a
+signature scan as if it were a filesystem. The pipeline below is
+read-only, reproducible, and ordered so each step's output is the next
+step's input.
+
+```bash
+# Work on a copy; the acquired image is preserved and hashed.
+cp firmware.bin work/firmware.bin
+sha256sum firmware.bin work/firmware.bin
+
+# 1. Signature scan first: what structures exist, at what offsets?
+binwalk work/firmware.bin | tee work/binwalk-scan.txt
+
+# 2. Extract into a dedicated directory (never beside the original).
+#    -M recurses into nested containers; -e extracts known types;
+#    -C sets the output directory. Check `binwalk --help` on your
+#    build first: v2 and v3 flag spellings differ in places.
+binwalk -Me -C work/extracted work/firmware.bin
+
+# 3. Inventory what actually came out, without executing any of it.
+find work/extracted -type f -print0 | xargs -0 file | tee work/file-inventory.txt
+find work/extracted -type f | wc -l
+du -sh work/extracted
+```
+
+| Stage | Question it answers | Failure mode to record |
+|---|---|---|
+| Signature scan | Which containers, filesystems, kernels, and certificates are present, and where? | High-entropy regions with no signature: encrypted or compressed with a vendor scheme — record offsets and sizes |
+| Extraction | Can each structure be opened with standard tools? | Vendor-modified SquashFS/JFFS2 that stock tools reject; note the exact error, it is evidence about the build |
+| Filesystem inventory | What services, scripts, users, and configuration ship? | A filesystem that extracts but is not the one that boots (recovery image vs main image) |
+| String and symbol triage | What endpoints, paths, and debug strings exist? | Strings from dead code; trace load paths before rating |
+| Credential and key search | What secrets ship, and who loads them? | Example/test keys vs keys on a load path — only the second is a finding |
+| Update-code review | What verifies a package, in what order, on which paths? | Verification in the main path but not recovery, or hash-only checks |
+| Binary triage | Architecture, protections, dangerous imports per binary | Cross-compiled binaries misread by host tools; verify architecture first |
+
+A small standard-library triage script makes the first pass repeatable
+across images and engagements. It hashes, measures entropy per
+64 KiB block (to locate encrypted or compressed regions), and extracts
+printable strings with offsets — nothing more, and it never executes
+target code:
+
+```python
+#!/usr/bin/env python3
+"""Offline firmware triage: hash, block entropy, strings with offsets.
+
+Usage: python3 fw_triage.py firmware.bin
+Stdlib only. Read-only: the input file is never modified.
+"""
+import hashlib
+import math
+import re
+import sys
+from collections import Counter
+
+BLOCK = 65536
+STRING_RE = re.compile(rb"[\x20-\x7e]{6,}")
+
+
+def block_entropy(data: bytes) -> float:
+    if not data:
+        return 0.0
+    counts = Counter(data)
+    n = len(data)
+    return -sum((c / n) * math.log2(c / n) for c in counts.values())
+
+
+def main(path: str) -> int:
+    data = open(path, "rb").read()
+    print(f"file: {path}  size: {len(data)} bytes")
+    print(f"sha256: {hashlib.sha256(data).hexdigest()}")
+    print("\nblock entropy (bits/byte; >7.5 suggests compression/encryption):")
+    for off in range(0, len(data), BLOCK):
+        ent = block_entropy(data[off:off + BLOCK])
+        bar = "#" * int(ent * 6)
+        print(f"  0x{off:08x}  {ent:5.2f}  {bar}")
+    print("\nstrings (offset: text), first 200:")
+    for i, m in enumerate(STRING_RE.finditer(data)):
+        if i >= 200:
+            print("  ... (truncated; redirect full output to a file)")
+            break
+        print(f"  0x{m.start():08x}: {m.group().decode('ascii')}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))
+```
+
+Reading the output honestly:
+
+- Entropy near 8.0 across the whole image usually means the image is
+  encrypted or is a raw flash dump including wear-levelled regions;
+  entropy near 8.0 in one region with readable structure elsewhere
+  localises the protected part — often exactly the part worth a finding.
+- A SquashFS signature (`hsqs` little-endian, `sqsh` big-endian) that
+  `unsquashfs` refuses is commonly a vendor compression variant. Record
+  the refusal; do not conclude the filesystem is encrypted.
+- Carved certificates and keys from a signature scan must be tied to a
+  load path in code or configuration before they are reported as device
+  secrets. A CA bundle is public material; a device private key beside
+  the code that loads it is not.
+
+## Deep dive: device identity and provisioning lifecycle
+
+Whether a messaging or update finding is per-device or fleet-wide is
+decided at provisioning time, long before the tester arrives. Trace the
+identity lifecycle end to end; every stage is a place where uniqueness
+can silently collapse into sharing.
+
+| Stage | What to establish | Collapse to look for |
+|---|---|---|
+| Manufacture | How are serial, MAC, and any device key/certificate generated and injected? | Keys derived from serial/MAC with a shared secret, or one key injected into every unit |
+| First boot | Does the device generate its own keypair, or unwrap a provisioned one? | Keypair generated with a weak or seeded RNG; identical keys across two lab units prove it |
+| Enrolment | How does the backend learn to trust this device (certificate, token, claim code)? | Claim codes that are short, sequential, or printed where any holder of the box can read them |
+| Operation | What credential does the device present to broker/cloud, and what is it authorised for? | One credential accepted for every device's topics (see MQTT matrix below) |
+| Rotation | Can the credential be rotated, and does the old one die? | Rotation that adds a credential without revoking the old; extracted credentials that live forever |
+| Transfer / resale | What happens to identity when the device changes owner? | Previous owner's account retaining access; device identity bound to the first account permanently |
+| Decommission | How is identity revoked at end of life? | No revocation path; a discarded device remains a valid fleet member |
+
+The two-unit test is the cheapest systemic proof in this skill: obtain
+two lab units of the same model and firmware, extract or observe each
+unit's credential by the scoped method, and test each credential
+against the other's identity on the lab backend. Cross-acceptance
+converts a per-device observation into a fleet finding with two data
+points; clean refusal is equally reportable as an effective control.
+One unit alone can never prove either direction.
+
+> **The principle:** Uniqueness is a claim about a population. It is
+> proven or refuted with at least two devices, never asserted from one.
+
+## Deep dive: MQTT topic-authorisation matrix
+
+Authentication answers "who connected"; topic authorisation answers
+"what may this identity do". Deployments routinely implement the first
+and forget the second. Test it as a matrix, with lab identities only,
+so the result is a table the vendor cannot argue with.
+
+Setup: a lab broker (or lab tenant), two lab device identities
+(`lab-device-a`, `lab-device-b`), and a benign marker command the
+device answers harmlessly — a status request, never an actuation.
+Topics below use a `lab/` prefix that exists only in the lab.
+
+```bash
+BROKER=broker.lab.example
+# Baseline: device A publishes its own telemetry; subscribe as A.
+mosquitto_sub -h "$BROKER" -u lab-device-a -P "$LAB_A_PASS" \
+  -t 'lab/device-a/telemetry' -v -C 1 -W 10
+
+# Anonymous connection attempt (no credentials at all).
+mosquitto_pub -h "$BROKER" -t 'lab/device-a/cmd' \
+  -m '{"cmd":"status-request","marker":"anon-probe-1"}' -q 1 -d
+
+# Cross-device publish: authenticated as B, commanding A.
+mosquitto_pub -h "$BROKER" -u lab-device-b -P "$LAB_B_PASS" \
+  -t 'lab/device-a/cmd' \
+  -m '{"cmd":"status-request","marker":"cross-probe-1"}' -q 1 -d
+
+# Wildcard subscription as B: does B receive A's topics?
+mosquitto_sub -h "$BROKER" -u lab-device-b -P "$LAB_B_PASS" \
+  -t 'lab/+/telemetry' -v -C 3 -W 10
+mosquitto_sub -h "$BROKER" -u lab-device-b -P "$LAB_B_PASS" \
+  -t 'lab/#' -v -C 3 -W 10
+
+# Retained-message check: is a stale command replayed on reconnect?
+mosquitto_pub -h "$BROKER" -u lab-device-a -P "$LAB_A_PASS" \
+  -t 'lab/device-a/cmd' -m '{"cmd":"status-request","marker":"retained-1"}' -r -q 1
+# Clear it again immediately so the lab device is not left armed:
+mosquitto_pub -h "$BROKER" -u lab-device-a -P "$LAB_A_PASS" \
+  -t 'lab/device-a/cmd' -n -r -q 1
+```
+
+Flag notes, verified against the Mosquitto client documentation:
+`-h` host, `-p` port (default 1883; use 8883 with `--cafile` for TLS),
+`-u`/`-P` username/password, `-t` topic, `-m` message, `-n` empty
+message, `-r` retain, `-q` QoS, `-v` print topic with each message,
+`-C` exit after N messages, `-W` exit after N seconds, `-d` debug
+packet trace. The `-d` output is the evidence: it shows CONNACK return
+codes and SUBACK grants/refusals (0x80) that a silent client hides.
+
+| Cell | Identity | Action | Secure result | Finding if accepted |
+|---|---|---|---|---|
+| 1 | Anonymous | Connect | CONNACK refused | Unauthenticated broker access |
+| 2 | Anonymous | Publish to `lab/device-a/cmd` | Refused / disconnected | Unauthenticated command injection |
+| 3 | Device B | Publish to `lab/device-a/cmd` | Refused by ACL | Cross-device command authorisation missing |
+| 4 | Device B | Subscribe `lab/+/telemetry` | SUBACK 0x80 or no A traffic | Telemetry isolation missing |
+| 5 | Device B | Subscribe `lab/#` | SUBACK 0x80 or B-only traffic | Wildcard escape from topic ACL |
+| 6 | Device A | Publish own telemetry, own cmd | Accepted | Baseline sanity: ACL is not simply denying everything |
+| 7 | Device A (TLS) | Connect with wrong CA / expired cert | Refused | Device-side certificate validation failure (test from device config, not just client) |
+| 8 | Any lab identity | Retained cmd, then reconnect device | No stale command executed, or expiry enforced | Retained-command replay on reconnect |
+
+Record the broker's own log beside the client trace for every cell.
+A publish the client believes succeeded but the broker dropped, and a
+publish the broker accepted but the device ignored, are three different
+results; only the matrix plus both logs separates them.
+
+## Deep dive: provisioning and companion-app surface
+
+Many devices are only configurable through a phone app and a cloud
+account, which moves part of the attack surface off the board entirely.
+Scope it explicitly or exclude it explicitly; do not drift into it.
+
+| Surface | Testable question | Boundary |
+|---|---|---|
+| Wi-Fi provisioning (SoftAP / BLE / QR) | Is the provisioning channel authenticated, and does it close after setup? | Lab device and lab phone/account only |
+| Claim / pairing code | Entropy, expiry, rate limiting, binding to the physical device | Codes from the lab unit's own label/packaging |
+| Companion-app API | Does the app account authorise per-device, or does any account reach any device ID? | Two lab accounts, two lab devices; ID enumeration stops at the lab pair |
+| Cloud device shadow / state | Can a stale shadow state re-issue commands on reconnect? | Lab tenant; benign marker state only |
+| Firmware download channel | Is the package fetched over TLS with validation, and verified again on device? | Lab update server or recorded vendor package; see update tests |
+| Factory reset | Does reset clear credentials, keys, and account binding — all three? | Lab unit; verify on backend, not just on device LEDs |
+
+The recurring failure shape is a strong device behind a weak claim
+flow: secure boot and per-device keys, undone by a six-digit claim code
+with no rate limit binding the device to whoever asks first. Report
+the chain as one path with the weak link named, not as isolated
+observations in separate sections.
+
+## Deep dive: radio and local-interface survey (scope-gated)
+
+Radios are surveyed here only to place them in or out of scope with
+evidence. Active radio testing needs its own authorization, equipment,
+and legal check; this skill's default is inventory.
+
+| Interface | Inventory evidence | Typical question for a scoped follow-up |
+|---|---|---|
+| Wi-Fi station / SoftAP | SSIDs seen in lab, channels, security mode, provisioning AP lifetime | Does the setup AP persist after provisioning, with what credential? |
+| Bluetooth LE | Advertisements, services/characteristics list from a lab scan | Are characteristics readable/writable without bonding? |
+| Zigbee / Thread / Z-Wave | Network presence and joining behaviour observed passively | Install-code / joining policy on the lab coordinator |
+| Cellular | Modem identity, APN, SMS command surface from documentation | Are SMS commands authenticated? (Usually a separate engagement) |
+| Sub-GHz / proprietary | Frequency and modulation from datasheet/FCC-style filings | Replay resistance of remote-control frames, in a shielded/lab setting |
+
+Inventory from the device's own documentation and a passive lab scan
+is enough to write the scope line. Anything that transmits at a device
+you do not own, jams, or impersonates infrastructure is outside this
+skill until separately authorized in writing.
+
+## Worked walkthrough
+
+One complete, authorized lab run, end to end. The device is a
+tester-owned Linux-based sensor gateway, board revision C, firmware
+2.4.1, on an isolated lab segment with a lab Mosquitto broker. A second
+identical unit is available for the two-unit test. No production
+broker, account, or load is involved at any step.
+
+1. **Authorization record.** Device serials, board revision, firmware
+   version, approved layers (open, console, debug identification,
+   firmware acquisition, lab-broker messaging, update test), safety
+   limits (non-destructive; no flash writes), and stop conditions are
+   written and signed before the enclosure is touched.
+2. **External inspection and passive baseline.** Labels and ports are
+   photographed. On the lab segment the gateway DHCPs, resolves the lab
+   broker name, and opens one TLS connection to port 8883. No other
+   egress is observed in a 15-minute capture. Listening services: none
+   beyond a closed-by-default management port that refuses connections.
+3. **Open and measure.** Four screws, no tamper seal. The board carries
+   a populated 4-pin header beside the SoC. Continuity identifies pin 1
+   as ground; powered measurement shows pin 2 at 3.3 V idle with boot
+   bursts, pin 3 at 3.3 V steady, pin 4 at 3.3 V. Logic-analyser capture
+   of pin 2 shows an 8.68 µs bit cell: 115200 baud UART TX. Pin map
+   recorded with confidence levels before any adapter is attached.
+4. **Passive boot log.** Adapter set to 3.3 V, ground and receive only.
+   Cold boot log captured in full: bootloader banner, kernel version,
+   root filesystem mount, service starts, broker connection. The
+   bootloader prints a one-second key-press countdown; per scope, it is
+   observed, not interrupted, on this first pass.
+5. **Console interaction.** Transmit connected. After boot the console
+   presents a login. The firmware-derived lab credential found later
+   (step 7) is not yet known, so default-credential testing is limited
+   to the vendor-documented lab defaults, which are refused. Result
+   recorded as an effective control at the console layer.
+6. **Debug identification.** SWD pads are present but unpopulated.
+   Probing with a debug adapter at 3.3 V returns a valid device
+   identifier; memory readout is refused. Recorded precisely: port
+   alive, readout locked — an exposure note, not a readout finding.
+7. **Firmware acquisition and offline analysis.** The vendor update
+   package for 2.4.1 is obtained from the recorded source and hashed.
+   The triage script shows a readable bootloader region and one
+   high-entropy region; `binwalk` identifies a SquashFS root filesystem,
+   which extracts cleanly. Inventory finds: a broker client config
+   naming a per-device username pattern, a shared fallback credential
+   in a startup script on a live load path, and an update script that
+   checks a SHA-256 hash from the same package but no signature.
+   The fallback credential is referenced by file and role, never by
+   value, in notes and report.
+8. **Two-unit identity test.** The second unit's package and config are
+   compared: per-device usernames differ; the fallback credential is
+   identical in both images. On the lab broker, unit A's per-device
+   credential is refused for unit B's topics (control holds), while
+   the shared fallback credential connects and is accepted for both
+   units' command topics (systemic finding, proven with two units).
+9. **MQTT matrix.** The eight-cell matrix above is run with lab
+   identities and status-request markers. Anonymous connect is
+   refused; cross-device publish with per-device credentials is
+   refused; wildcard subscription as device B returns SUBACK 0x80.
+   Every cell passes except those reachable with the shared fallback
+   credential from step 8 — the matrix localises the flaw to identity,
+   not to broker ACL configuration.
+10. **Update test.** Three packages are prepared from the genuine
+    2.4.1 package, each defective in exactly one respect: (a) one byte
+    flipped in the payload, hash left stale — rejected; (b) payload
+    modified and hash recomputed, no signature exists to forge —
+    accepted and installed, device reports the modified build string;
+    (c) genuine older 2.3.0 package — accepted, no rollback counter.
+    The device is restored to genuine 2.4.1 and the restore verified
+    by version string and boot log. Conclusion: integrity against
+    corruption, no authenticity against a prepared package, on both
+    the normal and the recovery path (recovery repeats (b) with the
+    same result).
+11. **Control credit and restoration.** Console login, SWD readout
+    lock, anonymous-broker refusal, per-device ACLs, and TLS broker
+    transport are credited as effective. Lab topics and retained
+    markers are cleared, lab accounts disabled, both units restored
+    and re-verified on the lab segment.
+12. **Findings written as Evidence → Finding → Path.** Two findings:
+    (1) shared fallback broker credential in firmware, accepted for
+    every unit's command topics — evidence: file/role in both images,
+    broker log, matrix cells; path: firmware disclosure → credential →
+    command any unit. (2) unsigned update acceptance with rollback —
+    evidence: package hashes, device messages, post-update version;
+    path: network or local package delivery → persistent modified
+    firmware. Severity states access required (firmware access or
+    package-delivery position) separately from fleet scale (proven
+    across two units, inferred for the model line and labelled as
+    inference).
+
+## Sources & references
+
+> [!NOTE]
+> Primary sources first: standards bodies and project documentation
+> for protocol and tool behaviour, OWASP/NIST guidance for method.
+> Vendor marketing claims about a specific device are never evidence.
+
+| Source (exact title) | URL | What it proves in this skill |
+|---|---|---|
+| OWASP IoT Security Testing Guide (ISTG) | https://owasp.org/owasp-istg/ | Component model and test-case catalog structure for device testing |
+| OWASP Internet of Things Project | https://owasp.org/projects/internet-of-things | IoT Top 10 categories and project index |
+| NISTIR 8259A: IoT Device Cybersecurity Capability Core Baseline | https://csrc.nist.gov/pubs/ir/8259/a/final | Baseline device capabilities defenders should expect and testers verify |
+| OASIS MQTT Version 5.0 | https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html | CONNECT/CONNACK, topic, retained-message and will semantics |
+| RFC 7252: The Constrained Application Protocol (CoAP) | https://www.rfc-editor.org/rfc/rfc7252.html | CoAP methods, resources, Observe and block-transfer basics |
+| RFC 9147: The Datagram Transport Layer Security (DTLS) Protocol Version 1.3 | https://www.rfc-editor.org/rfc/rfc9147.html | DTLS behaviour tested beside CoAP; fallback must not be silent |
+| Eclipse Mosquitto documentation | https://mosquitto.org/documentation/ | mosquitto_pub/mosquitto_sub flags and broker ACL behaviour |
+| Binwalk | https://github.com/ReFirmLabs/binwalk | Signature scan and extraction flags; check `--help` per build |
+| OpenOCD User's Guide | https://openocd.org/doc/html/index.html | Debug-adapter, flash read/verify command semantics |
+| U-Boot documentation | https://docs.u-boot.org/en/latest/ | Bootloader prompt, environment and verified-boot concepts |
+| Arm — Serial Wire Debug (SWD) | https://developer.arm.com/documentation/ihi0031/latest/ | SWD interface identity behind debug-port triage |
+| CWE-798: Use of Hard-coded Credentials | https://cwe.mitre.org/data/definitions/798.html | Weakness mapping for shared fallback credentials in firmware |
+
 ## Self-check
 
 Before closing an engagement using this skill, confirm every item:

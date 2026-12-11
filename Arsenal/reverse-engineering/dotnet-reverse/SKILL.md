@@ -1010,5 +1010,21 @@ Contradictions resolved during research:
   This file attributes the capability to the fork.
 
 
+
+Primary entry points (verified):
+
+- [Ecma International, ECMA-335 Common Language Infrastructure (CLI)](https://ecma-international.org/publications-and-standards/standards/ecma-335/) — metadata tables, heaps, tokens and CIL ground truth.
+- [Microsoft Learn, AssemblyLoadContext Class](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.loader.assemblyloadcontext) — assembly loading and resolution contexts.
+- [Microsoft Learn, Single-file deployment](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview) — PublishSingleFile bundle behaviour.
+- [Microsoft Learn, ReadyToRun deployment](https://learn.microsoft.com/en-us/dotnet/core/deploying/ready-to-run) — IL retained alongside native code, crossgen2.
+- [Microsoft Learn, Native AOT deployment](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/) — no-JIT, trimming and unsupported dynamic loading.
+- [ILSpy (icsharpcode/ILSpy)](https://github.com/icsharpcode/ILSpy) — decompiler engine and ilspycmd.
+- [dnSpyEx (dnSpyEx-Project/dnSpy)](https://github.com/dnSpyEx-Project/dnSpy) — maintained dnSpy fork: debugger, editor, BAML decompiler.
+- [dnlib (0xd4d/dnlib)](https://github.com/0xd4d/dnlib) — programmatic assembly read/write and token handling.
+- [de4dot (de4dot/de4dot)](https://github.com/de4dot/de4dot) — archived upstream deobfuscator and supported-obfuscator list.
+- [ConfuserEx (yck1509/ConfuserEx)](https://github.com/yck1509/ConfuserEx) — protections and ConfusedByAttribute origin.
+- [Costura.Fody (Fody/Costura)](https://github.com/Fody/Costura) — embedded-assembly resource naming and resolution.
+- [MITRE ATT&CK, Reflective Code Loading (T1620)](https://attack.mitre.org/techniques/T1620/) — reflective-loading technique page.
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

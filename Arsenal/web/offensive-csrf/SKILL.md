@@ -797,6 +797,76 @@ For developers and for validating fixes. The OWASP CSRF Prevention Cheat Sheet i
 - Filing every bypass variant as a separate finding instead of one finding with a defence-failure analysis and a variant table.
 - Stating impact as "attacker can perform any action" when the proof covers one action; or, symmetrically, rating an email-change-to-takeover chain as a minor integrity issue because the first request looked small.
 
+
+## Worked walkthrough: token defence proven in a tester-owned lab
+
+> [!NOTE]
+> A CSRF proof is a state change, not a request. This lab makes the
+> discipline concrete: the forged request is rejected, the legitimate
+> request succeeds, and the final state is read back through the
+> application itself.
+
+Save as `csrf_lab.py`. It holds one piece of state
+(`display_name`), issues a session-bound token on `GET`, and accepts
+`POST` changes only with that token — the synchronizer pattern in
+its smallest honest form.
+
+```python
+#!/usr/bin/env python3
+"""Tester-owned CSRF lab: state change requires a session-bound token."""
+import secrets
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs
+STATE = {"display_name": "lab-original"}
+TOKEN = secrets.token_urlsafe(24)
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = f"display_name={STATE['display_name']} token={TOKEN}\n".encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+    def do_POST(self):
+        form = parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        if form.get("csrf_token", [""])[0] != TOKEN:
+            body = b"rejected: bad token\n"; code = 403
+        else:
+            STATE["display_name"] = form.get("display_name", [""])[0]
+            body = b"updated\n"; code = 200
+        self.send_response(code); self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+if __name__ == "__main__":
+    print("lab token:", TOKEN, flush=True)
+    HTTPServer(("127.0.0.1", 18082), H).serve_forever()
+```
+
+```bash
+python3 csrf_lab.py > csrf.log 2>&1 &
+sleep 1
+TOKEN=$(sed -n 's/lab token: //p' csrf.log)
+# Forged cross-site shape: state-changing POST, no token
+curl -s -w " [%{http_code}]\n" -X POST \
+  -d "display_name=changed-by-forge" http://127.0.0.1:18082/profile
+# Legitimate same-site shape: same POST with the session token
+curl -s -w " [%{http_code}]\n" -X POST \
+  -d "display_name=lab-updated&csrf_token=$TOKEN" \
+  http://127.0.0.1:18082/profile
+# Read the state back: only the legitimate change landed
+curl -s http://127.0.0.1:18082/profile | cut -d' ' -f1
+kill %1
+```
+
+Expected results, verified against this exact code: `403` with
+`rejected: bad token` for the forged shape, `200 updated` for the
+token-bearing shape, and `display_name=lab-updated` on read-back. On
+a real target, replace the lab token with the application's own
+defence and run the token behaviour matrix per endpoint: absent,
+empty, wrong-session, and replayed tokens, plus the delivery
+contexts that change cookie behaviour (subresource vs navigation,
+GET vs POST, explicit `SameSite` vs browser default, sibling
+subdomain). A negative control — the same proof with the victim
+logged out — must produce no state change before any finding is
+filed.
+
 ## Self-check
 
 Before closing any CSRF work, confirm every item:

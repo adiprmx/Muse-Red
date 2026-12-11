@@ -656,6 +656,277 @@ Additional defence verification checklist (for the fixer's self-test before requ
 
 Note on scope discipline: when a battery reveals a differential on a parameter that also carries a direct injection, a direct authorisation flaw, or a prototype-pollution sink, file each class separately and cross-reference the evidence sets. Bundling classes hides the fix each one needs.
 
+### OAuth 2.0 and OpenID Connect duplicate parameters
+
+Federated-login endpoints are the highest-value HPP surface in many estates,
+because the parameter set *is* the security decision: which client, which
+redirect target, which scopes, which account the resulting token belongs to.
+They also come with a normative baseline most application parameters lack.
+RFC 6749 states, for both the authorization endpoint (§3.1) and the token
+endpoint (§3.2), that request and response parameters **MUST NOT** be included
+more than once, that parameters sent without a value are treated as omitted,
+and that the authorization server must ignore unrecognized parameters. A
+server that silently applies first-wins or last-wins to a duplicated OAuth
+parameter is therefore not merely inconsistent — it is non-conformant in a way
+a report can cite precisely. That still does not make acceptance a finding:
+the finding is a duplicated parameter changing an authorization outcome.
+
+| Parameter | Endpoint | Differential to test | Oracle that proves it | Guardrail |
+|---|---|---|---|---|
+| `client_id` | Authorization and token | Edge or consent screen resolves one client; token issuance binds another | Consent screen names client A; issued token's audience/client claim names client B (test clients only) | Register both clients yourself; never borrow a production client ID |
+| `redirect_uri` | Authorization | Validator checks the first value against the registered list; the redirector uses the second | `Location` header of the authorization response, observed without following it to a third party | Point the second value at a listener you control, or stop at the `Location` header |
+| `response_type` | Authorization | One layer reads `code`, another reads a token-bearing type | Response shape: code in query versus token in fragment, on a test account | Do not harvest a live token into evidence; record its presence and shape, then revoke |
+| `scope` | Authorization and token | Consent displays a narrow scope set; the granted token carries the wider duplicate | Granted scope in the token response or introspection result versus the consent screen | Request only scopes your test client is entitled to hold |
+| `state` / `nonce` | Authorization | CSRF/replay binding checked against one occurrence, echoed from the other | Returned `state` value versus the value the client session generated | A mismatch that the client accepts is a client finding; a mismatch the server manufactures is a server finding — say which |
+| `code` | Token | Redemption consumes one occurrence; replay detection records the other | Second redemption of the same test code succeeding, or failing against the wrong record | Test codes only, redeemed inside their normal lifetime |
+| `grant_type` | Token | Routing or client-authentication policy keyed on one value; handler dispatched on the other | Error class or token shape inconsistent with the declared grant | Stay inside grants your test client may use |
+| `code_verifier` (PKCE) | Token | Verifier checked against the challenge for one occurrence; a second occurrence ignored or substituted | Token issued when the *checked* verifier is wrong but a duplicate is right, or the reverse | Proves the check reads a different occurrence than the audit log does |
+
+Geometry matters as much as precedence. The same parameter can arrive in the
+query string, in a form body (token endpoint, or `response_mode=form_post`),
+in the fragment of a redirect response, and — in deployments that support
+pushed authorization requests or signed request objects — inside a second,
+separately parsed container whose contents are supposed to override or
+replace the outer parameters. Each container is another parser. The test
+matrix is therefore: duplicate inside one container, duplicate across
+containers, and outer-versus-inner disagreement where the inner container is
+signed. A signed inner object that the server merges with unsigned outer
+parameters instead of treating as authoritative is the OAuth form of the
+signature-coverage confusion catalogued earlier, and it is proven the same
+way: an unsigned duplicate changes the outcome while the signature still
+verifies.
+
+Two interpretation rules keep OAuth HPP reports honest:
+
+- **Rejection is conformance.** An authorization server that rejects a
+  duplicated parameter with `invalid_request` is behaving as RFC 6749
+  intends. Record it as a negative result and move on; do not escalate into
+  encoding tricks against a conformant endpoint unless a second layer in
+  front of it (gateway, WAF, consent UI) demonstrably parses differently.
+- **The consent screen is a layer.** If the consent UI renders the first
+  `scope` or `client_id` and the token endpoint honours the second, the
+  victim is the consenting user even when every server-side check is
+  internally consistent. Capture both artefacts — screen and token — because
+  neither alone shows the differential.
+
+### Schema-driven APIs: OpenAPI serialization as a parser contract
+
+Where an API is described by an OpenAPI document, the document itself defines
+how multi-valued parameters are supposed to arrive, and a gateway or
+validator generated from that document becomes one parser while the framework
+remains another. OpenAPI parameter serialization is governed by `style` and
+`explode`: `style` defines how values are delimited, `explode` defines
+whether arrays and objects generate separate parameters per item or property.
+The defaults are the trap — query parameters default to `style: form` with
+`explode: true`, so an array is repeated keys (`?tag=a&tag=b`), while most
+other locations default to `explode: false`, so the same array is one
+comma-joined value.
+
+| Declared serialization | Wire form for `[a, b]` | What a mismatched layer does | Test |
+|---|---|---|---|
+| Query `form`, `explode: true` (the default) | `?tag=a&tag=b` | A validator expecting a scalar sees a duplicate and may check only the first; the framework binds both | Duplicate a *scalar-declared* parameter and see whether the validator or the handler notices |
+| Query `form`, `explode: false` | `?tag=a,b` | A framework that splits commas binds a list the validator treated as one string | Send the comma form and the repeated form; compare result sets |
+| `spaceDelimited` / `pipeDelimited` | `?tag=a%20b` / `?tag=a\|b` | Delimiter handling exists in one layer only; the other sees a single opaque value | One value containing the delimiter versus two repeated values, matched pair |
+| `deepObject` | `?filter[status]=x&filter[owner]=y` | Bracket syntax builds an object in the framework while the validator sees unknown flat names; nested-object behaviour is undefined in the specification, so implementations diverge legitimately | Add a nested property the schema does not declare and see whether it binds |
+| Path `label` / `matrix` | `/users/.a,b` / `/users/;id=a;id=b` | Router, gateway, and framework split the path segment differently | Matrix form with a duplicated name inside one segment |
+| Header / cookie `form` | Comma-joined or repeated header lines | Header joining rules (comma concatenation) collide with list syntax | Repeated header versus comma-joined header, same values |
+
+The assessment procedure is contract-first: extract every parameter whose
+schema type is array or object, plus every scalar parameter a security
+decision depends on, and record the declared `style`/`explode` pair. Then
+send each parameter in its declared form (baseline), in the *other* canonical
+form (repeated instead of joined, or joined instead of repeated), and
+duplicated with two different values. Three outcomes matter: the validator
+rejects what the framework would accept (availability and consistency note),
+the validator accepts and checks one value while the handler acts on another
+(the finding), and both layers agree (negative result). Generated clients
+make this surface larger than it looks: a client library that serializes an
+array as repeated keys against a server documented as comma-joined produces
+duplicates in legitimate traffic, which normalises duplicate acceptance in
+logs and hides the malicious case inside the benign one.
+
+### GraphQL and JSON-body parameter duplication
+
+JSON looks immune to HPP because it has no query-string grammar, but it has
+two duplication surfaces of its own. First, duplicate keys inside one JSON
+object: the JSON grammar permits an object to contain the same name twice,
+and parsers resolve it differently — most keep the last occurrence, some keep
+the first, strict parsers reject. Second, the same logical parameter arriving
+in two JSON-adjacent places at once: a GraphQL operation sent by GET with
+`query`, `variables`, and `operationName` in the query string versus by POST
+with the same fields in a JSON body, or a REST endpoint that accepts a field
+both as a query parameter and as a JSON body property and merges them.
+
+| Surface | Construction | Differential sought | Oracle |
+|---|---|---|---|
+| Duplicate JSON keys | `{"id":1001,"id":1002}` in one body | Gateway/WAF JSON parser and application parser keep different occurrences | Object returned follows one ID while the gateway log or rule evaluation recorded the other |
+| Duplicate keys, nested | Duplicated key inside a nested object or inside `variables` | Shallow inspection at the edge, deep binding in the application | Nested value acted on differs from the value any shallow check could have seen |
+| GraphQL GET versus POST | Same operation with `variables` in the query string and a conflicting body | Transport layer merges or prefers one source; authorization middleware reads the other | Resolver receives variables from the source the middleware did not check |
+| `operationName` duplication | Two operation names, or a name in query and body | Persisted-query lookup or allowlist keyed on one name; executor runs the other operation | Executed operation differs from the allowlisted one, proven by response shape on test data |
+| Variables type shifting | A variable sent once as a scalar and once inside an array/object form | Coercion at the GraphQL layer versus validation at the gateway | Validation passes a shape the resolver interprets as a different value |
+| Batching arrays | A JSON array of operations where one element duplicates another's identity fields | Per-element authorization checked once for the batch | Second element acts with authority only the first was checked for |
+
+Duplicate-key testing needs byte-level control: most HTTP clients and JSON
+serializers will not emit duplicate keys, so the body must be hand-built as
+raw text with a correct `Content-Length`. That constraint is itself evidence
+to record — if producing the request requires raw bytes, the realistic
+attacker is a non-browser client, and severity reasoning should say so
+rather than implying a browser-delivered attack. Conversely, the GET-versus-
+POST GraphQL geometry *is* browser-reachable, which is why it outranks the
+raw duplicate-key case when both are present.
+
+### Cookie name shadowing: duplicates the browser manufactures
+
+Cookies are the one location where duplicate names occur without any attacker
+crafting, because a browser keys cookies by name, domain, *and path*: the
+same name set at `Path=/` and at `Path=/account` are two cookies, and a
+request under `/account` carries both. RFC 6265 specifies the serialization
+order a user agent should use — longer paths first, then earlier
+creation-times first — while simultaneously warning that servers should not
+rely on that order. Server frameworks resolve the duplicate by their own
+rules (first occurrence in some, last in others), and a gateway, WAF, or
+session middleware may resolve it differently from the application handler.
+That is a parser differential the platform builds for you.
+
+| Scenario | How the duplicate arises | Differential | Proof |
+|---|---|---|---|
+| Path shadowing | A sibling application or a less-trusted path sets the session cookie name at a longer path | Middleware authenticates the first occurrence; the handler reads the second (or the reverse) | Two test sessions, one per cookie value; the response identity follows one while access logs record the other |
+| Domain shadowing | Cookie set for a parent domain and a host-only cookie with the same name | Edge resolves one, origin resolves the other | Same matched-pair method, varying only which value is valid |
+| Stale-cookie persistence | An old cookie at one path survives a logout that only cleared the other path | Post-logout request still authenticates from the surviving occurrence | Logout, then request the longer-path route and observe authenticated state |
+| Quoting and encoding | One value quoted, one not; percent-encoding in one occurrence | One parser strips quotes/decodes, the other compares raw | Value that authenticates in one position and not the other, order swapped |
+
+The defensive read is part of the finding: session cookies should be set with
+a single canonical path and domain, cleared at every path they were ever set,
+and — where the platform supports them — use name prefixes that bind the
+cookie to secure, host-only issuance, so a sibling path cannot mint a
+shadowing twin. Test the fix by re-issuing the shadowing pair and confirming
+both layers now resolve the same occurrence or reject the duplicate.
+
+### Signed requests: canonicalization is a parser
+
+HMAC-signed APIs, signed webhooks, and pre-signed URLs all reduce a parameter
+set to a canonical string and sign that. Every canonicalization choice —
+sort order, percent-encoding alphabet, treatment of empty versus missing
+values, whether duplicates are included once, twice, or joined, whether the
+query string is signed raw or re-serialized from a parsed map — is a parsing
+decision, and the verifier and the application must make it identically. The
+HPP test is to find a parameter set whose canonical form is unchanged while
+its application meaning changes, or whose meaning is unchanged while a second
+value rides along unsigned.
+
+| Canonicalization gap | Construction | Signal |
+|---|---|---|
+| Duplicate excluded from signature | Sign `id=1001`, send `id=1001&id=1002` | Signature verifies; application acts on the second value |
+| Duplicate collapsed before signing | Verifier parses to a map (last-wins), application reads the raw list (first-wins) | Same request, two meanings, one valid signature |
+| Empty versus missing | `flag=` added to a signed request that omitted `flag` | Verifier treats empty as omitted; application treats presence as true |
+| Encoding alphabet | Value re-encoded with a different unreserved set (`%7E` versus `~`, `+` versus `%20`) | Canonical string identical after one layer's decode, different value after the other's |
+| Ordering instability | Parameters reordered where the verifier sorts but the application is order-sensitive (first-wins) | Reordered signed request changes which duplicate wins |
+| Location escape | Signed query parameters plus an unsigned duplicate in body or cookie that the merged map prefers | Signature covers the query; the acted value came from elsewhere |
+
+Work only with test credentials and signatures you generate yourself. The
+proof standard is strict: show the exact canonical string, show the signature
+verifying over it, and show the application acting on a value that canonical
+string does not contain (or contains with a different meaning). Anything less
+is a canonicalization observation, not a bypass.
+
+### Detection engineering: making duplicates visible in telemetry
+
+Most HPP goes undetected not because the requests are stealthy but because
+the logging pipeline parses the query string into a map before storing it,
+collapsing duplicates into whichever occurrence the log parser keeps. The
+first detection requirement is therefore architectural: log the raw query
+string and raw body parameter names (values redacted where sensitive)
+alongside any parsed form, or the evidence needed to see a differential is
+destroyed at ingest. With raw parameters preserved, the useful signals are
+narrow and cheap:
+
+| Signal | Why it matters | False-positive source to tune out |
+|---|---|---|
+| Same parameter name twice in one request, on an endpoint whose schema declares it scalar | The precondition for every precedence differential | Generated clients serializing arrays as repeated keys against a comma-joined contract (see the OpenAPI section) |
+| Duplicate name with two *different* values | Identical duplicates are usually client bugs; differing values are the differential shape | Tracking parameters appended by two layers of a redirect chain |
+| Sensitive name (`id`, `role`, `amount`, `redirect_uri`, `client_id`, tenant or account identifiers) duplicated in any location | Narrows review to parameters that control a decision | Legitimate multi-value filters that happen to share a sensitive-sounding name |
+| Same name present in two locations at once (query and body, query and cookie) | Cross-location precedence is where merged-map surprises live | Frameworks that deliberately mirror a value into a cookie |
+| Duplicate name where one occurrence is encoded, cased, or whitespace-padded differently | Name-matching differentials are rarely produced by legitimate clients | Hand-built integration URLs from partners |
+| Authorization or consent decision logged against a different value than the action that followed | The differential already fired; this is incident evidence, not a probe signal | Clock or sampling gaps between the two log streams |
+
+A minimal detector over exported request records — one JSON object per line
+with `method`, `path`, `query` (raw string), and optionally `body_params`
+(list of names) — illustrates the logic. It flags differing-value duplicates
+and cross-location repeats for a configurable sensitive-name set, and it
+deliberately does not decode values beyond one pass, because a detector that
+decodes more aggressively than the application manufactures alerts the
+application never acted on.
+
+```python
+#!/usr/bin/env python3
+"""Flag duplicate-parameter shapes in exported HTTP request records.
+
+Input:  JSON Lines, each with method, path, query (raw, no leading '?'),
+        and optional body_names / cookie_names lists.
+Output: one JSON object per flagged request, naming the signal.
+"""
+import json
+import sys
+from collections import defaultdict
+from urllib.parse import parse_qsl
+
+SENSITIVE = {
+    "id", "user_id", "account_id", "tenant", "role", "amount", "price",
+    "quantity", "discount", "redirect", "redirect_uri", "next",
+    "callback", "client_id", "scope", "response_type", "grant_type",
+}
+
+
+def analyse(record):
+    pairs = parse_qsl(record.get("query", ""), keep_blank_values=True)
+    by_name = defaultdict(list)
+    for name, value in pairs:
+        by_name[name].append(value)
+    signals = []
+    for name, values in by_name.items():
+        if len(values) > 1 and len(set(values)) > 1:
+            kind = "sensitive-duplicate" if name in SENSITIVE else "duplicate"
+            signals.append({"signal": kind, "name": name, "values": values})
+        # Same logical name under different case/encoding spellings.
+        spellings = {n for n in by_name if n.lower() == name.lower()}
+        if len(spellings) > 1 and name == sorted(spellings)[0]:
+            signals.append({"signal": "name-spelling-variant",
+                            "name": name.lower(),
+                            "spellings": sorted(spellings)})
+    for location in ("body_names", "cookie_names"):
+        for name in record.get(location, []):
+            if name in by_name:
+                signals.append({"signal": "cross-location", "name": name,
+                                "locations": ["query", location]})
+    return signals
+
+
+def main(stream):
+    for line in stream:
+        line = line.strip()
+        if not line:
+            continue
+        record = json.loads(line)
+        for signal in analyse(record):
+            print(json.dumps({"method": record.get("method"),
+                              "path": record.get("path"), **signal}))
+
+
+if __name__ == "__main__":
+    main(sys.stdin)
+```
+
+Tuning guidance that keeps this detector honest: baseline it against a week
+of legitimate traffic before alerting, because the benign duplicate rate is
+a property of the client ecosystem, not of the detector; alert on the
+sensitive-name and cross-location signals first and treat plain duplicates as
+a hunting query; and join flagged requests against the authorization decision
+log by request ID, since a duplicate that changed no decision is a
+consistency bug to fix in the client, while a duplicate whose logged decision
+value differs from the acted value is the incident. Retest after remediation
+by replaying the matched sets from the finding through the same pipeline and
+confirming the signal fires and the differential does not.
+
 ## Common mistakes
 
 - Claiming a vulnerability because a duplicate parameter was accepted. Acceptance without a changed security decision is an inconsistency note, not a finding.
@@ -708,6 +979,22 @@ Before submitting work from this skill, confirm every item:
 - Contradictions resolved: "Python first-wins vs last-wins" resolved by framework (Werkzeug first, Django last); "Node duplicates" resolved by parser (`querystring` vs `qs` and its options); gateway behaviour treated as unresolvable from documentation and therefore always measured. Outdated material flagged: 2011 prevalence figures and legacy Perl/CGI behaviour are historical only.
 
 - Assessor note on currency: framework defaults change between major versions. Any behaviour claim in a report must carry the target-observed evidence from the test window, with documentation cited only as the hypothesis that prompted the probe.
+
+- Verified entry points: OWASP WSTG, HTTP Parameter Pollution
+  https://wstg.owasp.org/latest/11-Injection/01-HTTP_Parameter_Pollution/ · PortSwigger Web Security
+  Academy, Server-side parameter pollution
+  https://portswigger.net/web-security/api-testing/server-side-parameter-pollution · CWE-235:
+  Improper Handling of Extra Parameters https://cwe.mitre.org/data/definitions/235.html · CWE-436:
+  Interpretation Conflict https://cwe.mitre.org/data/definitions/436.html · CWE-1321: Improperly
+  Controlled Modification of Object Prototype Attributes
+  https://cwe.mitre.org/data/definitions/1321.html · OWASP Prototype Pollution Prevention Cheat
+  Sheet
+  https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html ·
+  Go package net/url https://pkg.go.dev/net/url · Django, Request and response objects
+  https://docs.djangoproject.com/en/stable/ref/request-response/ · Werkzeug, Data Structures
+  https://werkzeug.palletsprojects.com/en/stable/datastructures/ · PHP Manual, Variables From
+  External Sources https://www.php.net/manual/en/language.variables.external.php · MITRE ATT&CK
+  T1190, Exploit Public-Facing Application https://attack.mitre.org/techniques/T1190/
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

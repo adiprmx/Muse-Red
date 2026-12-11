@@ -883,5 +883,18 @@ Contradictions and currency notes resolved during research:
 - Strong-mapping enforcement state: material written before 2025 often treats compatibility mode as a normal, ongoing option. Microsoft's KB5014754 timeline makes that outdated: enforcement by default from February 2025 and the registry opt-out no longer honoured from September 2025. ESC9, ESC10, ESC14, and ESC16 findings must therefore always state the tested DCs' enforcement state and date.
 - ESC15 patch dependence: because ESC15 corresponds to CVE-2024-49019, a successful application-policy injection on a CA patched in November 2024 or later would contradict the vendor record; such a result should be treated first as a patch-state or template-identification error and re-verified, and this file frames ESC15 proofs with that check.
 
+Verified entry points:
+
+- [Certified Pre-Owned: Abusing Active Directory Certificate Services (SpecterOps)](https://specterops.io/assets/resources/Certified_Pre-Owned.pdf)
+- [Certificates and Pwnage and Patches, Oh My! (SpecterOps)](https://specterops.io/blog/2022/11/09/certificates-and-pwnage-and-patches-oh-my/)
+- [ESC1 - Misconfigured Client Authentication Templates (SpecterOps)](https://docs.specterops.io/ghostpack-docs/Certify.wik-mdx/esc1-misconfigured-client-authentication)
+- [CoerceAndRelayNTLMToADCSRPC (BloodHound)](https://bloodhound.specterops.io/resources/edges/coerce-and-relay-ntlm-to-adcs-rpc)
+- [KB5014754: Certificate-based authentication changes on Windows domain controllers (Microsoft)](https://support.microsoft.com/help/5014754)
+- [What is Active Directory Certificate Services in Windows Server? (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/active-directory-certificate-services-overview)
+- [CVE-2024-49019 (Microsoft Security Response Center)](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-49019)
+- [Certipy (ly4k)](https://github.com/ly4k/Certipy)
+- [T1649 Steal or Forge Authentication Certificates (MITRE ATT&CK)](https://attack.mitre.org/techniques/T1649/)
+- [KB5005413 (Microsoft Support)](https://support.microsoft.com/help/5005413)
+
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

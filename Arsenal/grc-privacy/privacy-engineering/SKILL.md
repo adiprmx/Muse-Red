@@ -616,6 +616,204 @@ Controls that defend individuals and the organisation, mapped to strategies:
 | Hoepman cited, HIDE used for everything | Encryption theatre over collection problems | Strategy order: minimise, separate, abstract first |
 | One global notice for all jurisdictions | Duties differ; statements become false somewhere | Jurisdiction delta review with counsel |
 
+## Deep dive: de-identification, rights engineering, deletion proof
+
+> [!IMPORTANT]
+> Removing names is not anonymisation. Quasi-identifiers — postcode,
+> birth date, gender, rare diagnosis, precise timestamps — re-identify
+> people in combination, and the combination is exactly what analytics
+> datasets preserve.
+
+### Choosing a de-identification technique
+
+| Technique | Guarantee | Fails when |
+|---|---|---|
+| Direct-identifier removal | None by itself | Quasi-identifiers remain linkable |
+| Generalisation / suppression (k-anonymity family) | Each record shares quasi-identifier values with k-1 others | Homogeneity and background-knowledge attacks; does not compose across releases |
+| Pseudonymisation with separated key | Reversible only with the key; still personal data under GDPR | Key and data travel together; stable pseudonyms enable profiling |
+| Tokenisation / format-preserving encryption | Referential integrity without raw values | Token vault becomes the high-value target |
+| Synthetic data | No real records released | Model memorises outliers; utility for rare cases collapses |
+| Differential privacy | Formal bound on privacy loss per release, composes via a budget | Budget spent without accounting; epsilon chosen for utility alone |
+| Secure enclave / query interface | Data never leaves; only answers do | Query auditing absent; differencing attacks across queries |
+
+Engineering rules that follow from the table:
+
+1. Classify every field as direct identifier, quasi-identifier,
+   sensitive attribute, or non-identifying before choosing a technique.
+2. State the attacker model: what auxiliary data is assumed available?
+3. For differential privacy, keep a privacy-loss budget ledger per
+   dataset: epsilon per release, cumulative spend, who approved it.
+4. Treat pseudonymised data as personal data in retention, access,
+   and breach handling; the key separation is a safeguard, not an exit.
+5. Re-test re-identification risk when new auxiliary datasets appear;
+   yesterday's safe release is not permanently safe.
+
+### Data-subject rights as engineering surfaces
+
+Rights fail in the plumbing, not the policy. Map each right to the
+system behaviour that must exist before a request arrives:
+
+| Right (GDPR) | Engineering surface | Failure to test |
+|---|---|---|
+| Access (Art. 15) | Export across primary store, warehouse, logs, backups policy, processors | Export omits event/analytics store |
+| Rectification (Art. 16) | Update propagation to replicas, caches, search indexes | Corrected value reappears from a stale replica |
+| Erasure (Art. 17) | Deletion pipeline incl. soft-delete purge, backups expiry, processor instruction | Soft-deleted row still queryable by support tooling |
+| Restriction (Art. 18) | Processing freeze flag honoured by jobs and exports | Nightly batch ignores the flag |
+| Portability (Art. 20) | Machine-readable export of provided data | PDF-only export of structured data |
+| Objection (Art. 21) | Suppression list checked at send/processing time | Objection recorded in CRM, mailer never reads it |
+| Consent withdrawal (Art. 7(3)) | Withdrawal as easy as giving; downstream stop | Withdrawal stops email but not profiling |
+
+Test with a synthetic data subject created for the purpose: seed it
+through every surface (account, events, support tickets, warehouse),
+exercise each right, and verify from the stores themselves — not from
+the admin UI's success toast.
+
+### Proving deletion
+
+"Deleted" needs a definition per store before it can be verified:
+
+| Store class | Deletion definition | Verification |
+|---|---|---|
+| Primary database | Row removed or crypto-shredded (key destroyed) | Query by subject ID returns nothing; tombstone retained without payload |
+| Replicas / caches | Eviction propagated within stated window | Read from replica and cache after window |
+| Search index | Document removed, segments merged per policy | Search by unique synthetic marker returns zero |
+| Warehouse / lake | Partition rewrite or row-level delete applied | Query across partitions incl. historical snapshots per policy |
+| Backups | Expiry on schedule; restore procedure re-applies deletions | Restore drill with deletion list replayed |
+| Logs | Retention expiry; no subject payload in new logs | Log search for synthetic marker after window |
+| Processors | Instruction sent, confirmation received, spot-checked | Processor attestation plus contractual audit right |
+
+Crypto-shredding (per-subject encryption keys destroyed on erasure)
+is legitimate only if key destruction is itself logged, keys are not
+backed up alongside the ciphertext, and no plaintext copies exist in
+indexes or exports.
+
+### Consent state machine
+
+Model consent as states with transitions, not as a boolean:
+
+| State | Meaning | Allowed processing |
+|---|---|---|
+| Unknown | No choice recorded | Only strictly-necessary / exempt processing |
+| Granted (per purpose) | Affirmative act, timestamped, versioned notice | That purpose only |
+| Refused | Negative choice recorded | No consent-based processing; do not re-nag outside policy |
+| Withdrawn | Grant revoked, timestamped | Stop that purpose; retain proof of prior lawful period |
+| Expired | Retention/refresh period elapsed | Re-ask or stop, per policy |
+
+Record notice version and the exact UI path for each transition; a
+consent record that cannot show what the person saw cannot prove the
+consent was informed. Pre-ticked boxes and consent-by-scrolling fail
+the affirmative-act test (Planet49 line of authority).
+
+### Vendor and sub-processor engineering checks
+
+- Data-processing agreement names purposes, categories, retention, and
+  deletion duties; the engineering config must match the paper.
+- Sub-processor list changes trigger a review ticket, not an email
+  nobody reads.
+- Region pinning is verified from actual resource configuration, not
+  the vendor's marketing page.
+- Exit plan: export format tested, deletion confirmation process
+  known, keys and tokens revoked on termination.
+- Telemetry SDKs are processors too: inventory what the SDK sends by
+  default, before any consent, from network capture on a test device.
+
+### Privacy metrics that mean something
+
+| Metric | Why it is honest |
+|---|---|
+| Median days to fulfil access/erasure requests | Measures the plumbing, not the policy |
+| % of stores with automated deletion verification | Counts proof, not promises |
+| Records past retention date, by store | Direct minimisation debt |
+| Consent withdrawal propagation time to all processors | Tests the state machine end to end |
+| DPIA actions overdue | Governance debt with owners and dates |
+| Re-identification test date per released dataset | Freshness of the anonymity claim |
+
+> A privacy programme that reports training completion but not
+> deletion proof is measuring attendance, not privacy.
+
+### Privacy review of AI/ML features
+
+- Training data purpose vs original collection purpose: compatibility
+  assessment recorded before training, not after launch.
+- Memorisation testing: can the model regurgitate synthetic canary
+  records planted in training data?
+- Inference-time data: prompts and uploads are processing; retention
+  and sub-processor terms for the model provider are checked in config.
+- Automated decision-making (Art. 22): meaningful human review path
+  exists and is staffed, not a rubber-stamp queue.
+- Embeddings of personal data are personal data; deletion and access
+  duties apply to vector stores too.
+
+### Worked mini-DPIA: product analytics event stream
+
+Scope: a web product adds an analytics SDK sending page views,
+clicks, device attributes, and a persistent user ID to a processor.
+
+| DPIA element | Worked entry |
+|---|---|
+| Purpose | Product usage measurement; no advertising use |
+| Lawful basis | Consent for non-essential storage/access; legitimate interests assessed separately for security logs |
+| Data categories | Pseudonymous ID, URLs (may contain IDs), referrer, device/browser attributes, IP (truncated at ingestion) |
+| Necessity test | Aggregate page counts achievable without persistent ID: ID justified only for funnel analysis, so scope it to that purpose |
+| Risks to individuals | Profiling across sessions, URL leakage of tokens/IDs, processor sub-processor drift |
+| Mitigations | Consent gate before SDK load, URL scrubbing rules, IP truncation, 13-month retention with automated purge, processor DPA + region pinning verified in config |
+| Residual risk | Medium-low if mitigations verified by network capture on a test device; high if SDK fires pre-consent |
+| Verification | Pre-consent capture shows zero processor calls; post-withdrawal capture shows calls stop; retention job logs prove purge |
+
+### Retention schedule as code-adjacent artefact
+
+Every category in the inventory gets one row; "keep indefinitely"
+requires a named legal basis, not a default:
+
+| Category | Trigger | Retention | Deletion mechanism | Proof |
+|---|---|---|---|---|
+| Account profile | Account closure | 30 days | Hard delete job | Job log + subject query |
+| Security logs | Event time | 12 months | Partition expiry | Partition listing |
+| Analytics events | Event time | 13 months | Processor purge + warehouse partition drop | Processor confirmation |
+| Support tickets | Ticket closure | 3 years | Anonymise body, keep metadata | Sample re-check |
+| Backups | Backup creation | 35 days | Rotation; restore replays deletion list | Restore drill record |
+
+## Worked walkthrough
+
+Authorized lab example: a synthetic product with a synthetic data
+subject, exercised through consent, access, and erasure. Use only
+test accounts and test data you created for this purpose.
+
+1. **Seed the subject.** Create `privacy-test-001` in the lab build;
+   generate activity across account, analytics, support, and
+   warehouse surfaces. Record every store the subject touches —
+   this list is the deletion checklist later.
+2. **Consent gate test.** Load the lab app with a fresh profile and
+   capture network traffic before any choice: zero calls to the
+   analytics processor is the pass condition. Grant consent for the
+   analytics purpose only; confirm calls start and carry the
+   pseudonymous ID, not the email address.
+3. **Access request.** Export the subject's data through the product
+   path and diff the export against the seeded store list. Missing
+   surfaces (commonly the event store) are findings, not footnotes.
+4. **Withdrawal.** Withdraw analytics consent; capture again. Calls
+   must stop, and the consent record must show grant and withdrawal
+   timestamps with notice versions.
+5. **Erasure.** Delete the account, then verify per store class
+   using the deletion-proof table: primary query returns nothing,
+   search marker returns zero, warehouse partition no longer holds
+   the subject, processor confirmation received.
+
+```sql
+-- Verification queries against the LAB database only.
+SELECT count(*) FROM accounts        WHERE subject_id = 'privacy-test-001';
+SELECT count(*) FROM analytics_events WHERE subject_id = 'privacy-test-001';
+SELECT count(*) FROM support_tickets  WHERE subject_id = 'privacy-test-001';
+-- Pass: all zero after erasure + propagation window.
+-- Tombstone check: a deletion record exists WITHOUT subject payload.
+SELECT deleted_at, method FROM deletion_log
+ WHERE subject_hash = sha256('privacy-test-001');
+```
+
+6. **Report.** State per-surface results, propagation times
+   measured (not promised), and any surface where deletion could
+   not be verified — unverifiable is a finding, not a pass.
+
 ## Self-check
 Complete before delivering any privacy engineering pack:
 
@@ -688,6 +886,35 @@ Outdated guidance flagged:
 | LINDDUN pre-2023 category lists | Superseded in naming by current linddun.org materials; verify category wording against current source when publishing a threat model |
 
 Synthesis added (cross-source, no new primitives): the mitigation pipeline LINDDUN (find) -> Hoepman strategy order MINIMISE / SEPARATE / ABSTRACT before HIDE (choose) -> DPIA Article 35(7)(d) measures (record) -> consent-gating and deletion tests (prove), scaffolded by NIST Privacy Framework functions for programme ownership. Each element is used exactly as its originator defines it; only the sequencing is this skill's synthesis.
+
+Additional verified references for the deep-dive material:
+
+- EDPB, *Guidelines 4/2019 on Article 25: Data Protection by Design
+  and by Default* (version 2.0, adopted 20 October 2020) —
+  effectiveness and accountability expectations for Art. 25 measures.
+  https://edpb.europa.eu/sites/default/files/files/file1/edpb_guidelines_201904_dataprotection_by_design_and_by_default_v2.0_en.pdf
+- NIST SP 800-188, *De-Identifying Government Datasets: Techniques
+  and Governance* (2023) — quasi-identifiers, k-anonymity limits,
+  differential privacy and disclosure review.
+  https://www.nist.gov/publications/de-identifying-government-datasets-techniques-and-governance
+- Regulation (EU) 2016/679 (GDPR), Articles 5, 7, 15-21, 25, 28, 35 —
+  principles, consent withdrawal, data-subject rights, by-design
+  duties, processors and DPIAs.
+  https://eur-lex.europa.eu/eli/reg/2016/679/oj
+
+
+Primary entry points (verified):
+
+- [NIST, Privacy Framework](https://www.nist.gov/privacy-framework/privacy-framework) — framework hub for the 1.0 functions cited above.
+- [LINDDUN, Why Use LINDDUN (KU Leuven)](https://linddun.org/linddun/whyuselinddun/) — originator entry point for GO/PRO/MAESTRO variants.
+- [Directive 2002/58/EC (ePrivacy), EUR-Lex](https://eur-lex.europa.eu/eli/dir/2002/58/oj) — Article 5(3) terminal-equipment consent text.
+- [EDPB, Guidelines 05/2020 on consent under Regulation 2016/679](https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-052020-consent-under-regulation-2016679_en) — consent conditions in practice.
+- [W3C, Fingerprinting Guidance for Web Specification Authors](https://www.w3.org/TR/fingerprinting-guidance/) — fingerprinting taxonomy and mitigations.
+- [W3C, Mitigating Browser Fingerprinting in Web Specifications](https://www.w3.org/TR/mitigating-fingerprinting-guidance/) — active/passive fingerprinting countermeasures.
+- [ICO, Data protection impact assessments](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/accountability-and-governance/data-protection-impact-assessments-dpias/) — regulator DPIA process and template entry point.
+- [CNIL, Privacy Impact Assessment (PIA)](https://www.cnil.fr/en/privacy-impact-assessment-pia) — CNIL PIA method, tools and knowledge bases.
+- [ENISA, Privacy and Data Protection by Design](https://www.enisa.europa.eu/publications/privacy-and-data-protection-by-design) — from policy to engineering; Hoepman strategies applied.
+- [ISO, ISO/IEC 29100 Privacy framework](https://www.iso.org/standard/45123.html) — privacy framework vocabulary entry point.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

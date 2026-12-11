@@ -873,6 +873,130 @@ Judgement rules that keep this work honest:
 | Keep deserialization out of unauthenticated reach where possible | Authentication does not fix the sink, but it shrinks the attacker set |
 | Test the fix with the original payload | A remediation claim without a re-test is an assumption |
 
+
+## Worked walkthrough
+
+End-to-end authorised lab example: fingerprint an opaque blob,
+refuse the native-deserialization path, and prove the safe
+replacement — HMAC-verified JSON — with tester-owned data only. No
+gadget chain is built and no application is attacked.
+
+> [!CAUTION]
+> Lab data only. The blob below is a harmless marker used to show
+> format fingerprinting; never feed untrusted native-serialized
+> data to a real deserializer to "see what happens".
+
+### Step 1 — Record scope
+
+| Field | Lab value |
+|---|---|
+| Target | Synthetic blob and lab JSON payload |
+| Prohibited | Deserializing untrusted native formats; gadget construction |
+| Pass condition | Format identified by magic bytes; tampered JSON rejected |
+
+### Step 2 — Fingerprint, then verify-then-parse
+
+Save as `lab_deser.py`:
+
+```python
+#!/usr/bin/env python3
+"""Fingerprint a blob; accept only HMAC-verified JSON state."""
+import base64
+import hashlib
+import hmac
+import json
+
+MAGIC = {bytes.fromhex("aced0005"): "Java native serialization stream"}
+
+def fingerprint(blob):
+    for magic, name in MAGIC.items():
+        if blob.startswith(magic):
+            return name
+    return "unknown format"
+
+def sign(key, payload):
+    return hmac.new(key, payload, hashlib.sha256).hexdigest()
+
+def load_state(key, payload, signature):
+    if not hmac.compare_digest(sign(key, payload), signature):
+        raise ValueError("integrity check failed: refuse to parse")
+    return json.loads(payload)
+
+if __name__ == "__main__":
+    blob = base64.b64decode("rO0ABXQABHRlc3Q=")  # harmless lab marker
+    print("blob format:", fingerprint(blob))
+    print("decision: do not deserialize native format from untrusted source")
+    key = b"lab-only-key"
+    payload = b'{"role": "viewer"}'
+    print("verified state:", load_state(key, payload, sign(key, payload)))
+    try:
+        load_state(key, b'{"role": "admin"}', sign(key, payload))
+    except ValueError as exc:
+        print("tampered state rejected:", exc)
+```
+
+```bash
+python3 -m py_compile lab_deser.py
+python3 lab_deser.py
+```
+
+Expected output:
+
+```text
+blob format: Java native serialization stream
+decision: do not deserialize native format from untrusted source
+verified state: {'role': 'viewer'}
+tampered state rejected: integrity check failed: refuse to parse
+```
+
+### Step 3 — Findings and closure
+
+| Evidence | Finding | Path |
+|---|---|---|
+| Blob magic bytes `ac ed 00 05` identify a Java native stream | Format identification needs no deserialization | Fingerprint first; identify the consuming deserializer by name before any proof |
+| Tampered JSON failed HMAC verification before parsing | Integrity checking before parsing removes the tamper path | Data-only format plus schema validation; sign state that must round-trip |
+
+Record blob hash, fingerprint method and decision in evidence;
+delete lab files; and state plainly what was not tested. Detection
+proof precedes any code-execution proof, which stays at the
+scope-agreed minimal marker.
+
+## Sources & references
+
+> **How to read this list:** vendor and standards text governs what a
+> deserializer actually does; OWASP and CWE govern classification and
+> defence priority. Where a blog or tool README disagrees with the
+> language vendor, the vendor wins and the disagreement is a finding
+> about the tool, not about the language.
+
+| Source | What it establishes here | URL |
+|---|---|---|
+| OWASP Cheat Sheet Series, *Deserialization* | Language-by-language safe-deserialization guidance: PHP `unserialize()` review, Python `pickle` and unsafe YAML loaders, Java serialization filters and class allowlists | https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html |
+| OWASP Top 10:2025, *A08 Software or Data Integrity Failures* | Current category placement; names CWE-502 among its notable CWEs and gives an insecure-deserialization scenario | https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/ |
+| MITRE CWE-502, *Deserialization of Untrusted Data* | Weakness definition, consequences (data modification, unexpected state, resource consumption, context-dependent impact) and mitigations including signing/sealing and populating a new validated object | https://cwe.mitre.org/data/definitions/502.html |
+| Python documentation, *pickle — Python object serialization* | Vendor warning in plain terms: pickle is not secure, malicious pickle data can execute arbitrary code during unpickling, never unpickle untrusted or tampered data; consider HMAC signing or JSON | https://docs.python.org/release/3.14.3/library/pickle.html#module-pickle |
+| Microsoft Learn, *Deserialization risks in use of BinaryFormatter and related types* | `BinaryFormatter` is dangerous, insecure and cannot be made secure; `Deserialize` on untrusted input is never safe; from .NET 9 the in-box implementation throws on use | https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-security-guide |
+| PHP Manual, *unserialize* | Do not pass untrusted user input to `unserialize()` regardless of `allowed_classes`; object instantiation and autoloading can load and execute code; prefer JSON, or HMAC-validate externally stored data | https://www.php.net/unserialize |
+| Oracle Java documentation, *Serialization Filtering* | Serialization filters screen classes before deserialization and bound graph size/complexity (JEP 290, JEP 415); filtering is **not** enabled by default and must be configured via `jdk.serialFilter` or `ObjectInputFilter` | https://docs.oracle.com/en/java/javase/25/core/java-serialization-filters.html |
+| Ruby documentation, *security* (`Marshal.load`) | Never use `Marshal.load` on untrusted or user-supplied data; it can deserialize almost any Ruby object and craft payloads that execute code shortly after deserialization; use JSON for primitive types | https://ruby-doc.org/4.0.6/security/security_rdoc.html |
+| CISA Known Exploited Vulnerabilities Catalog (alerts index) | Exploitation-status evidence for prioritising a confirmed deserialization sink; KEV listing is evidence of active exploitation, not a severity score by itself | https://www.cisa.gov/known-exploited-vulnerabilities-catalog |
+
+Notes on using these sources in a report:
+
+- Cite the vendor page for the exact runtime in scope, with version.
+  A Python 3.14 pickle warning does not prove a Java filter state.
+- Cite OWASP A08:2025 for category, CWE-502 for weakness identity,
+  and keep the two separate: a category is not a root cause.
+- Treat "filter present" claims as unproven until the filter pattern,
+  its placement (JVM-wide versus stream-specific) and a rejected-class
+  test are all in evidence; Oracle states filtering is off by default.
+- Treat `allowed_classes`, binders and allowlists as risk reduction,
+  not as permission to deserialize untrusted input: PHP and Microsoft
+  both warn against the untrusted-input pattern itself.
+- Record the date each source was checked. Top 10 editions, KEV
+  entries and runtime deprecations move; a stale citation can quietly
+  turn a correct finding into a wrong remediation instruction.
+
 ## Self-check
 
 - [ ] Target, scope and permission were recorded before the first active probe.

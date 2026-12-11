@@ -541,6 +541,191 @@ Drill discipline:
 - Failed drills outrank passed checklists: observed behaviour
   beats recorded configuration whenever the two disagree.
 
+### Read-only evidence queries per engine (catalogue level)
+
+Run only with the assessment account, record output verbatim, and adapt
+names to the instance. These read catalogues; they change nothing.
+
+MySQL / MariaDB — accounts, global privileges, and file settings:
+
+```sql
+SELECT User, Host, plugin FROM mysql.user;
+SELECT User, Host, File_priv, Super_priv, Grant_priv
+  FROM mysql.user WHERE File_priv='Y' OR Super_priv='Y' OR Grant_priv='Y';
+SHOW VARIABLES LIKE 'secure_file_priv';
+SHOW VARIABLES LIKE 'local_infile';
+SHOW VARIABLES LIKE 'require_secure_transport';
+SHOW GRANTS FOR '<app_user>'@'<app_host>';
+```
+
+PostgreSQL — role attributes, memberships, and host-rule posture:
+
+```sql
+SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolreplication,
+       rolbypassrls, rolcanlogin
+  FROM pg_roles ORDER BY rolsuper DESC, rolname;
+SELECT member.rolname AS member, granted.rolname AS granted_role
+  FROM pg_auth_members m
+  JOIN pg_roles member  ON member.oid  = m.member
+  JOIN pg_roles granted ON granted.oid = m.roleid;
+SHOW listen_addresses; SHOW ssl; SHOW password_encryption;
+SELECT datname, usename, client_addr, ssl FROM pg_stat_ssl
+  JOIN pg_stat_activity USING (pid);
+```
+
+The `pg_stat_ssl` join above reports whether current sessions actually
+negotiated TLS, which is stronger evidence than the `ssl` setting alone:
+a server can offer TLS while every application session connects plain.
+
+Microsoft SQL Server — server-role membership and dangerous features:
+
+```sql
+SELECT r.name AS role_name, m.name AS member_name, m.type_desc
+  FROM sys.server_role_members rm
+  JOIN sys.server_principals r ON r.principal_id = rm.role_principal_id
+  JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id;
+SELECT name, value_in_use FROM sys.configurations
+  WHERE name IN ('xp_cmdshell','clr enabled',
+                 'Ole Automation Procedures',
+                 'Ad Hoc Distributed Queries','remote access');
+SELECT name, is_disabled FROM sys.server_principals
+  WHERE name = 'sa';
+```
+
+MongoDB — users, roles, and whether authorization is actually on
+(run in `mongosh` against the `admin` database with a read account):
+
+```javascript
+db.runCommand({ connectionStatus: 1 })   // who this session authenticated as
+db.getUsers()                            // users and their role assignments
+db.adminCommand({ getCmdLineOpts: 1 })   // bind, auth and TLS as started
+```
+
+Redis — identity, ACL surface, and listener posture:
+
+```text
+INFO server
+ACL WHOAMI
+ACL LIST
+CONFIG GET bind
+CONFIG GET protected-mode
+CONFIG GET port
+CONFIG GET tls-port
+CONFIG GET dir
+CONFIG GET dbfilename
+```
+
+`CONFIG GET` requires the command to be available to the assessment
+identity; if it is denied, that denial is itself evidence the ACL is
+doing work, and the values are then read from configuration files or the
+managed-service console instead. Never widen an ACL to make evidence
+collection easier.
+
+### Effective privilege computation
+
+Direct grants understate power. Compute effective privilege before judging
+any account:
+
+1. Expand role and group membership transitively, including nested roles
+   (PostgreSQL role membership, SQL Server server and database roles,
+   MySQL roles that must be activated, MongoDB roles inherited through
+   other roles).
+2. Add PUBLIC or default grants: PostgreSQL `PUBLIC` privileges and
+   default privileges, MySQL anonymous or wildcard-host accounts, Redis
+   default-user rules, MongoDB roles scoped to `admin` that reach other
+   databases.
+3. Add ownership effects: object owners can usually grant on their own
+   objects; SQL Server database owners and PostgreSQL object owners hold
+   implicit rights no GRANT listing shows.
+4. Add definer-rights execution: stored procedures, views, and functions
+   that run with the creator's rights (MySQL `SQL SECURITY DEFINER`,
+   PostgreSQL `SECURITY DEFINER` functions, SQL Server ownership chaining)
+   lend the definer's privilege to every caller. Inventory them and check
+   the definer's power and the function's input handling, including
+   `search_path` pinning for PostgreSQL definer functions.
+5. Add connection-pool masking: applications pooling through one account
+   make per-user database audit impossible and turn any application flaw
+   into that account's full privilege. Record which human or service each
+   pooled session can be attributed to, if anyone.
+6. Present the result as a per-account effective-privilege line in the
+   report; "holds SELECT on two tables directly, inherits write on the
+   schema through role X, executes definer function Y owned by a
+   superuser" is the finding-grade statement.
+
+### Row-level security, views, and masking — verify, do not assume
+
+| Mechanism | What to verify | Common failure |
+|---|---|---|
+| PostgreSQL row-level security | RLS enabled *and* forced where owners must be bound (`FORCE ROW LEVEL SECURITY`); policies cover SELECT, INSERT, UPDATE, DELETE; bypass roles inventoried | Enabled but not forced, so the table owner (often the application account) bypasses every policy |
+| SQL Server row-level security | Security predicates bound to tables, block predicates for writes, function schema protected from alteration | Filter predicate only: reads are scoped, writes can still place rows in another tenant |
+| Views as a boundary | View owner rights, `WITH CHECK OPTION` where writes pass through, underlying table grants not also given directly | Direct table grant beside the view makes the view decorative |
+| Dynamic data masking (SQL Server) and application masking | Who holds UNMASK; masking is presentation, not access control | Masked column treated as protected while the account can still query, filter, and infer the value |
+| Column encryption (Always Encrypted, pgcrypto, application-level) | Key custody separate from database administrators; deterministic versus randomized mode understood | Keys stored in the same database the encryption was meant to protect against |
+| Tokenization and format-preserving schemes | Vault access control and who can detokenize in bulk | Bulk detokenize available to the application account defeats the token store |
+
+### Persistence and tamper indicators inside the database
+
+Assessment sometimes uncovers signs of prior compromise. Look, record,
+and escalate rather than cleaning up:
+
+| Indicator | Where it hides |
+|---|---|
+| Unknown accounts or role grants | Account lists compared against the owner's expected roster |
+| Unexpected scheduled jobs | SQL Server Agent jobs, `pg_cron` entries, MySQL events, MongoDB or Redis replication changes |
+| Triggers and procedures nobody owns | Recently created triggers on credential or payment tables; definer-rights objects created by departed staff |
+| Linked servers, foreign servers, replication to unknown hosts | Outbound data paths with stored credentials |
+| Audit gaps | Audit disabled for a window, logs rotated early, `general_log` or statement logging switched off |
+| Modified system objects | Startup procedures, extended procedures, or extensions installed outside change control |
+
+Any one indicator pauses assessment work under the scope rule already
+stated: preserve evidence, notify the lead and owner, and let incident
+response decide what happens next.
+
+### Availability and resource-exhaustion review
+
+Confidentiality dominates database findings, but availability controls
+decide whether one tenant or one query can deny the estate:
+
+| Check | Evidence |
+|---|---|
+| Statement timeouts per role or account (PostgreSQL `statement_timeout`, MySQL `MAX_EXECUTION_TIME` or resource groups, SQL Server Resource Governor where edition allows) | Setting read back per application account, not only globally |
+| Connection limits per account and in total | `CONNECTION LIMIT` / `MAX_USER_CONNECTIONS` values versus pool sizes |
+| Expensive-query surface | Unbounded exports, missing pagination, and reporting queries running on the primary instead of a replica |
+| Lock and transaction discipline | Long-running open transactions holding locks and preventing vacuum or purge |
+| Storage quotas and growth alerts | Per-database or per-tenant quotas; alerting before disk-full, which is both outage and audit failure |
+| Backup impact | Backups or snapshots that lock tables or saturate I/O during business hours without throttling |
+
+### Migration, upgrade, and decommissioning review
+
+| Moment | Security questions |
+|---|---|
+| Major-version upgrade | Do authentication plugins, password verifiers, and TLS defaults change under existing accounts; are deprecated features the estate relies on being removed or silently kept |
+| Engine or cloud migration | Which accounts, grants, and definer objects are recreated by the migration tool, and with what privilege; do connection strings change everywhere or only in the obvious places |
+| Replica promotion | Does the promoted replica carry the same accounts, TLS, audit, and parameter posture as the old primary, or the weaker posture replicas often drift to |
+| Decommissioning | Are data files, backups, snapshots, and exports destroyed or retained under a named owner; are DNS names and firewall rules removed so a future tenant cannot inherit trust |
+| Restore into a new environment | A restore for testing or analytics lands production data in a weaker environment; who approved it, when is it destroyed, and is it in the inventory |
+
+### Detection engineering for the data tier
+
+Assessment findings should leave detections behind. Minimum viable set,
+expressed as events rather than product rules:
+
+| Event | Why it matters | Source |
+|---|---|---|
+| New account created or privilege granted | Persistence and escalation both start here | Engine audit (role and grant action groups, pgAudit ROLE class, MongoDB createUser) |
+| Authentication failures above baseline per account or source | Credential attack against exposed listeners | Connection and failed-login logging shipped off-host |
+| Audit disabled, reconfigured, or log destination changed | The attacker preparing to act unseen | Audit-change events; alert on absence of expected log flow as well |
+| Dangerous feature enabled (`xp_cmdshell`, CLR, extensions, `CONFIG` changes) | The step from data access to host capability | Configuration-change audit; periodic configuration read-back diffed against baseline |
+| Bulk read or export shape (full-table scans of sensitive tables, backup taken outside schedule) | Exfiltration in progress | Statement audit where licensed, backup-job monitoring, egress volume from database hosts |
+| Connection from a new source segment or geography | Stolen credential use | Connection logging with source address, alerted against the known application sources |
+| Snapshot shared, copied cross-account, or made public | The soft copy leaving control | Cloud control-plane audit logs, reviewed as database events |
+
+Configuration drift detection closes the loop: schedule a read-only
+read-back of the settings this skill checks (listeners, TLS requirement,
+dangerous features, administrative membership) and diff it against the
+assessed baseline. A finding fixed once and drifted back is a process
+failure the retest should name.
+
 ## Tooling
 > [!TIP]
 > Use the engine's own client and a small set of general tools. Native clients produce evidence in the format administrators recognise, which makes findings easier to confirm and retest.
@@ -715,6 +900,21 @@ Contradictions resolved during research:
 - CREATEROLE power: PostgreSQL 15 tightened its semantics;
   chains are stated with the version qualification.
 
+
+
+Verified entry points for the primary sources named above
+(added so every load-bearing claim can be traced to its publisher):
+
+- OWASP Cheat Sheet Series — Database Security Cheat Sheet. Relational-database hardening principles per engine. https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html
+- OWASP Cheat Sheet Series — NoSQL Security Cheat Sheet. MongoDB/Redis/Cassandra failure modes and controls. https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Security_Cheat_Sheet.html
+- PostgreSQL — Client Authentication (current documentation). pg_hba.conf records and authentication methods. https://www.postgresql.org/docs/current/client-authentication.html
+- PostgreSQL — Database Roles (current documentation). Role attributes and predefined pg_* server-file roles. https://www.postgresql.org/docs/current/user-manag.html
+- MySQL — MySQL 8.4 Reference Manual: Access Control and Account Management. Privileges, FILE, and secure_file_priv behaviour. https://dev.mysql.com/doc/refman/8.4/en/access-control.html
+- MongoDB — Enable Access Control on Self-Managed Deployments (MongoDB Manual). SCRAM, built-in roles, and authorization model. https://www.mongodb.com/docs/manual/tutorial/enable-authentication/
+- Redis — ACL (Redis Access Control List). ACL users, command/key restrictions from Redis 6. https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/
+- Redis — Redis security. Protected mode, bind, and TLS guidance. https://redis.io/docs/latest/operate/oss_and_stack/management/security/
+- Elastic — Minimal security setup (Elasticsearch). Security-on-by-default change in 8.x and TLS setup. https://www.elastic.co/guide/en/elasticsearch/reference/current/security-minimal-setup.html
+- Apache Cassandra — Security (Apache Cassandra Documentation). PasswordAuthenticator/CassandraAuthorizer vs AllowAll defaults. https://cassandra.apache.org/doc/4.0/cassandra/operating/security.html
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*

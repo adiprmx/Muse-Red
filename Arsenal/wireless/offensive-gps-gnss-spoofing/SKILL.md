@@ -1205,6 +1205,158 @@ Pair each finding with its fix:
   shared drives or sent around for curiosity are uncontrolled
   spoofing capability. Handle them as the engagement's rules require.
 
+## Worked walkthrough
+
+End-to-end resilience check using a tester-owned receiver log:
+generate a synthetic NMEA stream with a planted position jump,
+run a detector over it, and prove the monitoring catches what a
+spoofed carry-off would look like — without radiating anything.
+Conducted/shielded signal work belongs in the lab setup described
+in this skill; the analysis half is exercised here on data alone.
+
+> [!CAUTION]
+> **Authorization gate.** Never radiate GNSS-like signals outside
+> a shielded, conducted lab setup. This walkthrough transmits
+> nothing; it analyses a log file you generate yourself.
+
+### Step 1 — Generate the synthetic receiver log
+
+Save as `make_log.py`. It emits `$GPGGA` sentences for a fixed
+lab position, then jumps the reported position roughly 5 km in
+one epoch — the signature of a carry-off completing — while the
+satellite count stays implausibly constant.
+
+```python
+def checksum(body):
+    value = 0
+    for ch in body:
+        value ^= ord(ch)
+    return f"{value:02X}"
+
+def gga(time, lat, ns, lon, ew, sats):
+    body = (f"GPGGA,{time},{lat},{ns},{lon},{ew},1,{sats:02d},"
+            f"0.9,10.0,M,0.0,M,,")
+    return f"${body}*{checksum(body)}"
+
+# Fixed lab position, then a one-epoch jump north.
+rows = []
+for i in range(5):
+    rows.append(gga(f"12000{i}.00", "5150.0000", "N",
+                    "00007.0000", "W", 9))
+for i in range(5, 8):
+    rows.append(gga(f"12000{i}.00", "5152.7000", "N",
+                    "00007.0000", "W", 9))
+
+with open("receiver.log", "w", encoding="utf-8") as fh:
+    fh.write("\n".join(rows) + "\n")
+print(f"wrote {len(rows)} sentences to receiver.log")
+```
+
+```bash
+python3 make_log.py
+cat receiver.log
+```
+
+### Step 2 — Detect the jump mechanically
+
+Save as `detect_jump.py`. It verifies each sentence checksum,
+converts coordinates, and flags epoch-to-epoch movement beyond
+a plausible speed for a static lab receiver.
+
+```python
+import math
+import sys
+
+def parse_gga(line):
+    line = line.strip()
+    if not line.startswith("$GPGGA"):
+        return None
+    body, _, given = line[1:].partition("*")
+    value = 0
+    for ch in body:
+        value ^= ord(ch)
+    if f"{value:02X}" != given.upper():
+        print(f"[WARN] bad checksum, skipping: {line}")
+        return None
+    f = body.split(",")
+    lat = float(f[2][:2]) + float(f[2][2:]) / 60
+    if f[3] == "S":
+        lat = -lat
+    lon = float(f[4][:3]) + float(f[4][3:]) / 60
+    if f[5] == "W":
+        lon = -lon
+    return f[1], lat, lon, int(f[7])
+
+def haversine_m(a, b):
+    r = 6_371_000
+    p1, p2 = math.radians(a[0]), math.radians(b[0])
+    dp = math.radians(b[0] - a[0])
+    dl = math.radians(b[1] - a[1])
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+def main(path, max_step_m=100.0):
+    prev = None
+    alerts = 0
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            fix = parse_gga(line)
+            if fix is None:
+                continue
+            when, lat, lon, sats = fix
+            if prev is not None:
+                step = haversine_m(prev, (lat, lon))
+                flag = "ALERT" if step > max_step_m else "ok"
+                if step > max_step_m:
+                    alerts += 1
+                print(f"{when} step={step:9.1f} m sats={sats} [{flag}]")
+            prev = (lat, lon)
+    print(f"{alerts} jump alerts")
+    return 1 if alerts else 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))
+```
+
+```bash
+python3 detect_jump.py receiver.log
+echo "exit code: $?"
+```
+
+Expected: quiet epochs, one `ALERT` step of roughly 5,000 m at
+the jump, exit code 1. A static receiver cannot move 5 km in a
+second; the detector says so without any RF involvement.
+
+### Step 3 — Corroborate before calling it spoofing
+
+A position jump alone has innocent causes. The lab report
+separates them:
+
+| Observable | Spoofing-consistent | Innocent explanation |
+|---|---|---|
+| Position step | Instant, then stable at false fix | Receiver reset, reacquisition |
+| Satellite count | Unchanged through the jump | Drops and rebuilds on reset |
+| Signal strength (C/N0) | Uniform rise across satellites | Varies per satellite |
+| Clock offset | Steps with position | Drifts or resets independently |
+| Other constellations | Disagree with GPS fix | Agree after reacquisition |
+
+In the conducted lab, the same detector runs over the receiver's
+real output while the signal generator performs the carry-off,
+and the table is filled from receiver observables — that pairing
+of stimulus and detection is the finding.
+
+### Step 4 — Finding and retest
+
+| Stage | Content |
+|---|---|
+| Evidence | Receiver log, detector output, lab stimulus record |
+| Finding | Receiver accepts false fix; jump unalarmed by default |
+| Path | Conducted spoof → carry-off → false position/time trusted |
+
+Retest criterion: with jump/C/N0/clock monitoring enabled, the
+same stimulus raises an alert within the agreed epoch budget and
+the dependent system holds last-known-good instead of the false fix.
+
 ## Self-check
 
 Before closing the engagement, confirm each item:
@@ -1253,7 +1405,7 @@ skill. Consult the revision in force for the system under test.
   signal structure (1575.42 MHz carrier, 1.023 Mchips/s 1,023-chip
   codes, 50 bit/s navigation message), signal power specifications,
   and the official system documentation for the civil service.
-  https://www.gps.gov and https://www.gps.gov/technical/icwg/
+  https://www.gps.gov/technical/icwg/ (IS-GPS-200 and interface control documents)
 - C4ADS, *Above Us Only Stars: Exposing GPS Spoofing in Russia and
   Syria* (2019) - the year-long AIS-based investigation: 9,883
   suspected spoofing instances, 10 locations, 1,311 civilian vessel
@@ -1280,12 +1432,12 @@ skill. Consult the revision in force for the system under test.
 - RTCA DO-229 (Minimum Operational Performance Standards for GPS/
   WAAS airborne equipment), at reference level - the aviation
   integrity and RAIM context for airborne GNSS receivers.
-  https://www.rtca.org
+  https://www.rtca.org (DO-229-series MOPS catalogue)
 - EASA and industry interference reporting, 2023-2024 - bulletins
   and aggregated operator reporting on GNSS jamming and spoofing in
   the eastern Mediterranean and Baltic regions, including the
   April 2024 Tartu GNSS-approach suspension as publicly reported.
-  https://www.easa.europa.eu
+  https://www.easa.europa.eu (GNSS interference safety information bulletins)
 - HackRF documentation (Great Scott Gadgets) - `hackrf_transfer`
   transmit options, sample formats, gain staging, and external
   clock input guidance used with gps-sdr-sim playback.

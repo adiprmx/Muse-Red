@@ -755,21 +755,189 @@ as weak overall for the paths that cross layers.
 | Transmitting at full power in an uncontrolled environment | Spectrum rules and third-party vehicles are affected | Shielding, minimum power, controlled area |
 | Ending an engagement with test keys / shares still active | Test artefacts become real persistent access | Restoration checklist verified with the owner |
 
-## Self-check
+## Worked walkthrough
 
-- [ ] Authorization record is complete before any active step, with vehicle, accounts and permitted actions named.
-- [ ] Every fitted access layer is listed, including aftermarket additions, or explicitly marked unknown.
-- [ ] Entry and start outcomes are tested and reported separately.
-- [ ] Each countermeasure is marked claimed, verified or contradicted, with evidence IDs.
-- [ ] Fob sleep delay was measured, not assumed, where a motion-sensing fob is fitted.
-- [ ] UWB claims were checked for gating and fallback behaviour, not taken from marketing material.
-- [ ] Rolling-code discussion names the identified protocol family and qualifies KeeLoq history by year and attack type.
-- [ ] RollJam-class and RollBack-class research are cited distinctly and framed as published analysis.
-- [ ] Backend authorisation was tested with two tester-owned accounts across status, location and command endpoints.
-- [ ] No third-party vehicle, account or location data was retained.
-- [ ] Captured credential material was handled as a credential and deleted at close-out.
-- [ ] Restoration (keys, pairings, shares, settings) was verified with the owner.
-- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+Goal: assess a tester-owned vehicle companion setup end to end —
+bench inventory of the fob, a motion-sleep timing check, and a
+two-account telematics authorization test — using only the tester's
+own fob, own vehicle or bench unit, and own accounts. No relay
+equipment is built and no third-party vehicle is approached; the
+walkthrough measures properties and authorization boundaries.
+
+### Step 1: bench inventory of the fob's transmissions
+
+In a shielded bench setup or a location where you are authorized to
+receive, record what your own fob emits on button press. With an SDR
+receiver and `rtl_433` (check `rtl_433 -h` for your build's flags),
+a typical inventory capture looks like:
+
+```bash
+# Receive-only inventory of your own fob; adjust frequency to the
+# band printed on the fob/regulatory label (commonly 315/433.92 MHz).
+rtl_433 -f 433.92M -F json -M time:iso > fob-inventory.jsonl
+# Press each fob button a recorded number of times, then Ctrl-C.
+wc -l fob-inventory.jsonl
+python3 -m json.tool fob-inventory.jsonl | head -40
+```
+
+Record per button: protocol name if decoded, whether a counter or
+rolling value changes between presses, frame length, and whether the
+same press repeated produces identical frames (a fixed-code smell) or
+changing frames (rolling-code behaviour). Identical frames across
+presses on a modern fob is a finding to escalate with the capture
+attached; changing frames is expected behaviour, not yet proof of
+strength.
+
+### Step 2: motion-sleep behaviour, measured
+
+Many fobs stop answering passive-entry challenges after a period of
+stillness. Measure your own fob rather than trusting the brochure:
+
+```python
+#!/usr/bin/env python3
+"""Summarise a motion-sleep bench log for a tester-owned fob.
+
+Input CSV columns: trial,still_seconds,responded (yes/no).
+Produce it by leaving the fob still for the stated interval, then
+attempting passive entry on your own vehicle/bench unit once.
+"""
+import csv
+import sys
+from collections import defaultdict
+
+rows = list(csv.DictReader(open(sys.argv[1], newline="")))
+by_interval = defaultdict(list)
+for row in rows:
+    by_interval[int(row["still_seconds"])].append(row["responded"] == "yes")
+
+for interval in sorted(by_interval):
+    answers = by_interval[interval]
+    print(f"still {interval:>5}s: responded {sum(answers)}/{len(answers)}")
+
+sleeping = [i for i in sorted(by_interval) if not any(by_interval[i])]
+print("first interval with no responses:",
+      min(sleeping) if sleeping else "none observed")
+```
+
+Example log and expected reading:
+
+```bash
+cat > sleep-log.csv <<'CSV'
+trial,still_seconds,responded
+1,30,yes
+2,60,yes
+3,120,yes
+4,300,no
+5,300,no
+6,600,no
+CSV
+python3 sleep_summary.py sleep-log.csv
+```
+
+A fob that still responds after long stillness is not automatically
+vulnerable — vehicle-side challenge timing and distance bounding also
+matter — but "no motion sleep observed at 600 s" is a precise,
+reproducible statement for the report, unlike "relay may be possible".
+
+### Step 3: two-account telematics authorization test
+
+The backend half is where the highest-severity, lowest-risk findings
+usually live. With two tester-owned accounts (A owns the vehicle,
+B does not), replay A's vehicle-scoped requests with B's token. This
+lab version runs against a local mock so the method is rehearsable
+without touching a production service:
+
+```python
+#!/usr/bin/env python3
+"""Two-account authorization matrix against a local mock telematics API."""
+import json
+import threading
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+VEHICLES = {"VIN-LAB-001": {"owner": "account-a", "locked": True}}
+TOKENS = {"token-a": "account-a", "token-b": "account-b"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        account = TOKENS.get(self.headers.get("Authorization", "").removeprefix("Bearer "))
+        vin = self.path.rsplit("/", 1)[-1]
+        vehicle = VEHICLES.get(vin)
+        if account is None:
+            code, body = 401, {"error": "unauthenticated"}
+        elif vehicle is None:
+            code, body = 404, {"error": "not found"}
+        elif vehicle["owner"] != account:
+            # The control under test: ownership checked per request.
+            code, body = 403, {"error": "forbidden"}
+        else:
+            code, body = 200, {"vin": vin, "locked": vehicle["locked"]}
+        payload = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+def get(base: str, token: str, vin: str) -> int:
+    req = urllib.request.Request(
+        f"{base}/vehicles/{vin}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
+def main() -> None:
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    matrix = [
+        ("owner reads own vehicle", "token-a", "VIN-LAB-001", 200),
+        ("stranger reads vehicle", "token-b", "VIN-LAB-001", 403),
+        ("no token", "token-x", "VIN-LAB-001", 401),
+        ("owner reads unknown VIN", "token-a", "VIN-LAB-999", 404),
+    ]
+    for label, token, vin, expected in matrix:
+        got = get(base, token, vin)
+        status = "PASS" if got == expected else "FAIL"
+        print(f"{status} {label}: expected {expected}, got {got}")
+    server.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Run `python3 telematics_matrix.py`: all four rows pass against the
+mock. Against a real in-scope backend, the same matrix extends to
+every vehicle-scoped verb (lock, unlock, start, location history,
+charge control), each with the owner/stranger/unauthenticated triple,
+and any stranger-row success is a critical authorization finding
+proven entirely with tester-owned accounts.
+
+### Step 4: assembling the verdict
+
+| Surface | Evidence collected | Verdict shape |
+|---|---|---|
+| Fob transmissions | Capture file, per-button frame comparison | Fixed vs rolling behaviour, stated with counts |
+| Motion sleep | Timed trial log and summary | Responds / sleeps at a measured interval |
+| Passive entry | Literature + measured fob behaviour | Exposure statement; no relay constructed |
+| Telematics API | Authorization matrix, all verbs | Per-endpoint pass/fail with request/response pairs |
+
+> [!IMPORTANT]
+> The strongest deliverable in this domain is a measured property
+> table for the exact fob, vehicle software, and app versions tested.
+> Version numbers turn "this model may be relayable" into a claim the
+> vendor can reproduce or refute.
 
 ## Sources & references
 
@@ -820,6 +988,41 @@ Outdated material is flagged where it appears: fixed-code and DIP-switch
 analysis applies to legacy and aftermarket systems, not modern OEM PEPS;
 2G-era assumptions about telematics connectivity do not describe current
 TCU designs, which are LTE / 5G based with 2G / 3G sunset varying by market.
+- Verified entry points: Francillon, Danev & Capkun, "Relay Attacks
+  on Passive Keyless Entry and Start Systems in Modern Cars", NDSS 2011
+  https://www.ndss-symposium.org/wp-content/uploads/2017/09/franc.pdf?ref=novelbits.io ·
+  NCC Group, "Technical Advisory – Tesla BLE Phone-as-a-Key Passive
+  Entry Vulnerable to Relay Attacks"
+  https://www.nccgroup.com/research/technical-advisory-tesla-ble-phone-as-a-key-passive-entry-vulnerable-to-relay-attacks/
+
+## Self-check
+
+- [ ] Authorization record is complete before any active step, with vehicle, accounts and permitted actions named.
+- [ ] Every fitted access layer is listed, including aftermarket additions, or explicitly marked unknown.
+- [ ] Entry and start outcomes are tested and reported separately.
+- [ ] Each countermeasure is marked claimed, verified or contradicted, with evidence IDs.
+- [ ] Fob sleep delay was measured, not assumed, where a motion-sensing fob is fitted.
+- [ ] UWB claims were checked for gating and fallback behaviour, not taken from marketing material.
+- [ ] Rolling-code discussion names the identified protocol family and qualifies KeeLoq history by year and attack type.
+- [ ] RollJam-class and RollBack-class research are cited distinctly and framed as published analysis.
+- [ ] Backend authorisation was tested with two tester-owned accounts across status, location and command endpoints.
+- [ ] No third-party vehicle, account or location data was retained.
+- [ ] Captured credential material was handled as a credential and deleted at close-out.
+- [ ] Restoration (keys, pairings, shares, settings) was verified with the owner.
+- [ ] Every named technique in this file is real and sourceable; nothing is invented for length.
+
+Verified entry points:
+
+- [CCC Releases Digital Key Release 3 (Car Connectivity Consortium)](https://carconnectivity.org/car-connectivity-consortium-delivers-digital-key-release-3-0-specification-businesswire/)
+- [Car Connectivity Consortium Publishes Digital Key Release 3.0 (Business Wire)](https://www.businesswire.com/news/home/20210713005019/en/Car-Connectivity-Consortium-Publishes-Digital-Key-Release-3.0)
+- [OWASP Mobile Application Security Testing Guide (MASTG)](https://mas.owasp.org/MASTG/)
+- [OWASP API Security Project](https://owasp.org/www-project-api-security/)
+- [Addenda to the 1958 Agreement, Regulations 141-160 (UNECE)](https://unece.org/transport/vehicle-regulations-wp29/standards/addenda-1958-agreement-regulations-141-160)
+- [ISO/SAE 21434:2021 Road vehicles - Cybersecurity engineering](https://www.iso.org/standard/70918.html)
+- [Bluetooth Specifications (Bluetooth SIG)](https://www.bluetooth.com/specifications/specs/)
+- [CWE-294: Authentication Bypass by Capture-replay](https://cwe.mitre.org/data/definitions/294.html)
+- [CWE-295: Improper Certificate Validation](https://cwe.mitre.org/data/definitions/295.html)
+- [CWE-798: Use of Hard-coded Credentials](https://cwe.mitre.org/data/definitions/798.html)
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
