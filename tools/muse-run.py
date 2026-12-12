@@ -54,6 +54,12 @@ def discover():
                         aliases.add(f"{head}-{tail[:3]}")
                 for alias in aliases:
                     reg.setdefault(alias, rec)
+    # nama pendek yang biasa dipakai operator
+    for short, full in {"r2": "radare2-analysis", "disk": "digital-forensics",
+                        "fuzz": "offensive-fuzzing", "adcs": "adcs-abuse",
+                        "ti": "threat-intelligence", "bin-diff": "binary-diff"}.items():
+        if full in reg:
+            reg.setdefault(short, reg[full])
     return reg
 
 

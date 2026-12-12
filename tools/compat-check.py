@@ -80,11 +80,13 @@ def check(path):
 
 def main():
     from mred import sysinfo
+    from concurrent.futures import ThreadPoolExecutor
     print(f"device: {sysinfo.summary()}\n")
-    bad = 0
     all_scripts = list(scripts())
-    for p in all_scripts:
-        errs = check(p)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(lambda p: (p, check(p)), all_scripts))
+    bad = 0
+    for p, errs in results:
         rel = os.path.relpath(p, ROOT)
         if errs:
             bad += 1
