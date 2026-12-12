@@ -55,7 +55,9 @@ def check(path):
             errs.append("os.uname() tidak ada di Windows; pakai mred.sysinfo")
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             if node.value.startswith("/tmp/") or node.value == "/tmp":
-                errs.append(f"path hardcoded '{node.value}' -> sysinfo.tmpdir()")
+                line = src.splitlines()[node.lineno - 1] if node.lineno else ""
+                if "compat: allow" not in line:
+                    errs.append(f"path hardcoded '{node.value}' -> sysinfo.tmpdir()")
 
     env = dict(os.environ, PYTHONPATH=LIB)
     try:

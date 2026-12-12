@@ -14,7 +14,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *([".."] * 4)))
 sys.path.insert(0, os.path.join(ROOT, "tools", "lib"))
 from mred import log, sysinfo
 
-WATCH = ["/etc", "/var/spool/cron", "/tmp", "/dev/shm", "/root", "/home"]
+WATCH = ["/etc", "/var/spool/cron", "/tmp",  # compat: allow (path yang diawasi, bukan temp)
+         "/dev/shm", "/root", "/home"]
 
 
 def recent(paths, since, max_items=40):
