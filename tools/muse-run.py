@@ -10,6 +10,7 @@ No hardcoded list: add a script, it appears here.
 """
 import argparse
 import os
+import re
 import runpy
 import sys
 
@@ -44,6 +45,9 @@ def discover():
                 aliases.add(skill.split("-")[0])
                 for alias in list(aliases):
                     aliases.add(alias.split("-")[0])
+                    words = [w for w in re.split(r"[-_]", alias) if w]
+                    if len(words) > 1:
+                        aliases.add("".join(w[0] for w in words))
                 if "-" in skill:
                     head, _, tail = skill.partition("-")
                     if len(tail) > 4:
@@ -66,6 +70,13 @@ def main():
             print(f"  {name:<34} {cat}/{skill}")
         return 0
     cmd = argv.pop(0)
+    if cmd not in reg:
+        parts = [p for p in re.split(r"[-_]", cmd) if p]
+        cand = {name for name in reg
+                if parts and all(p in name for p in parts)}
+        stems = {reg[n][0] for n in cand}
+        if len(stems) == 1:
+            cmd = next(iter(cand))
     if cmd not in reg:
         print(f"tidak ada script '{cmd}'. lihat: muse-run --list", file=sys.stderr)
         return 2

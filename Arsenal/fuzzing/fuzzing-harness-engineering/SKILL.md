@@ -1400,3 +1400,67 @@ Before calling harness work or a pipeline ready, confirm each item:
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+<!-- usage:start -->
+## Paket skrip — cara pakai
+
+fuzzing-harness-engineering - generate harnesses that actually build.
+
+**Prasyarat:** Python 3.9+ dan repo ini sudah di-clone. Tidak ada dependensi
+eksternal; semua modul memakai stdlib. Skrip berjalan sama di Android (Termux atau
+Harness), Linux, macOS dan Windows — shell dan path dipilih otomatis lewat
+`mred.sysinfo`.
+
+Berkas alat: `scripts/fuzzing_harness.py`
+
+### Langkah 1 — cek alatnya ada
+
+```bash
+python3 tools/muse-run.py fuzzing-harness --help
+```
+
+Sinopsis: `usage: fuzzing_harness [-h] [--header HEADER] [--call CALL] [--python PYTHON] [--py-call PY_CALL] [--min-len MIN_LEN] [--max-len MAX_LEN] [--out OUT] [--evidence EVIDENCE]`
+
+### Langkah 2 — jalankan dari root repo
+
+```bash
+python3 tools/muse-run.py fuzzing-harness --header 1
+```
+
+Tambahkan `--evidence ./evidence` untuk menyimpan bukti JSONL/TSV berstempel
+waktu. Semua temuan yang mau masuk laporan harus lewat folder ini.
+
+```bash
+python3 tools/muse-run.py fuzzing-harness --evidence ./evidence
+```
+
+### Langkah 3 — baca hasilnya
+
+- exit code `0` = alat selesai, bukan berarti target rentan
+- exit code `1` = gagal jalan (argumen salah, target tidak merespons, atau nol temuan)
+- output manusia ada di stdout, bukti mesin ada di `evidence/`
+
+### Opsi
+
+| Opsi | Arti |
+|---|---|
+| `--help` | show this help message and exit |
+| `--header HEADER` | header C untuk cari signature |
+| `--call CALL` | baris pemanggilan target |
+| `--python PYTHON` | modul python target |
+| `--py-call PY_CALL` | — |
+| `--min-len MIN_LEN` | — |
+| `--max-len MAX_LEN` | — |
+| `--out OUT` | — |
+| `--evidence EVIDENCE` | — |
+
+### Kalau gagal
+
+| Gejala | Penyebab | Tindakan |
+|---|---|---|
+| `tidak ada script` | nama salah | `python3 tools/muse-run.py --list` |
+| timeout | target lambat / filter | naikkan `--timeout`, pakai proxy |
+| `ModuleNotFoundError: mred` | dijalankan bukan dari root | `cd` ke root repo |
+| nol temuan | bisa jadi target aman | cek manual sebelum menyimpulkan |
+
+<!-- usage:end -->
