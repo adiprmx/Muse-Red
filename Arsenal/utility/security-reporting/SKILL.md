@@ -991,3 +991,132 @@ publishers:
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+<!-- usage:start -->
+
+
+## Paket skrip — cara pakai
+
+bounty-workflow - discover, scope, track, and gate a bounty submission.
+
+**Prasyarat:** Python 3.9+ dan repo ini sudah di-clone. Tidak ada dependensi
+eksternal; semua modul memakai stdlib. Skrip berjalan sama di Android (Termux atau
+Harness), Linux, macOS dan Windows — shell dan path dipilih otomatis lewat
+`mred.sysinfo`.
+
+Berkas alat: `scripts/bounty_workflow.py`
+
+### Langkah 1 — cek alatnya ada
+
+```bash
+python3 tools/muse-run.py bounty-workflow --help
+```
+
+Sinopsis: `usage: bounty_workflow [-h] [--discover] [--scope SCOPE] [--url URL] [--out OUT] [--check CHECK] [--scope-file SCOPE_FILE] [--track TRACK] [--add TITLE URL SLA_DAYS] [--timeout TIMEOUT] [--evidence EVIDENCE]`
+
+### Langkah 2 — jalankan dari root repo
+
+```bash
+python3 tools/muse-run.py bounty-workflow --discover
+```
+
+Tambahkan `--evidence ./evidence` untuk menyimpan bukti JSONL/TSV berstempel
+waktu. Semua temuan yang mau masuk laporan harus lewat folder ini.
+
+```bash
+python3 tools/muse-run.py bounty-workflow --evidence ./evidence
+```
+
+### Langkah 3 — baca hasilnya
+
+- exit code `0` = alat selesai, bukan berarti target rentan
+- exit code `1` = gagal jalan (argumen salah, target tidak merespons, atau nol temuan)
+- output manusia ada di stdout, bukti mesin ada di `evidence/`
+
+### Opsi
+
+| Opsi | Arti |
+|---|---|
+| `--help` | show this help message and exit |
+| `--discover` | — |
+| `--scope SCOPE` | URL halaman program |
+| `--url URL` | alias --scope |
+| `--out OUT` | file scope yang ditulis |
+| `--check CHECK` | host/URL untuk dicek terhadap scope |
+| `--scope-file SCOPE_FILE` | — |
+| `--track TRACK` | CSV ledger |
+| `--timeout TIMEOUT` | — |
+| `--evidence EVIDENCE` | — |
+
+### Kalau gagal
+
+| Gejala | Penyebab | Tindakan |
+|---|---|---|
+| `tidak ada script` | nama salah | `python3 tools/muse-run.py --list` |
+| timeout | target lambat / filter | naikkan `--timeout`, pakai proxy |
+| `ModuleNotFoundError: mred` | dijalankan bukan dari root | `cd` ke root repo |
+| nol temuan | bisa jadi target aman | cek manual sebelum menyimpulkan |
+
+## Paket skrip — cara pakai
+
+security-reporting - CVSS, report body, and the bounty submission gate.
+
+
+
+Berkas alat: `scripts/security_reporting.py`
+
+### Langkah 1 — cek alatnya ada
+
+```bash
+python3 tools/muse-run.py security-reporting --help
+```
+
+Sinopsis: `usage: security_reporting [-h] [--vector VECTOR] [--title TITLE] [--endpoint ENDPOINT] [--summary SUMMARY] [--repro REPRO] [--impact IMPACT] [--fix FIX] [--score SCORE] [--severity SEVERITY] [--url URL] [--scope SCOPE] [--out OUT] [--evidence EVIDENCE]`
+
+### Langkah 2 — jalankan dari root repo
+
+```bash
+python3 tools/muse-run.py security-reporting --vector 1
+```
+
+Tambahkan `--evidence ./evidence` untuk menyimpan bukti JSONL/TSV berstempel
+waktu. Semua temuan yang mau masuk laporan harus lewat folder ini.
+
+```bash
+python3 tools/muse-run.py security-reporting --evidence ./evidence
+```
+
+### Langkah 3 — baca hasilnya
+
+- exit code `0` = alat selesai, bukan berarti target rentan
+- exit code `1` = gagal jalan (argumen salah, target tidak merespons, atau nol temuan)
+- output manusia ada di stdout, bukti mesin ada di `evidence/`
+
+### Opsi
+
+| Opsi | Arti |
+|---|---|
+| `--help` | show this help message and exit |
+| `--vector VECTOR` | AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N |
+| `--title TITLE` | — |
+| `--endpoint ENDPOINT` | — |
+| `--summary SUMMARY` | — |
+| `--repro REPRO` | — |
+| `--impact IMPACT` | — |
+| `--fix FIX` | — |
+| `--score SCORE` | — |
+| `--severity SEVERITY` | — |
+| `--url URL` | — |
+| `--scope SCOPE` | — |
+| `--out OUT` | — |
+| `--evidence EVIDENCE` | — |
+
+### Kalau gagal
+
+| Gejala | Penyebab | Tindakan |
+|---|---|---|
+| `tidak ada script` | nama salah | `python3 tools/muse-run.py --list` |
+| timeout | target lambat / filter | naikkan `--timeout`, pakai proxy |
+| `ModuleNotFoundError: mred` | dijalankan bukan dari root | `cd` ke root repo |
+| nol temuan | bisa jadi target aman | cek manual sebelum menyimpulkan |
+<!-- usage:end -->

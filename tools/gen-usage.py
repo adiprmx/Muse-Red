@@ -18,6 +18,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(ROOT, "tools", "lib")
 START = "<!-- usage:start -->"
 END = "<!-- usage:end -->"
+INTRO = ("**Prasyarat:** Python 3.9+ dan repo ini sudah di-clone. Tidak ada dependensi\n"
+         "eksternal; semua modul memakai stdlib. Skrip berjalan sama di Android (Termux atau\n"
+         "Harness), Linux, macOS dan Windows — shell dan path dipilih otomatis lewat\n"
+         "`mred.sysinfo`.")
 
 
 def scripts():
@@ -132,7 +136,7 @@ def alias_for(path):
     return base.replace("offensive_", "").replace("_", "-")
 
 
-def build_block(path, cat, skill, help_text=None):
+def build_block(path, cat, skill, help_text=None, intro=True):
     src = open(path, encoding="utf-8").read()
     doc = docstring(src)
     first_para = " ".join(doc.split("\n\n")[0].split()) if doc else "alat skill ini"
@@ -156,10 +160,7 @@ def build_block(path, cat, skill, help_text=None):
 
 {first_para}
 
-**Prasyarat:** Python 3.9+ dan repo ini sudah di-clone. Tidak ada dependensi
-eksternal; semua modul memakai stdlib. Skrip berjalan sama di Android (Termux atau
-Harness), Linux, macOS dan Windows — shell dan path dipilih otomatis lewat
-`mred.sysinfo`.
+{INTRO if intro else ''}
 
 Berkas alat: `scripts/{os.path.basename(path)}`
 
@@ -230,14 +231,24 @@ def main():
     paths = list(scripts())
     with ThreadPoolExecutor(max_workers=8) as ex:
         helps = list(ex.map(help_output, paths))
-    count = 0
+    groups = {}
     for path, help_text in zip(paths, helps):
         skill_dir = os.path.dirname(os.path.dirname(path))
         md = os.path.join(skill_dir, "SKILL.md")
+        groups.setdefault((md, skill_dir), []).append((path, help_text))
+
+    count = 0
+    for (md, skill_dir), items in groups.items():
         cat = os.path.relpath(skill_dir, os.path.join(ROOT, "Arsenal")).split(os.sep)[0]
-        write_block(md, build_block(path, cat, os.path.basename(skill_dir), help_text))
+        parts = []
+        for i, (path, help_text) in enumerate(items):
+            block = build_block(path, cat, os.path.basename(skill_dir), help_text,
+                                intro=(i == 0))
+            parts.append(block.replace(START, "").replace(END, "").strip())
+        combined = START + "\n" + "\n\n" + "\n\n".join(parts) + "\n" + END
+        write_block(md, combined)
         count += 1
-        print(f"usage -> {os.path.relpath(md, ROOT)}")
+        print(f"usage -> {os.path.relpath(md, ROOT)} ({len(items)} script)")
     print(f"\n{count} skill mendapat tutorial")
     return 0
 

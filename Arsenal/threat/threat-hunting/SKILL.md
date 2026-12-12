@@ -970,6 +970,8 @@ revision):
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
 
 <!-- usage:start -->
+
+
 ## Paket skrip — cara pakai
 
 threat-hunting - IOC sweep across a filesystem or log set.
@@ -1025,5 +1027,4 @@ python3 tools/muse-run.py threat-hunting --evidence ./evidence
 | timeout | target lambat / filter | naikkan `--timeout`, pakai proxy |
 | `ModuleNotFoundError: mred` | dijalankan bukan dari root | `cd` ke root repo |
 | nol temuan | bisa jadi target aman | cek manual sebelum menyimpulkan |
-
 <!-- usage:end -->

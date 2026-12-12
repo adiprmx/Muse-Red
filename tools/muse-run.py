@@ -20,6 +20,7 @@ LIB = os.path.join(ROOT, "tools", "lib")
 
 def discover():
     reg = {}
+    per_skill = {}
     arsenal = os.path.join(ROOT, "Arsenal")
     if not os.path.isdir(arsenal):
         return reg
@@ -36,24 +37,28 @@ def discover():
                     continue
                 entry = f[:-3]
                 rec = (os.path.join(sdir, f), cat, skill)
-                aliases = {entry, entry.replace("_", "-")}
-                short = entry[10:] if entry.startswith("offensive_") else entry
-                aliases.add(short)
-                aliases.add(skill)
-                aliases.add(skill.replace("offensive-", ""))
-                aliases.add(skill.split("-")[-1])
-                aliases.add(skill.split("-")[0])
-                for alias in list(aliases):
-                    aliases.add(alias.split("-")[0])
-                    words = [w for w in re.split(r"[-_]", alias) if w]
-                    if len(words) > 1:
-                        aliases.add("".join(w[0] for w in words))
-                if "-" in skill:
-                    head, _, tail = skill.partition("-")
-                    if len(tail) > 4:
-                        aliases.add(f"{head}-{tail[:3]}")
-                for alias in aliases:
+                per_skill.setdefault(skill, []).append((entry, rec))
+                # alias tingkat-berkas: selalu unik
+                for alias in {entry, entry.replace("_", "-")}:
                     reg.setdefault(alias, rec)
+                    reg.setdefault(alias.replace("offensive-", ""), rec)
+
+    # alias tingkat-skill: pilih skrip yang namanya cocok dengan nama skill
+    for skill, recs in per_skill.items():
+        target = next((r for e, r in recs if e.replace("_", "-") == skill), recs[0][1])
+        aliases = {skill, skill.replace("offensive-", ""), skill.split("-")[-1],
+                   skill.split("-")[0]}
+        for alias in list(aliases):
+            aliases.add(alias.split("-")[0])
+            words = [w for w in re.split(r"[-_]", alias) if w]
+            if len(words) > 1:
+                aliases.add("".join(w[0] for w in words))
+        if "-" in skill:
+            head, _, tail = skill.partition("-")
+            if len(tail) > 4:
+                aliases.add(f"{head}-{tail[:3]}")
+        for alias in aliases:
+            reg.setdefault(alias, target)
     # nama pendek yang biasa dipakai operator
     for short, full in {"r2": "radare2-analysis", "disk": "digital-forensics",
                         "fuzz": "offensive-fuzzing", "adcs": "adcs-abuse",
