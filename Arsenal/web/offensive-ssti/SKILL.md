@@ -1086,15 +1086,62 @@ Detection engineering notes (for the blue-team half of the report):
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
 
-## Paket skrip (Muse-Red)
+<!-- usage:start -->
+## Paket skrip — cara pakai
 
-Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+offensive-ssti - template injection operator.
+
+**Prasyarat:** Python 3.9+ dan repo ini sudah di-clone. Tidak ada dependensi
+eksternal; semua modul memakai stdlib. Skrip berjalan sama di Android (Termux atau
+Harness), Linux, macOS dan Windows — shell dan path dipilih otomatis lewat
+`mred.sysinfo`.
+
+Berkas alat: `scripts/offensive_ssti.py`
+
+### Langkah 1 — cek alatnya ada
 
 ```bash
 python3 tools/muse-run.py ssti --help
 ```
 
-- `scripts/offensive_ssti.py` — offensive-ssti - template injection operator.
+Sinopsis: `usage: offensive_ssti [-h] [--url URL] [--cmd CMD] [--timeout TIMEOUT] [--evidence EVIDENCE]`
 
-Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti
-berstempel waktu yang siap ditempel ke laporan.
+### Langkah 2 — jalankan dari root repo
+
+```bash
+python3 tools/muse-run.py ssti --url 'https://target.tld'
+```
+
+Tambahkan `--evidence ./evidence` untuk menyimpan bukti JSONL/TSV berstempel
+waktu. Semua temuan yang mau masuk laporan harus lewat folder ini.
+
+```bash
+python3 tools/muse-run.py ssti --evidence ./evidence
+```
+
+### Langkah 3 — baca hasilnya
+
+- exit code `0` = alat selesai, bukan berarti target rentan
+- exit code `1` = gagal jalan (argumen salah, target tidak merespons, atau nol temuan)
+- output manusia ada di stdout, bukti mesin ada di `evidence/`
+
+### Opsi
+
+| Opsi | Arti |
+|---|---|
+| `--help` | show this help message and exit |
+| `--url URL` | URL dengan FUZZ atau ?q=1 |
+| `--cmd CMD` | — |
+| `--timeout TIMEOUT` | — |
+| `--evidence EVIDENCE` | — |
+
+### Kalau gagal
+
+| Gejala | Penyebab | Tindakan |
+|---|---|---|
+| `tidak ada script` | nama salah | `python3 tools/muse-run.py --list` |
+| timeout | target lambat / filter | naikkan `--timeout`, pakai proxy |
+| `ModuleNotFoundError: mred` | dijalankan bukan dari root | `cd` ke root repo |
+| nol temuan | bisa jadi target aman | cek manual sebelum menyimpulkan |
+
+<!-- usage:end -->
