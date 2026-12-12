@@ -14,7 +14,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *([".."] * 4)))
 sys.path.insert(0, os.path.join(ROOT, "tools", "lib"))
-from mred import log
+from mred import log, sysinfo
 
 CHECKS = [
     ("ident", "id; uname -a; cat /etc/os-release 2>/dev/null | head -3; echo PATH=$PATH"),
@@ -70,11 +70,7 @@ HINTS = {
 
 
 def sh(cmd, timeout=45):
-    try:
-        return subprocess.run(["sh", "-c", cmd], capture_output=True, text=True,
-                              timeout=timeout).stdout.strip()
-    except Exception as e:
-        return f"error: {e}"
+    return sysinfo.out(cmd, timeout=timeout)
 
 
 def match_gtfo(path, out):

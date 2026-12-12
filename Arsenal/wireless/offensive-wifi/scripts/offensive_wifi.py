@@ -15,7 +15,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *([".."] * 4)))
 sys.path.insert(0, os.path.join(ROOT, "tools", "lib"))
-from mred import log
+from mred import log, sysinfo
 
 TOOLS = ["airmon-ng", "airodump-ng", "aireplay-ng", "aircrack-ng",
          "hcxdumptool", "hcxpcapngtool", "hashcat", "reaver", "wash",
@@ -23,10 +23,8 @@ TOOLS = ["airmon-ng", "airodump-ng", "aireplay-ng", "aircrack-ng",
 
 
 def interfaces():
-    try:
-        out = subprocess.run(["sh", "-c", "iw dev 2>/dev/null || ls /sys/class/net"],
-                             capture_output=True, text=True, timeout=10).stdout
-    except Exception:
+    out = sysinfo.out("iw dev 2>/dev/null || ls /sys/class/net", timeout=10)
+    if not out:
         return []
     ifaces = re.findall(r"Interface (\w+)", out) or out.split()
     return [i for i in ifaces if i and i != "lo"]
@@ -115,7 +113,7 @@ def run(a):
     if a.run:
         log.warn("--run mengeksekusi command pertama; adapter harus mendukung monitor mode")
         cmd = cmds[0]
-        r = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True)
+        r = sysinfo.run(cmd)
         log.ok(f"exit {r.returncode}: {(r.stdout + r.stderr)[:300]}")
 
     if a.evidence:

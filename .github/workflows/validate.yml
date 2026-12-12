@@ -22,6 +22,9 @@ jobs:
       - name: Validate every executable skill
         run: python3 tools/validate-scripts.py
 
+      - name: Portability check (android, linux, macos, windows)
+        run: python3 tools/compat-check.py
+
       - name: Check the generated index is not stale
         run: |
           python3 tools/regen-index.py

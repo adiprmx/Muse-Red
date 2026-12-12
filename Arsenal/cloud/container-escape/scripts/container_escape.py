@@ -12,7 +12,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *([".."] * 4)))
 sys.path.insert(0, os.path.join(ROOT, "tools", "lib"))
-from mred import log
+from mred import log, sysinfo
 
 CHECKS = [
     ("container?", "cat /proc/1/cgroup 2>/dev/null | head -5; ls -la /.dockerenv 2>/dev/null; "
@@ -40,11 +40,7 @@ ESCAPES = {
 
 
 def sh(cmd, timeout=20):
-    try:
-        return subprocess.run(["sh", "-c", cmd], capture_output=True, text=True,
-                              timeout=timeout).stdout.strip()
-    except Exception as e:
-        return f"error: {e}"
+    return sysinfo.out(cmd, timeout=timeout)
 
 
 def run(a):
@@ -80,7 +76,8 @@ def run(a):
 
     if a.evidence:
         log.evidence(a.evidence, "container.jsonl",
-                     {"paths": [n for n, _ in found], "host": os.uname().nodename})
+                     {"paths": [n for n, _ in found], "host": sysinfo.hostname(),
+                      "android": sysinfo.is_android()})
     return 0
 
 
