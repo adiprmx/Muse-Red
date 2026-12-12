@@ -968,3 +968,15 @@ revision):
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py threat-hunting --help
+```
+
+- `scripts/threat_hunting.py` — threat-hunting - IOC sweep across a filesystem or log set.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti berstempel waktu.
