@@ -1005,3 +1005,15 @@ Additional verified references:
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py ldap-xpath --help
+```
+
+- `scripts/offensive_ldap_xpath.py` — offensive-ldap-xpath - injection into directory and XML query parsers.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti berstempel waktu.

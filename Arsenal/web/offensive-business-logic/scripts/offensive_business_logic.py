@@ -82,14 +82,14 @@ def run(a):
     if a.coupon:
         log.info("uji penumpukan kupon")
         for n in (2, 3):
-            body = a.data
             try:
                 obj = json.loads(body)
                 obj["coupon"] = [a.coupon] * n
-                for url, b in [(a.url, json.dumps(obj))]:
-                    r = net.post(url, data=b, timeout=a.timeout,
-                                 headers={"Content-Type": "application/json"})
-                    log.ok(f"{n}x kupon: {r.status} {r.length}b")
+                r = net.post(a.url, data=json.dumps(obj), timeout=a.timeout,
+                             headers={"Content-Type": "application/json"})
+                log.ok(f"{n}x kupon: {r.status} {r.length}b")
+            except Exception as e:
+                log.warn(f"kupon gagal: {e}")
 
     if hits:
         log.ok(f"{len(hits)} nilai diterima -- verifikasi apakah state benar-benar berubah")
