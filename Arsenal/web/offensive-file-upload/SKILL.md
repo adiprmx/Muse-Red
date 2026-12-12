@@ -1140,3 +1140,16 @@ requesting each stored path again; list any survivor in the report.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py file-upload --help
+```
+
+- `scripts/offensive_file_upload.py` — offensive-file-upload - upload bypass operator.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti
+berstempel waktu yang siap ditempel ke laporan.

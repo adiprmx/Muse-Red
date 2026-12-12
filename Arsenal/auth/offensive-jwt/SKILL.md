@@ -1488,3 +1488,16 @@ forgery while legitimate tokens still verify.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py jwt --help
+```
+
+- `scripts/offensive_jwt.py` — offensive-jwt - JSON Web Token attack operator.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti
+berstempel waktu yang siap ditempel ke laporan.

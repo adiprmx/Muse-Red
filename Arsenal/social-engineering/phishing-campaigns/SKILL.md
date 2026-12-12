@@ -1733,3 +1733,16 @@ HTTPServer(("127.0.0.1", 8767), H).serve_forever()
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py phishing --help
+```
+
+- `scripts/offensive_phishing.py` — offensive-phishing - adversary-in-the-middle reverse proxy.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti
+berstempel waktu yang siap ditempel ke laporan.

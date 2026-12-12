@@ -179,6 +179,11 @@ fi
 mkdir -p "$TARGET/muse-red"
 cp "$SCRIPT_DIR/SKILL.md" "$TARGET/muse-red/SKILL.md"
 [ -f "$SCRIPT_DIR/tree.json" ] && cp "$SCRIPT_DIR/tree.json" "$TARGET/muse-red/tree.json"
+# shared runtime for the executable skills
+if [ -d "$SCRIPT_DIR/tools/lib" ]; then
+  mkdir -p "$TARGET/muse-red/lib"
+  cp -r "$SCRIPT_DIR/tools/lib/." "$TARGET/muse-red/lib/"
+fi
 
 installed=0
 for file in "${SKILL_FILES[@]}"; do
@@ -192,6 +197,11 @@ for file in "${SKILL_FILES[@]}"; do
     !done && /^name:[[:space:]]*/ { print "name: " slug; done=1; next }
     { print }
   ' "$file" > "$dest_dir/SKILL.md"
+  # executable skill: copy its scripts beside the SKILL.md
+  if [ -d "$(dirname "$file")/scripts" ]; then
+    cp -r "$(dirname "$file")/scripts" "$dest_dir/scripts"
+    chmod +x "$dest_dir"/scripts/*.py 2>/dev/null || true
+  fi
   installed=$((installed + 1))
 done
 

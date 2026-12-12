@@ -19,6 +19,9 @@ jobs:
       - name: Validate every skill against the library standard
         run: python3 tools/validate-skills.py
 
+      - name: Validate every executable skill
+        run: python3 tools/validate-scripts.py
+
       - name: Check the generated index is not stale
         run: |
           python3 tools/regen-index.py
