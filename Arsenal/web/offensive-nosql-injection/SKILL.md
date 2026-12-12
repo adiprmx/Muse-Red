@@ -955,3 +955,16 @@ Primary references consulted for the technique details in this skill. Vendor doc
 - MongoDB Manual — Security Checklist. Authentication, role-based access control, network exposure, and disabling server-side JavaScript where unused; the deployment-side companion to the operator references above. https://www.mongodb.com/docs/manual/administration/security-checklist/
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py nosql --help
+```
+
+- `scripts/offensive_nosql.py` — offensive-nosql - NoSQL injection (MongoDB) operator.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti
+berstempel waktu yang siap ditempel ke laporan.
