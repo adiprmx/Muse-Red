@@ -77,10 +77,12 @@ def check(path):
 
 
 def main():
+    from concurrent.futures import ThreadPoolExecutor
     all_scripts = sorted(scripts())
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(lambda p: (p, check(p)), all_scripts))
     bad = 0
-    for p in all_scripts:
-        errs = check(p)
+    for p, errs in results:
         rel = os.path.relpath(p, ROOT)
         if errs:
             bad += 1

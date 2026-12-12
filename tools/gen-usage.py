@@ -132,12 +132,12 @@ def alias_for(path):
     return base.replace("offensive_", "").replace("_", "-")
 
 
-def build_block(path, cat, skill):
+def build_block(path, cat, skill, help_text=None):
     src = open(path, encoding="utf-8").read()
     doc = docstring(src)
     first_para = " ".join(doc.split("\n\n")[0].split()) if doc else "alat skill ini"
     alias = alias_for(path)
-    help_text = help_output(path)
+    help_text = help_text if help_text is not None else help_output(path)
     opts = parse_options(help_text)
     syn = ""
     for line in help_text.splitlines():
@@ -226,12 +226,16 @@ def write_block(md_path, block):
 
 
 def main():
+    from concurrent.futures import ThreadPoolExecutor
+    paths = list(scripts())
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        helps = list(ex.map(help_output, paths))
     count = 0
-    for path in scripts():
+    for path, help_text in zip(paths, helps):
         skill_dir = os.path.dirname(os.path.dirname(path))
         md = os.path.join(skill_dir, "SKILL.md")
         cat = os.path.relpath(skill_dir, os.path.join(ROOT, "Arsenal")).split(os.sep)[0]
-        write_block(md, build_block(path, cat, os.path.basename(skill_dir)))
+        write_block(md, build_block(path, cat, os.path.basename(skill_dir), help_text))
         count += 1
         print(f"usage -> {os.path.relpath(md, ROOT)}")
     print(f"\n{count} skill mendapat tutorial")
