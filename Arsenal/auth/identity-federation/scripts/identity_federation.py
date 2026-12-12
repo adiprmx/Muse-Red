@@ -23,8 +23,11 @@ def b64d(data):
 
 
 def decode_saml(value):
-    raw = value if value.strip().startswith("<") else b64d(value)
-    if raw[:2] == b"\x78\x9c" or raw[:2] == b"\x78\xda":
+    text = value.strip()
+    if text.startswith("<"):
+        return text
+    raw = b64d(value)
+    if raw[:2] in (b"\x78\x9c", b"\x78\xda"):
         try:
             raw = zlib.decompress(raw, -15)
         except Exception:
