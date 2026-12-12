@@ -1092,3 +1092,15 @@ classify with the facts that decided it.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py email-security --help
+```
+
+- `scripts/offensive_email_security.py` — offensive-email-security-analysis - SPF, DMARC, DKIM and spoofability.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti berstempel waktu.
