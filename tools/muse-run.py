@@ -35,7 +35,7 @@ def discover():
                     continue
                 entry = f[:-3]
                 rec = (os.path.join(sdir, f), cat, skill)
-                aliases = {entry}
+                aliases = {entry, entry.replace("_", "-")}
                 short = entry[10:] if entry.startswith("offensive_") else entry
                 aliases.add(short)
                 aliases.add(skill)

@@ -1211,3 +1211,15 @@ Threat intelligence and technique framing:
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py m365 --help
+```
+
+- `scripts/offensive_m365.py` — offensive-m365 - tenant recon before a password attack.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti berstempel waktu.
