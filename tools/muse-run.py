@@ -42,6 +42,8 @@ def discover():
                 aliases.add(skill.replace("offensive-", ""))
                 aliases.add(skill.split("-")[-1])
                 aliases.add(skill.split("-")[0])
+                for alias in list(aliases):
+                    aliases.add(alias.split("-")[0])
                 for alias in aliases:
                     reg.setdefault(alias, rec)
     return reg

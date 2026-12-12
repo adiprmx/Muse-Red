@@ -1269,3 +1269,16 @@ https://portswigger.net/research/the-single-packet-attack-making-remote-race-con
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py race-condition --help
+```
+
+- `scripts/offensive_race_condition.py` — offensive-race-condition - single-packet and threaded race engine.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti
+berstempel waktu yang siap ditempel ke laporan.
