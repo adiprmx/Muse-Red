@@ -1048,3 +1048,16 @@ fails, the work is not finished.
 
 ---
 *Part of Muse-Red by adip (adiprmx) — the original library at github.com/adiprmx/Muse-Red. © 2026 adip, licensed under the Muse-Red License (MRL) v1.0.*
+
+## Paket skrip (Muse-Red)
+
+Skill ini membawa alat yang bisa langsung dijalankan — stdlib saja, tanpa install:
+
+```bash
+python3 tools/muse-run.py privesc-linux --help
+```
+
+- `scripts/privesc_linux.py` — privesc-linux - local enumeration with GTFOBins matching.
+
+Jalankan dari root repo. Tambahkan `--evidence DIR` untuk menyimpan bukti
+berstempel waktu yang siap ditempel ke laporan.

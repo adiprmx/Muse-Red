@@ -44,6 +44,10 @@ def discover():
                 aliases.add(skill.split("-")[0])
                 for alias in list(aliases):
                     aliases.add(alias.split("-")[0])
+                if "-" in skill:
+                    head, _, tail = skill.partition("-")
+                    if len(tail) > 4:
+                        aliases.add(f"{head}-{tail[:3]}")
                 for alias in aliases:
                     reg.setdefault(alias, rec)
     return reg
