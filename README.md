@@ -222,3 +222,9 @@ Authorship and priority are recorded in [NOTICE.md](NOTICE.md): Muse-Red is an o
 ## Disclaimer
 
 Muse-Red is an independent project. It is not affiliated with, endorsed by, or sponsored by Meta or Anthropic. "Muse" and "Claude" are referenced only to describe the platforms these skills are written for and compared against.
+
+## Status teknik
+
+`docs/MODERNITY.md` menandai setiap modul executable sebagai `CURRENT`, `NICHE`, atau
+`LEGACY`, dengan alasan kenapa teknik lama dipertahankan, penggantinya, dan daftar 10 TTP
+modern yang belum ada di repo.

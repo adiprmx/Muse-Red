@@ -1230,7 +1230,7 @@ Berkas alat: `scripts/offensive_m365.py`
 python3 tools/muse-run.py m365 --help
 ```
 
-Sinopsis: `usage: offensive_m365 [-h] [--users USERS] [--delay DELAY] [--out OUT] [--timeout TIMEOUT] [--evidence EVIDENCE] domain`
+Sinopsis: `usage: offensive_m365 [-h] [--users USERS] [--delay DELAY] [--device-code] [--client-id CLIENT_ID] [--out OUT] [--timeout TIMEOUT] [--evidence EVIDENCE] domain`
 
 ### Langkah 2 — jalankan dari root repo
 
@@ -1258,6 +1258,8 @@ python3 tools/muse-run.py m365 --evidence ./evidence
 | `--help` | show this help message and exit |
 | `--users USERS` | file daftar username (tanpa @domain) |
 | `--delay DELAY` | — |
+| `--device-code` | — |
+| `--client-id CLIENT_ID` | default: Microsoft Office (publik) |
 | `--out OUT` | — |
 | `--timeout TIMEOUT` | — |
 | `--evidence EVIDENCE` | — |
